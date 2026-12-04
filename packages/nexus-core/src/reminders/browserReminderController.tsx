@@ -12,10 +12,12 @@ type ReminderStore = {
   subscribe:(listener:()=>void)=>()=>void
   persist:{hasHydrated:()=>boolean;rehydrate:()=>void|Promise<void>}
 }
-export function createBrowserReminderController(options:{client:'main'|'mobile';store:ReminderStore;native?:NativeReminderPort;notify?:(source:ReminderSource)=>Promise<void>;resume?:(refresh:()=>void)=>()=>void}) {
-  const storage=createIndexedDbStorage<ReminderDeliveryLedger>({dbName:`nexus-${options.client}-reminder-delivery-v1`,debounceMs:0})
-  const key='nexus-reminder-delivery-v1'
-  const journal=createRecoveryJournal<ReminderJournalState>({databaseName:`nexus-${options.client}-reminder-command-journal-v1`,markerKey:`nx-${options.client}-reminder-command-pending-v1`,prepare:prepareReminderJournal})
+export function createBrowserReminderController(options:{client:'main'|'mobile';store:ReminderStore;storageKey?:(key:string)=>string;native?:NativeReminderPort;notify?:(source:ReminderSource)=>Promise<void>;resume?:(refresh:()=>void)=>()=>void}) {
+  const scopeKey = options.storageKey ?? (key => key)
+  const storage=createIndexedDbStorage<ReminderDeliveryLedger>({dbName:scopeKey(`nexus-${options.client}-reminder-delivery-v1`),debounceMs:0})
+  const key=scopeKey('nexus-reminder-delivery-v1')
+  const ownerLock = scopeKey(`nexus-${options.client}-reminder-owner-v1`)
+  const journal=createRecoveryJournal<ReminderJournalState>({databaseName:scopeKey(`nexus-${options.client}-reminder-command-journal-v1`),markerKey:scopeKey(`nx-${options.client}-reminder-command-pending-v1`),prepare:prepareReminderJournal})
   const runtime=createReminderRuntime({
     hydrate:()=>awaitHydration([options.store]),sources:()=>options.store.getState().reminders,
     replaceSource:source=>options.store.setState({reminders:options.store.getState().reminders.map(item=>item.id===source.id?source:item)}),
@@ -51,7 +53,7 @@ export function createBrowserReminderController(options:{client:'main'|'mobile';
   // owner. They load/recover without a delivery tick and never transfer an OS ID.
   const exclusive=async<T,>(work:()=>Promise<T>):Promise<T>=>{
     if(owner || !navigator.locks)return work()
-    return navigator.locks.request(`nexus-${options.client}-reminder-owner-v1`,{ifAvailable:true},async lock=>{
+    return navigator.locks.request(ownerLock,{ifAvailable:true},async lock=>{
       if(!lock)throw new Error('Another window owns reminder delivery; close it before replacing occurrence state')
       return work()
     })
@@ -81,7 +83,7 @@ export function createBrowserReminderController(options:{client:'main'|'mobile';
     if(++attachments===1) {
       if(navigator.locks) {
         const abort=new AbortController();cancelElection=()=>abort.abort()
-        void navigator.locks.request(`nexus-${options.client}-reminder-owner-v1`,{signal:abort.signal},async()=>{
+        void navigator.locks.request(ownerLock,{signal:abort.signal},async()=>{
           if(!attachments)return
           becomeOwner()
           await new Promise<void>(resolve=>{release=resolve})

@@ -3,6 +3,7 @@ import { createWithEqualityFn as create } from 'zustand/traditional'
 import { persist } from 'zustand/middleware'
 import { genId } from '../lib/utils'
 import { createIndexedDbStorage } from './persistence/indexedDbStorage'
+import { usesLocalWorkspace, workspaceStorageKey } from '../app/workspaceScope'
 import { NEXUS_README_GUIDE_VERSION, createInitialAppData } from './appStoreInitialData'
 
 /* ============================================================
@@ -172,7 +173,11 @@ interface Store {
 ============================================================ */
 
 const now = () => new Date().toISOString()
-const INITIAL_APP_DATA = createInitialAppData(now)
+const INITIAL_APP_DATA = usesLocalWorkspace() ? createInitialAppData(now) : {
+  notes: [] as Note[], openNoteIds: [] as string[], activeNoteId: null,
+  codes: [] as CodeFile[], openCodeIds: [] as string[], activeCodeId: null,
+  tasks: [] as Task[], reminders: [] as Reminder[],
+}
 const WELCOME_GUIDE_NOTE = INITIAL_APP_DATA.notes.find(note => note.id === 'welcome-v6-release')
 const LEGACY_WELCOME_NOTE_IDS = new Set(['welcome', 'welcome-v6', 'welcome-v6-release'])
 const SEED_README_NOTES_BY_ID = new Map(INITIAL_APP_DATA.notes.map(note => [note.id, note]))
@@ -586,9 +591,9 @@ export const useApp = create<Store>()(
         get().codes.some(c => c.dirty)
     }),
     {
-      name: 'nx-app-v3',
+      name: workspaceStorageKey('nx-app-v3'),
       storage: createIndexedDbStorage<Store>({
-        dbName: 'nexus-main-state-v1',
+        dbName: workspaceStorageKey('nexus-main-state-v1'),
         storeName: 'persist',
         debounceMs: 3_600,
         idleTimeoutMs: 1_800,

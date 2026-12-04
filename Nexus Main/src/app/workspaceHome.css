@@ -1,0 +1,276 @@
+.nx-workspace-home,
+.nx-workspace-home-failed {
+  --home-bg: #11151e;
+  --home-panel: #181e2a;
+  --home-control: #222b3a;
+  --home-hover: #293549;
+  --home-text: #f0f3f9;
+  --home-muted: #aab8ca;
+  --home-line: #343f52;
+  --home-accent: #8ed3ff;
+  --home-on-accent: #102538;
+  --home-error: #ffb0aa;
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--home-bg);
+  color: var(--home-text);
+}
+
+@media (prefers-color-scheme: light) {
+  .nx-workspace-home,
+  .nx-workspace-home-failed {
+    --home-bg: #f5f7fb;
+    --home-panel: #fff;
+    --home-control: #f0f4fa;
+    --home-hover: #e6eefb;
+    --home-text: #172436;
+    --home-muted: #495b72;
+    --home-line: #cbd6e6;
+    --home-accent: #16598b;
+    --home-on-accent: #fff;
+    --home-error: #99352e;
+    color-scheme: light;
+  }
+}
+
+.nx-workspace-home {
+  box-sizing: border-box;
+  height: 100dvh;
+  overflow: auto;
+}
+
+.nx-workspace-home-chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 45px;
+  padding-inline: 16px 5px;
+  border-bottom: 1px solid var(--home-line);
+  background: var(--home-panel);
+  -webkit-app-region: drag;
+}
+
+.nx-workspace-home-brand, .nx-workspace-home-window {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.nx-workspace-home-brand > svg { color: var(--home-accent); }
+.nx-workspace-home-window { gap: 2px; -webkit-app-region: no-drag; }
+.nx-workspace-home-window > button {
+  display: grid;
+  width: 38px;
+  height: 36px;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.nx-workspace-home-window > button:hover { background: var(--home-hover); }
+
+.nx-workspace-home-main {
+  width: min(100% - 40px, 920px);
+  margin-inline: auto;
+  padding-block: clamp(36px, 9vh, 105px) 40px;
+}
+
+.nx-workspace-home-main > h1 {
+  margin: 0 0 28px;
+  font-size: clamp(33px, 5vw, 48px);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -.035em;
+}
+
+.nx-workspace-home-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 290px) minmax(0, 1fr);
+  gap: clamp(22px, 5vw, 56px);
+  align-items: start;
+}
+
+.nx-workspace-home-actions, .nx-workspace-home-actions form {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+
+.nx-workspace-home-actions > button, .nx-workspace-home-actions form button,
+.nx-workspace-home-failed > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--home-line);
+  border-radius: 8px;
+  background: var(--home-control);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.nx-workspace-home-actions button:hover:not(:disabled),
+.nx-workspace-home-failed > button:hover { background: var(--home-hover); }
+.nx-workspace-home-actions button.nx-workspace-home-primary {
+  border-color: var(--home-accent);
+  background: var(--home-accent);
+  color: var(--home-on-accent);
+}
+.nx-workspace-home-actions button.nx-workspace-home-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--home-accent), var(--home-on-accent) 9%);
+}
+.nx-workspace-home button:disabled { opacity: .63; cursor: default; }
+.nx-workspace-home :is(button, input):focus-visible,
+.nx-workspace-home-failed > button:focus-visible { outline: 2px solid var(--home-accent); outline-offset: 3px; }
+.nx-workspace-home-actions p { margin: 4px 0 0; color: var(--home-muted); font-size: 13px; overflow-wrap: anywhere; }
+.nx-workspace-home-actions .nx-workspace-home-error { color: var(--home-error); }
+.nx-workspace-home-actions .nx-workspace-home-status { color: var(--home-accent); }
+
+.nx-workspace-home-actions h2,
+.nx-workspace-home-library h2 {
+  margin: 0 0 9px;
+  font-size: 15px;
+  font-weight: 650;
+}
+.nx-workspace-home-actions label { font-size: 13px; color: var(--home-muted); }
+.nx-workspace-home-actions input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 11px;
+  border: 1px solid var(--home-line);
+  border-radius: 8px;
+  background: var(--home-panel);
+  color: var(--home-text);
+  font: inherit;
+}
+.nx-workspace-home-form-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
+.nx-workspace-home-directory { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.nx-workspace-home-directory span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--home-muted); font-size: 12px; }
+.nx-workspace-home-directory > button { flex: none; min-height: 32px !important; height: 32px; padding: 4px 7px !important; }
+
+.nx-workspace-home-library h2 { margin-bottom: 12px; }
+.nx-workspace-home-library ul {
+  display: grid;
+  margin: 0;
+  padding: 3px;
+  list-style: none;
+  background: var(--home-panel);
+  border: 1px solid var(--home-line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.nx-workspace-home-library li + li { border-top: 1px solid var(--home-line); }
+.nx-workspace-home-library li > button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nx-workspace-home-library li > button:hover:not(:disabled) { background: var(--home-hover); }
+.nx-workspace-home-library li > button:focus-visible { outline-offset: -2px; }
+.nx-workspace-home-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  border-radius: 8px;
+  background: var(--home-control);
+  color: var(--home-accent);
+}
+.nx-workspace-home-row-text { min-width: 0; flex: 1; display: grid; gap: 3px; }
+.nx-workspace-home-row-text strong { overflow-wrap: anywhere; line-height: 1.3; font-size: 15px; font-weight: 650; }
+.nx-workspace-home-row-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--home-muted); }
+.nx-workspace-home-library time { flex: none; font-size: 12px; color: var(--home-muted); }
+.nx-workspace-home-library li > button > svg { flex: none; color: var(--home-muted); }
+
+.nx-workspace-home-failed { min-height: 100dvh; padding: clamp(18px, 6vw, 70px); }
+.nx-workspace-home-failed h1 { font-size: 23px; font-weight: 650; }
+.nx-workspace-home-failed p { color: var(--home-muted); margin-block: 8px 18px; }
+.nx-workspace-session-error {
+  position: fixed;
+  z-index: 1000;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  color: #fff;
+  background: #80332d;
+}
+.nx-workspace-session-home {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid #485d78;
+  border-radius: 7px;
+  background: #182637;
+  color: #ebf4ff;
+  font-size: 13px;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.nx-workspace-session-home:focus-visible { outline: 2px solid #8ed3ff; outline-offset: 3px; }
+#root:has(.nx-titlebar-workspace) > .nx-workspace-session-home { display: none; }
+.nx-workspace-session-error-action {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.nx-titlebar-workspace {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  max-width: min(38vw, 280px);
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.nx-titlebar-workspace > svg { flex: none; }
+.nx-titlebar-workspace > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-titlebar-workspace:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.nx-titlebar-workspace:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+
+@media (max-width: 680px) {
+  .nx-workspace-home-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 410px) {
+  .nx-workspace-home-main { width: calc(100% - 26px); }
+  .nx-workspace-home-library time { display: none; }
+}

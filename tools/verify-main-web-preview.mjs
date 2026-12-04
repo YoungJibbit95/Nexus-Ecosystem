@@ -53,6 +53,11 @@ for (const viewName of VIEW_SOURCES) {
 
 const initialKeys = collectGraphKeys(entryKey, false)
 const initialFiles = collectJavaScriptFiles(initialKeys)
+const sessionKey = 'src/app/WorkspaceSession.tsx'
+assert.equal(manifest[sessionKey]?.isDynamicEntry, true, 'Workspace data must be loaded through the workspace session')
+assert(isReachableDynamicImport(entryKey, sessionKey), 'The start screen must be able to open a workspace session')
+assert.deepEqual(initialFiles.filter(file => /(?:WorkspaceSession|appStore|canvasStore|planningStore|workspaceRestore)-/i.test(file)), [],
+  'Persisted workspace data must stay outside the initial bundle')
 const forbiddenInitial = initialFiles.filter((file) =>
   /(?:CodeView|monaco|typescript|ts\.worker)/i.test(file),
 )

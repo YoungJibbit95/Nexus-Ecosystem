@@ -1,6 +1,7 @@
 import { createRecoveryJournal } from '@nexus/core/storage/recoveryJournal'
 import { parseWorkspaceBackupSnapshot, type WorkspaceBackupSnapshot } from './workspaceBackup'
 import { prepareReminderLedger, type ReminderDeliveryLedger } from '@nexus/core/reminders/reminderDomain'
+import { workspaceStorageKey } from './workspaceScope'
 
 export type WorkspaceRecoverySnapshot = {
   format: 'nexus-main-workspace-recovery'; version: 2; snapshot: WorkspaceBackupSnapshot; reminderLedger?: ReminderDeliveryLedger
@@ -17,7 +18,7 @@ export function prepareWorkspaceRecovery(value: unknown): WorkspaceRecoverySnaps
   }
 }
 const journal = createRecoveryJournal<WorkspaceRecoverySnapshot>({
-  databaseName: 'nexus-workspace-recovery-v1', markerKey: 'nx-workspace-restore-pending-v1',
+  databaseName: workspaceStorageKey('nexus-workspace-recovery-v1'), markerKey: workspaceStorageKey('nx-workspace-restore-pending-v1'),
   prepare: prepareWorkspaceRecovery,
 })
 export const hasPendingWorkspaceRestore = journal.hasPending

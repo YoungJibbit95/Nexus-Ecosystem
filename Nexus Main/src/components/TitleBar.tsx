@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useContext, useState } from "react";
 import {
   Minus,
   Maximize2,
@@ -8,8 +8,10 @@ import {
   Activity,
   Cloud,
   LogOut,
+  LayoutGrid,
 } from "lucide-react";
 import { useTheme } from "../store/themeStore";
+import { WorkspaceSessionContext } from "../app/WorkspaceSessionContext";
 
 export function TitleBar({
   showDiagnosticsButton = false,
@@ -27,6 +29,7 @@ export function TitleBar({
   onLogout?: () => void;
 }) {
   const t = useTheme();
+  const workspace = useContext(WorkspaceSessionContext);
   const [hovered, setHovered] = useState<string | null>(null);
   const isDark = t.mode === "dark";
   const showDiagnostics = Boolean(showDiagnosticsButton && onOpenDiagnostics);
@@ -149,7 +152,7 @@ export function TitleBar({
           letterSpacing: "0.1em",
           textTransform: "uppercase",
           opacity: 0.68,
-          pointerEvents: "none",
+          pointerEvents: workspace ? "auto" : "none",
           zIndex: 2,
         }}
       >
@@ -162,7 +165,12 @@ export function TitleBar({
             boxShadow: `0 0 8px ${t.accent}80`,
           }}
         />
-        Nexus Workspace
+        {workspace ? (
+          <button type="button" className="nx-titlebar-workspace" title="Workspace wechseln"
+            aria-label={workspace.name + " · Workspace wechseln"} onClick={workspace.returnHome}>
+            <LayoutGrid size={14} aria-hidden="true" /> <span>{workspace.name}</span>
+          </button>
+        ) : "Nexus Workspace"}
       </div>
 
       <div

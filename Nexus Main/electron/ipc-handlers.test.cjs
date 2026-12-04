@@ -129,10 +129,43 @@ test('native picker grants only a canonical selected root for this session', asy
   assert.equal((await fixture.call('fs:read', file)).data, 'existing workspace');
   assert.equal((await fixture.call('fs:readDir', outsideRoot)).ok, true);
   const child = path.join(outsideRoot, 'new', 'nested.txt');
-  assert.equal((await fixture.call('fs:write', child, 'snapshot')).ok, true);
+  assert.equal((await fixture.call('fs:read', child)).code, 'ENOENT');
+  assert.equal((await fixture.call('fs:write', child, 'snapshot', true)).ok, true);
+  assert.equal((await fixture.call('fs:write', child, 'new workspace', true)).code, 'EEXIST');
   assert.equal(fs.readFileSync(child, 'utf8'), 'snapshot');
+  assert.equal((await fixture.call('fs:write', child, 'explicit export')).ok, true);
+  assert.equal(fs.readFileSync(child, 'utf8'), 'explicit export');
   assert.equal((await fixture.call('fs:write', path.join(allowedRoot, 'denied.txt'), 'denied')).ok, false);
   assert.equal((await nativeFixture().call('fs:read', file)).code, 'WORKSPACE_ACCESS_REQUIRED');
+});
+
+test('active workspace writes stay in its folder and preserve newer file revisions', async () => {
+  const first = path.join(allowedRoot, 'first-workspace');
+  const other = path.join(outsideRoot, 'other-workspace');
+  fs.mkdirSync(first, { recursive: true });
+  fs.mkdirSync(other, { recursive: true });
+  let selected = first;
+  const fixture = nativeFixture('', async () => ({ canceled: false, filePaths: [selected] }));
+  await fixture.call('fs:pickDirectory');
+  selected = other;
+  await fixture.call('fs:pickDirectory');
+  assert.equal((await fixture.call('fs:activateWorkspace', first)).ok, true);
+  assert.equal((await fixture.call('fs:activateWorkspace', other)).ok, false);
+  const outside = path.join(other, 'runtime.json');
+  assert.equal((await fixture.call('fs:writeWorkspaceFile', outside, 'outside', null)).code, 'WORKSPACE_ACCESS_REQUIRED');
+  assert.equal((await fixture.call('fs:readDir', other)).code, 'WORKSPACE_ACCESS_REQUIRED');
+  const file = path.join(first, 'state', 'runtime.json');
+  const created = await fixture.call('fs:writeWorkspaceFile', file, 'first', null);
+  assert.equal(created.ok, true);
+  assert.equal((await fixture.call('fs:read', file)).revision, created.revision);
+  const saved = await fixture.call('fs:writeWorkspaceFile', file, 'second', created.revision);
+  assert.equal(saved.ok, true);
+  fs.writeFileSync(file, 'external change');
+  const conflict = await fixture.call('fs:writeWorkspaceFile', file, 'stale edit', saved.revision);
+  assert.equal(conflict.code, 'WORKSPACE_CONFLICT');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'external change');
+  await fixture.call('fs:releaseWorkspace');
+  assert.equal((await fixture.call('fs:read', file)).code, 'WORKSPACE_ACCESS_REQUIRED');
 });
 
 test('missing administrator roots and stale picker owners cannot grant access', async () => {
