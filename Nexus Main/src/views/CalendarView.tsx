@@ -204,11 +204,8 @@ const formatDayTitle = (date: Date) =>
 const formatTime = (date: Date) =>
   date.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 
-const formatHour = (hour: number) =>
-  new Date(2026, 0, 1, hour, 0, 0).toLocaleTimeString("de-DE", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+const hourFormatter = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" });
+const hourLabels = HOUR_MARKS.map((hour) => hourFormatter.format(new Date(2026, 0, 1, hour)));
 
 const combineDateAndTime = (dateKey: string, timeValue: string) => {
   const [year, month, day] = dateKey.split("-").map(Number);
@@ -674,7 +671,7 @@ const CalendarTimelineSlot = ({
         .filter(Boolean)
         .join(" ")}
       onClick={() => onSelect(dateKey)}
-      aria-label={`${formatHour(hour)}, ${items.length} Eintraege`}
+      aria-label={`${hourLabels[hour]}, ${items.length} Eintraege`}
     >
       <div className="nx-calendar-hour-slot-items">
         {visibleItems.map((item) => (
@@ -711,7 +708,14 @@ const CalendarTimeline = ({
   onDropItem: CalendarDropHandler;
 }) => {
   const columnCount = days.length;
-  const daysKey = days.map(toDateKey).join("|");
+  const columns = useMemo(() => days.map((day) => {
+    const dateKey = toDateKey(day);
+    const items = itemsByDate.get(dateKey) || [];
+    const hours: CalendarItem[][] = Array.from({ length: 24 }, () => []);
+    for (const item of items) hours[item.date.getHours()].push(item);
+    return { day, dateKey, items, hours };
+  }), [days, itemsByDate]);
+  const daysKey = columns.map(({ dateKey }) => dateKey).join("|");
   const timelineBodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -732,9 +736,7 @@ const CalendarTimeline = ({
           className="nx-calendar-timeline-days"
           style={{ "--nx-calendar-days": columnCount } as React.CSSProperties}
         >
-          {days.map((day) => {
-            const dateKey = toDateKey(day);
-            const dayItems = itemsByDate.get(dateKey) || [];
+          {columns.map(({ day, dateKey, items: dayItems }) => {
             const dayCounts = countItemsByType(dayItems);
             return (
               <button
@@ -769,7 +771,7 @@ const CalendarTimeline = ({
         <div className="nx-calendar-time-gutter" aria-hidden="true">
           {HOUR_MARKS.map((hour) => (
             <div key={hour} className="nx-calendar-time-label">
-              {formatHour(hour)}
+              {hourLabels[hour]}
             </div>
           ))}
         </div>
@@ -778,26 +780,20 @@ const CalendarTimeline = ({
           style={{ "--nx-calendar-days": columnCount } as React.CSSProperties}
         >
           {HOUR_MARKS.flatMap((hour) =>
-            days.map((day) => {
-              const dateKey = toDateKey(day);
-              const hourItems = (itemsByDate.get(dateKey) || []).filter(
-                (item) => item.date.getHours() === hour,
-              );
-              return (
-                <CalendarTimelineSlot
-                  key={`${dateKey}-${hour}`}
-                  dateKey={dateKey}
-                  hour={hour}
-                  items={hourItems}
-                  density={density}
-                  mode={mode}
-                  selected={dateKey === selectedDateKey}
-                  today={dateKey === todayKey}
-                  onSelect={onSelect}
-                  onDropItem={onDropItem}
-                />
-              );
-            }),
+            columns.map(({ dateKey, hours }, columnIndex) => (
+              <CalendarTimelineSlot
+                key={`${columnIndex}-${hour}`}
+                dateKey={dateKey}
+                hour={hour}
+                items={hours[hour]}
+                density={density}
+                mode={mode}
+                selected={dateKey === selectedDateKey}
+                today={dateKey === todayKey}
+                onSelect={onSelect}
+                onDropItem={onDropItem}
+              />
+            )),
           )}
         </div>
       </div>
@@ -884,9 +880,10 @@ export function CalendarView({
   );
   const itemsByDate = useMemo(() => groupByDateKey(filteredItems), [filteredItems]);
   const monthDays = useMemo(() => getMonthDays(viewMonth), [viewMonth]);
-  const selectedDate = fromDateKey(selectedDateKey);
-  const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDateKey]);
-  const timelineDays = calendarMode === "day" ? [selectedDate] : weekDays;
+  const selectedDate = useMemo(() => fromDateKey(selectedDateKey), [selectedDateKey]);
+  const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
+  const dayColumn = useMemo(() => [selectedDate], [selectedDate]);
+  const timelineDays = calendarMode === "day" ? dayColumn : weekDays;
   const periodTitle = useMemo(() => {
     if (calendarMode === "day" || calendarMode === "agenda") return formatDayTitle(selectedDate);
     if (calendarMode === "week") return formatWeekTitle(weekDays);
@@ -1513,7 +1510,7 @@ export function CalendarView({
             </div>
           </form>
   );
-  const calendarContent = (
+  const renderCalendarContent = () => (
       <div
         className={`nx-calendar-view nx-release-view nx-calendar-density-${density} nx-calendar-mode-${calendarMode}`}
         style={
@@ -1901,7 +1898,7 @@ export function CalendarView({
       </div>
     </DndProvider>
   );
-  return <DndProvider backend={HTML5Backend}>{navigationMessage && <p role="alert">{navigationMessage}</p>}{calendarContent}</DndProvider>;
+  return <DndProvider backend={HTML5Backend}>{navigationMessage && <p role="alert">{navigationMessage}</p>}{renderCalendarContent()}</DndProvider>;
 }
 
 export default CalendarView;
