@@ -17,7 +17,7 @@ import { useDashboardLayoutEditing } from "./dashboard/useDashboardLayoutEditing
 import { useDashboardDerivedData } from "./dashboard/useDashboardDerivedData";
 import "./dashboard/dashboard.css";
 
-export function DashboardView({ setView }: { setView?: (v: string) => void }) {
+export function DashboardView({ setView, prefetch }: { setView?: (v: string) => void; prefetch?: (view: 'calendar' | 'flux') => void }) {
   const t = useTheme();
   const active = useActiveViewCommandScope();
   const {
@@ -154,7 +154,7 @@ export function DashboardView({ setView }: { setView?: (v: string) => void }) {
           margin: "0 auto",
         }}
       >
-        <DashboardOverview navigate={setView} editLayout={editLayout} onEditLayout={() => setEditLayout(value => !value)} />
+        <DashboardOverview prefetch={prefetch} navigate={setView} editLayout={editLayout} onEditLayout={() => setEditLayout(value => !value)} />
         {widgetContentBuildError && <div role="alert"><p>Widgets konnten nicht vollständig angezeigt werden.</p><button type="button" onClick={resetLayout}>Widget-Layout zurücksetzen</button></div>}
 
         <DashboardWidgetGridSection

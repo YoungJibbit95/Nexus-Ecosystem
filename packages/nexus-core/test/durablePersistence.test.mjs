@@ -89,6 +89,21 @@ function browserFixture(seed = {}) {
   return { data, quota: on => { quota = on }, restore: () => { globalThis.window = oldWindow; globalThis.document = oldDocument } }
 }
 
+test('a current snapshot or tombstone needs only one local storage read', () => {
+  const key = snapshotKey('app')
+  const f = browserFixture()
+  const store = createStoreManagerStorage({ segmentStateKeys: ['notes', 'tasks'] })
+  try {
+    const reads = []
+    window.localStorage.getItem = name => { reads.push(name); return f.data.get(name) ?? null }
+    for (const snapshot of [value('new'), null]) {
+      f.data.set(key, encodeSnapshot(snapshot))
+      assert.deepEqual(store.getItem('app'), snapshot)
+      assert.deepEqual(reads.splice(0), [key])
+    }
+  } finally { store.dispose(); f.restore() }
+})
+
 test('an IndexedDB failure replays the current write to fallback without deleting legacy state', async () => {
   const f = browserFixture({ app: JSON.stringify(value('old')) })
   const store = createIndexedDbStorage({ dbName: 'test', debounceMs: 60000 })
