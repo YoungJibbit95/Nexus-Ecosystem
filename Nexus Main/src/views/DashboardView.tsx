@@ -109,39 +109,25 @@ export function DashboardView({ setView, prefetch }: { setView?: (v: string) => 
   const widgetEntryDelayMs = contentMotion.allowStagger ? 24 : 12;
   const contentFramerEase = contentMotion.timings.framerEase;
 
+  const visible = useMemo(() => new Set(visibleWidgets.map(widget => widget.id)), [visibleWidgets]);
   const {
     doneTasks, pendingTasks, overdueReminders, pinnedNotes, recentActivity,
     noteSpark, taskSpark, recentNotes, urgentReminders, tasksByStatus, actIcon, actColor,
-  } = useDashboardDerivedData({ notes, tasks, reminders, activities, accent: t.accent, accent2: t.accent2 });
-  let widgetContent: Partial<Record<string, React.ReactNode>> = {};
-  let widgetContentBuildError: string | null = null;
-  try {
-    widgetContent = buildDashboardWidgetContent({
-      theme: t,
-      setView,
-      notes,
-      tasks,
-      reminders,
-      codes,
-      recentNotes,
-      urgentReminders,
-      recentActivity,
-      noteSpark,
-      taskSpark,
-      pinnedNotes,
-      doneTasks,
-      pendingTasks,
-      overdueReminders,
-      tasksByStatus,
-      actIcon,
-      actColor,
-      accentRgb: rgb,
-    });
-  } catch (error) {
-    widgetContentBuildError =
-      error instanceof Error ? error.message : String(error || "unknown");
-    console.error("[Dashboard] widget content render failed", error);
-  }
+  } = useDashboardDerivedData({ notes, tasks, reminders, activities, visible, accent: t.accent, accent2: t.accent2 });
+  const { widgetContent, widgetContentBuildError } = useMemo(() => {
+    try {
+      const widgetContent = buildDashboardWidgetContent({
+        visible, theme: t, setView, notes, tasks, reminders, codes, recentNotes, urgentReminders,
+        recentActivity, noteSpark, taskSpark, pinnedNotes, doneTasks, pendingTasks, overdueReminders,
+        tasksByStatus, actIcon, actColor, accentRgb: rgb,
+      });
+      return { widgetContent, widgetContentBuildError: null };
+    } catch (error) {
+      console.error("[Dashboard] widget content render failed", error);
+      return { widgetContent: {}, widgetContentBuildError: error instanceof Error ? error.message : String(error || "unknown") };
+    }
+  }, [visible, t, setView, notes, tasks, reminders, codes, recentNotes, urgentReminders, recentActivity,
+    noteSpark, taskSpark, pinnedNotes, doneTasks, pendingTasks, overdueReminders, tasksByStatus, actIcon, actColor, rgb]);
 
   return (
     <div

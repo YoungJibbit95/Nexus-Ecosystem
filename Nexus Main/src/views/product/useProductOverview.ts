@@ -16,12 +16,15 @@ export function useProductOverview() {
   const storageError = useSyncExternalStore(persistenceRegistry.subscribe, hasStorageError)
   const [clock, setClock] = useState(() => ({ now: new Date().toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }))
   const [ready, setReady] = useState(false), [loadError, setLoadError] = useState('')
-  const retry = useCallback(async () => {
+  const load = useCallback(async () => {
     setLoadError('')
-    setClock(value => ({ ...value }))
     try { await planningCommands.ready(); setReady(true) } catch { setLoadError('Deine Übersicht konnte nicht vollständig geladen werden.') }
   }, [])
-  useEffect(() => { void retry() }, [retry])
+  const retry = useCallback(() => {
+    setClock(value => ({ ...value }))
+    return load()
+  }, [load])
+  useEffect(() => { if (active) void load() }, [active, load])
   useEffect(() => {
     if (!active || operation.kind !== 'idle') return
     const refresh = () => { if (document.visibilityState !== 'hidden') setClock({ now: new Date().toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }) }
@@ -30,6 +33,8 @@ export function useProductOverview() {
     window.addEventListener('focus', refresh); document.addEventListener('visibilitychange', refresh)
     return () => { clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh) }
   }, [active, operation.kind])
-  const projection = useMemo(() => readProductAttention({ tasks: tasks as unknown as TaskRecord[], reminders, planning, ...clock }), [tasks, reminders, planning, clock])
+  const projection = useMemo(() => ready && active
+    ? readProductAttention({ tasks: tasks as unknown as TaskRecord[], reminders, planning, ...clock })
+    : { overview: null, error: '' }, [ready, active, tasks, reminders, planning, clock])
   return { overview: projection.overview, ready, error: projection.error || loadError || error, storageError, operation, retry }
 }

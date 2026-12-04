@@ -7,17 +7,16 @@ import React, {
   lazy,
   Suspense,
   useDeferredValue,
+  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { canHandleViewKeyboardEvent, isEditableShortcutTarget, useActiveViewCommandScope } from "../app/ViewCommandScope";
 import "./notes/NotesViewPolish.css";
 import {
   Plus,
-  Trash2,
   Settings,
   Save,
   Copy,
-  Pin,
   X,
   RotateCcw,
   Search,
@@ -74,8 +73,9 @@ import {
   NexusInlineCode,
   type NotesMagicPlanningActions,
 } from "./notes/NotesMagicRenderers";
+import { NotesListRows } from "./notes/NotesListRows";
 import { useNotesAnalysis } from "./notes/useNotesAnalysis";
-import { useNotesDraftState } from "./notes/useNotesDraftState";
+import { useNotesDraftSession } from "./notes/useNotesDraftState";
 import {
   useNotesEmojiPicker,
   type NotesEmojiCategoryId,
@@ -133,6 +133,13 @@ const resolveReminderDatetime = (value: string) => {
   if (parsed && !Number.isNaN(parsed.getTime())) return parsed.toISOString();
   return new Date(Date.now() + 60 * 60 * 1000).toISOString();
 };
+function NoteTextArea({ draftText, ...props }: React.ComponentPropsWithRef<"textarea"> & {
+  draftText: ReturnType<typeof useNotesDraftSession>["draftText"];
+}) {
+  const value = useSyncExternalStore(draftText.subscribe, draftText.getState, draftText.getInitialState);
+  return <textarea {...props} value={value} />;
+}
+
 export function NotesView({ setView }: { setView?: (view: string) => void } = {}) {
   const activeCommandScope = useActiveViewCommandScope();
   const {
@@ -261,7 +268,8 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
     if (focusMode) setMobileSidebarOpen(false);
   }, [focusMode]);
   const {
-    draftContent,
+    draftText,
+    previewContent,
     draftContentRef,
     draftDirty,
     deferredDraftContent,
@@ -271,7 +279,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
     lastSavedAt,
     markSavedNow,
     saveActiveNow,
-  } = useNotesDraftState({
+  } = useNotesDraftSession({
     active,
     autosave: t.editor.autosave,
     autosaveInterval: t.editor.autosaveInterval,
@@ -413,7 +421,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
 
   useEffect(() => {
     syncLineNumberScroll();
-  }, [draftContent, syncLineNumberScroll]);
+  }, [previewContent, syncLineNumberScroll]);
 
   const saveAsFile = () => {
     if (!active) return;
@@ -684,11 +692,16 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
         readMins: 1,
       };
 
+  const selectListNote = useCallback((id: string) => {
+    setNote(id);
+    setMobileSidebarOpen(false);
+  }, [setNote]);
+
   const searchRanked = useMemo(
     () =>
-      rankNotesForQuery(notes, deferredSearchQuery, 320).map(
+      deferredSearchQuery ? rankNotesForQuery(notes, deferredSearchQuery, 320).map(
         (entry) => entry.note,
-      ),
+      ) : [],
     [notes, deferredSearchQuery],
   );
 
@@ -709,8 +722,8 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
 
   const knowledgeGraph = useMemo(() => buildNoteKnowledgeGraph(notes), [notes]);
   const activeHeadings = useMemo(
-    () => extractHeadings(draftContent, 4),
-    [draftContent],
+    () => extractHeadings(previewContent, 4),
+    [previewContent],
   );
   const activeIncoming = useMemo(
     () => (active ? knowledgeGraph.incomingByNoteId.get(active.id) || [] : []),
@@ -735,8 +748,8 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
     [knowledgeGraph, active?.id],
   );
   const quickSwitchResults = useMemo(
-    () => rankNotesForQuery(notes, deferredQuickSwitchQuery, 12),
-    [notes, deferredQuickSwitchQuery],
+    () => showQuickSwitch ? rankNotesForQuery(notes, deferredQuickSwitchQuery, 12) : [],
+    [showQuickSwitch, notes, deferredQuickSwitchQuery],
   );
   const { activeEmojiGroup, emojiGroups, emojiResults } = useNotesEmojiPicker(
     emojiCategory,
@@ -1706,160 +1719,8 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
               minHeight: 0,
             }}
           >
-            {filteredNotes.map((n) => (
-              <div
-                key={n.id}
-                onClick={() => {
-                  setNote(n.id);
-                  setMobileSidebarOpen(false);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter" && event.key !== " ") return;
-                  event.preventDefault();
-                  setNote(n.id);
-                  setMobileSidebarOpen(false);
-                }}
-                role="button"
-                tabIndex={0}
-                className="group nx-surface-row nx-notes-list-row"
-                data-active={n.id === activeNoteId ? "true" : "false"}
-                style={{
-                  padding: "13px 14px",
-                  borderRadius: 14,
-                  cursor: "pointer",
-                  marginBottom: 9,
-                  background:
-                    n.id === activeNoteId
-                      ? "rgba(255,255,255,0.1)"
-                      : "transparent",
-                  borderLeft: `2px solid ${n.id === activeNoteId ? t.accent : "transparent"}`,
-                  position: "relative",
-                  ["--nx-row-hover-bg" as any]: "rgba(255,255,255,0.05)",
-                }}
-              >
-                <div
-                  className="nx-notes-list-excerpt"
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    fontSize: 13,
-                    fontWeight: 650,
-                  }}
-                >
-                  <span
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 6,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                      flex: 1,
-                    }}
-                  >
-                    {n.dirty && (
-                      <span
-                        style={{ color: t.accent, fontSize: 7, flexShrink: 0 }}
-                      >
-                        ●
-                      </span>
-                    )}
-                    {n.title}
-                  </span>
-                  {n.pinned && (
-                    <Pin size={9} style={{ color: "#FFCC00", flexShrink: 0 }} />
-                  )}
-                </div>
-                <div
-                  style={{
-                    fontSize: 11,
-                    opacity: 0.54,
-                    marginTop: 6,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {n.content.replace(/[#*`]/g, "").slice(0, 64)}…
-                </div>
-                {n.tags.length > 0 && (
-                  <div
-                    className="nx-notes-list-tags"
-                    style={{
-                      display: "flex",
-                      gap: 5,
-                      marginTop: 8,
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    {n.tags.slice(0, 3).map((tag) => (
-                      <span
-                        key={tag}
-                        style={{
-                          fontSize: 9.5,
-                          padding: "2px 7px",
-                          borderRadius: 10,
-                          background: `rgba(${rgb},0.12)`,
-                          color: t.accent,
-                        }}
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                <div
-                  style={{
-                    position: "absolute",
-                    right: 6,
-                    top: 6,
-                    display: "flex",
-                    gap: 2,
-                    opacity: 0,
-                    transition: "opacity 0.15s",
-                  }}
-                  className="group-hover:opacity-100"
-                >
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      updateNote(n.id, { pinned: !n.pinned });
-                    }}
-                    className="nx-interactive nx-bounce-target"
-                    style={{
-                      padding: 3,
-                      borderRadius: 5,
-                      border: "none",
-                      background: "rgba(255,255,255,0.1)",
-                      display: "flex",
-                    }}
-                  >
-                    <Pin
-                      size={9}
-                      style={{ color: n.pinned ? "#FFCC00" : undefined }}
-                    />
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      delNote(n.id);
-                    }}
-                    className="nx-interactive nx-bounce-target"
-                    style={{
-                      padding: 3,
-                      borderRadius: 5,
-                      border: "none",
-                      background: "rgba(255,69,58,0.15)",
-                      color: "#FF453A",
-                      display: "flex",
-                    }}
-                  >
-                    <Trash2 size={9} />
-                  </button>
-                </div>
-              </div>
-            ))}
+            <NotesListRows notes={filteredNotes} activeId={activeNoteId} onSelect={selectListNote}
+              updateNote={updateNote} delNote={delNote} accent={t.accent} rgb={rgb} />
             {filteredNotes.length === 0 && (
               <div
                 style={{
@@ -2029,7 +1890,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                 <div className="nx-notes-more-actions-menu">
                   <button
                     type="button"
-                    onClick={() => navigator.clipboard.writeText(draftContent)}
+                    onClick={() => navigator.clipboard.writeText(draftText.getState())}
                   >
                     <Copy size={13} /> Inhalt kopieren
                   </button>
@@ -2131,7 +1992,11 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                 {activeHeadings.slice(0, 2).map((heading) => (
                   <InteractiveActionButton
                     key={heading.id}
-                    onClick={() => jumpToHeading(heading.index)}
+                    onClick={() => {
+                      const current = draftText.getState();
+                      const live = current === previewContent ? heading : extractHeadings(current, 4).find(item => item.id === heading.id);
+                      if (live) jumpToHeading(live.index);
+                    }}
                     motionId={`notes-heading-${heading.id}`}
                     areaHint={68}
                     radius={999}
@@ -2822,7 +2687,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                         {lineNumbersText}
                       </pre>
                     </div>
-                    <textarea
+                    <NoteTextArea
                       ref={editorRef}
                       style={{
                         flex: 1,
@@ -2844,14 +2709,14 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                         color: "inherit",
                         border: "none",
                       }}
-                      value={draftContent}
+                      draftText={draftText}
                       onChange={(e) => handleChange(e.target.value)}
                       onKeyDown={handleKeyDown}
                       onScroll={(e) => syncLineNumberScroll(e.currentTarget)}
                     />
                   </div>
                 ) : (
-                  <textarea
+                  <NoteTextArea
                     ref={editorRef}
                     style={{
                       flex: 1,
@@ -2871,7 +2736,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                       color: "inherit",
                       border: "none",
                     }}
-                    value={draftContent}
+                    draftText={draftText}
                     onChange={(e) => handleChange(e.target.value)}
                     onKeyDown={handleKeyDown}
                   />

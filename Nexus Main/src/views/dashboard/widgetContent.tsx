@@ -18,12 +18,12 @@ import {
   Zap,
 } from "lucide-react";
 import { Glass } from "../../components/Glass";
-import { LiquidGlassButton } from "../../components/LiquidGlassButton";
 import { fmtDt, hexToRgb } from "../../lib/utils";
 import type { WidgetId } from "./dashboardLayout";
 import { QuickChip, Sparkline, StatCard } from "./dashboardUi";
 
 type DashboardWidgetContentArgs = {
+  visible: ReadonlySet<WidgetId>;
   theme: any;
   setView?: (viewId: string) => void;
   notes: any[];
@@ -46,6 +46,7 @@ type DashboardWidgetContentArgs = {
 };
 
 export function buildDashboardWidgetContent({
+  visible,
   theme: t,
   setView,
   notes,
@@ -66,40 +67,8 @@ export function buildDashboardWidgetContent({
   actColor,
   accentRgb: rgb,
 }: DashboardWidgetContentArgs): Record<WidgetId, React.ReactNode> {
-  const isLiquidGlass =
-    false;
-  const WidgetActionButton = ({
-    liquidColor,
-    style,
-    children,
-    ...rest
-  }: React.ButtonHTMLAttributes<HTMLButtonElement> & { liquidColor?: string }) => {
-    if (isLiquidGlass) {
-      return (
-        <LiquidGlassButton
-          {...rest}
-          color={liquidColor || t.accent}
-          size="sm"
-          style={{
-            ...(style || {}),
-            background: "transparent",
-            border: "1px solid transparent",
-          }}
-        >
-          {children}
-        </LiquidGlassButton>
-      );
-    }
-
-    return (
-      <button {...rest} style={style}>
-        {children}
-      </button>
-    );
-  };
-
   return {
-    stats: (
+    stats: visible.has("stats") && (
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 12 }}>
         <StatCard
           icon={FileText}
@@ -140,16 +109,15 @@ export function buildDashboardWidgetContent({
         />
       </div>
     ),
-    notes: (
+    notes: visible.has("notes") && (
       <Glass gradient style={{ padding: "16px 18px", height: "100%", background: `linear-gradient(145deg, rgba(${rgb},0.32), rgba(${hexToRgb(t.accent2)},0.2) 58%, rgba(255,255,255,0.03))` }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <FileText size={14} style={{ color: t.accent }} />
             <span style={{ fontSize: 12, fontWeight: 700 }}>Zuletzt bearbeitet</span>
           </div>
-          <WidgetActionButton
+          <button
             onClick={() => setView?.("notes")}
-            liquidColor={t.accent}
             style={{
               background: "none",
               border: "none",
@@ -163,7 +131,7 @@ export function buildDashboardWidgetContent({
             }}
           >
             Alle <ArrowRight size={10} />
-          </WidgetActionButton>
+          </button>
         </div>
         {recentNotes.length === 0 ? (
           <div style={{ opacity: 0.35, fontSize: 12, textAlign: "center", padding: "20px 0" }}>
@@ -172,10 +140,9 @@ export function buildDashboardWidgetContent({
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             {recentNotes.map((note) => (
-              <WidgetActionButton
+              <button
                 key={note.id}
                 onClick={() => setView?.("notes")}
-                liquidColor={t.accent}
                 style={{
                   width: "100%",
                   padding: "9px 10px",
@@ -212,22 +179,21 @@ export function buildDashboardWidgetContent({
                     </span>
                   ) : null}
                 </div>
-              </WidgetActionButton>
+              </button>
             ))}
           </div>
         )}
       </Glass>
     ),
-    reminders: (
+    reminders: visible.has("reminders") && (
       <Glass gradient style={{ padding: "16px 18px", height: "100%", background: "linear-gradient(145deg, rgba(255,159,10,0.28), rgba(255,69,58,0.18) 62%, rgba(255,255,255,0.03))" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <Calendar size={14} style={{ color: "#FF9F0A" }} />
             <span style={{ fontSize: 12, fontWeight: 700 }}>Erinnerungen</span>
           </div>
-          <WidgetActionButton
+          <button
             onClick={() => setView?.("reminders")}
-            liquidColor="#ff9f0a"
             style={{
               background: "none",
               border: "none",
@@ -241,7 +207,7 @@ export function buildDashboardWidgetContent({
             }}
           >
             Alle <ArrowRight size={10} />
-          </WidgetActionButton>
+          </button>
         </div>
         {urgentReminders.length === 0 ? (
           <div style={{ opacity: 0.35, fontSize: 12, textAlign: "center", padding: "20px 0" }}>
@@ -255,10 +221,9 @@ export function buildDashboardWidgetContent({
               const color = isOverdue ? "#FF453A" : "#FF9F0A";
               const rgbR = hexToRgb(color);
               return (
-                <WidgetActionButton
+                <button
                   key={rem.id}
                   onClick={() => setView?.("reminders")}
-                  liquidColor={isOverdue ? "#ff453a" : "#ff9f0a"}
                   style={{
                     width: "100%",
                     padding: "9px 10px",
@@ -294,14 +259,14 @@ export function buildDashboardWidgetContent({
                     {isOverdue ? "Überfällig · " : ""}
                     {fmtDt(rem.snoozeUntil || rem.datetime)}
                   </div>
-                </WidgetActionButton>
+                </button>
               );
             })}
           </div>
         )}
       </Glass>
     ),
-    tasks: (
+    tasks: visible.has("tasks") && (
       <Glass gradient style={{ padding: "16px 18px", background: `linear-gradient(145deg, rgba(${rgb},0.28), rgba(255,159,10,0.2) 62%, rgba(255,255,255,0.03))` }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
           <BarChart3 size={14} style={{ color: "#FF9F0A" }} />
@@ -336,9 +301,8 @@ export function buildDashboardWidgetContent({
                 </div>
               );
             })}
-            <WidgetActionButton
+            <button
               onClick={() => setView?.("tasks")}
-              liquidColor="#ff9f0a"
               style={{
                 marginTop: 6,
                 width: "100%",
@@ -357,12 +321,12 @@ export function buildDashboardWidgetContent({
               }}
             >
               Task Board öffnen <ArrowRight size={11} />
-            </WidgetActionButton>
+            </button>
           </div>
         )}
       </Glass>
     ),
-    activity: (
+    activity: visible.has("activity") && (
       <Glass gradient style={{ padding: "16px 18px", background: `linear-gradient(145deg, rgba(${hexToRgb(t.accent2)},0.3), rgba(${rgb},0.18) 62%, rgba(255,255,255,0.03))` }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
           <Activity size={14} style={{ color: t.accent2 }} />
@@ -425,7 +389,7 @@ export function buildDashboardWidgetContent({
         )}
       </Glass>
     ),
-    quick: (
+    quick: visible.has("quick") && (
       <Glass gradient style={{ padding: "16px 18px", background: `linear-gradient(145deg, rgba(${rgb},0.3), rgba(${hexToRgb(t.accent2)},0.18) 62%, rgba(255,255,255,0.03))` }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -442,7 +406,7 @@ export function buildDashboardWidgetContent({
         </div>
       </Glass>
     ),
-    chart: (
+    chart: visible.has("chart") && (
       <Glass gradient style={{ padding: "16px 18px", background: `linear-gradient(145deg, rgba(${rgb},0.28), rgba(${hexToRgb(t.accent2)},0.2) 62%, rgba(255,255,255,0.03))` }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
           <BarChart3 size={14} style={{ color: t.accent }} />
@@ -460,7 +424,7 @@ export function buildDashboardWidgetContent({
         </div>
       </Glass>
     ),
-    calendar: (
+    calendar: visible.has("calendar") && (
       <Glass gradient style={{ padding: "16px 18px", background: "linear-gradient(145deg, rgba(255,159,10,0.26), rgba(255,69,58,0.18) 62%, rgba(255,255,255,0.03))" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
           <Calendar size={14} style={{ color: "#FF9F0A" }} />

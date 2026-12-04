@@ -556,3 +556,8 @@
   #root .nx-app-shell .nx-notes-main .nx-notes-workbar .nx-notes-format-toolbar { grid-template-columns: minmax(0, 1fr) auto auto !important; grid-template-areas: "core enhanced tags"; gap: 8px !important; }
   #root .nx-app-shell .nx-notes-main .nx-notes-workbar .nx-notes-toolbar-tags { justify-content: flex-end !important; max-width: 240px !important; }
 }
+
+.nx-notes-list-row {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 72px;
+}
