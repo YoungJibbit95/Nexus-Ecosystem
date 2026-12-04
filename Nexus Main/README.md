@@ -7,6 +7,8 @@
 Nexus Main ist die Desktop-Workspace-App im Nexus Ecosystem.
 Sie kombiniert produktive Kern-Views mit der zentralen Render-/Motion-Laufzeit aus `@nexus/core`.
 
+Beim Start lädt Main zuerst das Dashboard. Weitere Ansichten werden beim Ansteuern der Navigation oder beim Öffnen geladen. Während ein großer Workspace eingelesen wird, zeigt das Fenster den Ladestatus an.
+
 ## Nutzung
 
 Öffne Dashboard zum Fortsetzen deiner Arbeit, Notes zum Schreiben, Tasks/Reminders zum Planen und Files für den lokalen Datenbestand. Der [User Guide](../docs/USER_GUIDE.md) beschreibt die Bedienung; die Build-Kommandos weiter unten richten sich an Entwickler.

@@ -17,7 +17,7 @@ import { useDashboardLayoutEditing } from "./dashboard/useDashboardLayoutEditing
 import { useDashboardDerivedData } from "./dashboard/useDashboardDerivedData";
 import "./dashboard/dashboard.css";
 
-export function DashboardView({ setView }: { setView?: (v: string) => void }) {
+export function DashboardView({ setView, prefetch }: { setView?: (v: string) => void; prefetch?: (view: 'calendar' | 'flux') => void }) {
   const t = useTheme();
   const active = useActiveViewCommandScope();
   const {
@@ -30,11 +30,11 @@ export function DashboardView({ setView }: { setView?: (v: string) => void }) {
     notes: state.notes, tasks: state.tasks, codes: state.codes,
     reminders: state.reminders, activities: state.activities,
   }), shallow);
-  const notes = asObjectArray<any>(rawNotes);
-  const tasks = asObjectArray<any>(rawTasks);
-  const codes = asObjectArray<any>(rawCodes);
-  const reminders = asObjectArray<any>(rawReminders);
-  const activities = asObjectArray<any>(rawActivities);
+  const notes = useMemo(() => asObjectArray<any>(rawNotes), [rawNotes]);
+  const tasks = useMemo(() => asObjectArray<any>(rawTasks), [rawTasks]);
+  const codes = useMemo(() => asObjectArray<any>(rawCodes), [rawCodes]);
+  const reminders = useMemo(() => asObjectArray<any>(rawReminders), [rawReminders]);
+  const activities = useMemo(() => asObjectArray<any>(rawActivities), [rawActivities]);
   const rgb = hexToRgb(t.accent);
 
   const [editLayout, setEditLayout] = useState(false);
@@ -48,8 +48,6 @@ export function DashboardView({ setView }: { setView?: (v: string) => void }) {
     presetMenuOpen,
     setPresetMenuOpen,
     dragState,
-    hoverWidgetId,
-    setHoverWidgetId,
     visibleWidgets,
     hiddenWidgets,
     draggedWidget,
@@ -156,7 +154,7 @@ export function DashboardView({ setView }: { setView?: (v: string) => void }) {
           margin: "0 auto",
         }}
       >
-        <DashboardOverview navigate={setView} editLayout={editLayout} onEditLayout={() => setEditLayout(value => !value)} />
+        <DashboardOverview prefetch={prefetch} navigate={setView} editLayout={editLayout} onEditLayout={() => setEditLayout(value => !value)} />
         {widgetContentBuildError && <div role="alert"><p>Widgets konnten nicht vollständig angezeigt werden.</p><button type="button" onClick={resetLayout}>Widget-Layout zurücksetzen</button></div>}
 
         <DashboardWidgetGridSection
@@ -172,8 +170,6 @@ export function DashboardView({ setView }: { setView?: (v: string) => void }) {
           dropCell={dropCell}
           draggedWidget={draggedWidget}
           editLayout={editLayout}
-          hoverWidgetId={hoverWidgetId}
-          setHoverWidgetId={setHoverWidgetId}
           layoutLocked={layoutLocked}
           beginPointerDrag={beginPointerDrag as any}
           setSpan={setSpan}

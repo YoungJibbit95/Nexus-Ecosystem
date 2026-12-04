@@ -45,16 +45,26 @@ function indexedPort({ dbName, storeName = 'persist' }: IndexedOptions) {
     request.onsuccess = () => { request.result.onversionchange = () => { request.result.close(); connection = undefined }; resolve(request.result) }
   })
   return {
-    async read(keys: string[]) {
+    async read(name: string, segments: string[]) {
       const db = await open()
       return new Promise<Map<string, unknown>>((resolve, reject) => {
         const result = new Map<string, unknown>()
         const tx = db.transaction(storeName, 'readonly')
         tx.oncomplete = () => resolve(result)
         tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('IndexedDB read failed'))
-        for (const key of keys) {
-          const request = tx.objectStore(storeName).get(key)
-          request.onsuccess = () => { if (request.result !== undefined) result.set(key, request.result) }
+        const store = tx.objectStore(storeName)
+        const primary = snapshotKey(name)
+        const snapshot = store.get(primary)
+        snapshot.onsuccess = () => {
+          if (snapshot.result !== undefined) {
+            result.set(primary, snapshot.result)
+            return
+          }
+          // Queue legacy reads in this same transaction to keep a consistent snapshot.
+          for (const key of legacyKeys(name, segments).slice(1)) {
+            const request = store.get(key)
+            request.onsuccess = () => { if (request.result !== undefined) result.set(key, request.result) }
+          }
         }
       })
     },
@@ -94,7 +104,11 @@ function createStorage<T>(options: PersistenceOptions, indexed?: ReturnType<type
     window.addEventListener('beforeunload', checkpoint)
     document.addEventListener('visibilitychange', onVisibility)
   }
-  const readLocalValue = (name: string) => readLegacy<T>(name, segments, readLocal(legacyKeys(name, segments)))
+  const readLocalValue = (name: string) => {
+    const raw = localStoragePort().getItem(snapshotKey(name))
+    if (raw !== null) return readSnapshot<T>(raw)
+    return readLegacy<T>(name, segments, readLocal(legacyKeys(name, segments).slice(1)))
+  }
   const getLocalItem = (name: string): PersistedValue<T> | null => {
     try { const pending = queue.getPending(name); return pending === undefined ? readLocalValue(name) : readSnapshot<T>(pending) }
     catch (error) { queue.fail(error, name); throw error }
@@ -108,7 +122,7 @@ function createStorage<T>(options: PersistenceOptions, indexed?: ReturnType<type
       try { local = readLocal([snapshotKey(name)]) } catch { /* try the primary backend */ }
       if (local?.has(snapshotKey(name))) { localNames.add(name); return readSnapshot<T>(local.get(snapshotKey(name))) }
       let values: Map<string, unknown>
-      try { values = await indexed!.read(legacyKeys(name, segments)) }
+      try { values = await indexed!.read(name, segments) }
       catch { localNames.add(name); return readLocalValue(name) }
       if (values.size) return readLegacy<T>(name, segments, values, 'structured')
       return readLocalValue(name)

@@ -31,8 +31,6 @@ export type DashboardWidgetGridSectionProps = {
   dropCell: { x: number; y: number } | null;
   draggedWidget: Widget | null;
   editLayout: boolean;
-  hoverWidgetId: string | null;
-  setHoverWidgetId: React.Dispatch<React.SetStateAction<string | null>>;
   layoutLocked: boolean;
   beginPointerDrag: (event: React.PointerEvent, widgetId: any) => void;
   setSpan: (widgetId: any, span: 1 | 2) => void;
@@ -56,8 +54,6 @@ export function DashboardWidgetGridSection({
   dropCell,
   draggedWidget,
   editLayout,
-  hoverWidgetId,
-  setHoverWidgetId,
   layoutLocked,
   beginPointerDrag,
   setSpan,
@@ -128,7 +124,7 @@ export function DashboardWidgetGridSection({
           visibleWidgets.map((w, idx) => (
             <motion.div
               key={w.id}
-              layout={dragState?.widgetId === w.id ? false : "position"}
+              layout={editLayout && dragState?.widgetId !== w.id ? "position" : false}
               initial={
                 contentMotion.allowEntry
                   ? { opacity: 0, y: 7, scale: 0.998 }
@@ -142,11 +138,7 @@ export function DashboardWidgetGridSection({
                     ? 1.006
                     : dragState?.targetWidgetId === w.id
                       ? 1.003
-                      : !editLayout &&
-                          contentMotion.allowHover &&
-                          hoverWidgetId === w.id
-                        ? 1
-                        : 1,
+                      : 1,
               }}
               transition={{
                 opacity: {
@@ -171,13 +163,6 @@ export function DashboardWidgetGridSection({
                   damping: contentMotion.allowStagger ? 26 : 30,
                   mass: 0.68,
                 },
-              }}
-              onHoverStart={() => {
-                if (editLayout || !contentMotion.allowHover) return;
-                setHoverWidgetId(w.id);
-              }}
-              onHoverEnd={() => {
-                setHoverWidgetId((current) => (current === w.id ? null : current));
               }}
               style={{
                 ["--nx-widget-id" as any]: w.id,

@@ -59,7 +59,13 @@ export function createBrowserReminderController(options:{client:'main'|'mobile';
   function becomeOwner() {
     owner=true;changed()
     detachCommand=registerReminderCommandOwner(options.client,command=>runtime.command(command))
-    detachStore=options.store.subscribe(()=>{void runtime.tick()})
+    let reminders = options.store.getState().reminders
+    detachStore = options.store.subscribe(() => {
+      const current = options.store.getState().reminders
+      if (current === reminders) return
+      reminders = current
+      void runtime.tick()
+    })
     interval=setInterval(()=>{void runtime.tick()},15_000)
     document.addEventListener('visibilitychange',onResume)
     window.addEventListener('focus',onResume)
@@ -96,6 +102,9 @@ export function createBrowserReminderController(options:{client:'main'|'mobile';
   const useStatus=()=>useSyncExternalStore(subscribe,()=>snapshot,()=>snapshot)
   function useApplication() {
     useEffect(attach,[])
+    return <ReminderOverlay />
+  }
+  function ReminderOverlay() {
     const status=useStatus()
     if(typeof document==='undefined')return null
     const alert=status.alerts.at(-1)

@@ -40,8 +40,19 @@ export const instantEpoch = (instant: string) => {
   if (Number(year) < 1 || civil.getUTCFullYear() !== Number(year) || civil.getUTCMonth() + 1 !== Number(month) || civil.getUTCDate() !== Number(day) || Number(hour) > 23 || Number(minute) > 59 || Number(second) > 59 || Number(offsetHour) > 23 || Number(offsetMinute) > 59) return NaN
   return Date.parse(instant)
 }
+const dateFormatters = new Map<string, Intl.DateTimeFormat>()
+function dateFormatter(zone: string) {
+  let formatter = dateFormatters.get(zone)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA-u-ca-iso8601', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' })
+    if (dateFormatters.size >= 32) dateFormatters.delete(dateFormatters.keys().next().value!)
+    dateFormatters.set(zone, formatter)
+  }
+  return formatter
+}
 export const validTimeZone = (zone: string) => {
-  try { if (!zone || /^[+-]/.test(zone)) return false; new Intl.DateTimeFormat('en', { timeZone: zone }).format(0); return true } catch { return false }
+  if (!zone || /^[+-]/.test(zone)) return false
+  try { dateFormatter(zone); return true } catch { return false }
 }
 export const intervalValid = (value: PlanningInterval) => Number.isFinite(instantEpoch(value.start)) && Number.isFinite(instantEpoch(value.end)) && instantEpoch(value.end) > instantEpoch(value.start)
 export const intervalsOverlap = (left: PlanningInterval, right: PlanningInterval) => instantEpoch(left.start) < instantEpoch(right.end) && instantEpoch(right.start) < instantEpoch(left.end)
@@ -51,7 +62,7 @@ export const civilDeadlineInterval = (task: TaskRecord): PlanningInterval | null
   try { return planningDayHorizon(task.deadline, task.deadlineTimeZone) } catch { return null }
 }
 export const zonedDate = (instant: string, zone: string) => {
-  const parts = new Intl.DateTimeFormat('en-CA-u-ca-iso8601', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(instantEpoch(instant))
+  const parts = dateFormatter(zone).formatToParts(instantEpoch(instant))
   const values = Object.fromEntries(parts.map(part => [part.type, part.value]))
   return `${values.year}-${values.month}-${values.day}`
 }

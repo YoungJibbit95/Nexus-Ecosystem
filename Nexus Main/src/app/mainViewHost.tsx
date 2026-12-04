@@ -83,12 +83,14 @@ const renderActiveView = (
   viewId: View,
   onRequestViewChange: (viewId: View | string) => void,
   onOpenWalkthrough: () => void,
+  onPrefetchView: (viewId: View) => void,
 ): React.ReactNode => {
   switch (viewId) {
     case "dashboard":
       return withViewBoundary(
         "dashboard",
         <DashboardView
+          prefetch={onPrefetchView}
           setView={(nextView: string) => {
             onRequestViewChange(nextView);
           }}
@@ -168,6 +170,7 @@ const renderActiveView = (
       return withViewBoundary(
         "dashboard",
         <DashboardView
+          prefetch={onPrefetchView}
           setView={(nextView: string) => {
             onRequestViewChange(nextView);
           }}
@@ -181,6 +184,7 @@ const renderActiveView = (
       return withViewBoundary(
         "dashboard",
         <DashboardView
+          prefetch={onPrefetchView}
           setView={(nextView: string) => {
             onRequestViewChange(nextView);
           }}
@@ -191,6 +195,7 @@ const renderActiveView = (
       return withViewBoundary(
         "dashboard",
         <DashboardView
+          prefetch={onPrefetchView}
           setView={(nextView: string) => {
             onRequestViewChange(nextView);
           }}
@@ -200,7 +205,7 @@ const renderActiveView = (
   }
 };
 
-export function MainViewHost({
+export const MainViewHost = React.memo(function MainViewHost({
   view,
   mountedViews,
   availableViews,
@@ -272,13 +277,15 @@ export function MainViewHost({
                 ) : null
               }
             >
-              <ViewCommandScope value={viewId === view}>
-                {renderActiveView(viewId, onRequestViewChange, onOpenWalkthrough)}
-              </ViewCommandScope>
+              <React.Activity mode={viewId === "dashboard" && view !== viewId ? "hidden" : "visible"}>
+                <ViewCommandScope value={viewId === view}>
+                  {renderActiveView(viewId, onRequestViewChange, onOpenWalkthrough, onPrefetchView)}
+                </ViewCommandScope>
+              </React.Activity>
             </Suspense>
           </NexusV6ViewShell>
         </div>
       ))}
     </div>
   );
-}
+});

@@ -24,8 +24,8 @@ export type PlanningPanelProps = {
 }
 export function PlanningPanel(props: PlanningPanelProps) {
   const label = useId()
-  const [zone, setZone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')
-  const [day, setDay] = useState(props.selectedDay || zonedDate(new Date().toISOString(), zone))
+  const [zone, setZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')
+  const [day, setDay] = useState(() => props.selectedDay || zonedDate(new Date().toISOString(), zone))
   const [mode, setMode] = useState<'schedule' | 'task' | 'event' | 'availability'>(props.initialMode || 'schedule')
   const [taskId, setTaskId] = useState(props.initialTaskId || '')
   const [blockId, setBlockId] = useState(props.initialBlockId || '')
@@ -72,8 +72,8 @@ export function PlanningPanel(props: PlanningPanelProps) {
   useEffect(() => { if (props.editorOnly && props.timeZone) { setZone(props.timeZone); setFold(''); setEndFold('') } }, [props.editorOnly, props.timeZone])
   const task = props.tasks.find(item => item.id === taskId)
   const block = props.planning.blocks.find(item => item.id === blockId)
-  const startResolution = resolvePlanningLocal(start, zone, fold)
-  const endResolution = resolvePlanningLocal(end, zone, endFold)
+  const startResolution = useMemo(() => resolvePlanningLocal(start, zone, fold), [start, zone, fold])
+  const endResolution = useMemo(() => resolvePlanningLocal(end, zone, endFold), [end, zone, endFold])
   const derived = useMemo(() => {
     try { return { today: selectPlanningToday({ ...props, day, timeZone: zone, horizon: planningDayHorizon(day, zone), now: new Date().toISOString() }), error: '' } }
     catch (error) { return { today: null, error: String(error instanceof Error ? error.message : error) } }
