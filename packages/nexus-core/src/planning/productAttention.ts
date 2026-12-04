@@ -13,6 +13,7 @@ export const attentionReasonLabels: Record<AttentionReason, string> = {
   overdue: 'Überfällig', 'due-soon': 'Bald fällig', 'high-priority': 'Hohe Priorität', blocked: 'Blockiert',
   unresolved: 'Klärung nötig', unplanned: 'Noch nicht eingeplant', conflict: 'Zeitkonflikt',
 }
+const deadlineDate = new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC' })
 const rank: Record<AttentionReason, number> = { conflict: 0, overdue: 1, unresolved: 2, blocked: 3, 'due-soon': 4, 'high-priority': 5, unplanned: 6 }
 export type ProductAttentionInput = { tasks: TaskRecord[]; reminders: TodayReminder[]; planning: PlanningDocument; now: string; timeZone: string }
 export const compareAttention = (a: AttentionItem, b: AttentionItem) =>
@@ -40,7 +41,7 @@ export function selectProductAttention(input: ProductAttentionInput) {
           time = instantEpoch(civil.end)
           if (nowMs >= time) reasons.push('overdue')
           else if (instantEpoch(civil.start) < soon) reasons.push('due-soon')
-          details.push(`Frist ${new Date(`${task.deadline}T12:00:00Z`).toLocaleDateString('de-DE', { timeZone: 'UTC' })}${task.deadlineTimeZone !== timeZone ? ` · ${task.deadlineTimeZone}` : ''}`)
+          details.push(`Frist ${deadlineDate.format(new Date(`${task.deadline}T12:00:00Z`))}${task.deadlineTimeZone !== timeZone ? ` · ${task.deadlineTimeZone}` : ''}`)
         } else {
           reasons.push('unresolved')
           details.push(`Frist ${task.deadline}: Datum oder Zeitzone prüfen`)

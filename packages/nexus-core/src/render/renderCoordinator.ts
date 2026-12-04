@@ -129,6 +129,7 @@ export class RenderCoordinator {
   private rafHandle = 0;
   private appVisible = true;
   private phase: RenderCoordinatorDiagnostics["phase"] = "idle";
+  private frameRequestedAt = 0;
   private lastFrameStartedAt = 0;
   private lastCommitDurationMs = 0;
   private allocationDurationMs = 0;
@@ -141,7 +142,8 @@ export class RenderCoordinator {
     "maxDynamicSurfaces" | "maxShaderSurfaces" | "maxLiquidBursts" | "maxBackdropSurfaces"
   >;
   private invariantViolations = 0;
-  private surfaceDebugSnapshots: RenderSurfaceDebugSnapshot[] = [];
+  private resolvedSurfaces: RenderSurfaceState[] = [];
+  private surfaceDebugSnapshots: RenderSurfaceDebugSnapshot[] | null = null;
 
   constructor(profileContext: RenderProfileContext) {
     this.profile = resolveRenderProfile(profileContext);
@@ -163,6 +165,7 @@ export class RenderCoordinator {
   setAppVisibility(visible: boolean): void {
     if (this.appVisible === visible) return;
     this.appVisible = visible;
+    this.frameRequestedAt = nowMs();
     this.schedule();
   }
 
@@ -235,6 +238,41 @@ export class RenderCoordinator {
     return this.decisions.get(id) ?? null;
   }
 
+  private buildSurfaceDebugSnapshots(): RenderSurfaceDebugSnapshot[] {
+    const surfaceById = new Map<string, RenderSurfaceState>();
+    this.resolvedSurfaces.forEach((surface) => {
+      surfaceById.set(surface.id, surface);
+    });
+    return Array.from(this.decisions.values())
+      .map((decision) => {
+        const surface = surfaceById.get(decision.id);
+        if (!surface) return null;
+        return {
+          id: decision.id,
+          surfaceClass: surface.surfaceClass,
+          effectClass: surface.effectClass,
+          visibilityState: surface.visibilityState,
+          interactionState: surface.interactionState,
+          budgetPriority: surface.budgetPriority,
+          areaHint: Math.max(1, Math.round(surface.areaHint ?? 1)),
+          mode: decision.mode,
+          dynamic: decision.dynamic,
+          shader: decision.shader,
+          burst: decision.burst,
+          reason: decision.reason,
+          priorityScore: decision.priorityScore,
+          motionCapability: decision.motionCapability,
+          animationComplexity: decision.animationComplexity,
+          surfaceMotionClass: decision.surfaceMotionClass,
+          interruptPolicy: decision.interruptPolicy,
+          ownerHints: decision.ownerHints,
+        } satisfies RenderSurfaceDebugSnapshot;
+      })
+      .filter((entry): entry is RenderSurfaceDebugSnapshot => entry !== null)
+      .sort((a, b) => b.priorityScore - a.priorityScore)
+      .slice(0, 120);
+  }
+
   getDiagnostics(): RenderCoordinatorDiagnostics {
     const decisions = Array.from(this.decisions.values());
     return {
@@ -264,7 +302,7 @@ export class RenderCoordinator {
       listenerNotifyDurationMs: this.listenerNotifyDurationMs,
       droppedFrameEstimate: this.droppedFrameEstimate,
       invariantViolations: this.invariantViolations,
-      surfaces: this.surfaceDebugSnapshots,
+      surfaces: this.surfaceDebugSnapshots ??= this.buildSurfaceDebugSnapshots(),
     };
   }
 
@@ -291,6 +329,7 @@ export class RenderCoordinator {
   private schedule(): void {
     if (this.queued) return;
     this.queued = true;
+    this.frameRequestedAt = nowMs();
     this.rafHandle = scheduleAnimationFrame(() => this.runPipeline());
   }
 
@@ -353,8 +392,8 @@ export class RenderCoordinator {
     }
 
     const frameStartedAt = nowMs();
-    const frameDelta =
-      this.lastFrameStartedAt > 0 ? frameStartedAt - this.lastFrameStartedAt : 0;
+    // The coordinator is demand-driven. Idle time between inputs is not frame latency.
+    const frameDelta = frameStartedAt - this.frameRequestedAt;
     if (frameDelta > this.profile.frameBudgetMs * 1.8) {
       this.droppedFrameEstimate += 1;
     } else {
@@ -440,38 +479,8 @@ export class RenderCoordinator {
       }
     }
 
-    const surfaceById = new Map<string, RenderSurfaceState>();
-    resolvedSurfaces.forEach((surface) => {
-      surfaceById.set(surface.id, surface);
-    });
-    this.surfaceDebugSnapshots = Array.from(nextDecisions.values())
-      .map((decision) => {
-        const surface = surfaceById.get(decision.id);
-        if (!surface) return null;
-        return {
-          id: decision.id,
-          surfaceClass: surface.surfaceClass,
-          effectClass: surface.effectClass,
-          visibilityState: surface.visibilityState,
-          interactionState: surface.interactionState,
-          budgetPriority: surface.budgetPriority,
-          areaHint: Math.max(1, Math.round(surface.areaHint ?? 1)),
-          mode: decision.mode,
-          dynamic: decision.dynamic,
-          shader: decision.shader,
-          burst: decision.burst,
-          reason: decision.reason,
-          priorityScore: decision.priorityScore,
-          motionCapability: decision.motionCapability,
-          animationComplexity: decision.animationComplexity,
-          surfaceMotionClass: decision.surfaceMotionClass,
-          interruptPolicy: decision.interruptPolicy,
-          ownerHints: decision.ownerHints,
-        } satisfies RenderSurfaceDebugSnapshot;
-      })
-      .filter((entry): entry is RenderSurfaceDebugSnapshot => entry !== null)
-      .sort((a, b) => b.priorityScore - a.priorityScore)
-      .slice(0, 120);
+    this.resolvedSurfaces = resolvedSurfaces;
+    this.surfaceDebugSnapshots = null;
 
     const listenerStartedAt = nowMs();
     for (const id of changedIds) {

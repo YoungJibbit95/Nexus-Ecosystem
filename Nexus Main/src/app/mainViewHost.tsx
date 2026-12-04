@@ -200,7 +200,7 @@ const renderActiveView = (
   }
 };
 
-export function MainViewHost({
+export const MainViewHost = React.memo(function MainViewHost({
   view,
   mountedViews,
   availableViews,
@@ -272,13 +272,15 @@ export function MainViewHost({
                 ) : null
               }
             >
-              <ViewCommandScope value={viewId === view}>
-                {renderActiveView(viewId, onRequestViewChange, onOpenWalkthrough)}
-              </ViewCommandScope>
+              <React.Activity mode={viewId === "dashboard" && view !== viewId ? "hidden" : "visible"}>
+                <ViewCommandScope value={viewId === view}>
+                  {renderActiveView(viewId, onRequestViewChange, onOpenWalkthrough)}
+                </ViewCommandScope>
+              </React.Activity>
             </Suspense>
           </NexusV6ViewShell>
         </div>
       ))}
     </div>
   );
-}
+});

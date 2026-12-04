@@ -30,11 +30,11 @@ export function DashboardView({ setView }: { setView?: (v: string) => void }) {
     notes: state.notes, tasks: state.tasks, codes: state.codes,
     reminders: state.reminders, activities: state.activities,
   }), shallow);
-  const notes = asObjectArray<any>(rawNotes);
-  const tasks = asObjectArray<any>(rawTasks);
-  const codes = asObjectArray<any>(rawCodes);
-  const reminders = asObjectArray<any>(rawReminders);
-  const activities = asObjectArray<any>(rawActivities);
+  const notes = useMemo(() => asObjectArray<any>(rawNotes), [rawNotes]);
+  const tasks = useMemo(() => asObjectArray<any>(rawTasks), [rawTasks]);
+  const codes = useMemo(() => asObjectArray<any>(rawCodes), [rawCodes]);
+  const reminders = useMemo(() => asObjectArray<any>(rawReminders), [rawReminders]);
+  const activities = useMemo(() => asObjectArray<any>(rawActivities), [rawActivities]);
   const rgb = hexToRgb(t.accent);
 
   const [editLayout, setEditLayout] = useState(false);
@@ -48,8 +48,6 @@ export function DashboardView({ setView }: { setView?: (v: string) => void }) {
     presetMenuOpen,
     setPresetMenuOpen,
     dragState,
-    hoverWidgetId,
-    setHoverWidgetId,
     visibleWidgets,
     hiddenWidgets,
     draggedWidget,
@@ -172,8 +170,6 @@ export function DashboardView({ setView }: { setView?: (v: string) => void }) {
           dropCell={dropCell}
           draggedWidget={draggedWidget}
           editLayout={editLayout}
-          hoverWidgetId={hoverWidgetId}
-          setHoverWidgetId={setHoverWidgetId}
           layoutLocked={layoutLocked}
           beginPointerDrag={beginPointerDrag as any}
           setSpan={setSpan}

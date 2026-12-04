@@ -1,8 +1,6 @@
 import { lazy } from 'react';
 import {
-  MAIN_HEAVY_PRELOAD_VIEW_SET,
   MAIN_FEATURE_FLAGS_VIEW_ID,
-  MAIN_PRELOAD_PRIORITY,
   MAIN_VIEW_IDS,
   isMainDevelopmentOnlyViewsEnabled,
   isMainDiagnosticsEnabled,
@@ -128,63 +126,4 @@ export const isMainViewChunkWarm = (viewId: View) => {
   const loader = VIEW_CHUNK_PRELOADERS[viewId];
   if (typeof loader !== "function") return false;
   return MAIN_PRELOAD_PROMISES.has(loader);
-};
-
-const runIdle = (task: () => void) => {
-  if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-    (window as any).requestIdleCallback(task, { timeout: 1_200 });
-    return;
-  }
-  setTimeout(task, 80);
-};
-
-export const orderMainPreloadViews = (views: View[]) => {
-  const seen = new Set<View>();
-  return views
-    .filter((viewId) => {
-      if (seen.has(viewId)) return false;
-      seen.add(viewId);
-      return true;
-    })
-    .sort((a, b) => {
-      const aIdx = MAIN_PRELOAD_PRIORITY.indexOf(a);
-      const bIdx = MAIN_PRELOAD_PRIORITY.indexOf(b);
-      return (aIdx === -1 ? 999 : aIdx) - (bIdx === -1 ? 999 : bIdx);
-    });
-};
-
-export const preloadMainViews = async (
-  views: View[],
-  options: {
-    eagerLimit?: number;
-    includeDeferred?: boolean;
-    allowHeavy?: boolean;
-  } = {},
-) => {
-  const eagerLimit = Math.max(
-    1,
-    Math.min(12, Math.floor(options.eagerLimit ?? 2)),
-  );
-  const includeDeferred = Boolean(options.includeDeferred);
-  const allowHeavy = options.allowHeavy === true;
-  const loaders = orderMainPreloadViews(views)
-    .filter((viewId) => allowHeavy || !MAIN_HEAVY_PRELOAD_VIEW_SET.has(viewId))
-    .map((viewId) => VIEW_CHUNK_PRELOADERS[viewId])
-    .filter(
-      (loader): loader is () => Promise<unknown> =>
-        typeof loader === 'function',
-    );
-
-  const uniqueLoaders = [...new Set(loaders)];
-  if (uniqueLoaders.length === 0) return;
-
-  const eager = uniqueLoaders.slice(0, eagerLimit);
-  const deferred = uniqueLoaders.slice(eagerLimit);
-  await Promise.allSettled(eager.map((loader) => runLoaderOnce(loader)));
-
-  if (includeDeferred && deferred.length > 0) {
-    runIdle(() => {
-      void Promise.allSettled(deferred.map((loader) => runLoaderOnce(loader)));
-    });
-  }
 };

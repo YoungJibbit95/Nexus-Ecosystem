@@ -34,21 +34,12 @@ import {
   type NexusViewAccessResult,
 } from "@nexus/api";
 import {
-  VIEW_CHUNK_PRELOADERS,
+  preloadMainViewChunk,
   VIEW_IDS,
-  orderMainPreloadViews,
-  preloadMainViews,
 } from "./app/viewPreload";
 import { MainShellLayout } from "./app/MainShellLayout";
 import { MainViewHost } from "./app/mainViewHost";
 import {
-  MAIN_BOOT_PRELOAD_TIMEOUT_LOW_POWER_MS,
-  MAIN_BOOT_PRELOAD_TIMEOUT_MS,
-  MAIN_BOOT_PRIORITY_VIEWS,
-  MAIN_BOOT_VIEW_WARMUP_TIMEOUT_LOW_POWER_MS,
-  MAIN_BOOT_VIEW_WARMUP_TIMEOUT_MS,
-  MAIN_CRITICAL_PRELOAD_VIEWS,
-  MAIN_HEAVY_PRELOAD_VIEW_SET,
   MAIN_PERSISTENT_VIEW_CACHE,
   MAIN_WALKTHROUGH_STORAGE_KEY,
   MAIN_SAFE_STARTUP_VIEWS,
@@ -57,7 +48,6 @@ import {
   isRecoverableBootstrapResourceError,
   mergeUniqueViews,
   resolveMainRuntimeChannelConfig,
-  withTimeoutResult,
   withDevDiagnosticsView,
 } from "./app/mainAppConfig";
 import { isMainDiagnosticsEnabled } from "./app/mainViewRegistry";
@@ -430,9 +420,10 @@ export default function App() {
       const keepAlive = next.filter((entry) =>
         MAIN_PERSISTENT_VIEW_CACHE.includes(entry),
       );
-      return keepAlive.length > 0
-        ? keepAlive.slice(0, MAIN_PERSISTENT_VIEW_CACHE.length)
-        : [availableViews[0] || "dashboard"];
+      const retained = keepAlive.length ? keepAlive : [availableViews[0] || "dashboard"];
+      return retained.length === prev.length && retained.every((entry, i) => entry === prev[i])
+        ? prev
+        : retained;
     });
   }, [availableViews, view]);
 
@@ -561,34 +552,15 @@ export default function App() {
         setRemoteDensity(null);
       }
       setLiveReleaseId(bundle?.release?.id || null);
+      return nextViews;
     },
     [resolveBundleViews],
   );
 
-  const storeWarmupAccess = useCallback(
-    (resultByView: Record<string, NexusViewAccessResult>) => {
-      const next: Partial<Record<View, NexusViewAccessResult>> = {
-        ...validatedAccessRef.current,
-      };
-      Object.entries(resultByView || {}).forEach(([viewId, access]) => {
-        const key = String(viewId || "") as View;
-        if (!VIEW_IDS.includes(key)) return;
-        next[key] = access;
-      });
-      validatedAccessRef.current = next;
-    },
-    [],
-  );
-
-  const preloadViewChunk = useCallback(
-    async (viewId: View, timeoutMs?: number) => {
-      const loader = VIEW_CHUNK_PRELOADERS[viewId];
-      if (typeof loader !== "function") return;
-      const budget = timeoutMs ?? (lowPowerMode ? 160 : 60);
-      await withTimeoutResult(loader(), budget);
-    },
-    [lowPowerMode],
-  );
+  const preloadViewChunk = useCallback((viewId: View) => {
+    // A speculative load can fail offline. Navigation retains its own error boundary.
+    void preloadMainViewChunk(viewId)?.promise.catch(() => {});
+  }, []);
 
   useEffect(() => {
     const controlBaseUrl = controlApiBaseUrl;
@@ -683,29 +655,11 @@ export default function App() {
     });
     validatedAccessRef.current = {};
     let active = true;
-    const preloadBudgetMs = lowPowerMode
-      ? MAIN_BOOT_PRELOAD_TIMEOUT_LOW_POWER_MS
-      : MAIN_BOOT_PRELOAD_TIMEOUT_MS;
-    const viewWarmupBudgetMs = lowPowerMode
-      ? MAIN_BOOT_VIEW_WARMUP_TIMEOUT_LOW_POWER_MS
-      : MAIN_BOOT_VIEW_WARMUP_TIMEOUT_MS;
     setBootReady(false);
     setBootFailure(null);
     setBootNotice(null);
     setBootProgress(8);
     setBootStage("Nexus Runtime wird gestartet...");
-
-    const earlyPreloadViews = mergeUniqueViews(
-      MAIN_SAFE_STARTUP_VIEWS.filter(
-        (candidate) => !MAIN_HEAVY_PRELOAD_VIEW_SET.has(candidate),
-      ),
-      MAIN_CRITICAL_PRELOAD_VIEWS,
-    );
-    const earlyPreloadPromise = preloadMainViews(earlyPreloadViews, {
-      eagerLimit: lowPowerMode ? 3 : 4,
-      includeDeferred: false,
-      allowHeavy: false,
-    });
 
     const setBootStep = (progress: number, stage: string) => {
       if (!active) return;
@@ -801,103 +755,17 @@ export default function App() {
             : null;
 
         if (!active) return;
-        applyLiveBundle(bundle);
-        setBootStep(54, "Validiere verfuegbare Views...");
-        const startupViews = bundle
-          ? resolveBundleViews(bundle)
-          : MAIN_SAFE_STARTUP_VIEWS;
+        const startupViews = applyLiveBundle(bundle);
         if (startupViews.length === 0) {
           throw new Error("CONTROL_API_BOOTSTRAP_FAILED (NO_STARTUP_VIEWS)");
         }
 
-        const prioritizedStartupViews = orderMainPreloadViews(startupViews);
-        const prewarmViews = mergeUniqueViews(
-          startupViews.filter(
-            (candidate) => !MAIN_HEAVY_PRELOAD_VIEW_SET.has(candidate),
-          ),
-          MAIN_CRITICAL_PRELOAD_VIEWS.filter((candidate) =>
-            startupViews.includes(candidate),
-          ),
-        );
-        setAvailableViews(startupViews);
-        setView((prev) =>
-          startupViews.includes(prev) ? prev : startupViews[0],
-        );
         setViewGuardState({
           checking: false,
           blockedView: null,
           requiredTier: null,
           reason: null,
         });
-        setBootStep(70, "Lade UI-Module fuer schnellen View-Wechsel...");
-        const priorityPrewarmViews = MAIN_BOOT_PRIORITY_VIEWS.filter(
-          (candidate) => startupViews.includes(candidate),
-        );
-        const heavyPrewarmViews = Array.from(
-          MAIN_HEAVY_PRELOAD_VIEW_SET,
-        ).filter((candidate) => startupViews.includes(candidate));
-        const priorityWarmupPromise = Promise.allSettled(
-          priorityPrewarmViews.map((candidate) =>
-            preloadViewChunk(candidate, lowPowerMode ? 260 : 150),
-          ),
-        );
-        const startupPreloadPromise = preloadMainViews(prewarmViews, {
-          eagerLimit: Math.max(
-            2,
-            Math.min(prewarmViews.length, lowPowerMode ? 3 : 4),
-          ),
-          includeDeferred: false,
-          allowHeavy: false,
-        });
-        const heavyPreloadPromise =
-          heavyPrewarmViews.length > 0
-            ? preloadMainViews(heavyPrewarmViews, {
-                eagerLimit: Math.max(1, heavyPrewarmViews.length),
-                includeDeferred: false,
-                allowHeavy: true,
-              })
-            : Promise.resolve();
-        const preloadResult = await withTimeoutResult(
-          Promise.allSettled([
-            earlyPreloadPromise,
-            startupPreloadPromise,
-            priorityWarmupPromise,
-            heavyPreloadPromise,
-          ]),
-          preloadBudgetMs,
-        );
-        if (!active) return;
-        setBootStep(
-          82,
-          preloadResult.timedOut
-            ? "UI-Module-Warmup laeuft im Hintergrund weiter..."
-            : "Alle Kern-Views vorgeladen",
-        );
-
-        setBootStep(90, "Validiere View-Zugriff...");
-        const warmupPromise = runtime.control.warmupViewAccess(
-          prioritizedStartupViews,
-          {
-            ...viewAccessContext,
-            forceRefresh: false,
-            concurrency: lowPowerMode ? 4 : 8,
-          },
-        );
-        const warmupResult = await withTimeoutResult(
-          warmupPromise,
-          viewWarmupBudgetMs,
-        );
-        if (!active) return;
-        if ("value" in warmupResult) {
-          storeWarmupAccess(warmupResult.value.resultByView);
-        } else {
-          void warmupPromise
-            .then((warmup) => {
-              if (!active) return;
-              storeWarmupAccess(warmup.resultByView);
-            })
-            .catch(() => {});
-        }
         setBootStep(100, "Startsequenz abgeschlossen");
       } catch (error) {
         const reason =
@@ -949,10 +817,8 @@ export default function App() {
     bootAttempt,
     controlApiBaseUrl,
     lowPowerMode,
-    resolveBundleViews,
     runtimeChannel,
     runtimeChannelConfig.label,
-    storeWarmupAccess,
     viewAccessContext,
   ]);
 
@@ -1008,8 +874,13 @@ export default function App() {
       const next = String(nextRaw || "").toLowerCase() as View;
       if (next === "diagnostics" && !isMainDiagnosticsEnabled()) return;
       if (!availableViews.includes(next)) return;
-      if (next === view) return;
+      if (next === view) {
+        ++guardRequestSeq.current;
+        setViewGuardState(prev => prev.checking ? { ...prev, checking: false } : prev);
+        return;
+      }
 
+      const requestId = ++guardRequestSeq.current;
       const runtime = runtimeRef.current;
       if (!runtime) {
         setView(next);
@@ -1065,10 +936,7 @@ export default function App() {
         return;
       }
 
-      const requestId = ++guardRequestSeq.current;
-      const previousView = view;
-      setView(next);
-      void preloadViewChunk(next);
+      preloadViewChunk(next);
       setViewGuardState((prev) => ({
         ...prev,
         checking: true,
@@ -1080,13 +948,14 @@ export default function App() {
         next,
         viewAccessContext,
       );
-      if (requestId !== guardRequestSeq.current) return;
+      if (requestId !== guardRequestSeq.current || runtime !== runtimeRef.current) return;
       validatedAccessRef.current = {
         ...validatedAccessRef.current,
         [next]: access,
       };
 
       if (access.allowed) {
+        setView(next);
         setViewGuardState({
           checking: false,
           blockedView: null,
@@ -1102,7 +971,6 @@ export default function App() {
         requiredTier: access.requiredTier || "pro",
         reason: access.reason || "PAYWALL_BLOCKED",
       });
-      setView(previousView);
     },
     [availableViews, preloadViewChunk, view, viewAccessContext],
   );
@@ -1616,12 +1484,8 @@ export default function App() {
       mountedViews={mountedViews}
       availableViews={availableViews}
       reducedMotion={Boolean(t.qol?.reducedMotion)}
-      onRequestViewChange={(nextView) => {
-        void requestViewChange(nextView);
-      }}
-      onPrefetchView={(nextView) => {
-        void preloadViewChunk(nextView);
-      }}
+      onRequestViewChange={requestViewChange}
+      onPrefetchView={preloadViewChunk}
       onOpenWalkthrough={handleOpenWalkthrough}
     />
   );
@@ -1653,12 +1517,8 @@ export default function App() {
         authenticated={Boolean(authSession)}
         logoutPending={authLogoutPending}
         onLogout={handleMainLogout}
-        onRequestViewChange={(nextView) => {
-          void requestViewChange(nextView);
-        }}
-        onPrefetchView={(nextView) => {
-          void preloadViewChunk(nextView);
-        }}
+        onRequestViewChange={requestViewChange}
+        onPrefetchView={preloadViewChunk}
         onSidebarAutoPeek={setSidebarExpanded}
         onOpenDiagnostics={() => {
           void requestViewChange("diagnostics");

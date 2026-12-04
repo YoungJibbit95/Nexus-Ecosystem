@@ -114,6 +114,7 @@ function createMainWindow(onClosed) {
               root?.children?.length ||
               document.querySelector('.nx-app-shell, [data-nexus-boot-ready]')
             );
+            if (booted) return { booted: true };
             return {
               booted,
               readyState: document.readyState,

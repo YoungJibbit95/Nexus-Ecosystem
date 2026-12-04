@@ -15,10 +15,6 @@ import {
 
 export const CONTROL_API_BASE_URL = "https://nexus-api.cloud";
 export const MAIN_RUNTIME_CHANNEL_STORAGE_KEY = "nx-main-runtime-channel-v1";
-export const MAIN_BOOT_PRELOAD_TIMEOUT_MS = 6_000;
-export const MAIN_BOOT_PRELOAD_TIMEOUT_LOW_POWER_MS = 8_500;
-export const MAIN_BOOT_VIEW_WARMUP_TIMEOUT_MS = 2_800;
-export const MAIN_BOOT_VIEW_WARMUP_TIMEOUT_LOW_POWER_MS = 4_200;
 export const MAIN_WALKTHROUGH_STORAGE_KEY = "nx-main-walkthrough-v2";
 
 const HARD_BOOT_FAILURE_CODES = new Set([
@@ -211,28 +207,6 @@ export const describeBootstrapFailureKind = (errorCodeRaw: unknown) => {
   if (/^HTTP_5\d{2}$/.test(code)) return "server";
   if (/^HTTP_4\d{2}$/.test(code)) return "client";
   return "unknown";
-};
-
-export const withTimeoutResult = async <T,>(
-  promise: Promise<T>,
-  timeoutMs: number,
-): Promise<{ timedOut: true } | { timedOut: false; value: T }> => {
-  let timeoutHandle: number | null = null;
-  const timeoutPromise = new Promise<{ timedOut: true }>((resolve) => {
-    timeoutHandle = window.setTimeout(() => resolve({ timedOut: true }), timeoutMs);
-  });
-
-  try {
-    const result = await Promise.race([
-      promise.then((value) => ({ timedOut: false as const, value })),
-      timeoutPromise,
-    ]);
-    return result;
-  } finally {
-    if (timeoutHandle !== null) {
-      clearTimeout(timeoutHandle);
-    }
-  }
 };
 
 export const MAIN_CORE_FALLBACK_VIEWS: View[] = MAIN_CORE_VIEW_IDS

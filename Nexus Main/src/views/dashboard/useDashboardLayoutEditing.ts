@@ -26,23 +26,17 @@ export type PointerDragState = {
 };
 
 export function useDashboardLayoutEditing(editLayout: boolean) {
-  const [widgets, setWidgets] = useState<Widget[]>(cloneDefaultWidgets());
+  const [widgets, setWidgets] = useState<Widget[]>(cloneDefaultWidgets);
   const [layoutLocked, setLayoutLocked] = useState(false);
   const [layoutHistory, setLayoutHistory] = useState<Widget[][]>([]);
   const [layoutFuture, setLayoutFuture] = useState<Widget[][]>([]);
   const [presetMenuOpen, setPresetMenuOpen] = useState(false);
   const [dragState, setDragState] = useState<PointerDragState | null>(null);
-  const [hoverWidgetId, setHoverWidgetId] = useState<WidgetId | null>(null);
 
   const gridRef = useRef<HTMLDivElement>(null);
   const dragPreviewRef = useRef<PointerDragState | null>(null);
   const dragMoveFrameRef = useRef<number | null>(null);
   const dragMoveEventRef = useRef<{ clientX: number; clientY: number } | null>(null);
-
-  useEffect(() => {
-    if (!editLayout) return;
-    setHoverWidgetId(null);
-  }, [editLayout]);
 
   useEffect(() => {
     if (!editLayout) {
@@ -398,8 +392,6 @@ export function useDashboardLayoutEditing(editLayout: boolean) {
     presetMenuOpen,
     setPresetMenuOpen,
     dragState,
-    hoverWidgetId,
-    setHoverWidgetId,
     orderedWidgets,
     visibleWidgets,
     hiddenWidgets,
