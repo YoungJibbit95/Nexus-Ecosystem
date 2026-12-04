@@ -3,6 +3,10 @@ name: Build Electron Installers
 on:
   workflow_dispatch:
     inputs:
+      main_windows_only:
+        description: "Build only the Nexus Main Windows x64 installer"
+        type: boolean
+        default: false
       signing_required:
         description: "Sign and notarize on protected runners (main only)"
         type: boolean
@@ -38,11 +42,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - app_dir: "Nexus Main"
-            app_slug: "nexus-main"
-          - app_dir: "Nexus Code"
-            app_slug: "nexus-code"
+        include: >-
+          ${{ fromJSON(inputs.main_windows_only &&
+          '[{"app_dir":"Nexus Main","app_slug":"nexus-main"}]' ||
+          '[{"app_dir":"Nexus Main","app_slug":"nexus-main"},
+          {"app_dir":"Nexus Code","app_slug":"nexus-code"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,47 +106,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: "macos-latest"
-            app_dir: "Nexus Main"
-            app_slug: "nexus-main"
-            target: "mac"
-            arch: "arm64"
-          - os: "macos-latest"
-            app_dir: "Nexus Main"
-            app_slug: "nexus-main"
-            target: "mac"
-            arch: "x64"
-          - os: "windows-latest"
-            app_dir: "Nexus Main"
-            app_slug: "nexus-main"
-            target: "win"
-            arch: "x64"
-          - os: "ubuntu-latest"
-            app_dir: "Nexus Main"
-            app_slug: "nexus-main"
-            target: "linux"
-            arch: "x64"
-          - os: "macos-latest"
-            app_dir: "Nexus Code"
-            app_slug: "nexus-code"
-            target: "mac"
-            arch: "arm64"
-          - os: "macos-latest"
-            app_dir: "Nexus Code"
-            app_slug: "nexus-code"
-            target: "mac"
-            arch: "x64"
-          - os: "windows-latest"
-            app_dir: "Nexus Code"
-            app_slug: "nexus-code"
-            target: "win"
-            arch: "x64"
-          - os: "ubuntu-latest"
-            app_dir: "Nexus Code"
-            app_slug: "nexus-code"
-            target: "linux"
-            arch: "x64"
+        include: >-
+          ${{ fromJSON(inputs.main_windows_only &&
+          '[{"os":"windows-latest","app_dir":"Nexus Main","app_slug":"nexus-main","target":"win","arch":"x64"}]' ||
+          '[{"os":"macos-latest","app_dir":"Nexus Main","app_slug":"nexus-main","target":"mac","arch":"arm64"},
+          {"os":"macos-latest","app_dir":"Nexus Main","app_slug":"nexus-main","target":"mac","arch":"x64"},
+          {"os":"windows-latest","app_dir":"Nexus Main","app_slug":"nexus-main","target":"win","arch":"x64"},
+          {"os":"ubuntu-latest","app_dir":"Nexus Main","app_slug":"nexus-main","target":"linux","arch":"x64"},
+          {"os":"macos-latest","app_dir":"Nexus Code","app_slug":"nexus-code","target":"mac","arch":"arm64"},
+          {"os":"macos-latest","app_dir":"Nexus Code","app_slug":"nexus-code","target":"mac","arch":"x64"},
+          {"os":"windows-latest","app_dir":"Nexus Code","app_slug":"nexus-code","target":"win","arch":"x64"},
+          {"os":"ubuntu-latest","app_dir":"Nexus Code","app_slug":"nexus-code","target":"linux","arch":"x64"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -249,47 +223,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: "macos-latest"
-            app_dir: "Nexus Main"
-            app_slug: "nexus-main"
-            target: "mac"
-            arch: "arm64"
-          - os: "macos-latest"
-            app_dir: "Nexus Main"
-            app_slug: "nexus-main"
-            target: "mac"
-            arch: "x64"
-          - os: "windows-latest"
-            app_dir: "Nexus Main"
-            app_slug: "nexus-main"
-            target: "win"
-            arch: "x64"
-          - os: "ubuntu-latest"
-            app_dir: "Nexus Main"
-            app_slug: "nexus-main"
-            target: "linux"
-            arch: "x64"
-          - os: "macos-latest"
-            app_dir: "Nexus Code"
-            app_slug: "nexus-code"
-            target: "mac"
-            arch: "arm64"
-          - os: "macos-latest"
-            app_dir: "Nexus Code"
-            app_slug: "nexus-code"
-            target: "mac"
-            arch: "x64"
-          - os: "windows-latest"
-            app_dir: "Nexus Code"
-            app_slug: "nexus-code"
-            target: "win"
-            arch: "x64"
-          - os: "ubuntu-latest"
-            app_dir: "Nexus Code"
-            app_slug: "nexus-code"
-            target: "linux"
-            arch: "x64"
+        include: >-
+          ${{ fromJSON(inputs.main_windows_only &&
+          '[{"os":"windows-latest","app_dir":"Nexus Main","app_slug":"nexus-main","target":"win","arch":"x64"}]' ||
+          '[{"os":"macos-latest","app_dir":"Nexus Main","app_slug":"nexus-main","target":"mac","arch":"arm64"},
+          {"os":"macos-latest","app_dir":"Nexus Main","app_slug":"nexus-main","target":"mac","arch":"x64"},
+          {"os":"windows-latest","app_dir":"Nexus Main","app_slug":"nexus-main","target":"win","arch":"x64"},
+          {"os":"ubuntu-latest","app_dir":"Nexus Main","app_slug":"nexus-main","target":"linux","arch":"x64"},
+          {"os":"macos-latest","app_dir":"Nexus Code","app_slug":"nexus-code","target":"mac","arch":"arm64"},
+          {"os":"macos-latest","app_dir":"Nexus Code","app_slug":"nexus-code","target":"mac","arch":"x64"},
+          {"os":"windows-latest","app_dir":"Nexus Code","app_slug":"nexus-code","target":"win","arch":"x64"},
+          {"os":"ubuntu-latest","app_dir":"Nexus Code","app_slug":"nexus-code","target":"linux","arch":"x64"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -357,5 +301,6 @@ jobs:
       - name: Publish to the verified existing release
         env:
           GH_TOKEN: "${{ github.token }}"
+          NEXUS_RELEASE_SCOPE: "${{ inputs.main_windows_only && 'main-win-x64' || 'all' }}"
           NEXUS_RELEASE_TAG: "${{ inputs.release_tag }}"
         run: node tools/publish-installers.mjs --directory "${{ runner.temp }}/approved-release"

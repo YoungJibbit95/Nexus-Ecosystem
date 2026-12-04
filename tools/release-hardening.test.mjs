@@ -83,8 +83,8 @@ test('public release workflows enforce fresh artifacts, architecture, and signat
     readFile(path.join(ROOT, 'tools', 'build-ecosystem.mjs'), 'utf8'),
     readFile(path.join(ROOT, 'package.json'), 'utf8'),
   ])
-  assert.match(electronWorkflow, /target: "mac"[\s\S]*?arch: "arm64"/)
-  assert.match(electronWorkflow, /target: "mac"[\s\S]*?arch: "x64"/)
+  assert.match(electronWorkflow, /"target":"mac","arch":"arm64"/)
+  assert.match(electronWorkflow, /"target":"mac","arch":"x64"/)
   assertInstallerWorkflowPolicy(electronWorkflow)
   assert.match(electronWorkflow, /codesign --verify --deep --strict/)
   assert.match(electronWorkflow, /Get-AuthenticodeSignature/)
