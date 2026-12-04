@@ -3,12 +3,16 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { installerNames } from './installer-payload.mjs'
 
-export function validateInstallerPublication({ repoRoot, directory }) {
+export function validateInstallerPublication({ repoRoot, directory, scope = 'all' }) {
+  if (!['all', 'main-win-x64'].includes(scope)) throw new Error('Invalid release scope')
   if (!fs.lstatSync(directory).isDirectory() || fs.lstatSync(directory).isSymbolicLink()) throw new Error('Unsafe release directory')
   const expected = []
   const groups = new Map()
-  for (const [app, slug] of [['Nexus Main', 'nexus-main'], ['Nexus Code', 'nexus-code']]) {
-    for (const [target, arch] of [['mac', 'arm64'], ['mac', 'x64'], ['win', 'x64'], ['linux', 'x64']]) {
+  const apps = [['Nexus Main', 'nexus-main']]
+  if (scope === 'all') apps.push(['Nexus Code', 'nexus-code'])
+  const targets = scope === 'all' ? [['mac', 'arm64'], ['mac', 'x64'], ['win', 'x64'], ['linux', 'x64']] : [['win', 'x64']]
+  for (const [app, slug] of apps) {
+    for (const [target, arch] of targets) {
       const names = installerNames({ repoRoot, app, target, arch }).sort((a, b) => a.localeCompare(b))
       const prefix = `${slug}-${target}-${arch}`
       const checksum = `${prefix}-SHA256SUMS.txt`, signature = `${checksum}.sig`, metadataFile = `${prefix}-SHA256SUMS.metadata.json`
@@ -45,7 +49,8 @@ export function validateInstallerPublication({ repoRoot, directory }) {
   return expected.map(name => path.join(directory, name))
 }
 
-export function validateExistingRelease({ tag, repository, sha, gh }) {
+export function validateExistingRelease({ tag, repository, sha, gh, scope = 'all' }) {
+  if (scope === 'main-win-x64' && !/^v\d+\.\d+\.\d+-main\.[A-Za-z0-9][A-Za-z0-9.-]*$/.test(tag || '')) throw new Error('Main-only publication requires a dedicated Main release tag')
   if (!/^v[0-9][A-Za-z0-9._+-]*$/.test(tag || '') || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository || '') || !/^[a-f0-9]{40}$/.test(sha || '')) throw new Error('Invalid explicit release target')
   gh(['release', 'view', tag, '--repo', repository, '--json', 'tagName'])
   let object = JSON.parse(gh(['api', `repos/${repository}/git/ref/tags/${encodeURIComponent(tag)}`])).object

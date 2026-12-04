@@ -65,7 +65,24 @@ export function assertInstallerWorkflowPolicy(source) {
   assert.match(jobs.package, /xcrun stapler validate/)
   assert.match(jobs.package, /name: Notarize macOS distribution/)
   assert.match(jobs.package, /Get-AuthenticodeSignature/)
-  for (const arch of ['arm64', 'x64']) assert.match(jobs.package, new RegExp(`target: "mac"\\s+arch: "${arch}"`))
+  const matrixChoices = job => {
+    const choices = job.match(/fromJSON\(inputs\.main_windows_only &&\s*'(\[[^']+\])' \|\|\s*'(\[[^']+\])'\)/)
+    assert.ok(choices, 'Expected a focused and a full installer matrix')
+    return choices.slice(1).map(rows => JSON.parse(rows))
+  }
+  const [focusedBuild, fullBuild] = matrixChoices(jobs.build)
+  assert.deepEqual(focusedBuild, [{ app_dir: 'Nexus Main', app_slug: 'nexus-main' }])
+  assert.deepEqual(fullBuild, [...focusedBuild, { app_dir: 'Nexus Code', app_slug: 'nexus-code' }])
+  const targets = [
+    { os: 'macos-latest', target: 'mac', arch: 'arm64' },
+    { os: 'macos-latest', target: 'mac', arch: 'x64' },
+    { os: 'windows-latest', target: 'win', arch: 'x64' },
+    { os: 'ubuntu-latest', target: 'linux', arch: 'x64' },
+  ]
+  const allPackages = fullBuild.flatMap(app => targets.map(target => ({ ...app, ...target })))
+  const expectedPackages = [[{ ...focusedBuild[0], ...targets[2] }], allPackages]
+  assert.deepEqual(matrixChoices(jobs.package), expectedPackages)
+  assert.deepEqual(matrixChoices(jobs.checksums), expectedPackages)
   for (const match of source.matchAll(/^\s+uses: (.+)$/gm)) assert.match(match[1], /^[\w.-]+\/[\w.-]+@[a-f0-9]{40}(?:\s+#.*)?$/)
   for (const match of source.matchAll(/^\s+- uses: (.+)$/gm)) assert.match(match[1], /^[\w.-]+\/[\w.-]+@[a-f0-9]{40}(?:\s+#.*)?$/)
 }

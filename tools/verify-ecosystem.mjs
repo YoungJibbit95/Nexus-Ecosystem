@@ -421,13 +421,13 @@ const run = async () => {
     {
       id: 'installer-workflow-main-linux-appimage',
       file: path.join(ROOT, '.github/workflows/build-installers.yml'),
-      pattern: /app_dir:\s*"Nexus Main"\s+app_slug:\s*"nexus-main"\s+target:\s*"linux"\s+arch:\s*"x64"/,
+      pattern: /"app_dir":"Nexus Main","app_slug":"nexus-main","target":"linux","arch":"x64"/,
       message: 'Installer-Workflow baut Nexus Main Linux AppImage',
     },
     {
       id: 'installer-workflow-code-linux-appimage',
       file: path.join(ROOT, '.github/workflows/build-installers.yml'),
-      pattern: /app_dir:\s*"Nexus Code"\s+app_slug:\s*"nexus-code"\s+target:\s*"linux"\s+arch:\s*"x64"/,
+      pattern: /"app_dir":"Nexus Code","app_slug":"nexus-code","target":"linux","arch":"x64"/,
       message: 'Installer-Workflow baut Nexus Code Linux AppImage',
     },
     {

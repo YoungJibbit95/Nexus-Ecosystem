@@ -147,6 +147,17 @@ test('complete signed publication handoff succeeds and missing, altered or misma
   }
   const validate=()=>validateInstallerPublication({repoRoot:f.options.repoRoot,directory:output})
   assert.equal(validate().length,34)
+  const directory = path.join(f.root, 'nexus-main-win-x64')
+  const options = { repoRoot: f.options.repoRoot, directory }
+  const mainWindows = () => validateInstallerPublication({ ...options, scope: 'main-win-x64' })
+  assert.equal(mainWindows().length, 4)
+  assert.throws(() => validateInstallerPublication(options), /Incomplete/)
+  assert.throws(() => validateInstallerPublication({ ...options, scope: 'main' }), /Invalid release scope/)
+  assert.throws(() => validateExistingRelease({ tag: 'v6.0', scope: 'main-win-x64' }), /dedicated Main release tag/)
+  fs.writeFileSync(path.join(directory, 'Nexus_Main_User_Setup_6.0.0.exe'), 'changed')
+  assert.throws(mainWindows, /checksum mismatch/)
+  fs.unlinkSync(path.join(directory, 'nexus-main-win-x64-SHA256SUMS.txt.sig'))
+  assert.throws(mainWindows, /Incomplete/)
   const file=path.join(output,'Nexus_Code_User_Setup_1.0.0.exe'),original=fs.readFileSync(file)
   fs.writeFileSync(file,'changed fixture');assert.throws(validate,/checksum mismatch/);fs.writeFileSync(file,original)
   const metadataFile=path.join(output,'nexus-code-win-x64-SHA256SUMS.metadata.json'),metadata=JSON.parse(fs.readFileSync(metadataFile))
