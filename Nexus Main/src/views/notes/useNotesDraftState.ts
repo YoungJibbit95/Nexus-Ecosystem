@@ -160,9 +160,10 @@ export function useNotesDraftSession({
   }, [active, autosave, autosaveInterval, draftDirty, saveActiveNow]);
 
   const handleChange = useCallback(
-    (value: string) => {
-      if (!active) return;
+    (value: string, checkpoint = false) => {
+      if (!active || value === draftText.getState()) return;
 
+      const previous = draftText.getState();
       draftRevisionRef.current++;
       draftText.setState(value);
       setDraftDirty(true);
@@ -171,13 +172,14 @@ export function useNotesDraftSession({
       const nowMs = Date.now();
       const shouldCapture =
         last !== value &&
-        (nowMs - lastUndoSnapshotAtRef.current >=
+        (checkpoint || nowMs - lastUndoSnapshotAtRef.current >=
           NOTE_UNDO_SNAPSHOT_INTERVAL_MS ||
           Math.abs(value.length - (last?.length ?? 0)) >= 12 ||
           value.endsWith("\n"));
       if (shouldCapture) {
+        if (checkpoint && previous !== last) undoStack.push(previous);
         if (undoStack.length >= 50) {
-          undoStack.shift();
+          undoStack.splice(0, undoStack.length - 49);
         }
         undoStack.push(value);
         lastUndoSnapshotAtRef.current = nowMs;
@@ -189,10 +191,14 @@ export function useNotesDraftSession({
   );
 
   const handleUndo = useCallback(() => {
-    if (!active || undoStackRef.current.length <= 1) return;
+    if (!active) return;
     const stack = [...undoStackRef.current];
-    const last = stack.pop()!;
-    redoStackRef.current = [...redoStackRef.current.slice(-50), last];
+    const current = draftText.getState();
+    if (stack[stack.length - 1] === current) {
+      if (stack.length <= 1) return;
+      stack.pop();
+    }
+    redoStackRef.current = [...redoStackRef.current.slice(-49), current];
     const previous = stack[stack.length - 1] ?? "";
     undoStackRef.current = stack;
 

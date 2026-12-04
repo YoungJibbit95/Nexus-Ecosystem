@@ -80,10 +80,10 @@ async function switchView(next: string) {
   const editor = active().querySelector<HTMLElement>('.nx-agenda-editor-layer')
   if (editor && !editor.hidden) flushSync(() => active().querySelector<HTMLButtonElement>('[aria-label="Planungseditor schließen"]')!.click())
   await new Promise(resolve => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(resolve)), 250))
-  const selector = next === 'canvas' ? '.nx-canvas-topbar' : next === 'notes' ? '.nx-notes-workbar' : '.nx-agenda-workspace'
+  const selector = next === 'canvas' ? '.nx-canvas-topbar' : next === 'notes' ? '.nx-notes-bar' : '.nx-agenda-workspace'
   const panel = active().querySelector<HTMLElement>(selector)!
   if (!panel.checkVisibility() || panel.getBoundingClientRect().width < innerWidth / 2) throw new Error(`Missing visible ${next} layout`)
-  const controls = [...panel.querySelectorAll<HTMLElement>('button,input,select,summary')].filter(element => element.checkVisibility() && !element.closest('.nx-canvas-mobile-menu,.nx-notes-more-actions-menu'))
+  const controls = [...panel.querySelectorAll<HTMLElement>('button,input,select,summary')].filter(element => element.checkVisibility() && !element.closest('.nx-canvas-mobile-menu,.nx-notes-menu-items'))
   return { view: next, width: innerWidth, height: innerHeight, panel: panel.getBoundingClientRect().toJSON(), overflowing: controls.filter(element => { const box = element.getBoundingClientRect(); return box.left < -1 || box.right > innerWidth + 1 }).map(element => element.title || element.textContent?.trim()) }
 }
 

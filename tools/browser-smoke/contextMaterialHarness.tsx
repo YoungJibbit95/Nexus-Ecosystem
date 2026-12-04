@@ -94,7 +94,13 @@ async function interactions() {
   await openTask('none'); assert(active().querySelector('.nx-context-section')?.textContent?.includes('Noch kein Kontext'),'No-context state is honest'); await closeTask()
   await workspaceOperation.run(async()=>{assert(requestEntityNavigation('main',noteRef)===null,'Workspace replacement pauses new context navigation')})
   await go('notes'); requestEntityNavigation('main',{kind:'note',id:'draft'}); await wait(()=>useApp.getState().activeNoteId==='draft','draft note'); useTheme.getState().setNotes({autosave:false})
-  const editor=active().querySelector<HTMLTextAreaElement>('textarea.nx-notes-editor-textarea, textarea')!; assert(editor,'Existing Notes editor mounted'); const stable=index(); change(editor,'UNSAVED local material'); await pause()
+  await wait(()=>Boolean(active().querySelector('.nx-notes-bar')),'Notes workbar')
+  if (!active().querySelector('textarea.nx-notes-editor-textarea')) {
+    active().querySelector<HTMLElement>('.nx-notes-menu summary[aria-label="Ansicht"]')!.click()
+    Array.from(active().querySelectorAll<HTMLButtonElement>('.nx-notes-menu[open] button')).find(button=>button.textContent?.trim().startsWith('Markdown'))!.click()
+  }
+  await wait(()=>Boolean(active().querySelector('textarea.nx-notes-editor-textarea')),'Markdown editor')
+  const editor=active().querySelector<HTMLTextAreaElement>('textarea.nx-notes-editor-textarea')!; const stable=index(); change(editor,'UNSAVED local material'); await pause()
   assert(index()===stable,'Local draft keystrokes reuse context index')
   await go('files'); requestEntityNavigation('main',noteRef); await go('notes'); await wait(()=>useApp.getState().activeNoteId==='n','draft handoff'); assert(useApp.getState().notes.find(n=>n.id==='draft')?.content==='UNSAVED local material','Note switch commits local draft to its original owner without loss'); assert(useApp.getState().notes.find(n=>n.id==='n')?.content?.startsWith('# Projektkontext'),'Draft does not leak into target Note')
   await seed(); useApp.setState({tasks:Array.from({length:800},(_,i)=>task(`large-${i}`,{linkedNoteId:'n'})) as any,notes:[note('n','Projektkontext'),...Array.from({length:500},(_,i)=>note(`large-${i}`,`Material ${i}`))]}); const started=performance.now(), large=index(), elapsed=performance.now()-started; assert(large.model?.byEntity.values().next().value?.length===800 && elapsed<1000,`500 Notes / 800 Tasks indexed once (${elapsed.toFixed(1)}ms)`); useApp.setState({activeNoteId:'n'}); assert(index()===large,'Unrelated selection reuses the same complete relation index')
@@ -119,7 +125,7 @@ async function visual(next:string,variant:string) {
 }
 async function revealContext() {
   if(view==='tasks') active().querySelector('.nx-context-section li')?.scrollIntoView({block:'center'})
-  const pane=view==='files'?active().querySelector<HTMLElement>('#nx-files-detail-pane'):view==='notes'&&innerHeight<640?active().querySelector<HTMLElement>('.nx-notes-main > .nx-context'):null
+  const pane=view==='files'?active().querySelector<HTMLElement>('#nx-files-detail-pane'):view==='notes'&&innerHeight<640?active().querySelector<HTMLElement>('.nx-notes-footer > .nx-context'):null
   const target=pane?.querySelector<HTMLElement>(view==='files'?'[data-context-usage]':'[data-context-usage] button')
   if(pane&&target)pane.scrollTop+=target.getBoundingClientRect().top-pane.getBoundingClientRect().top-12
   await pause()
