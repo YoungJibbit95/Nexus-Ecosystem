@@ -153,9 +153,10 @@ interface NexusMarkdownProps {
   className?: string
   style?: React.CSSProperties
   components?: Record<string, any>
+  remarkPlugins?: React.ComponentProps<typeof ReactMarkdown>['remarkPlugins']
 }
 
-export function NexusMarkdown({ content, className = '', style, components }: NexusMarkdownProps) {
+export const NexusMarkdown = React.memo(function NexusMarkdown({ content, className = '', style, components, remarkPlugins }: NexusMarkdownProps) {
   const t = useTheme()
   const defaultComponents = useMemo(() => ({
     pre({ children }: any) { return <>{children}</> },
@@ -193,15 +194,16 @@ export function NexusMarkdown({ content, className = '', style, components }: Ne
     () => ({ ...defaultComponents, ...(components || {}) }),
     [defaultComponents, components],
   )
+  const plugins = useMemo(() => [remarkGfm, ...(remarkPlugins ?? [])], [remarkPlugins])
 
   return (
     <div style={style} className={`nx-prose ${className}`.trim()}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={plugins}
         components={mergedComponents}
       >
         {content}
       </ReactMarkdown>
     </div>
   )
-}
+})

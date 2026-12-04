@@ -12,6 +12,10 @@ export type NotesMagicPlanningActions = {
   onCreateReminder?: (content: string) => void
 }
 
+type NotesMagicActions = Partial<NotesMagicPlanningActions> & {
+  onToggleChecklist?: (content: string) => void
+}
+
 function formatMagicDate(value?: string) {
   if (!value) return ''
   const date = new Date(value)
@@ -67,17 +71,16 @@ function MagicList({ content, accent }: { content: string; accent: string }) {
   )
 }
 
-function MagicChecklist({ content, accent }: { content: string; accent: string }) {
+function MagicChecklist({ content, accent, onToggle }: { content: string; accent: string; onToggle?: (value: string) => void }) {
   const parsed = React.useMemo(() => (
     content
-      .trim()
       .split('\n')
-      .filter(Boolean)
-      .map((row) => {
+      .map((row, line) => {
         const [labelRaw, doneRaw] = row.split('|').map(s => s.trim())
         const done = ['1', 'true', 'done', 'x', 'yes', 'y'].includes((doneRaw || '').toLowerCase())
-        return { label: labelRaw || 'Neuer Punkt', done }
+        return { label: labelRaw || 'Neuer Punkt', done, line, nonEmpty: Boolean(row.trim()) }
       })
+      .filter(row => row.nonEmpty)
   ), [content])
   const [items, setItems] = React.useState(parsed)
 
@@ -117,8 +120,15 @@ function MagicChecklist({ content, accent }: { content: string; accent: string }
             type="button"
             key={i}
             aria-pressed={item.done}
-            title="Checklist-Punkt lokal in der Preview umschalten"
             onClick={() => {
+              if (onToggle) {
+                const rows = content.split('\n')
+                const fields = rows[item.line].split('|')
+                fields[1] = ' ' + String(!item.done)
+                rows[item.line] = fields.join('|')
+                onToggle(rows.join('\n'))
+                return
+              }
               setItems((prev) => prev.map((entry, index) => (
                 index === i ? { ...entry, done: !entry.done } : entry
               )))
@@ -759,14 +769,14 @@ export function NexusCodeBlock({
   className?: string
   children: React.ReactNode
   accent: string
-  planning?: NotesMagicPlanningActions
+  planning?: NotesMagicActions
 }) {
   const lang = (className || '').replace('language-', '')
   const raw = Array.isArray(children) ? children.join('') : String(children ?? '')
   const content = raw.replace(/\n$/, '')
 
   if (lang === 'nexus-list')     return <MagicList content={content} accent={accent} />
-  if (lang === 'nexus-checklist') return <MagicChecklist content={content} accent={accent} />
+  if (lang === 'nexus-checklist') return <MagicChecklist content={content} accent={accent} onToggle={planning?.onToggleChecklist} />
   if (lang === 'nexus-alert')    return <MagicAlert content={content} />
   if (lang === 'nexus-progress') return <MagicProgress content={content} accent={accent} />
   if (lang === 'nexus-timeline') return <MagicTimeline content={content} accent={accent} />
@@ -778,8 +788,9 @@ export function NexusCodeBlock({
   if (lang === 'nexus-callout')  return <MagicCallout content={content} />
   if (lang === 'nexus-kanban')   return <MagicKanban content={content} accent={accent} />
   if (lang === 'nexus-details')  return <MagicDetails content={content} accent={accent} />
-  if (lang === 'nexus-task')     return <MagicLinkedTask content={content} accent={accent} planning={planning} />
-  if (lang === 'nexus-reminder') return <MagicLinkedReminder content={content} accent={accent} planning={planning} />
+  const linkedPlanning = planning?.tasks && planning.reminders ? { ...planning, tasks: planning.tasks, reminders: planning.reminders } : undefined
+  if (lang === 'nexus-task')     return <MagicLinkedTask content={content} accent={accent} planning={linkedPlanning} />
+  if (lang === 'nexus-reminder') return <MagicLinkedReminder content={content} accent={accent} planning={linkedPlanning} />
 
   return (
     <pre style={{

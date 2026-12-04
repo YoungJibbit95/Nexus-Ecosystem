@@ -30,21 +30,19 @@ import {
   Code2,
   Link,
   Download,
-  Clock,
   Hash,
   Eye,
+  Columns2,
+  Type,
   Edit3,
   Minus,
   Strikethrough,
   Maximize2,
   Minimize2,
-  Wand2,
   Sparkles,
-  Bell,
-  Zap,
   Calendar,
-  CreditCard,
   ChevronDown,
+  Check,
   Table,
   Upload,
   MoreHorizontal,
@@ -60,32 +58,24 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Glass } from "../components/Glass";
 import { InteractiveIconButton } from "../components/render/InteractiveIconButton";
 import { InteractiveActionButton } from "../components/render/InteractiveActionButton";
-import { NexusMarkdown } from "../components/NexusMarkdown";
+import { NotesDocument, type NotesDocumentSelection } from "./notes/NotesDocument";
+import { NotesMenu } from "./notes/NotesMenu";
+import { readMagicFence, replaceSource, type SourceRange } from "./notes/notesDocumentSource";
 import { useApp } from "../store/appStore";
 import { planningStore } from '../store/planningStore';
 import { useEntityNavigationTarget } from '@nexus/core/planning/entityNavigation';
 import { ContextUsagePanel, ContextNavigationNotice } from './context/ContextRelations';
 import { useCanvas } from "../store/canvasStore";
 import { useTheme } from "../store/themeStore";
-import { hexToRgb, fmtDt } from "../lib/utils";
-import {
-  NexusCodeBlock,
-  NexusInlineCode,
-  type NotesMagicPlanningActions,
-} from "./notes/NotesMagicRenderers";
+import { hexToRgb } from "../lib/utils";
+import type { NotesMagicPlanningActions } from "./notes/NotesMagicRenderers";
 import { NotesListRows } from "./notes/NotesListRows";
 import { useNotesAnalysis } from "./notes/useNotesAnalysis";
 import { useNotesDraftSession } from "./notes/useNotesDraftState";
-import {
-  useNotesEmojiPicker,
-  type NotesEmojiCategoryId,
-} from "./notes/useNotesEmojiPicker";
 import { NotesSettingsModal } from "./notes/NotesSettingsModal";
 import {
-  findNotesMagicFence,
   parseNotesReminderMagic,
   parseNotesTaskMagic,
-  replaceNotesMagicFenceContent,
   serializeNotesReminderMagic,
   serializeNotesTaskMagic,
 } from "./notes/notesMagicPlanning";
@@ -102,13 +92,12 @@ const MagicElementModal = lazy(() =>
     default: m.MagicElementModal,
   })),
 );
+const NotesEmojiPicker = lazy(() => import("./notes/NotesEmojiPicker"));
 const MAX_RENDERED_LINE_NUMBERS = 4_000;
 const NOTES_IMPORT_INPUT_ID = "nx-notes-import-markdown";
 const NOTES_UI_STATE_KEY = "nx-notes-ui-state-v1";
 const SIDEBAR_TAG_COLLAPSED_COUNT = 8;
-type NotesFloatingMenuKind = "blocks" | "emoji";
 type NotesFloatingMenuPlacement = {
-  kind: NotesFloatingMenuKind;
   left: number;
   top: number;
   width: number;
@@ -178,7 +167,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
     }),
     shallow,
   );
-  const [mode, setMode] = useState<"edit" | "split" | "preview">("edit");
+  const [mode, setMode] = useState<"edit" | "split" | "preview">("preview");
   const [splitEditorRatio, setSplitEditorRatio] = useState(46);
   const [showSettings, setShowSettings] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -192,14 +181,10 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
   const [focusMode, setFocusMode] = useState(false);
   const [showMagic, setShowMagic] = useState(false);
   const [notesHeaderMenuOpen, setNotesHeaderMenuOpen] = useState(false);
-  const [notesBlocksMenuOpen, setNotesBlocksMenuOpen] = useState(false);
   const [notesEmojiMenuOpen, setNotesEmojiMenuOpen] = useState(false);
   const [sidebarTagsExpanded, setSidebarTagsExpanded] = useState(false);
   const [floatingMenuPlacement, setFloatingMenuPlacement] =
     useState<NotesFloatingMenuPlacement | null>(null);
-  const [emojiQuery, setEmojiQuery] = useState("");
-  const [emojiCategory, setEmojiCategory] =
-    useState<NotesEmojiCategoryId>("smileys");
   const [showQuickSwitch, setShowQuickSwitch] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [quickSwitchQuery, setQuickSwitchQuery] = useState("");
@@ -207,14 +192,15 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const deferredQuickSwitchQuery = useDeferredValue(quickSwitchQuery);
   const editorRef = useRef<HTMLTextAreaElement>(null);
-  const blocksTriggerRef = useRef<HTMLDivElement>(null);
+  const visualSelection = useRef<NotesDocumentSelection | null>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
   const emojiTriggerRef = useRef<HTMLDivElement>(null);
   const quickSwitchInputRef = useRef<HTMLInputElement>(null);
   const mobileSidebarRef = useRef<HTMLDivElement>(null);
   const mobileSidebarTriggerRef = useRef<HTMLButtonElement>(null);
   const lineNumbersRef = useRef<HTMLPreElement>(null);
   // Save selection before magic menu opens so we can restore it on insert
-  const savedSel = useRef<{ start: number; end: number } | null>(null);
+  const savedSel = useRef<(SourceRange & { source: string; noteId: string }) | null>(null);
   const t = useTheme();
   const rgb = hexToRgb(t.accent);
   const active = useMemo(
@@ -318,11 +304,9 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (!isRecord(parsed)) return;
-      if (
-        parsed.mode === "edit" ||
-        parsed.mode === "split" ||
-        parsed.mode === "preview"
-      ) {
+      if (parsed.documentMode === true && (
+        parsed.mode === "edit" || parsed.mode === "split" || parsed.mode === "preview"
+      )) {
         setMode(parsed.mode);
       }
       if (
@@ -355,6 +339,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
 
   useEffect(() => {
     const payload = {
+      documentMode: true,
       mode,
       sortBy,
       tagFilter,
@@ -412,12 +397,17 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
 
   const rememberEditorSelection = useCallback(() => {
     const textarea = editorRef.current;
-    if (!textarea) return;
-    savedSel.current = {
-      start: textarea.selectionStart,
-      end: textarea.selectionEnd,
-    };
-  }, []);
+    if (!textarea || !active) return;
+    savedSel.current = { start: textarea.selectionStart, end: textarea.selectionEnd,
+      source: draftText.getState(), noteId: active.id };
+  }, [active, draftText]);
+
+  useEffect(() => {
+    savedSel.current = null;
+    visualSelection.current = null;
+    setNotesEmojiMenuOpen(false);
+    setShowMagic(false);
+  }, [active?.id, mode]);
 
   useEffect(() => {
     syncLineNumberScroll();
@@ -460,189 +450,78 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
     [addNote, markSavedNow, saveNote, setNote, updateNote],
   );
 
-  // ── Insert format helper — uses saved selection if textarea lost focus ──
-  const normalizeMarkdownInsert = useCallback((text: string) => {
-    const blockLanguages = [
-      "nexus-callout",
-      "nexus-alert",
-      "nexus-kanban",
-      "nexus-timeline",
-      "nexus-card",
-      "nexus-details",
-      "nexus-task",
-      "nexus-reminder",
-    ];
-    if (blockLanguages.some((lang) => text.includes(`\`\`\`${lang}`))) {
-      return `\n${text.trim()}\n`;
+  const insertFormat = useCallback((prefix: string, suffix = "", placeholder = "", asBlock = false, plain = false) => {
+    if (!active) return;
+    const source = draftText.getState();
+    const textarea = editorRef.current;
+    const saved = savedSel.current;
+    savedSel.current = null;
+    const visual = visualSelection.current?.source === source ? visualSelection.current : null;
+    const remembered = saved?.source === source && saved.noteId === active.id ? saved : null;
+    const useVisual = !textarea || Boolean(!remembered && visual && document.activeElement !== textarea);
+    const selection = useVisual ? visual : remembered ?? (textarea && {
+      start: textarea.selectionStart, end: textarea.selectionEnd,
+    });
+    const start = useVisual && asBlock ? visual?.blockEnd ?? source.length : selection?.start ?? source.length;
+    const end = useVisual && asBlock ? start : selection?.end ?? source.length;
+    const selected = plain ? "" : source.slice(start, end) || placeholder;
+    let inserted = prefix + selected + suffix;
+    if (useVisual && asBlock) {
+      const before = source.slice(0, start);
+      const after = source.slice(end);
+      const newline = source.includes("\r\n") ? "\r\n" : "\n";
+      const leading = before && !/\n[\t ]*\r?\n$/.test(before) ? (before.endsWith("\n") ? newline : newline + newline) : "";
+      const trailing = after && !/^\r?\n[\t ]*\r?\n/.test(after) ? (after.startsWith(newline) ? newline : newline + newline) : "";
+      inserted = leading + inserted.trim() + trailing;
     }
-    return text;
+    if (useVisual && !asBlock && visual?.replace) {
+      visual.replace(inserted, start, end, prefix.length, selected.length);
+      return;
+    }
+    handleChange(replaceSource(source, { start, end }, inserted), true);
+    if (textarea && !useVisual) requestAnimationFrame(() => {
+      if (textarea !== editorRef.current) return;
+      textarea.focus();
+      textarea.setSelectionRange(start + prefix.length, start + prefix.length + selected.length);
+    });
+  }, [active, draftText, handleChange]);
+
+  const repositionEmojiPicker = useCallback(() => {
+    const rect = emojiTriggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = Math.min(464, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
+    const top = rect.bottom + 8 + 480 < window.innerHeight || rect.top < 360
+      ? rect.bottom + 8 : Math.max(12, rect.top - 488);
+    setFloatingMenuPlacement(previous => previous?.left === left && previous.top === top && previous.width === width
+      ? previous : { left, top, width });
   }, []);
 
-  const insertFormat = useCallback(
-    (prefix: string, suffix: string = "", placeholder: string = "") => {
-      if (!active) return;
-      const ta = editorRef.current;
-      const currentContent = draftContentRef.current;
-      // Use saved selection (from magic menu open) or current selection
-      const sel = savedSel.current;
-      const start = sel?.start ?? ta?.selectionStart ?? currentContent.length;
-      const end = sel?.end ?? ta?.selectionEnd ?? currentContent.length;
-      savedSel.current = null;
-
-      const selected = currentContent.substring(start, end) || placeholder;
-      const before = currentContent.substring(0, start);
-      const after = currentContent.substring(end);
-      const inserted = normalizeMarkdownInsert(prefix + selected + suffix);
-      const newContent = before + inserted + after;
-      handleChange(newContent);
-
-      // Restore focus + cursor
-      setTimeout(() => {
-        if (!ta) return;
-        ta.focus();
-        const cursorStart = start + normalizeMarkdownInsert(prefix).length;
-        ta.selectionStart = cursorStart;
-        ta.selectionEnd = cursorStart + selected.length;
-      }, 10);
-    },
-    [active, normalizeMarkdownInsert],
-  );
-
-  const insertPlainText = useCallback(
-    (text: string) => {
-      if (!active) return;
-      const ta = editorRef.current;
-      const currentContent = draftContentRef.current;
-      const sel = savedSel.current;
-      const start = sel?.start ?? ta?.selectionStart ?? currentContent.length;
-      const end = sel?.end ?? ta?.selectionEnd ?? currentContent.length;
-      savedSel.current = null;
-
-      const newContent =
-        currentContent.substring(0, start) +
-        text +
-        currentContent.substring(end);
-      handleChange(newContent);
-
-      setTimeout(() => {
-        if (!ta) return;
-        const nextCursor = start + text.length;
-        ta.focus();
-        ta.selectionStart = nextCursor;
-        ta.selectionEnd = nextCursor;
-      }, 10);
-    },
-    [active],
-  );
-
-  const placeFloatingNotesMenu = useCallback(
-    (
-      kind: NotesFloatingMenuKind,
-      trigger: HTMLElement | null,
-      preferredWidth: number,
-      estimatedHeight: number,
-    ) => {
-      if (typeof window === "undefined" || !trigger) return;
-      const rect = trigger.getBoundingClientRect();
-      const margin = 12;
-      const width = Math.min(preferredWidth, window.innerWidth - margin * 2);
-      const left = Math.min(
-        Math.max(rect.left, margin),
-        Math.max(margin, window.innerWidth - width - margin),
-      );
-      const bottomTop = rect.bottom + 8;
-      const top =
-        bottomTop + estimatedHeight > window.innerHeight - margin
-          ? Math.max(margin, rect.top - estimatedHeight - 8)
-          : bottomTop;
-      setFloatingMenuPlacement({ kind, left, top, width });
-    },
-    [],
-  );
-
-  const repositionFloatingNotesMenu = useCallback(() => {
-    if (notesBlocksMenuOpen) {
-      placeFloatingNotesMenu("blocks", blocksTriggerRef.current, 172, 272);
-    } else if (notesEmojiMenuOpen) {
-      placeFloatingNotesMenu("emoji", emojiTriggerRef.current, 520, 520);
-    }
-  }, [notesBlocksMenuOpen, notesEmojiMenuOpen, placeFloatingNotesMenu]);
-
-  // Save cursor position before magic menu opens
-  const handleMagicOpen = () => {
-    rememberEditorSelection();
+  const closeEmojiPicker = useCallback((restoreFocus = false) => {
     setNotesEmojiMenuOpen(false);
-    setNotesBlocksMenuOpen(false);
-    setFloatingMenuPlacement(null);
-    setShowMagic(true);
-  };
-
-  const handleBlocksMenuOpen = () => {
-    rememberEditorSelection();
-    setNotesEmojiMenuOpen(false);
-    setShowMagic(false);
-    const nextOpen = !notesBlocksMenuOpen;
-    setNotesBlocksMenuOpen(nextOpen);
-    if (nextOpen) {
-      placeFloatingNotesMenu("blocks", blocksTriggerRef.current, 172, 272);
-    } else {
-      setFloatingMenuPlacement(null);
-    }
-  };
-
-  const handleEmojiMenuOpen = () => {
-    rememberEditorSelection();
-    setNotesBlocksMenuOpen(false);
-    setShowMagic(false);
-    const nextOpen = !notesEmojiMenuOpen;
-    setNotesEmojiMenuOpen(nextOpen);
-    if (nextOpen) {
-      placeFloatingNotesMenu("emoji", emojiTriggerRef.current, 520, 520);
-    } else {
-      setFloatingMenuPlacement(null);
-    }
-  };
+    if (restoreFocus) emojiTriggerRef.current?.querySelector("button")?.focus();
+  }, []);
 
   useEffect(() => {
-    if (!activeCommandScope || (!notesEmojiMenuOpen && !notesBlocksMenuOpen)) return;
-    const handleDismiss = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (
-        target?.closest?.(
-          ".nx-notes-emoji-menu, .nx-notes-blocks-menu, [data-notes-popover-trigger]",
-        )
-      ) {
-        return;
-      }
-      setNotesEmojiMenuOpen(false);
-      setNotesBlocksMenuOpen(false);
-      setFloatingMenuPlacement(null);
+    if (!activeCommandScope || !notesEmojiMenuOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if ((event.target as Element).closest(".nx-notes-emoji-picker, [data-notes-emoji-trigger]")) return;
+      closeEmojiPicker();
     };
-    const handleEscape = (event: KeyboardEvent) => {
-      if (!canHandleViewKeyboardEvent(event, activeCommandScope)) return;
-      if (event.key !== "Escape") return;
-      setNotesEmojiMenuOpen(false);
-      setNotesBlocksMenuOpen(false);
-      setFloatingMenuPlacement(null);
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeEmojiPicker(true);
     };
-    window.addEventListener("mousedown", handleDismiss);
-    window.addEventListener("keydown", handleEscape);
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    window.addEventListener("resize", repositionEmojiPicker);
+    window.addEventListener("scroll", repositionEmojiPicker, true);
     return () => {
-      window.removeEventListener("mousedown", handleDismiss);
-      window.removeEventListener("keydown", handleEscape);
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+      window.removeEventListener("resize", repositionEmojiPicker);
+      window.removeEventListener("scroll", repositionEmojiPicker, true);
     };
-  }, [activeCommandScope, notesBlocksMenuOpen, notesEmojiMenuOpen]);
-
-  useEffect(() => {
-    if (!notesEmojiMenuOpen && !notesBlocksMenuOpen) return;
-    const handleReposition = () => repositionFloatingNotesMenu();
-    window.addEventListener("resize", handleReposition);
-    window.addEventListener("scroll", handleReposition, true);
-    return () => {
-      window.removeEventListener("resize", handleReposition);
-      window.removeEventListener("scroll", handleReposition, true);
-    };
-  }, [notesBlocksMenuOpen, notesEmojiMenuOpen, repositionFloatingNotesMenu]);
+  }, [activeCommandScope, closeEmojiPicker, notesEmojiMenuOpen, repositionEmojiPicker]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -751,11 +630,6 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
     () => showQuickSwitch ? rankNotesForQuery(notes, deferredQuickSwitchQuery, 12) : [],
     [showQuickSwitch, notes, deferredQuickSwitchQuery],
   );
-  const { activeEmojiGroup, emojiGroups, emojiResults } = useNotesEmojiPicker(
-    emojiCategory,
-    emojiQuery,
-  );
-
   const lineNumbersText = active ? analysis.lineNumbersText : "1";
 
   const allTags = useMemo(() => {
@@ -824,7 +698,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
       }
       if (key === "1") {
         event.preventDefault();
-        setMode("edit");
+        setMode("preview");
         return;
       }
       if (key === "2") {
@@ -834,7 +708,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
       }
       if (key === "3") {
         event.preventDefault();
-        setMode("preview");
+        setMode("edit");
       }
     };
     window.addEventListener("keydown", onGlobalKeyDown);
@@ -854,7 +728,9 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
   const jumpToHeading = useCallback(
     (index: number) => {
       if (mode === "preview") {
-        setMode("split");
+        previewRef.current?.querySelector<HTMLElement>('[data-notes-heading="' + index + '"]')
+          ?.scrollIntoView({ block: "start" });
+        return;
       }
       requestAnimationFrame(() => {
         const textarea = editorRef.current;
@@ -868,31 +744,6 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
         textarea.scrollTop = Math.max(0, (line - 4) * lineHeightPx);
         syncLineNumberScroll(textarea);
       });
-    },
-    [mode, syncLineNumberScroll, t.notes.fontSize, t.notes.lineHeight],
-  );
-
-  const focusMagicFenceInEditor = useCallback(
-    (lang: string, content: string) => {
-      const range = findNotesMagicFence(draftContentRef.current, lang, content);
-      if (!range) return;
-      if (mode === "preview") {
-        setMode("split");
-      }
-      window.setTimeout(() => {
-        requestAnimationFrame(() => {
-          const textarea = editorRef.current;
-          if (!textarea) return;
-          textarea.focus();
-          textarea.selectionStart = range.start;
-          textarea.selectionEnd = range.end;
-          const contentBefore = draftContentRef.current.slice(0, range.start);
-          const line = (contentBefore.match(/\n/g)?.length ?? 0) + 1;
-          const lineHeightPx = t.notes.fontSize * t.notes.lineHeight;
-          textarea.scrollTop = Math.max(0, (line - 4) * lineHeightPx);
-          syncLineNumberScroll(textarea);
-        });
-      }, 0);
     },
     [mode, syncLineNumberScroll, t.notes.fontSize, t.notes.lineHeight],
   );
@@ -948,88 +799,36 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
     });
   }, [active, addRem]);
 
-  const createLinkedTaskFromMagic = useCallback(
-    (content: string) => {
-      if (!active) return;
+  const promoteMagic = useCallback((lang: string, content: string, source: string, range: SourceRange) => {
+    if (!active || draftText.getState() !== source) return;
+    const fence = readMagicFence(source, range);
+    if (!fence) return;
+    const replaceBody = (body: string) => handleChange(replaceSource(source, range, fence.withBody(body)), true);
+    if (lang === "nexus-task") {
       const payload = parseNotesTaskMagic(content);
       if (payload.linkedTaskId) return;
-
-      const beforeTaskIds = new Set(
-        useApp.getState().tasks.map((task) => task.id),
-      );
+      const existing = new Set(useApp.getState().tasks.map(task => task.id));
       addTask(payload.title, payload.status, payload.desc, payload.priority);
-
-      const created = useApp
-        .getState()
-        .tasks.find((task) => !beforeTaskIds.has(task.id));
+      const created = useApp.getState().tasks.find(task => !existing.has(task.id));
       if (!created) return;
-
       updateTask(created.id, {
         deadline: payload.deadline?.trim() || undefined,
         linkedNoteId: active.id,
         notes: `Erstellt aus Notes Magic: ${active.title || "Untitled"}`,
         tags: Array.from(new Set([...(created.tags || []), "notes"])),
       });
-
-      const nextBlock = serializeNotesTaskMagic({
-        ...payload,
-        linkedTaskId: created.id,
-      });
-      const nextContent = replaceNotesMagicFenceContent(
-        draftContentRef.current,
-        "nexus-task",
-        content,
-        nextBlock,
-      );
-      if (nextContent !== draftContentRef.current) {
-        handleChange(nextContent);
-      }
-    },
-    [active, addTask, handleChange, updateTask],
-  );
-
-  const createLinkedReminderFromMagic = useCallback(
-    (content: string) => {
-      if (!active) return;
+      replaceBody(serializeNotesTaskMagic({ ...payload, linkedTaskId: created.id }));
+    } else if (lang === "nexus-reminder") {
       const payload = parseNotesReminderMagic(content);
       if (payload.linkedReminderId) return;
-
-      const beforeReminderIds = new Set(
-        useApp.getState().reminders.map((reminder) => reminder.id),
-      );
-      const datetime = resolveReminderDatetime(payload.datetime);
-
-      addRem({
-        title: payload.title,
-        msg: payload.msg,
-        datetime,
-        repeat: payload.repeat,
-        linkedNoteId: active.id,
-        linkedTaskId: payload.linkedTaskId,
-      });
-
-      const created = useApp
-        .getState()
-        .reminders.find((reminder) => !beforeReminderIds.has(reminder.id));
+      const existing = new Set(useApp.getState().reminders.map(reminder => reminder.id));
+      addRem({ title: payload.title, msg: payload.msg, datetime: resolveReminderDatetime(payload.datetime),
+        repeat: payload.repeat, linkedNoteId: active.id, linkedTaskId: payload.linkedTaskId });
+      const created = useApp.getState().reminders.find(reminder => !existing.has(reminder.id));
       if (!created) return;
-
-      const nextBlock = serializeNotesReminderMagic({
-        ...payload,
-        datetime: created.datetime,
-        linkedReminderId: created.id,
-      });
-      const nextContent = replaceNotesMagicFenceContent(
-        draftContentRef.current,
-        "nexus-reminder",
-        content,
-        nextBlock,
-      );
-      if (nextContent !== draftContentRef.current) {
-        handleChange(nextContent);
-      }
-    },
-    [active, addRem, handleChange],
-  );
+      replaceBody(serializeNotesReminderMagic({ ...payload, datetime: created.datetime, linkedReminderId: created.id }));
+    }
+  }, [active, addRem, addTask, draftText, handleChange, updateTask]);
 
   const convertNoteToCanvas = useCallback(() => {
     if (!active) return;
@@ -1154,8 +953,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
     setShowSettings(false);
   };
 
-  const modeLabel =
-    mode === "edit" ? "Edit" : mode === "split" ? "Split" : "Preview";
+  const modeLabel = mode === "edit" ? "Markdown" : mode === "split" ? "Geteilt" : "Ansicht";
   const saveStatusLabel = draftDirty
     ? "Ungespeichert"
     : lastSavedAt
@@ -1165,151 +963,16 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
     ? `Auto ${Math.round(t.editor.autosaveInterval / 1000)}s`
     : "Auto aus";
 
-  type NotesToolKind = "text" | "structure" | "list" | "insert" | "assist";
-
-  // Small formatting button
-  const FmtBtn = ({
-    icon: Icon,
-    tooltip,
-    action,
-    kind = "text",
-  }: {
-    icon: any;
-    tooltip: string;
-    action: () => void;
-    kind?: NotesToolKind;
-  }) => (
-    <InteractiveIconButton
-      type="button"
-      className={`nx-notes-format-button nx-notes-format-button-${kind}`}
-      data-tool-kind={kind}
-      motionId={`notes-fmt-${tooltip.replace(/\s+/g, "-").toLowerCase()}`}
-      onClick={action}
-      onMouseDown={(event) => {
-        event.preventDefault();
-        rememberEditorSelection();
-      }}
-      title={tooltip}
-      idleOpacity={0.68}
-      radius={999}
-      style={{
-        padding: "4px",
-        color: t.accent,
-      }}
-    >
-      <Icon size={13} />
-    </InteractiveIconButton>
-  );
-
-  // ReactMarkdown components — passed accent via closure
-  const magicPlanningActions = useMemo<NotesMagicPlanningActions>(
-    () => ({
-      tasks,
-      reminders,
-      onCreateTask: createLinkedTaskFromMagic,
-      onCreateReminder: createLinkedReminderFromMagic,
-    }),
-    [createLinkedReminderFromMagic, createLinkedTaskFromMagic, reminders, tasks],
-  );
-
-  const mdComponents = useMemo(
-    () => ({
-      code({ className, children }: any) {
-        // In react-markdown v9, fenced code blocks get className='language-xxx'
-        if (className?.startsWith("language-")) {
-          const lang = className.replace("language-", "");
-          const raw = Array.isArray(children)
-            ? children.join("")
-            : String(children ?? "");
-          const content = raw.replace(/\n$/, "");
-          const renderedBlock = (
-            <NexusCodeBlock
-              className={className}
-              accent={t.accent}
-              planning={magicPlanningActions}
-            >
-              {children}
-            </NexusCodeBlock>
-          );
-          if (lang.startsWith("nexus-")) {
-            const editBlock = () => focusMagicFenceInEditor(lang, content);
-            return (
-              <div
-                className="nx-notes-magic-preview"
-                role="button"
-                tabIndex={0}
-                title="Magic Element bearbeiten"
-                onClick={(event) => {
-                  const target = event.target as HTMLElement | null;
-                  if (
-                    target?.closest?.(
-                      "button, a, input, textarea, select, summary",
-                    )
-                  ) {
-                    return;
-                  }
-                  editBlock();
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter" && event.key !== " ") return;
-                  event.preventDefault();
-                  editBlock();
-                }}
-                style={{
-                  position: "relative",
-                  outline: "none",
-                  borderRadius: 12,
-                }}
-              >
-                <button
-                  type="button"
-                  className="nx-notes-magic-edit"
-                  aria-label="Magic Element bearbeiten"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    editBlock();
-                  }}
-                  style={{
-                    position: "absolute",
-                    top: 6,
-                    right: 6,
-                    zIndex: 2,
-                    width: 24,
-                    height: 24,
-                    borderRadius: 999,
-                    border: `1px solid rgba(${rgb},0.28)`,
-                    background: "rgba(10,12,22,0.72)",
-                    color: t.accent,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 4,
-                    cursor: "pointer",
-                    opacity: 0.9,
-                    fontSize: 10,
-                    fontWeight: 800,
-                    padding: "0 8px",
-                  }}
-                >
-                  <Edit3 size={11} />
-                  Edit
-                </button>
-                {renderedBlock}
-              </div>
-            );
-          }
-          return renderedBlock;
-        }
-        return <NexusInlineCode accent={t.accent}>{children}</NexusInlineCode>;
-      },
-    }),
-    [focusMagicFenceInEditor, magicPlanningActions, rgb, t.accent],
-  );
+  const magicPlanningActions = useMemo<NotesMagicPlanningActions>(() => ({ tasks, reminders }), [tasks, reminders]);
+  const documentScrollStyle = { fontSize: t.notes.fontSize, lineHeight: t.notes.lineHeight,
+    fontFamily: '"' + t.notes.fontFamily + '", system-ui, sans-serif' };
+  const showOutline = activeHeadings.length + activeOutgoing.length + activeIncoming.length + activeUnresolved.length + activeRelatedNotes.length > 0;
 
   return (
     <div
-      className="nx-notes-v6 nx-release-view flex h-full gap-2 p-2 relative"
+      className="nx-notes-v6 nx-notes-redesign nx-release-view flex h-full gap-2 p-2 relative"
       data-mobile-sidebar={mobileSidebarOpen ? "open" : "closed"}
-      style={{ minHeight: 0 }}
+      style={{ minHeight: 0, "--notes-accent": t.accent } as React.CSSProperties}
     >
       {promotionMessage && <p role="status" style={{ position: 'absolute', bottom: 24, right: 12, zIndex: 200, maxWidth: 360, background: '#172033', padding: 10 }}>{promotionMessage}</p>}
       <ContextNavigationNotice message={contextNavigationMessage || contextFailure} />
@@ -1334,8 +997,8 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
             className="nx-notes-sidebar-header flex items-center justify-between px-4 py-3 shrink-0"
             style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}
           >
-            <span style={{ fontSize: 12, fontWeight: 700, opacity: 0.85 }}>
-              Notes
+            <span style={{ fontSize: 14, fontWeight: 650 }}>
+              Notizen
             </span>
             <div className="flex gap-1.5" style={{ position: "relative" }}>
               <button
@@ -1743,888 +1406,93 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
           className="nx-notes-main flex-1 flex flex-col gap-2"
           style={{ minHeight: 0, overflow: "visible" }}
         >
-          {/* Compact workbar */}
-          <ContextUsagePanel target={{ kind: 'note', id: active.id }} navigate={setView} />
-          <Glass className="nx-notes-workbar nx-notes-editor-header nx-notes-unified-status-action shrink-0">
-            <div className="nx-notes-workbar-main">
-              <button
-                ref={mobileSidebarTriggerRef}
-                type="button"
-                className="nx-notes-mobile-sidebar-trigger"
-                aria-expanded={mobileSidebarOpen}
-                aria-label="Notizenliste oeffnen"
-                title="Notizenliste oeffnen"
-                onClick={() => setMobileSidebarOpen(true)}
-              >
+          <header className="nx-notes-bar">
+            <div className="nx-notes-title-row">
+              <button ref={mobileSidebarTriggerRef} type="button" className="nx-notes-mobile-sidebar-trigger"
+                aria-expanded={mobileSidebarOpen} aria-label="Notizenliste öffnen" onClick={() => setMobileSidebarOpen(true)}>
                 <Menu size={18} />
               </button>
-              <label className="nx-notes-title-field">
-                <span className="nx-notes-title-label">
-                  <Edit3 size={11} /> Notiztitel
-                </span>
-                <input
-                  className="nx-notes-title-input flex-1 bg-transparent outline-none font-semibold"
-                  ref={contextTitleRef}
-                  style={{ fontSize: 14, minWidth: 0 }}
-                  value={active.title}
-                  onChange={(e) => updateNote(active.id, { title: e.target.value })}
-                  placeholder="Notiztitel..."
-                  aria-label="Notiztitel umbenennen"
-                />
-              </label>
-              <div className="nx-notes-editor-meta" aria-live="polite">
-                <span
-                  className="nx-notes-meta-state"
-                  data-state={draftDirty ? "dirty" : "saved"}
-                  title={saveStatusLabel}
-                >
-                  {saveStatusLabel}
-                </span>
-                <span className="nx-notes-meta-autosave">{autosaveLabel}</span>
-                <span className="nx-notes-meta-words">{noteStats.words} Words</span>
-                <span className="nx-notes-meta-read">{noteStats.readMins}m Read</span>
-                <span
-                  className="nx-notes-meta-date"
-                  title={`${modeLabel} - Erstellt ${fmtDt(new Date(active.created))}`}
-                >
-                  {fmtDt(new Date(active.created))}
-                </span>
-              </div>
-              <div className="nx-notes-mode-actions flex gap-0.5 items-center shrink-0">
-              {/* View mode */}
-              {(["edit", "split", "preview"] as const).map((m) => (
-                <InteractiveActionButton
-                  key={m}
-                  onClick={() => setMode(m)}
-                  title={
-                    m === "edit"
-                      ? "Nur Editor"
-                      : m === "split"
-                        ? "Editor und Vorschau"
-                        : "Nur Vorschau"
-                  }
-                  motionId={`notes-mode-${m}`}
-                  selected={mode === m}
-                  areaHint={54}
-                  radius={7}
-                  style={{
-                    padding: "4px 8px",
-                    borderRadius: 7,
-                    fontSize: 11,
-                    fontWeight: 500,
-                    border: "none",
-                    cursor: "pointer",
-                    background:
-                      mode === m ? `rgba(${rgb},0.18)` : "transparent",
-                    color: mode === m ? t.accent : "inherit",
-                    transition: "all 0.15s",
-                  }}
-                >
-                  {m === "edit" ? (
-                    <Edit3 size={13} />
-                  ) : m === "preview" ? (
-                    <Eye size={13} />
-                  ) : (
-                    <span style={{ fontSize: 10, fontWeight: 700 }}>SPLIT</span>
-                  )}
-                </InteractiveActionButton>
-              ))}
-              <div
-                style={{
-                  width: 1,
-                  height: 14,
-                  background: "rgba(255,255,255,0.1)",
-                  margin: "0 4px",
-                }}
-              />
-              {[
-                { icon: RotateCcw, tip: "Undo (Ctrl+Z)", action: handleUndo },
-                {
-                  icon: RotateCcw,
-                  tip: "Redo (Ctrl+Y)",
-                  action: handleRedo,
-                  flip: true,
-                },
-                {
-                  icon: Search,
-                  tip: "Suche",
-                  action: () => setShowSearch((open) => !open),
-                  accent: showSearch,
-                },
-                {
-                  icon: Save,
-                  tip: "Speichern (Ctrl+S)",
-                  action: saveActiveNow,
-                  accent: draftDirty,
-                },
-              ].map(
-                ({ icon: Icon, tip, action, flip, accent: useAccent }: any) => (
-                  <InteractiveActionButton
-                    key={tip}
-                    onClick={action}
-                    title={tip}
-                    motionId={`notes-top-action-${tip.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`}
-                    selected={Boolean(useAccent)}
-                    areaHint={44}
-                    radius={7}
-                    style={{
-                      padding: "5px",
-                      borderRadius: 7,
-                      border: "none",
-                      background: "transparent",
-                      color: useAccent ? t.accent : "inherit",
-                      display: "flex",
-                    }}
-                  >
-                    <Icon
-                      size={13}
-                      style={{ transform: flip ? "scaleX(-1)" : undefined }}
-                    />
-                  </InteractiveActionButton>
-                ),
-              )}
-              <details className="nx-notes-more-actions">
-                <summary title="Weitere Notizaktionen" aria-label="Weitere Notizaktionen">
-                  <MoreHorizontal size={14} />
-                </summary>
-                <div className="nx-notes-more-actions-menu">
-                  <button
-                    type="button"
-                    onClick={() => navigator.clipboard.writeText(draftText.getState())}
-                  >
-                    <Copy size={13} /> Inhalt kopieren
-                  </button>
-                  <button type="button" onClick={saveAsFile}>
-                    <Download size={13} /> Markdown exportieren
-                  </button>
-                  <button type="button" onClick={() => setFocusMode(!focusMode)}>
-                    {focusMode ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-                    {focusMode ? "Fokus beenden" : "Fokusmodus"}
-                  </button>
-                </div>
-              </details>
-              </div>
+              <input ref={contextTitleRef} className="nx-notes-name" value={active.title} placeholder="Unbenannte Notiz"
+                onChange={event => updateNote(active.id, { title: event.target.value })} aria-label="Notiztitel umbenennen" />
             </div>
-
-            <div className="nx-notes-workbar-tools">
-          <div className="nx-notes-command-strip shrink-0">
-            <div
-              className="nx-notes-command-primary"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                flexWrap: "nowrap",
-              }}
-            >
-              <span className="nx-notes-command-label">Quick actions</span>
-              <span className="nx-notes-stat-pill" title="Links in this note">
-                <strong style={{ fontWeight: 800 }}>{noteStats.links}</strong>{" "}
-                <span style={{ opacity: 0.68 }}>Links</span>
-              </span>
-              <span className="nx-notes-stat-pill" title="Tasks in this note">
-                <strong style={{ fontWeight: 800 }}>{noteStats.tasks}</strong>{" "}
-                <span style={{ opacity: 0.68 }}>Tasks</span>
-              </span>
-              <div className="nx-notes-strip-actions">
-                <InteractiveActionButton
-                  onClick={openQuickSwitch}
-                  motionId="notes-workflow-switch"
-                  areaHint={62}
-                  radius={999}
-                  style={{
-                    padding: "3px 8px",
-                    borderRadius: 999,
-                    border: `1px solid rgba(${rgb},0.22)`,
-                    background: `rgba(${rgb},0.1)`,
-                    color: t.accent,
-                    fontSize: 10,
-                    fontWeight: 760,
-                    cursor: "pointer",
-                  }}
-                >
-                  <ArrowUpRight size={11} /> Jump
-                </InteractiveActionButton>
-                <InteractiveActionButton
-                  onClick={() => insertWorkflowTemplate("daily")}
-                  motionId="notes-workflow-daily"
-                  areaHint={56}
-                  radius={999}
-                  style={{
-                    padding: "3px 8px",
-                    borderRadius: 999,
-                    border: `1px solid rgba(${rgb},0.2)`,
-                    background: `rgba(${rgb},0.08)`,
-                    color: t.accent,
-                    fontSize: 10,
-                    fontWeight: 760,
-                    cursor: "pointer",
-                  }}
-                >
-                  Daily
-                </InteractiveActionButton>
-                <InteractiveActionButton
-                  onClick={convertNoteToTask}
-                  motionId="notes-workflow-task"
-                  areaHint={62}
-                  radius={999}
-                  style={{
-                    padding: "3px 8px",
-                    borderRadius: 999,
-                    border: "1px solid rgba(255,255,255,0.1)",
-                    background: "rgba(255,255,255,0.035)",
-                    color: "inherit",
-                    fontSize: 10,
-                    fontWeight: 760,
-                    cursor: "pointer",
-                  }}
-                >
-                  <CheckSquare2 size={11} /> Task
-                </InteractiveActionButton>
-              </div>
-            </div>
-            {(activeHeadings.length > 0 ||
-              activeOutgoing.length > 0 ||
-              activeIncoming.length > 0 ||
-              activeUnresolved.length > 0 ||
-              activeRelatedNotes.length > 0) && (
-              <div className="nx-notes-context-strip">
-                {activeHeadings.slice(0, 2).map((heading) => (
-                  <InteractiveActionButton
-                    key={heading.id}
-                    onClick={() => {
-                      const current = draftText.getState();
-                      const live = current === previewContent ? heading : extractHeadings(current, 4).find(item => item.id === heading.id);
-                      if (live) jumpToHeading(live.index);
-                    }}
-                    motionId={`notes-heading-${heading.id}`}
-                    areaHint={68}
-                    radius={999}
-                    style={{
-                      padding: "3px 9px",
-                      borderRadius: 999,
-                      border: "1px solid rgba(255,255,255,0.14)",
-                      background: "rgba(255,255,255,0.04)",
-                      fontSize: 10,
-                      cursor: "pointer",
-                      maxWidth: 180,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                    title={`Zu Abschnitt springen: ${heading.text}`}
-                  >
-                    <ListTree size={10} /> {heading.text}
-                  </InteractiveActionButton>
+            <div className="nx-notes-actions" aria-label="Notizwerkzeuge">
+              <NotesMenu label="Format" icon={<Type size={17} />}>
+                {[
+                  [Heading, "Überschrift", "\n## ", "", "Überschrift"],
+                  [Bold, "Fett", "**", "**", "fett"],
+                  [Italic, "Kursiv", "*", "*", "kursiv"],
+                  [Strikethrough, "Durchgestrichen", "~~", "~~", "Text"],
+                  [Code, "Inline-Code", "`", "`", "Code"],
+                  [Link, "Link", "[", "](url)", "Link-Text"],
+                  [Quote, "Zitat", "\n> ", "", "Zitat"],
+                  [List, "Aufzählung", "\n- ", "", "Eintrag"],
+                  [ListOrdered, "Nummerierte Liste", "\n1. ", "", "Eintrag"],
+                  [CheckSquare2, "Aufgabenliste", "\n- [ ] ", "", "Aufgabe"],
+                  [Code2, "Codeblock", "\n```text\n", "\n```\n", "Code"],
+                  [Table, "Tabelle", "\n| Kopf | Kopf |\n| --- | --- |\n| Zelle | Zelle |\n", "", ""],
+                  [Minus, "Trennlinie", "\n---\n", "", ""],
+                ].map(([Icon, label, prefix, suffix, placeholder]: [typeof Type, string, string, string, string]) => (
+                  <button type="button" key={label} onClick={() => insertFormat(prefix, suffix, placeholder, /^(\n`{3}|\n\||\n---)/.test(prefix))}>
+                    <Icon size={16} /> {label}
+                  </button>
                 ))}
-                {activeOutgoing.slice(0, 2).map((edge) => (
-                  <InteractiveActionButton
-                    key={`out-${edge.sourceId}-${edge.targetId}-${edge.targetTitle}`}
-                    onClick={() => edge.targetId && setNote(edge.targetId)}
-                    motionId={`notes-outgoing-${edge.targetId || edge.targetTitle}`}
-                    areaHint={68}
-                    radius={999}
-                    style={{
-                      padding: "3px 9px",
-                      borderRadius: 999,
-                      border: `1px solid rgba(${rgb},0.28)`,
-                      background: `rgba(${rgb},0.1)`,
-                      color: t.accent,
-                      fontSize: 10,
-                      cursor: "pointer",
-                      maxWidth: 170,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                    title={`Verlinkte Notiz öffnen: ${edge.targetTitle}`}
-                  >
-                    ↗ {edge.targetTitle}
-                  </InteractiveActionButton>
-                ))}
-                {activeIncoming.slice(0, 1).map((edge) => (
-                  <InteractiveActionButton
-                    key={`in-${edge.sourceId}-${edge.targetTitle}`}
-                    onClick={() => setNote(edge.sourceId)}
-                    motionId={`notes-backlink-${edge.sourceId}`}
-                    areaHint={68}
-                    radius={999}
-                    style={{
-                      padding: "3px 9px",
-                      borderRadius: 999,
-                      border: "1px solid rgba(255,255,255,0.14)",
-                      background: "rgba(255,255,255,0.06)",
-                      fontSize: 10,
-                      cursor: "pointer",
-                      maxWidth: 170,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                    title={`Backlink öffnen: ${edge.sourceTitle}`}
-                  >
-                    ← {edge.sourceTitle}
-                  </InteractiveActionButton>
-                ))}
-                {activeRelatedNotes.slice(0, 1).map((related) => (
-                  <InteractiveActionButton
-                    key={`rel-${related.id}`}
-                    onClick={() => setNote(related.id)}
-                    motionId={`notes-related-${related.id}`}
-                    areaHint={68}
-                    radius={999}
-                    style={{
-                      padding: "3px 9px",
-                      borderRadius: 999,
-                      border: "1px solid rgba(255,255,255,0.12)",
-                      background: "rgba(255,255,255,0.04)",
-                      fontSize: 10,
-                      cursor: "pointer",
-                      maxWidth: 170,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                    title={`Verwandte Notiz öffnen: ${related.title}`}
-                  >
-                    ≈ {related.title}
-                  </InteractiveActionButton>
-                ))}
-                {activeUnresolved.slice(0, 1).map((edge) => (
-                  <InteractiveActionButton
-                    key={`missing-${edge.targetTitle}`}
-                    onClick={() => insertWikilink(edge.targetTitle)}
-                    motionId={`notes-unresolved-${edge.targetTitle}`}
-                    areaHint={68}
-                    radius={999}
-                    style={{
-                      padding: "3px 9px",
-                      borderRadius: 999,
-                      border: "1px dashed rgba(255,159,10,0.45)",
-                      background: "rgba(255,159,10,0.1)",
-                      color: "#FF9F0A",
-                      fontSize: 10,
-                      cursor: "pointer",
-                      maxWidth: 170,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                    title={`Nicht aufgelöster Wikilink: ${edge.targetTitle}. Klicken um einzufügen.`}
-                  >
-                    ? {edge.targetTitle}
-                  </InteractiveActionButton>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Formatting toolbar */}
-          {(mode === "edit" || mode === "split") && (
-            <div
-              className="nx-notes-format-toolbar"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 2,
-                padding: "0 4px",
-                flexWrap: "wrap",
-                opacity: 1,
-              }}
-            >
-              <div
-                className="nx-notes-format-core"
-                aria-label="Markdown formatieren"
-              >
-              <FmtBtn
-                icon={Heading}
-                tooltip="H2"
-                action={() => insertFormat("\n## ", "", "Überschrift")}
-              />
-              <FmtBtn
-                icon={Bold}
-                tooltip="Fett (Ctrl+B)"
-                action={() => insertFormat("**", "**", "fett")}
-              />
-              <FmtBtn
-                icon={Italic}
-                tooltip="Kursiv (Ctrl+I)"
-                action={() => insertFormat("*", "*", "kursiv")}
-              />
-              <FmtBtn
-                icon={Strikethrough}
-                tooltip="Durchgestrichen"
-                action={() => insertFormat("~~", "~~", "text")}
-              />
-              <FmtBtn
-                icon={Code}
-                tooltip="Inline Code"
-                action={() => insertFormat("`", "`", "code")}
-              />
-              <FmtBtn
-                icon={Code2}
-                tooltip="Codeblock"
-                action={() => insertFormat("\n```text\n", "\n```\n", "code")}
-                kind="structure"
-              />
-              <FmtBtn
-                icon={Link}
-                tooltip="Link (Ctrl+K)"
-                action={() => insertFormat("[", "](url)", "Text")}
-                kind="insert"
-              />
-              <FmtBtn
-                icon={Quote}
-                tooltip="Zitat"
-                action={() => insertFormat("\n> ", "", "Zitat")}
-                kind="structure"
-              />
-              <FmtBtn
-                icon={List}
-                tooltip="Liste"
-                action={() => insertFormat("\n- ", "", "Eintrag")}
-                kind="list"
-              />
-              <FmtBtn
-                icon={ListOrdered}
-                tooltip="Num. Liste"
-                action={() => insertFormat("\n1. ", "", "Eintrag")}
-                kind="list"
-              />
-              <FmtBtn
-                icon={CheckSquare2}
-                tooltip="Checkliste"
-                action={() => insertFormat("\n- [ ] ", "", "Aufgabe")}
-                kind="list"
-              />
-              <FmtBtn
-                icon={Table}
-                tooltip="Tabelle"
-                action={() =>
-                  insertFormat(
-                    "\n| Kopf | Kopf |\n| --- | --- |\n| Zelle | Zelle |\n",
-                  )
-                }
-                kind="structure"
-              />
-              <FmtBtn
-                icon={Minus}
-                tooltip="Trennlinie"
-                action={() => insertFormat("\n---\n", "")}
-                kind="structure"
-              />
-              </div>
-
-              <div
-                className="nx-notes-format-enhanced"
-                aria-label="Erweiterte Notizwerkzeuge"
-              >
-              <div
-                ref={blocksTriggerRef}
-                className="nx-notes-format-menu-trigger nx-notes-format-menu-trigger-blocks"
-                data-notes-popover-trigger="blocks"
-                style={{ position: "relative" }}
-              >
-                <InteractiveActionButton
-                  type="button"
-                  onClick={handleBlocksMenuOpen}
-                  onMouseDown={(event) => {
-                    event.preventDefault();
+              </NotesMenu>
+              <button type="button" className="nx-notes-button nx-notes-magic-trigger" aria-haspopup="dialog"
+                onClick={() => { rememberEditorSelection(); setShowMagic(true); }}><Sparkles size={16} /> Magic</button>
+              <div ref={emojiTriggerRef} data-notes-emoji-trigger>
+                <button type="button" className="nx-notes-button" aria-expanded={notesEmojiMenuOpen} aria-haspopup="dialog"
+                  onClick={() => {
                     rememberEditorSelection();
-                  }}
-                  motionId="notes-blocks-menu"
-                  selected={notesBlocksMenuOpen}
-                  areaHint={64}
-                  radius={999}
-                  style={{
-                    padding: "4px 8px",
-                    borderRadius: 999,
-                    border: `1px solid rgba(${rgb},0.2)`,
-                    background: notesBlocksMenuOpen
-                      ? `rgba(${rgb},0.12)`
-                      : "rgba(255,255,255,0.035)",
-                    color: notesBlocksMenuOpen ? t.accent : "inherit",
-                    cursor: "pointer",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 5,
-                    fontSize: 10,
-                    fontWeight: 760,
-                  }}
-                >
-                  <Sparkles size={11} /> Blocks
-                </InteractiveActionButton>
-                {notesBlocksMenuOpen && typeof document !== "undefined"
-                  ? createPortal(
-                      <div
-                        className="nx-notes-blocks-menu"
-                        role="menu"
-                        style={
-                          floatingMenuPlacement?.kind === "blocks"
-                            ? {
-                                left: floatingMenuPlacement.left,
-                                top: floatingMenuPlacement.top,
-                                width: floatingMenuPlacement.width,
-                              }
-                            : undefined
-                        }
-                      >
-                    {[
-                      {
-                        icon: Bell,
-                        label: "Callout",
-                        action: () =>
-                          insertFormat(
-                            "\n```nexus-callout\ninfo | Hinweis\nKurzinfo oder Entscheidung notieren.\n```\n",
-                          ),
-                      },
-                      {
-                        icon: Zap,
-                        label: "Kanban",
-                        action: () =>
-                          insertFormat(
-                            "\n```nexus-kanban\nBacklog | Aufgabe sammeln\nDoing | Umsetzung\nReview | QA/Abnahme\nDone | Fertig\n```\n",
-                          ),
-                      },
-                      {
-                        icon: CheckSquare2,
-                        label: "Task",
-                        action: () =>
-                          insertFormat(
-                            "\n```nexus-task\nNeue Task | todo | mid | \nBeschreibung oder Done-Kriterium...\n```\n",
-                          ),
-                      },
-                      {
-                        icon: AlarmClock,
-                        label: "Reminder",
-                        action: () =>
-                          insertFormat(
-                            "\n```nexus-reminder\nFollow-up | +1h | none\nWoran soll Nexus erinnern?\n```\n",
-                          ),
-                      },
-                      {
-                        icon: Calendar,
-                        label: "Timeline",
-                        action: () =>
-                          insertFormat(
-                            "\n```nexus-timeline\nHeute | Kickoff\nMorgen | Umsetzung\nDiese Woche | Review\n```\n",
-                          ),
-                      },
-                      {
-                        icon: CreditCard,
-                        label: "Card",
-                        action: () =>
-                          insertFormat(
-                            "\n```nexus-card\nhttps://images.unsplash.com/photo-1618005182384?w=600 | Titel | Kurze Beschreibung\n```\n",
-                          ),
-                      },
-                    ].map((entry) => {
-                      const Icon = entry.icon;
-                      return (
-                        <InteractiveActionButton
-                          type="button"
-                          key={entry.label}
-                          onClick={() => {
-                            entry.action();
-                            setNotesBlocksMenuOpen(false);
-                            setFloatingMenuPlacement(null);
-                          }}
-                          motionId={`notes-block-${entry.label.toLowerCase()}`}
-                          areaHint={64}
-                          radius={9}
-                          style={{
-                            width: "100%",
-                            border: "none",
-                            borderRadius: 9,
-                            background: "transparent",
-                            color: "inherit",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 8,
-                            padding: "7px 9px",
-                            fontSize: 11,
-                            fontWeight: 700,
-                            cursor: "pointer",
-                          }}
-                        >
-                          <Icon size={12} /> {entry.label}
-                        </InteractiveActionButton>
-                      );
-                    })}
-                      </div>,
-                      document.body,
-                    )
-                  : null}
+                    if (notesEmojiMenuOpen) closeEmojiPicker(true);
+                    else { repositionEmojiPicker(); setNotesEmojiMenuOpen(true); }
+                  }}><Smile size={17} /> Emojis</button>
               </div>
-              <FmtBtn
-                icon={ChevronDown}
-                tooltip="Details/Toggle"
-                action={() =>
-                  insertFormat(
-                    "\n```nexus-details\nMehr anzeigen\nDetails hier ergaenzen...\n```\n",
-                  )
-                }
-                kind="structure"
-              />
-              <div
-                ref={emojiTriggerRef}
-                className="nx-notes-format-menu-trigger nx-notes-format-menu-trigger-emoji"
-                data-notes-popover-trigger="emoji"
-                style={{ position: "relative" }}
-              >
-                <InteractiveActionButton
-                  type="button"
-                  onClick={handleEmojiMenuOpen}
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    rememberEditorSelection();
-                  }}
-                  motionId="notes-emoji-menu"
-                  selected={notesEmojiMenuOpen}
-                  areaHint={64}
-                  radius={999}
-                  style={{
-                    padding: "4px 8px",
-                    borderRadius: 999,
-                    border: `1px solid rgba(${rgb},0.2)`,
-                    background: notesEmojiMenuOpen
-                      ? `rgba(${rgb},0.14)`
-                      : "rgba(255,255,255,0.035)",
-                    color: notesEmojiMenuOpen ? t.accent : "inherit",
-                    cursor: "pointer",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 5,
-                    fontSize: 10,
-                    fontWeight: 760,
-                  }}
-                  title="Emoji Picker"
-                >
-                  <Smile size={11} /> Emojis
-                </InteractiveActionButton>
-                {notesEmojiMenuOpen && typeof document !== "undefined"
-                  ? createPortal(
-                      <div
-                        className="nx-notes-emoji-menu"
-                        role="dialog"
-                        aria-label="Emoji Library"
-                        style={
-                          floatingMenuPlacement?.kind === "emoji"
-                            ? {
-                                left: floatingMenuPlacement.left,
-                                top: floatingMenuPlacement.top,
-                                width: floatingMenuPlacement.width,
-                              }
-                            : undefined
-                        }
-                      >
-                    <div className="nx-notes-emoji-menu-head">
-                      <div>
-                        <strong>Emoji Library</strong>
-                        <span>
-                          {emojiResults.length} sichtbar /{" "}
-                          {emojiGroups.length} Kategorien
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNotesEmojiMenuOpen(false);
-                          setFloatingMenuPlacement(null);
-                        }}
-                        aria-label="Emoji-Menue schliessen"
-                      >
-                        <X size={12} />
-                      </button>
-                    </div>
-                    <div className="nx-notes-emoji-search">
-                      <Search size={11} />
-                      <input
-                        value={emojiQuery}
-                        onChange={(event) => setEmojiQuery(event.target.value)}
-                        placeholder="Suche: rakete, todo, herz, bug, money..."
-                      />
-                    </div>
-                    <div className="nx-notes-emoji-cats">
-                      {emojiGroups.map((group) => (
-                        <button
-                          key={group.id}
-                          type="button"
-                          data-active={
-                            emojiCategory === group.id ? "true" : "false"
-                          }
-                          onClick={() => {
-                            setEmojiCategory(group.id);
-                            setEmojiQuery("");
-                          }}
-                        >
-                          {group.label}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="nx-notes-emoji-grid">
-                      {emojiResults.map((emoji) => (
-                        <button
-                          key={`${emojiCategory}-${emoji}`}
-                          type="button"
-                          onClick={() => insertPlainText(emoji)}
-                          title={emoji}
-                        >
-                          {emoji}
-                        </button>
-                      ))}
-                    </div>
-                      </div>,
-                      document.body,
-                    )
-                  : null}
-              </div>
-
-              <div
-                style={{
-                  width: 1,
-                  height: 14,
-                  background: "rgba(255,255,255,0.1)",
-                  margin: "0 4px",
-                }}
-              />
-
-              {/* ✦ Magic Button */}
-              <div
-                className="nx-notes-format-menu-trigger nx-notes-format-menu-trigger-magic"
-                style={{ position: "relative" }}
-              >
-                <InteractiveActionButton
-                  onClick={handleMagicOpen}
-                  motionId="notes-open-magic"
-                  selected={showMagic}
-                  areaHint={64}
-                  radius={999}
-                  style={{
-                    padding: "4px 9px",
-                    borderRadius: 999,
-                    border: `1px solid ${t.accent}${showMagic ? "50" : "26"}`,
-                    background: showMagic
-                      ? `linear-gradient(135deg, ${t.accent}24, ${t.accent2}22)`
-                      : `linear-gradient(135deg, ${t.accent}12, ${t.accent2}10)`,
-                    color: t.accent,
-                    cursor: "pointer",
-                    fontSize: 10,
-                    fontWeight: 800,
-                    letterSpacing: "0.04em",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 5,
-                    boxShadow: showMagic ? `0 0 12px ${t.accent}22` : "none",
-                    transition: "all 0.18s ease",
-                  }}
-                >
-                  <Wand2
-                    size={11}
-                    style={{
-                      transform: showMagic
-                        ? "rotate(10deg) scale(1.08)"
-                        : "none",
-                      transition: "transform 0.2s",
-                    }}
-                  />
-                  Magic
-                </InteractiveActionButton>
-              </div>
-              </div>
-
-              {/* Tags */}
-              <div className="nx-notes-toolbar-tags" style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <Hash size={10} style={{ opacity: 0.35 }} />
-                {active.tags.map((tag) => (
-                  <InteractiveActionButton
-                    key={tag}
-                    onClick={() =>
-                      updateNote(active.id, {
-                        tags: active.tags.filter((t) => t !== tag),
-                      })
-                    }
-                    motionId={`notes-remove-tag-${tag}`}
-                    areaHint={46}
-                    radius={20}
-                    style={{
-                      fontSize: 10,
-                      padding: "2px 8px",
-                      borderRadius: 20,
-                      cursor: "pointer",
-                      border: "none",
-                      background: `rgba(${rgb},0.12)`,
-                      color: t.accent,
-                      transition: "opacity 0.15s",
-                    }}
-                    title="Klicken zum Entfernen"
-                  >
-                    {tag} ×
-                  </InteractiveActionButton>
-                ))}
-                {editingTags ? (
-                  <input
-                    autoFocus
-                    value={newTag}
-                    onChange={(e) => setNewTag(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && newTag.trim()) {
-                        if (!active.tags.includes(newTag.trim()))
-                          updateNote(active.id, {
-                            tags: [...active.tags, newTag.trim()],
-                          });
-                        setNewTag("");
-                        setEditingTags(false);
-                      }
-                      if (e.key === "Escape") {
-                        setEditingTags(false);
-                        setNewTag("");
-                      }
-                    }}
-                    onBlur={() => {
-                      setEditingTags(false);
-                      setNewTag("");
-                    }}
-                    style={{
-                      fontSize: 10,
-                      padding: "2px 8px",
-                      borderRadius: 20,
-                      width: 70,
-                      background: "rgba(255,255,255,0.06)",
-                      border: "1px solid rgba(255,255,255,0.1)",
-                      outline: "none",
-                      color: "inherit",
-                    }}
-                    placeholder="tag..."
-                  />
-                ) : (
-                  <InteractiveActionButton
-                    onClick={() => setEditingTags(true)}
-                    motionId="notes-add-tag"
-                    className="nx-icon-fade"
-                    areaHint={40}
-                    radius={14}
-                    style={{
-                      fontSize: 10,
-                      ["--nx-idle-opacity" as any]: 0.4,
-                      background: "none",
-                      border: "none",
-                      color: "inherit",
-                    }}
-                  >
-                    + Tag
-                  </InteractiveActionButton>
-                )}
-              </div>
+              <div className="nx-notes-action-divider" aria-hidden="true" />
+              <NotesMenu label={modeLabel} icon={mode === "preview" ? <Eye size={17} /> : mode === "edit" ? <Code2 size={17} /> : <Columns2 size={17} />}>
+                {([
+                  ["preview", Eye, "Ansicht", "Strg+1"],
+                  ["split", Columns2, "Geteilt", "Strg+2"],
+                  ["edit", Code2, "Markdown", "Strg+3"],
+                ] as const).map(([value, Icon, label, shortcut]) => <button type="button" key={value} onClick={() => setMode(value)}
+                  aria-pressed={mode === value}><Icon size={16} /> {label} {mode === value ? <Check size={15} className="nx-notes-menu-end" /> : <kbd>{shortcut}</kbd>}</button>)}
+              </NotesMenu>
+              {showOutline && <NotesMenu label="Gliederung und Verweise" icon={<ListTree size={17} />} compact>
+                {activeHeadings.map(heading => <button type="button" key={heading.id} onClick={() => {
+                  const source = draftText.getState();
+                  const current = source === previewContent ? heading : extractHeadings(source, 4).find(item => item.id === heading.id);
+                  if (current) jumpToHeading(current.index);
+                }}><ListTree size={15} /> {heading.text}</button>)}
+                {activeOutgoing.map(edge => <button type="button" key={"out-" + edge.targetId + edge.targetTitle}
+                  onClick={() => edge.targetId && setNote(edge.targetId)}><ArrowUpRight size={15} /> {edge.targetTitle}</button>)}
+                {activeIncoming.map(edge => <button type="button" key={"in-" + edge.sourceId + edge.targetTitle}
+                  onClick={() => setNote(edge.sourceId)}><Link size={15} /> {edge.sourceTitle}</button>)}
+                {activeRelatedNotes.map(note => <button type="button" key={"rel-" + note.id}
+                  onClick={() => setNote(note.id)}><Link size={15} /> {note.title}</button>)}
+                {activeUnresolved.map(edge => <button type="button" key={"missing-" + edge.targetTitle}
+                  onClick={() => insertWikilink(edge.targetTitle)}><Link size={15} /> {edge.targetTitle} einfügen</button>)}
+              </NotesMenu>}
+              <button type="button" className="nx-notes-icon-button" aria-label="Speichern (Strg+S)" title="Speichern (Strg+S)"
+                data-dirty={draftDirty} onClick={saveActiveNow}><Save size={17} /></button>
+              <NotesMenu label="Weitere Notizaktionen" icon={<MoreHorizontal size={19} />} compact>
+                <button type="button" onClick={handleUndo}><RotateCcw size={15} /> Rückgängig <kbd>Strg+Z</kbd></button>
+                <button type="button" onClick={handleRedo}><RotateCcw size={15} style={{ transform: "scaleX(-1)" }} /> Wiederholen <kbd>Strg+Y</kbd></button>
+                <button type="button" onClick={openQuickSwitch}><Search size={15} /> Zu Notiz springen <kbd>Strg+P</kbd></button>
+                <button type="button" onClick={() => { setShowSearch(true); setMobileSidebarOpen(true); }}><Search size={15} /> Notizen durchsuchen</button>
+                <button type="button" onClick={() => insertWorkflowTemplate("daily")}><Calendar size={15} /> Tagesvorlage</button>
+                <button type="button" onClick={convertNoteToTask}><CheckSquare2 size={15} /> Aufgabe aus Notiz</button>
+                <button type="button" onClick={() => navigator.clipboard.writeText(draftText.getState())}><Copy size={15} /> Inhalt kopieren</button>
+                <button type="button" onClick={saveAsFile}><Download size={15} /> Markdown exportieren</button>
+                <button type="button" onClick={() => setFocusMode(!focusMode)}>{focusMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                  {focusMode ? "Fokus beenden" : "Fokusmodus"}</button>
+              </NotesMenu>
             </div>
-          )}
-            </div>
-          </Glass>
+          </header>
 
           {/* ── EDITOR / PREVIEW ── */}
 
           <div
             className="nx-notes-editor-grid"
+            data-mode={mode}
             style={{
               display: "flex",
               gap: 7,
@@ -2689,6 +1557,8 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                     </div>
                     <NoteTextArea
                       ref={editorRef}
+                      aria-label="Markdown-Editor"
+                      className="nx-notes-editor-textarea"
                       style={{
                         flex: 1,
                         background: "transparent",
@@ -2718,6 +1588,8 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                 ) : (
                   <NoteTextArea
                     ref={editorRef}
+                      aria-label="Markdown-Editor"
+                      className="nx-notes-editor-textarea"
                     style={{
                       flex: 1,
                       background: "transparent",
@@ -2758,53 +1630,23 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
               </div>
             )}
 
-            {/* Preview — always has a visible scrollbar */}
             {(mode === "preview" || mode === "split") && (
-              <Glass
-                className="nx-notes-preview-pane flex-1 flex flex-col"
-                style={{
-                  minHeight: 0,
-                  overflow: "visible",
-                  background: `linear-gradient(150deg, rgba(${rgb},0.32), rgba(${hexToRgb(t.accent2)},0.2) 58%, rgba(255,255,255,0.03))`,
-                }}
-                glow
-                gradient
-              >
-                {/* The scrollable div is direct child of the Glass content wrapper (which is flex-col) */}
-                <div
-                  className="nx-notes-preview-scroll"
-                  style={{
-                    flex: 1,
-                    overflowY: "scroll",
-                    overflowX: "hidden",
-                    padding: 16,
-                    minHeight: 0,
-                  }}
-                >
-                  <NexusMarkdown
-                    content={deferredDraftContent}
-                    components={mdComponents}
-                  />
-                </div>
-              </Glass>
+              <div ref={previewRef} className="nx-notes-document-pane" style={documentScrollStyle}>
+                <article className="nx-notes-document" aria-label="Notizinhalt">
+                  <NotesDocument key={active.id} content={deferredDraftContent} accent={t.accent}
+                    getDraft={draftText.getState} subscribe={draftText.subscribe} onChange={handleChange}
+                    onSave={saveActiveNow} planning={magicPlanningActions} onPromoteMagic={promoteMagic}
+                    selection={visualSelection} />
+                </article>
+              </div>
             )}
           </div>
 
-          {/* Status bar */}
-          <div
-            className="nx-notes-status"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              padding: "2px 8px",
-              fontSize: 10,
-              flexShrink: 0,
-            }}
-          >
-            <span style={{ opacity: 0.44 }}>{stats.words} W</span>
-            <span style={{ opacity: 0.44 }}>{stats.chars} Z</span>
-            <span style={{ opacity: 0.44 }}>{stats.lines} L</span>
+          <footer className="nx-notes-footer">
+            <span className="nx-notes-save-status" role="status" data-dirty={draftDirty}>{saveStatusLabel}</span>
+            <span className="nx-notes-word-count" title={noteStats.links + " Links · " + noteStats.tasks + " Aufgaben · " + noteStats.readMins + " Min. Lesezeit · " + autosaveLabel}>
+              {stats.words} Wörter
+            </span>
             <div className="nx-notes-status-tags">
               <Hash size={10} style={{ opacity: 0.45 }} />
               {active.tags.map((tag) => (
@@ -2889,19 +1731,8 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                 </InteractiveActionButton>
               )}
             </div>
-            <div style={{ flex: 1 }} />
-            {draftDirty && (
-              <span style={{ color: t.accent, opacity: 1 }}>
-                ● Ungespeichert
-              </span>
-            )}
-            {lastSavedAt && !draftDirty && (
-              <span style={{ display: "flex", alignItems: "center", gap: 4, opacity: 0.44 }}>
-                <Clock size={9} /> {lastSavedAt}
-              </span>
-            )}
-            <span style={{ opacity: 0.44 }}>{fmtDt(new Date(active.created))}</span>
-          </div>
+            <ContextUsagePanel target={{ kind: "note", id: active.id }} navigate={setView} />
+          </footer>
         </div>
       ) : (
         <div
@@ -3097,15 +1928,22 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
         onChange={importMarkdownFile}
         style={{ display: "none" }}
       />
+      {notesEmojiMenuOpen && floatingMenuPlacement && createPortal(
+        <Suspense fallback={<div className="nx-notes-emoji-picker nx-notes-overlay" style={floatingMenuPlacement} role="status">Emojis werden geladen …</div>}>
+          <NotesEmojiPicker style={{ ...floatingMenuPlacement, "--notes-accent": t.accent } as React.CSSProperties}
+            light={t.mode === "light"} onClose={() => closeEmojiPicker(true)}
+            onInsert={symbol => { insertFormat(symbol, "", "", false, true); closeEmojiPicker(); }} />
+        </Suspense>, document.body,
+      )}
       <AnimatePresence>
         {showMagic && (
           <Suspense fallback={null}>
             <MagicElementModal
               accent={t.accent}
-              accent2={t.accent2}
+              light={t.mode === "light"}
               onClose={() => setShowMagic(false)}
               onInsert={(snippet) => {
-                insertFormat(snippet);
+                insertFormat(snippet, "", "", snippet.includes("\n"));
                 setShowMagic(false);
               }}
             />
