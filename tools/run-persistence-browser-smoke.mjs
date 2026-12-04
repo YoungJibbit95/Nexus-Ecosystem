@@ -25,7 +25,7 @@ const server = await createServer({
     react: path.join(client, 'node_modules/react'), 'react-dom': path.join(client, 'node_modules/react-dom'),
   } },
   server: { host: '127.0.0.1', port: 0, hmr: false, fs: { allow: [root] } },
-  optimizeDeps: { noDiscovery: true, include: ['react', 'react-dom', 'react-dom/client', 'zustand/traditional', 'zustand/middleware', 'use-sync-external-store/shim/with-selector'] },
+  optimizeDeps: { noDiscovery: true, include: ['react', 'react-dom', 'react-dom/client', 'zustand/traditional', 'zustand/middleware', 'zustand/vanilla', 'use-sync-external-store/shim/with-selector'] },
 })
 try {
   await server.listen()
