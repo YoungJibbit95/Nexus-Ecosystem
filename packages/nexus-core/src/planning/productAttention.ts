@@ -24,6 +24,11 @@ export const compareAttention = (a: AttentionItem, b: AttentionItem) =>
 export function selectProductAttention(input: ProductAttentionInput) {
   const { tasks, reminders, planning, now, timeZone } = input
   const nowMs = instantEpoch(now), day = zonedDate(now, timeZone), horizon = planningDayHorizon(day, timeZone)
+  let dateTimeFormatter: Intl.DateTimeFormat | undefined
+  const formatInstant = (time: number) => {
+    dateTimeFormatter ??= new Intl.DateTimeFormat('de-DE', { timeZone, dateStyle: 'short', timeStyle: 'short' })
+    return dateTimeFormatter.format(time)
+  }
   const soon = nowMs + 48 * 60 * 60_000
   const taskById = new Map(tasks.map(task => [task.id, task]))
   const activeBlocks = planning.blocks.filter(block => block.state === 'active')
@@ -52,7 +57,7 @@ export function selectProductAttention(input: ProductAttentionInput) {
         else {
           if (time < nowMs) reasons.push('overdue')
           else if (time <= soon) reasons.push('due-soon')
-          details.push(`Frist ${new Date(time).toLocaleString('de-DE', { timeZone, dateStyle: 'short', timeStyle: 'short' })}`)
+          details.push(`Frist ${formatInstant(time)}`)
         }
       }
     }
@@ -68,7 +73,7 @@ export function selectProductAttention(input: ProductAttentionInput) {
     const time = instantEpoch(reminder.snoozeUntil || reminder.datetime)
     const reasons: AttentionReason[] = !Number.isFinite(time) ? ['unresolved'] : time < nowMs ? ['overdue'] : time <= soon ? ['due-soon'] : []
     if (reasons.length) attention.push({ key: `reminder:${reminder.id}`, title: reminder.title, kind: 'reminder', target: { kind: 'reminder', id: reminder.id }, reasons,
-      time: Number.isFinite(time) ? time : Infinity, detail: Number.isFinite(time) ? `${reminder.snoozeUntil ? 'Schlummert bis' : 'Erinnerung'} ${new Date(time).toLocaleString('de-DE', { timeZone, dateStyle: 'short', timeStyle: 'short' })}` : 'Erinnerungszeit prüfen' })
+      time: Number.isFinite(time) ? time : Infinity, detail: Number.isFinite(time) ? `${reminder.snoozeUntil ? 'Schlummert bis' : 'Erinnerung'} ${formatInstant(time)}` : 'Erinnerungszeit prüfen' })
   }
   const commitments: Commitment[] = [
     ...planning.events.filter(intervalValid).filter(event => instantEpoch(event.end) > nowMs).map(event => ({ key: `event:${event.id}`, title: event.title, start: event.start, end: event.end, kind: 'event' as const, target: { kind: 'agenda' as const, day: zonedDate(event.start, timeZone) }, unresolved: false })),

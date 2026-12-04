@@ -1,6 +1,7 @@
 import { draftRegistry } from "@nexus/core/storage/draftRegistry";
 import { persistenceRegistry } from "@nexus/core/storage/browserPersistence";
 import { useCallback, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createStore } from "zustand/vanilla";
 import type { Note } from "../../store/appStore";
 
 const NOTE_COMMIT_DEBOUNCE_MS = 4_200;
@@ -21,7 +22,7 @@ type UseNotesDraftStateOptions = {
   saveNote: (id: string) => void;
 };
 
-export function useNotesDraftState({
+export function useNotesDraftSession({
   active,
   autosave,
   autosaveInterval,
@@ -35,11 +36,11 @@ export function useNotesDraftState({
   const loadedIdRef = useRef<string | undefined>(undefined);
   const loadedGenerationRef = useRef(generation);
   const ownCommitRef = useRef<{ id: string; content: string } | null>(null);
-  const [draftContent, setDraftContent] = useState("");
+  const [draftText] = useState(() => createStore<string>(() => ""));
+  const [draftContentRef] = useState(() => ({ get current() { return draftText.getState(); } }));
   const [draftDirty, setDraftDirty] = useState(false);
   const [previewContent, setPreviewContent] = useState("");
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
-  const draftContentRef = useRef("");
   const undoStackRef = useRef<string[]>([]);
   const redoStackRef = useRef<string[]>([]);
   const lastUndoSnapshotAtRef = useRef(0);
@@ -54,17 +55,13 @@ export function useNotesDraftState({
   }, []);
 
   useEffect(() => {
-    draftContentRef.current = draftContent;
-  }, [draftContent]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setPreviewContent(draftContent);
-    }, NOTE_PREVIEW_DEBOUNCE_MS);
-    return () => {
+    let timer: number | undefined;
+    const unsubscribe = draftText.subscribe(value => {
       window.clearTimeout(timer);
-    };
-  }, [draftContent]);
+      timer = window.setTimeout(() => setPreviewContent(value), NOTE_PREVIEW_DEBOUNCE_MS);
+    });
+    return () => { unsubscribe(); window.clearTimeout(timer); };
+  }, [draftText]);
 
   const flushPendingCommit = useCallback(() => {
     const pending = pendingCommitRef.current;
@@ -121,23 +118,23 @@ export function useNotesDraftState({
     loadedGenerationRef.current = generation;
     ownCommitRef.current = null;
     draftRevisionRef.current++;
-    draftContentRef.current = active?.content ?? "";
+
     setLastSavedAt(null);
     if (!active) {
-      setDraftContent("");
+      draftText.setState("");
       setPreviewContent("");
       setDraftDirty(false);
       undoStackRef.current = [];
       redoStackRef.current = [];
       return;
     }
-    setDraftContent(active.content);
+    draftText.setState(active.content);
     setPreviewContent(active.content);
     setDraftDirty(Boolean(active.dirty));
     undoStackRef.current = [active.content];
     redoStackRef.current = [];
     lastUndoSnapshotAtRef.current = Date.now();
-  }, [active?.id, active?.content, generation, flushPendingCommit]);
+  }, [active?.id, active?.content, generation, flushPendingCommit, draftText]);
 
   useEffect(() => {
     const unregister = draftRegistry.register(flushPendingCommit);
@@ -165,9 +162,9 @@ export function useNotesDraftState({
   const handleChange = useCallback(
     (value: string) => {
       if (!active) return;
-      draftContentRef.current = value;
+
       draftRevisionRef.current++;
-      setDraftContent(value);
+      draftText.setState(value);
       setDraftDirty(true);
       const undoStack = undoStackRef.current;
       const last = undoStack[undoStack.length - 1];
@@ -188,7 +185,7 @@ export function useNotesDraftState({
       redoStackRef.current = [];
       queueDraftCommit(active.id, value);
     },
-    [active, queueDraftCommit],
+    [active, queueDraftCommit, draftText],
   );
 
   const handleUndo = useCallback(() => {
@@ -198,14 +195,14 @@ export function useNotesDraftState({
     redoStackRef.current = [...redoStackRef.current.slice(-50), last];
     const previous = stack[stack.length - 1] ?? "";
     undoStackRef.current = stack;
-    draftContentRef.current = previous;
+
     draftRevisionRef.current++;
-    setDraftContent(previous);
+    draftText.setState(previous);
     setPreviewContent(previous);
     setDraftDirty(true);
     lastUndoSnapshotAtRef.current = Date.now();
     queueDraftCommit(active.id, previous);
-  }, [active, queueDraftCommit]);
+  }, [active, queueDraftCommit, draftText]);
 
   const handleRedo = useCallback(() => {
     if (!active || redoStackRef.current.length === 0) return;
@@ -213,17 +210,17 @@ export function useNotesDraftState({
     const next = redo.pop()!;
     redoStackRef.current = redo;
     undoStackRef.current = [...undoStackRef.current.slice(-50), next];
-    draftContentRef.current = next;
+
     draftRevisionRef.current++;
-    setDraftContent(next);
+    draftText.setState(next);
     setPreviewContent(next);
     setDraftDirty(true);
     lastUndoSnapshotAtRef.current = Date.now();
     queueDraftCommit(active.id, next);
-  }, [active, queueDraftCommit]);
+  }, [active, queueDraftCommit, draftText]);
 
   return {
-    draftContent,
+    draftText,
     draftContentRef,
     draftDirty,
     previewContent,
@@ -235,4 +232,10 @@ export function useNotesDraftState({
     markSavedNow,
     saveActiveNow,
   };
+}
+
+export function useNotesDraftState(options: UseNotesDraftStateOptions) {
+  const session = useNotesDraftSession(options);
+  const draftContent = useSyncExternalStore(session.draftText.subscribe, session.draftText.getState, session.draftText.getInitialState);
+  return { ...session, draftContent };
 }
