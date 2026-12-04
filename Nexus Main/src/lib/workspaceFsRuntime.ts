@@ -3,12 +3,12 @@ import { parseRuntimeExchange, type RuntimeExchange } from '@nexus/core/workspac
 import type { Note, CodeFile, Task, Reminder, Folder } from '../store/appStore'
 import type { Workspace } from '../store/workspaceStore'
 import type { Canvas } from '../store/canvasStore'
-import { WORKSPACE_EXPORT_DIRNAME } from '../store/workspaceFsStore'
+import { WORKSPACE_EXPORT_DIRNAME } from './workspacePaths'
 
 export const WORKSPACE_RUNTIME_FILE = 'state/runtime.json'
 
 export type FsApi = {
-  read?: (path: string) => Promise<{ ok: boolean; data?: string; error?: string; code?: string }>
+  read?: (path: string) => Promise<{ ok: boolean; data?: string; error?: string; code?: string; revision?: string }>
   write?: (path: string, content: string) => Promise<{ ok: boolean; error?: string }>
 }
 
@@ -28,6 +28,7 @@ export type WorkspaceRuntimeState = {
     activeWorkspaceId: string | null
 }
 export type WorkspaceRuntimeSnapshot = RuntimeExchange<WorkspaceRuntimeState>
+export type WorkspaceDiskState = { layout: 'root' | 'nested'; revision: string | null }
 
 const stripTrailingSeparators = (value: string) => value.replace(/[\\/]+$/, '')
 
@@ -95,16 +96,24 @@ function requireRuntimeSnapshot(raw: string): WorkspaceRuntimeSnapshot {
   return snapshot
 }
 
-export const readWorkspaceRuntimeSnapshot = async (
+export const runtimeDiskPath = (root: string, disk: WorkspaceDiskState) =>
+  disk.layout === 'root' ? joinFsPath(root, WORKSPACE_RUNTIME_FILE) : resolveWorkspaceRuntimePath(root)
+
+export async function workspaceFileRevision(content: string) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(content))
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+export const readWorkspaceRuntimeFile = async (
   rootPath: string,
   fsApi: FsApi | undefined,
-): Promise<WorkspaceRuntimeSnapshot | null> => {
+): Promise<{ snapshot: WorkspaceRuntimeSnapshot; disk: WorkspaceDiskState } | null> => {
   if (!rootPath || !fsApi?.read) return null
 
   const primaryPath = resolveWorkspaceRuntimePath(rootPath)
   const primary = await fsApi.read(primaryPath)
   if (primary.ok && typeof primary.data === 'string') {
-    return requireRuntimeSnapshot(primary.data)
+    return { snapshot: requireRuntimeSnapshot(primary.data), disk: { layout: 'nested', revision: primary.revision ?? await workspaceFileRevision(primary.data) } }
   }
   if (primary.ok || !(primary.code === 'ENOENT' || /^ENOENT(?=:|$)/.test(primary.error ?? ''))) {
     throw new Error(`runtime.json could not be read. The workspace was retained: ${primary.error || 'unknown read failure'}`)
@@ -114,7 +123,11 @@ export const readWorkspaceRuntimeSnapshot = async (
   const fallback = await fsApi.read(fallbackPath)
   if (!fallback.ok && (fallback.code === 'ENOENT' || /^ENOENT(?=:|$)/.test(fallback.error ?? ''))) return null
   if (!fallback.ok || typeof fallback.data !== 'string') throw new Error(`runtime.json could not be read. The workspace was retained: ${fallback.error || 'invalid read result'}`)
-  return requireRuntimeSnapshot(fallback.data)
+  return { snapshot: requireRuntimeSnapshot(fallback.data), disk: { layout: 'root', revision: fallback.revision ?? await workspaceFileRevision(fallback.data) } }
+}
+
+export async function readWorkspaceRuntimeSnapshot(rootPath: string, fsApi: FsApi | undefined) {
+  return (await readWorkspaceRuntimeFile(rootPath, fsApi))?.snapshot ?? null
 }
 
 export const writeWorkspaceRuntimeSnapshot = async (

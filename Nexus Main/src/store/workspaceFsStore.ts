@@ -1,7 +1,7 @@
 import { createWithEqualityFn as create } from 'zustand/traditional'
 import { persist } from 'zustand/middleware'
-
-const WORKSPACE_EXPORT_DIRNAME = 'Nexus Workspace'
+import { workspaceStorageKey } from '../app/workspaceScope'
+import { WORKSPACE_EXPORT_DIRNAME } from '../lib/workspacePaths'
 
 interface WorkspaceFsState {
   rootPath: string
@@ -43,7 +43,7 @@ export const useWorkspaceFs = create<WorkspaceFsState>()(
         }),
     }),
     {
-      name: 'nx-workspace-fs-v1',
+      name: workspaceStorageKey('nx-workspace-fs-v1'),
       partialize: (state) => ({
         rootPath: state.rootPath,
         autoSync: state.autoSync,

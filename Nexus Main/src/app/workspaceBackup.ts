@@ -3,6 +3,7 @@ import { validateWorkspaceBackupData } from "./workspaceBackupValidation";
 import { preparePlanningDocument } from "../../../packages/nexus-core/src/planning/formats";
 import type { PlanningDocument } from "../../../packages/nexus-core/src/planning/domain";
 import { prepareReminderPortable, type ReminderPortableState } from "../../../packages/nexus-core/src/reminders/reminderDomain";
+import { workspaceStorageKey } from "./workspaceScope";
 
 export const WORKSPACE_BACKUP_SCHEMA_VERSION = 2;
 export const WORKSPACE_BACKUP_DB_NAME = "nexus-main-workspace-backups-v1";
@@ -338,7 +339,7 @@ export const createWorkspaceBackupPreview = (
 
 const openBackupDb = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(WORKSPACE_BACKUP_DB_NAME, 1);
+    const request = indexedDB.open(workspaceStorageKey(WORKSPACE_BACKUP_DB_NAME), 1);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(WORKSPACE_BACKUP_STORE_NAME)) {

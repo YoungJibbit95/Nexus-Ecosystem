@@ -59,9 +59,8 @@ async function openTask(id='t') {
 async function closeTask() { pressEscape(); await wait(()=>!active().querySelector('.nx-task-modal-sheet'),'close task') }
 async function openUsage() { const details=active().querySelector<HTMLDetailsElement>('[data-context-usage]')!; assert(details,'Visible context usage'); if(!details.open) details.querySelector<HTMLElement>('summary')!.click(); await pause() }
 async function file(title: string, type: string) {
-  await go('files'); named('Filter all').click(); change(named('Files durchsuchen') as any,title); await pause()
+  await go('files'); change(named('Dateien durchsuchen') as any,title); await pause()
   const card=[...active().querySelectorAll<HTMLElement>('.nx-files-card')].find(card=>card.textContent?.includes(title))!; assert(card,`Library contains ${type}: ${title}`); card.click(); await pause()
-  if(active().querySelector('#nx-files-details-trigger')?.getAttribute('aria-expanded')!=='true') active().querySelector<HTMLButtonElement>('#nx-files-details-trigger')!.click()
   await wait(()=>active().querySelector('#nx-files-detail-pane h3')?.textContent===title,`Files exact ${type} selection`)
 }
 async function interactions() {

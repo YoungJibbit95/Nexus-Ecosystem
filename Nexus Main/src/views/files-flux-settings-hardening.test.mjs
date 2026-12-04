@@ -4,24 +4,19 @@ import test from 'node:test'
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8')
 
-test('Files keeps workspace scope explicit, persistent, and separate from disk snapshots', async () => {
-  const [view, css] = await Promise.all([
+test('Files only reads the active workspace and uses its bound folder for edits', async () => {
+  const [view, folder, css] = await Promise.all([
     read('./FilesView.tsx'),
-    read('./files/FilesViewHardening.css'),
+    read('./files/WorkspaceFolderView.tsx'),
+    read('./files/WorkspaceFiles.css'),
   ])
 
-  assert.match(view, /FILES_SCOPE_STORAGE_KEY/)
-  assert.match(view, /role="radiogroup"/)
-  assert.match(view, /Gesamte Bibliothek/)
-  assert.match(view, /Aktiver Workspace/)
-  assert.match(view, /kein automatischer Dateisystemordner/)
-  assert.match(view, /Snapshot-Ordner/)
-  assert.doesNotMatch(view, /Workspace folder waehlen/)
-  assert.match(view, /aria-modal=\{detailsDrawer \|\| undefined\}/)
-  assert.match(view, /aria-modal=\{explorerDrawer \|\| undefined\}/)
-  assert.match(css, /@media \(max-width: 1280px\)/)
-  assert.match(css, /@media \(max-width: 1024px\)/)
-  assert.match(css, /@media \(max-width: 768px\)/)
+  assert.match(view, /useContext\(WorkspaceSessionContext\)/)
+  assert.match(view, /<WorkspaceFolderView[^>]*root=\{session.directory\}/)
+  assert.doesNotMatch(view, /Gesamte Bibliothek|setWorkspaceRoot|selectWorkspaceRoot/)
+  assert.match(folder, /fs.readDir\(directory, false\)/)
+  assert.match(folder, /fs.writeWorkspaceFile\(path, text, revision\)/)
+  assert.match(css, /@media \(max-width: 850px\)/)
 })
 
 test('Flux exposes source-backed low-activity states without bulk auto-resolution', async () => {

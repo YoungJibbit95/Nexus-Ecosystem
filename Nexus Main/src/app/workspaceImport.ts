@@ -11,10 +11,10 @@ import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
 import { reminderController } from '../lib/reminderService'
 import type { ReminderPortableState } from '@nexus/core/reminders/reminderDomain'
 
-export function captureWorkspaceRuntime(): WorkspaceRuntimeSnapshot {
+export function captureWorkspaceRuntime(reminderOccurrences?: ReminderPortableState): WorkspaceRuntimeSnapshot {
   draftRegistry.flush()
   const { app, canvas, workspaces } = captureWorkspaceSources()
-  return createRuntimeExchange('Nexus Main', selectState(app, canvas, workspaces), planningStore.capturePlanning())
+  return createRuntimeExchange('Nexus Main', selectState(app, canvas, workspaces), planningStore.capturePlanning(), reminderOccurrences)
 }
 export async function captureWorkspaceExchange(): Promise<WorkspaceRuntimeSnapshot> {
   return workspaceOperation.run(async () => {

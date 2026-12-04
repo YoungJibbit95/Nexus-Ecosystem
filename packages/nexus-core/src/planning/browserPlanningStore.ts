@@ -9,9 +9,10 @@ import { draftRegistry } from '../storage/draftRegistry'
 
 export type PlanningTaskSource = { initialize: () => Promise<void>; getTasks: () => TaskRecord[]; applyTasks: (tasks: TaskRecord[]) => void; getReminders?: () => { id: string; linkedTaskId?: string }[]; resolveEntity?: (ref: EntityRef) => ResolvedEntity | null }
 /** Separate opt-in planning storage. Empty legacy planning is not persisted until an acknowledged command. */
-export function createBrowserPlanningStore(client: 'main' | 'mobile', tasks: PlanningTaskSource) {
-  const storage = createIndexedDbStorage<PlanningDocument>({ dbName: `nexus-${client}-planning-v1`, debounceMs: 0 })
-  const key = `nexus-${client}-planning-v1`
+export function createBrowserPlanningStore(client: 'main' | 'mobile', tasks: PlanningTaskSource, storageKey: (key: string) => string = key => key) {
+  const key = storageKey(`nexus-${client}-planning-v1`)
+  const storage = createIndexedDbStorage<PlanningDocument>({ dbName: key, debounceMs: 0 })
+  const journalName = storageKey(`nexus-${client}-planning-journal-v1`)
   let document = emptyPlanningDocument(crypto.randomUUID())
   let initialized = false
   let initializing: Promise<void> | undefined
@@ -21,7 +22,7 @@ export function createBrowserPlanningStore(client: 'main' | 'mobile', tasks: Pla
   const listeners = new Set<() => void>()
   const changed = () => listeners.forEach(listener => listener())
   const journalOpen = () => new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(`nexus-${client}-planning-journal-v1`, 1)
+    const request = indexedDB.open(journalName, 1)
     request.onupgradeneeded = () => request.result.createObjectStore('commands')
     request.onerror = () => reject(request.error || new Error('Planning journal unavailable'))
     request.onblocked = () => reject(new Error('Planning journal is blocked by another window'))

@@ -1,9 +1,9 @@
-import { PersistenceNotice } from '@nexus/core/storage/PersistenceNotice'
-import { WorkspaceMutationGuard } from '@nexus/core/storage/WorkspaceMutationGuard'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import App from './App'
-import { recoverWorkspaceRestore } from './app/workspaceRestore'
+import { WorkspaceHome } from './app/WorkspaceHome'
+import { saveWorkspaceEntry, type WorkspaceEntry } from './app/workspaceCatalog'
+import { selectWorkspaceScope } from './app/workspaceScope'
+import type { HomeWorkspaceImport } from './app/workspaceHomeFiles'
 import './index.css'
 
 // A parser-blocking font stylesheet delays the whole renderer on a cold network.
@@ -13,20 +13,23 @@ fonts.href = 'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&
 document.head.append(fonts)
 
 const root = ReactDOM.createRoot(document.getElementById('root')!)
-// A large or recovering workspace may outlive the Electron empty-renderer check.
-root.render(<main role="status" style={{ padding: 32, color: '#d7e6ff' }}>Workspace wird geladen …</main>)
-recoverWorkspaceRestore().then(recovered => root.render(
-  <React.StrictMode>
-    {recovered && <div role="status">Eine unterbrochene Wiederherstellung wurde auf den vorherigen Stand zurückgesetzt.</div>}
-    <App />
-    <WorkspaceMutationGuard />
-    <PersistenceNotice />
-  </React.StrictMode>,
-)).catch(error => root.render(
-  <main role="alert" style={{ padding: 32 }}>
-    <h1>Workspace-Wiederherstellung benötigt Aufmerksamkeit</h1>
-    <p>{error instanceof Error ? error.message : String(error)}</p>
-    <p>Die gespeicherten Daten und der Wiederherstellungspunkt wurden beibehalten.</p>
-    <button onClick={() => window.location.reload()}>Erneut versuchen</button>
-  </main>,
-))
+void window.api?.fs.releaseWorkspace?.()
+
+async function enter(entry: WorkspaceEntry, incoming?: HomeWorkspaceImport) {
+  saveWorkspaceEntry(window.localStorage, entry)
+  selectWorkspaceScope(entry)
+  try {
+    const { prepareWorkspaceSession, WorkspaceSession } = await import('./app/WorkspaceSession')
+    const recovered = await prepareWorkspaceSession(entry, incoming)
+    saveWorkspaceEntry(window.localStorage, { ...entry, pendingImport: undefined })
+    root.render(<React.StrictMode><WorkspaceSession entry={entry} recovered={recovered} /></React.StrictMode>)
+  } catch (error) {
+    root.render(<main className="nx-workspace-home-failed" role="alert">
+      <h1>Workspace konnte nicht geöffnet werden</h1>
+      <p>{error instanceof Error ? error.message : 'Beim Öffnen ist ein Fehler aufgetreten.'}</p>
+      <button type="button" onClick={() => window.location.reload()}>Zur Workspace-Auswahl</button>
+    </main>)
+  }
+}
+
+root.render(<React.StrictMode><WorkspaceHome onEnter={enter} /></React.StrictMode>)

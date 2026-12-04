@@ -9,8 +9,10 @@ declare global {
         close: () => Promise<void> | void
       }
       fs: {
-        pickDirectory: () => Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>
-        read: (path: string) => Promise<{ ok: boolean; data?: string; error?: string }>
+        pickDirectory: (suggestedPath?: string) => Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>
+        activateWorkspace: (path: string) => Promise<{ ok: boolean; error?: string }>
+        releaseWorkspace: () => Promise<void>
+        read: (path: string) => Promise<{ ok: boolean; data?: string; error?: string; code?: string; revision?: string }>
         readDir: (path: string, recursive?: boolean) => Promise<{
           ok: boolean
           entries?: Array<{
@@ -21,7 +23,8 @@ declare global {
           }>
           error?: string
         }>
-        write: (path: string, content: string) => Promise<{ ok: boolean; error?: string }>
+        write: (path: string, content: string, exclusive?: boolean) => Promise<{ ok: boolean; error?: string; code?: string }>
+        writeWorkspaceFile: (path: string, content: string, revision: string | null) => Promise<{ ok: boolean; error?: string; code?: string; revision?: string }>
       }
       notify: (title: string, body: string) => Promise<void> | void
     }

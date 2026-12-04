@@ -4,6 +4,7 @@ import { PRESETS } from './themeStore'
 import { useApp } from './appStore'
 import { useCanvas } from './canvasStore'
 import { createStoreManagerStorage } from './persistence/storeManager'
+import { workspaceStorageKey } from '../app/workspaceScope'
 
 export type TerminalLine = {
   type: 'input' | 'output' | 'error' | 'success' | 'warn'
@@ -739,7 +740,7 @@ export const useTerminal = create<TerminalState>()(
       },
     }),
     {
-      name: 'nx-terminal',
+      name: workspaceStorageKey('nx-terminal'),
       version: 2,
       storage: createStoreManagerStorage<TerminalState>({
         debounceMs: 2_800,

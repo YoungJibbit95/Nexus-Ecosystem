@@ -4,6 +4,7 @@ import { createWithEqualityFn as create } from 'zustand/traditional'
 import { persist } from 'zustand/middleware'
 import { genId } from '../lib/utils'
 import { createIndexedDbStorage } from './persistence/indexedDbStorage'
+import { usesLocalWorkspace, workspaceStorageKey } from '../app/workspaceScope'
 
 // ─── TYPES ───
 
@@ -608,8 +609,8 @@ const buildDefaultCanvas = (): Canvas => ({
 export const useCanvas = create<CanvasStore>()(
   persist((set, get) => ({
 
-    canvases: [buildDefaultCanvas()],
-    activeCanvasId: 'canvas-welcome',
+    canvases: usesLocalWorkspace() ? [buildDefaultCanvas()] : [],
+    activeCanvasId: usesLocalWorkspace() ? 'canvas-welcome' : null,
     viewport: { panX: 0, panY: 0, zoom: 1 },
     canvasHistory: {},
 
@@ -947,9 +948,9 @@ export const useCanvas = create<CanvasStore>()(
     getActiveCanvas: () => get().canvases.find(c => c.id === get().activeCanvasId),
 
   }), {
-    name: 'nx-canvas-v1',
+    name: workspaceStorageKey('nx-canvas-v1'),
     storage: createIndexedDbStorage<CanvasStore>({
-      dbName: 'nexus-main-state-v1',
+      dbName: workspaceStorageKey('nexus-main-state-v1'),
       storeName: 'persist',
       debounceMs: 4_200,
       idleTimeoutMs: 2_000,

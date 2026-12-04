@@ -1,5 +1,6 @@
 import { createWithEqualityFn as create } from 'zustand/traditional'
 import { persist } from 'zustand/middleware'
+import { getWorkspaceScope, usesLocalWorkspace, workspaceStorageKey } from '../app/workspaceScope'
 
 export interface Workspace {
   id: string
@@ -59,16 +60,16 @@ export const useWorkspaces = create<WorkspaceStore>()(
       workspaces: [
         {
           id: 'default',
-          name: 'Personal',
+          name: usesLocalWorkspace() ? 'Personal' : getWorkspaceScope().name,
           icon: '🏠',
           color: '#007AFF',
-          description: 'Default workspace',
+          description: usesLocalWorkspace() ? 'Default workspace' : undefined,
           created: now(),
           lastAccessed: now(),
           noteIds: [], codeIds: [], taskIds: [], reminderIds: [], canvasIds: [],
         },
       ],
-      activeWorkspaceId: null,
+      activeWorkspaceId: usesLocalWorkspace() ? null : 'default',
 
       addWorkspace: (name, icon, color, desc) => {
         const ws: Workspace = {
@@ -129,7 +130,7 @@ export const useWorkspaces = create<WorkspaceStore>()(
       },
     }),
     {
-      name: 'nx-workspaces-v1',
+      name: workspaceStorageKey('nx-workspaces-v1'),
       merge: (persistedState, currentState) => {
         const persisted = (persistedState as Partial<WorkspaceStore>) || {}
         const base = {
