@@ -65,7 +65,7 @@ app.whenReady().then(async () => {
         const filename = `${client}-${mode}-${id}-${zoom === 2 ? 'zoom200' : 'normal'}.png`
         probe.textSamples = await window.webContents.executeJavaScript(`(() => {
           const root=document.querySelector('[data-view="${id}"][data-active="true"]');
-          const selectors=['h1','#code-archive-title','.nx-info-hero h1','input[placeholder="Titel..."]','.nx-mobile-file-list-copy','.nx-notes-workbar','.nx-notes-title-input','.nx-notes-format-toolbar','.nx-flux-source-caption','.nx-flux-low-activity strong','.nx-flux-low-activity','.nx-flux-metric-card > div','.nx-flux-metric-card > div > div'];
+          const selectors=['h1','#code-archive-title','.nx-info-hero h1','input[placeholder="Titel..."]','.nx-mobile-file-list-copy','.nx-notes-bar','.nx-notes-name','.nx-notes-actions','.nx-flux-source-caption','.nx-flux-low-activity strong','.nx-flux-low-activity','.nx-flux-metric-card > div','.nx-flux-metric-card > div > div'];
           return selectors.flatMap(selector=>Array.from(root.querySelectorAll(selector)).slice(0,selector.includes('metric-card')?12:3).map(el=>{
             const style=getComputedStyle(el),r=el.getBoundingClientRect();
             const ancestors=[];for(let node=el;node && ancestors.length<12;node=node.parentElement){const s=getComputedStyle(node);ancestors.push({className:String(node.className),color:s.color,background:s.backgroundColor,backgroundImage:s.backgroundImage,opacity:s.opacity,transform:s.transform,filter:s.filter})}

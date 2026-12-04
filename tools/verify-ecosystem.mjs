@@ -619,8 +619,8 @@ const run = async () => {
     {
       id: 'main-notes-editor-qol',
       file: path.join(ROOT, 'Nexus Main/src/views/NotesView.tsx'),
-      pattern: /rememberEditorSelection[\s\S]*?normalizeMarkdownInsert[\s\S]*?nexus-details[\s\S]*?quickSwitchInputRef[\s\S]*?isEditableTarget\(target\)[\s\S]*?type="button"/,
-      message: 'Notes schuetzt Editor-Zeilenumbrueche, Toolbar-Selection und Markdown-only Details',
+      pattern: /savedSel\.current = \{ start: textarea\.selectionStart, end: textarea\.selectionEnd,[\s\S]*?saved\?\.source === source && saved\.noteId === active\.id[\s\S]*?source\.includes\("\\r\\n"\)[\s\S]*?replaceSource\(source, \{ start, end \}, inserted\)[\s\S]*?<NotesDocument/,
+      message: 'Notes bindet die Toolbar-Auswahl an den aktiven Entwurf und erhaelt Zeilenumbrueche bei Blockeinfuegungen',
     },
     {
       id: 'main-notes-mobile-library-drawer',
@@ -631,8 +631,8 @@ const run = async () => {
     {
       id: 'main-notes-phone-title-grid',
       file: path.join(ROOT, 'Nexus Main/src/views/notes/NotesViewPolish.css'),
-      pattern: /@container \(max-width: 620px\)[\s\S]*?nx-notes-title-field[\s\S]*?grid-column:\s*1\s*!important[\s\S]*?min-width:\s*min\(168px,[\s\S]*?nx-notes-mode-actions[\s\S]*?grid-row:\s*2\s*!important[\s\S]*?nx-notes-editor-meta[\s\S]*?grid-row:\s*3\s*!important/,
-      message: 'Notes reserviert auf Phone-Breiten eine eigene Zeile und Mindestbreite fuer den editierbaren Titel',
+      pattern: /\.nx-notes-name\s*\{\s*width:\s*100%;\s*min-width:\s*0;[\s\S]*?@container \(max-width: 650px\)\s*\{\s*\.nx-notes-bar\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\);\s*\}/,
+      message: 'Notes gibt dem editierbaren Titel auf schmalen Breiten eine eigene Zeile',
     },
     {
       id: 'main-canvas-responsive-toolbar-overflow',

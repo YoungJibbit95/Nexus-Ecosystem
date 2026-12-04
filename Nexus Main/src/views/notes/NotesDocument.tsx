@@ -261,11 +261,49 @@ function prose(Tag: "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "li", label:
   };
 }
 
+function InlineBadge({ children, range }: { children: React.ReactNode; range: SourceRange }) {
+  const document = useDocument();
+  const anchor = "badge-" + range.start;
+  const definition = String(children).slice(2);
+  const [values, setValues] = useState(definition);
+  if (document.edit?.anchor === anchor) {
+    const [label, variant = "magic"] = values.split("|");
+    const update = (value: string) => { setValues(value); document.change(value); };
+    return <span className="nx-notes-badge-editor" onKeyDown={event => {
+      if (event.nativeEvent.isComposing) return;
+      if (event.key === "Escape") { event.stopPropagation(); document.cancel(); }
+      if (event.key === "Enter") { event.preventDefault(); document.finish(); }
+    }}>
+      <input autoFocus aria-label="Badge-Text" value={label}
+        onChange={event => update(event.target.value.replace(/\|/g, "｜") + "|" + variant)} />
+      <select aria-label="Badge-Farbe" value={variant} onChange={event => update(label + "|" + event.target.value)}>
+        {!["magic", "info", "success", "warning", "error"].includes(variant) && <option value={variant}>{variant}</option>}
+        <option value="magic">Akzent</option><option value="info">Info</option><option value="success">Erfolg</option>
+        <option value="warning">Warnung</option><option value="error">Fehler</option>
+      </select>
+      <button type="button" className="nx-notes-icon-button" aria-label="Badge-Bearbeitung abschließen" onClick={document.finish}><Check size={14} /></button>
+    </span>;
+  }
+  return <button type="button" className="nx-notes-inline-badge" title="Badge bearbeiten" onClick={() => {
+    setValues(definition);
+    document.start({
+      anchor, block: range, initial: definition, label: "Badge",
+      toSource: value => {
+        const length = Math.max(1, ...(value.match(/`+/g) ?? []).map(run => run.length + 1));
+        const fence = "`".repeat(length);
+        return fence + "b:" + value + fence;
+      },
+    });
+  }}><NexusInlineCode accent={document.accent}>{children}</NexusInlineCode></button>;
+}
+
 function DocumentCode({ node, className, children, ...props }: { node?: PositionedNode; className?: string; children?: React.ReactNode }) {
   const document = useDocument();
   const lang = className?.replace("language-", "") ?? "";
-  if (!lang) return <NexusInlineCode accent={document.accent}>{children}</NexusInlineCode>;
   const range = readRange(props["data-notes-range"]) ?? sourceRange(node);
+  if (!lang) return range && String(children).startsWith("b:")
+    ? <InlineBadge range={range}>{children}</InlineBadge>
+    : <NexusInlineCode accent={document.accent}>{children}</NexusInlineCode>;
   const fence = range && lang.startsWith("nexus-") ? readMagicFence(document.source, range) : undefined;
   const rendered = (planning?: React.ComponentProps<typeof NexusCodeBlock>["planning"], body?: string) =>
     <NexusCodeBlock className={className} accent={document.accent} planning={planning}>{body === undefined ? children : body + "\n"}</NexusCodeBlock>;

@@ -112,6 +112,7 @@
 .nx-notes-menu { position: relative; }
 .nx-notes-menu > summary { list-style: none; }
 .nx-notes-menu > summary::-webkit-details-marker { display: none; }
+.nx-notes-menu:not([open]) > .nx-notes-menu-items { display: none; }
 .nx-notes-menu-items {
   position: absolute;
   z-index: 12;
@@ -234,6 +235,17 @@
   font: inherit;
 }
 .nx-notes-inline-editor textarea, .nx-notes-template-editor textarea { resize: vertical; }
+.nx-notes-inline-badge { border: 0; padding: 0; background: transparent; cursor: pointer; }
+.nx-notes-badge-editor { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; max-width: 100%; }
+.nx-notes-badge-editor :is(input, select) {
+  max-width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--notes-rule);
+  border-radius: 6px;
+  color: inherit;
+  background: var(--notes-panel);
+  font: inherit;
+}
 
 .nx-notes-footer {
   display: flex;
