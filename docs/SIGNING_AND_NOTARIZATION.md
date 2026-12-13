@@ -1,5 +1,11 @@
 # Signing and Notarization Runbook
 
+## Windows Early Access vom 13. Dezember 2026
+
+Die gesondert genehmigte [manuelle Vorabversion](WINDOWS_EARLY_ACCESS.md) von Main 6.0.0 und Code 1.0.0 ist für genau die zwei dort angegebenen unsignierten Windows-x64-Installer freigegeben. Prüfsummen und Manifest benötigen die genehmigte P-256-Signatur. Diese Ausnahme gehört ausschließlich zum manuellen Early-Access-Kanal. Für reguläre Releases und automatische Updates gelten weiterhin die folgenden Anforderungen.
+
+## Reguläre Releases
+
 Stand: 2026-09-12
 
 Dieses Runbook trennt interne RC-Builds von public Release-Builds:
