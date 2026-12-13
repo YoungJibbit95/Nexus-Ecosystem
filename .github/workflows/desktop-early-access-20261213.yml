@@ -1,0 +1,99 @@
+name: Publish pinned Windows Early Access 2026-12-13
+on:
+  push:
+    branches:
+      - desktop-ea-2026.12.13-1-publish
+permissions: {}
+jobs:
+  publish:
+    if: github.repository_id == '1186107051' && github.actor_id == '166993893' && github.event.created && !github.event.deleted && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - name: Check approved draft and publish without triggering downstream builds
+        shell: python
+        env:
+          GH_TOKEN: "${{ github.token }}"
+        run: |
+          import hashlib, json, os, subprocess
+          repo = "YoungJibbit95/Nexus-Ecosystem"
+          tag = "desktop-ea-2026.12.13-1"
+          target = "a934f1aba9abed560810fe39a033e34f4188bced"
+          release = "releases/480667659"
+          expected = {
+            "Nexus-Windows-Early-Access.json": [
+              875745689,
+              1615,
+              "sha256:bc43cf01295317c34902d7ca321b117fcf3d160c67c99e0829484d0fac0a99ff"
+            ],
+            "Nexus-Windows-Early-Access.json.sig": [
+              875745696,
+              96,
+              "sha256:49934c6b4c80edcb013f059bb482deca0eea843fb4bfc4f5b48e7cce685b3a5c"
+            ],
+            "Nexus_Code_User_Setup_1.0.0.exe": [
+              875745608,
+              121680824,
+              "sha256:20f29878c8aa2398c66bc07273849cdf74e06581dfd46e5453f1f970044dda66"
+            ],
+            "Nexus_Main_User_Setup_6.0.0.exe": [
+              875745605,
+              121471733,
+              "sha256:f7eaeb945bd4b031cfc65127e6cfe35b2fc7f3a507d72fed3d9cfa38f7e68ff6"
+            ],
+            "nexus-code-win-x64-SHA256SUMS.txt": [
+              875745607,
+              98,
+              "sha256:b3449a9bdf1141f70fa31a3bcad6ef636525d7ae1d3c25aea639a214d0bbeb8f"
+            ],
+            "nexus-code-win-x64-SHA256SUMS.txt.sig": [
+              875745754,
+              96,
+              "sha256:603675de79216a4c9c469b79cffc438d17bb8a8ccc380222db3517c0d0cd1125"
+            ],
+            "nexus-installer-checksums-p256-v1.public.pem": [
+              875745615,
+              178,
+              "sha256:97ca233600a7b36dad699917ab45edb3ea99e9327a4f14aee56fca33da124e48"
+            ],
+            "nexus-main-win-x64-SHA256SUMS.txt": [
+              875745609,
+              98,
+              "sha256:09d47e1d1611603ee632f4b8690f8d27375c65406044ff98be79200ddc440b08"
+            ],
+            "nexus-main-win-x64-SHA256SUMS.txt.sig": [
+              875745702,
+              97,
+              "sha256:9a31b57798329b04b002c4d7802de524d6953355be8356ce1d6edd649e53d7b6"
+            ]
+          }
+          def require(value):
+              if not value:
+                  raise SystemExit("Early Access approval mismatch. Publication stopped.")
+          def api(endpoint, update=None):
+              cmd = ["gh", "api", "repos/" + repo + "/" + endpoint]
+              if update:
+                  cmd.extend(["--method", "PATCH", "--input", "-"])
+              return json.loads(subprocess.check_output(cmd, input=json.dumps(update).encode() if update else None))
+          def check(draft):
+              ref = api("git/ref/tags/" + tag)
+              require(ref["object"]["type"] == "commit" and ref["object"]["sha"] == target)
+              data = api(release)
+              require(data["id"] == 480667659 and data["tag_name"] == tag)
+              require(data["target_commitish"] == target and data["author"]["id"] == 166993893)
+              require(data["draft"] is draft and data["prerelease"] is True)
+              require(data["name"] == 'Windows Early Access · Nexus Main 6.0.0 und Nexus Code 1.0.0 · ohne Authenticode')
+              notes = data["body"].replace("\r\n","\n").strip().encode()
+              require(hashlib.sha256(notes).hexdigest() == '30da7d9bacb99b7a65b835a05f6b6c3858091d99ab2007b90ab04f23b607a93c')
+              items = data["assets"]
+              require(len(items) == len(expected) and all(f["state"] == "uploaded" for f in items))
+              require({f["name"]: [f["id"], f["size"], f["digest"]] for f in items} == expected)
+          require(os.environ["GITHUB_REPOSITORY"] == repo)
+          require(os.environ["GITHUB_ACTOR"] == "YoungJibbit95")
+          require(os.environ["GITHUB_REF"] == "refs/heads/desktop-ea-2026.12.13-1-publish")
+          check(True)
+          api(release, {"draft": False, "prerelease": True, "make_latest": "false"})
+          check(False)
+          print("Published nine pinned files as a manual Windows prerelease.")
