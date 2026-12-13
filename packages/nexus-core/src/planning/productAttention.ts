@@ -1,4 +1,4 @@
-import { civilDeadlineInterval, instantEpoch, intervalValid, intervalsOverlap, zonedDate, type PlanningDocument, type TaskRecord } from './domain'
+import { civilDeadlineInterval, instantEpoch, intervalValid, zonedDate, type PlanningDocument, type TaskRecord } from './domain'
 import { planningDayHorizon } from './planningTime'
 import { selectPlanningToday, type TodayReminder } from './today'
 
@@ -16,8 +16,13 @@ export const attentionReasonLabels: Record<AttentionReason, string> = {
 const deadlineDate = new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC' })
 const rank: Record<AttentionReason, number> = { conflict: 0, overdue: 1, unresolved: 2, blocked: 3, 'due-soon': 4, 'high-priority': 5, unplanned: 6 }
 export type ProductAttentionInput = { tasks: TaskRecord[]; reminders: TodayReminder[]; planning: PlanningDocument; now: string; timeZone: string }
+function attentionRank(item: AttentionItem) {
+  let best = Infinity
+  for (const reason of item.reasons) best = Math.min(best, rank[reason])
+  return best
+}
 export const compareAttention = (a: AttentionItem, b: AttentionItem) =>
-  Math.min(...a.reasons.map(reason => rank[reason])) - Math.min(...b.reasons.map(reason => rank[reason])) ||
+  attentionRank(a) - attentionRank(b) ||
   (a.time === b.time ? 0 : a.time < b.time ? -1 : 1) || a.key.localeCompare(b.key, 'en')
 
 /** Shared read-only product semantics. Client presentation stays outside core. */
@@ -78,21 +83,23 @@ export function selectProductAttention(input: ProductAttentionInput) {
   const commitments: Commitment[] = [
     ...planning.events.filter(intervalValid).filter(event => instantEpoch(event.end) > nowMs).map(event => ({ key: `event:${event.id}`, title: event.title, start: event.start, end: event.end, kind: 'event' as const, target: { kind: 'agenda' as const, day: zonedDate(event.start, timeZone) }, unresolved: false })),
     ...upcomingBlocks.filter(block => taskById.get(block.taskId)?.status !== 'done').map(block => ({ key: `block:${block.id}`, title: taskById.get(block.taskId)?.title || 'Arbeitsblock ohne Aufgabe', start: block.start, end: block.end, kind: 'block' as const, target: { kind: 'agenda' as const, day: zonedDate(block.start, timeZone) }, taskId: taskById.has(block.taskId) ? block.taskId : undefined, unresolved: !taskById.has(block.taskId) })),
-  ].sort((a, b) => instantEpoch(a.start) - instantEpoch(b.start) || a.key.localeCompare(b.key, 'en'))
+  ]
+  const byTime = commitments.map(item => ({ item, time: instantEpoch(item.start) }))
+  byTime.sort((a, b) => a.time - b.time || a.item.key.localeCompare(b.item.key, 'en'))
   // Historic orphan blocks remain reviewable; inactive history never becomes current work.
   for (const block of activeBlocks) {
     if (!taskById.has(block.taskId) || !intervalValid(block)) attention.push({ key: `planning:${block.id}`, title: taskById.get(block.taskId)?.title || 'Arbeitsblock ohne Aufgabe', kind: 'planning', reasons: ['unresolved'], detail: !taskById.has(block.taskId) ? 'Die verknüpfte Aufgabe fehlt. In der Agenda prüfen.' : 'Die Blockzeit ist ungültig.', time: Number.isFinite(instantEpoch(block.start)) ? instantEpoch(block.start) : Infinity, target: { kind: 'agenda', day: Number.isFinite(instantEpoch(block.start)) ? zonedDate(block.start, timeZone) : day } })
   }
   const today = selectPlanningToday({ ...input, day, horizon })
   // Surface conflicts on this day; do not turn unknown calendar coverage into a warning on every row.
-  const conflicts = new Set(today.issues.filter(issue => issue.code === 'overlap').map(issue => issue.blockId))
-  if (conflicts.size) attention.push({ key: `conflict:${day}`, title: 'Planzeiten überschneiden sich', kind: 'planning', reasons: ['conflict'], detail: 'Die Agenda zeigt die betroffenen Termine und Arbeitsblöcke.', time: nowMs, target: { kind: 'agenda', day } })
+  if (today.issues.some(issue => issue.code === 'overlap')) attention.push({ key: `conflict:${day}`, title: 'Planzeiten überschneiden sich', kind: 'planning', reasons: ['conflict'], detail: 'Die Agenda zeigt die betroffenen Termine und Arbeitsblöcke.', time: nowMs, target: { kind: 'agenda', day } })
   attention.sort(compareAttention)
-  const current = commitments.filter(item => instantEpoch(item.start) <= nowMs)
-  const next = commitments.filter(item => instantEpoch(item.start) > nowMs)
+  const current: Commitment[] = [], next: Commitment[] = []
+  for (const { time, item } of byTime) (time <= nowMs ? current : next).push(item)
   const suggestion = attention.find(item => item.kind === 'task' && !plannedTasks.has(item.task!.id) && !item.reasons.some(reason => reason === 'blocked' || reason === 'unresolved')) || null
   return { day, timeZone, now, current, next, attention, suggestion, todayTaskCount: today.openTaskCount,
-    overlappingNow: current.some((item, index) => current.slice(index + 1).some(other => intervalsOverlap(item, other))) }
+    // Every current interval contains now, so any two overlap.
+    overlappingNow: current.length > 1 }
 }
 
 /** A failed read is never an empty plan and never repairs or replaces source data. */

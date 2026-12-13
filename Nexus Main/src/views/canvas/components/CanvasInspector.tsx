@@ -1,19 +1,27 @@
 import React, { useMemo } from "react";
+import { flushSync } from "react-dom";
 import {
   Copy,
   LocateFixed,
-  SlidersHorizontal,
+  SlidersHorizontal, PenLine, Palette, CalendarClock, Link2, Check, Sparkles,
   Trash2,
   X,
 } from "lucide-react";
+import { DEFAULT_NODE_SIZES, useCanvas } from "../../../store/canvasStore";
 import type {
   CanvasNode,
   CanvasNodePriority,
   CanvasNodeStatus,
 } from "../../../store/canvasStore";
+import "./CanvasInspector.css";
 import { NODE_COLORS, getWidgetPreset } from "../constants";
 
+import { CanvasInspectorSource, InspectorChecklist, reminderLocalValue } from "./CanvasInspectorSource";
+import { NodeDocument } from "./nodeWidget/renderNodeWidgetContent";
+import { priorities, statusNames } from "./nodeWidget/renderNodeWidgetTaskAndPlanningContent";
+
 type CanvasInspectorProps = {
+  navigate?: (view: string) => void;
   relatedWork?: React.ReactNode;
   node: CanvasNode | null;
   mode: "dark" | "light";
@@ -61,20 +69,7 @@ const baseButtonStyle: React.CSSProperties = {
 };
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <label
-      style={{
-        display: "block",
-        marginBottom: 5,
-        fontSize: 10,
-        fontWeight: 800,
-        opacity: 0.62,
-        textTransform: "uppercase",
-      }}
-    >
-      {children}
-    </label>
-  );
+  return <span className="nx-canvas-field-label">{children}</span>;
 }
 
 function NumberField({
@@ -90,20 +85,30 @@ function NumberField({
   max: number;
   onChange: (value: number) => void;
 }) {
+  const [draft, setDraft] = React.useState<string | null>(null);
   return (
-    <div>
+    <label>
       <FieldLabel>{label}</FieldLabel>
       <input
         type="number"
-        value={Math.round(value)}
+        value={draft ?? Math.round(value)}
         min={min}
         max={max}
-        onChange={(event) =>
-          onChange(clampNumber(Number(event.currentTarget.value), value, min, max))
-        }
+        onChange={(event) => setDraft(event.currentTarget.value)}
+        onBlur={(event) => {
+          if (draft !== null && draft.trim()) {
+            const next = clampNumber(event.currentTarget.valueAsNumber, value, min, max);
+            if (next !== value) onChange(next);
+          }
+          setDraft(null);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Escape") setDraft(null);
+        }}
         style={fieldStyle}
       />
-    </div>
+    </label>
   );
 }
 
@@ -115,15 +120,15 @@ const fieldStyle: React.CSSProperties = {
   color: "inherit",
   padding: "8px 9px",
   fontSize: 12,
-  outline: "none",
+  minWidth: 0,
 };
 
 export const CanvasInspector = React.memo(function CanvasInspector({
-  node,
+  node: savedNode,
   mode,
   accent,
   rgb,
-  onUpdateNode,
+  onUpdateNode: savePatch,
   onMoveNode,
   onResizeNode,
   onDuplicateNode,
@@ -132,22 +137,67 @@ export const CanvasInspector = React.memo(function CanvasInspector({
   onClose,
   onPromoteNode,
   relatedWork,
+  navigate,
 }: CanvasInspectorProps) {
+  // The store batches patches per animation frame. A controlled input must
+  // reflect each keystroke synchronously, including paste and IME composition.
+  const [pending, setPending] = React.useState<Partial<CanvasNode> | null>(null);
+  React.useLayoutEffect(() => { setPending(null); }, [savedNode]);
+  const node = savedNode && pending ? { ...savedNode, ...pending } : savedNode;
+  const onUpdateNode = (patch: Partial<CanvasNode>) => {
+    setPending(previous => ({ ...previous, ...patch }));
+    savePatch(patch);
+  };
   const preset = useMemo(
     () => (node ? getWidgetPreset(node.type) : null),
     [node],
   );
   const tagsValue = useMemo(() => (node?.tags || []).join(", "), [node?.tags]);
 
-  if (!node) return null;
+  const [tagDraft, setTagDraft] = React.useState<string | null>(null);
 
+  const editDocument = React.useCallback((content: string) => {
+    if (node) useCanvas.getState().updateNode(node.id, { content });
+  }, [node?.id]);
+  const contentRef = React.useRef<HTMLTextAreaElement>(null);
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+  if (!node) return null;
+  const CardIcon = preset?.icon ?? PenLine;
+  const markdown = node.type === "markdown" || node.type === "note";
+  const jump = (group: string) => {
+    const target = bodyRef.current?.querySelector<HTMLElement>("[data-group=" + group + "]");
+    if (!target) return;
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:"start", inline:"nearest"});
+  };
+  const insert = (before: string, sample: string, after = "") => {
+    const field = contentRef.current;
+    if (!field) return;
+    const { selectionStart: start, selectionEnd: end, value } = field;
+    const text = value.slice(start, end) || sample;
+    const prefix = start && value[start - 1] !== "\n" ? "\n" + before : before;
+    const suffix = end < value.length && value[end] !== "\n" ? after + "\n" : after;
+    flushSync(() => onUpdateNode({content: value.slice(0,start) + prefix + text + suffix + value.slice(end)}));
+    field.focus();
+    field.setSelectionRange(start + prefix.length, start + prefix.length + text.length);
+  };
+  const code = node.type === "code" || node.type === "codefile";
+  const hasSource = (node.type === "note" && node.linkedNoteId) || (node.type === "task" && node.linkedTaskId) ||
+    (node.type === "reminder" && node.linkedReminderId) || (node.type === "codefile" && node.linkedCodeId);
+  const risk = node.type === "risk";
+  const reminder = node.type === "reminder";
+  const progressLabel = risk ? "Eintrittswahrscheinlichkeit" : "Fortschritt";
+  const progress = node.progress ?? (risk ? 45 : 0);
+
+  const template = DEFAULT_NODE_SIZES[node.type];
+  const sizedToContent = node.autoSize ?? (node.width === template.w && node.height === template.h && (node.nodeScale ?? 1) === 1);
   const nodeAccent = node.color || preset?.accent || accent;
   const contentLabel =
-    node.type === "image" ? "Bild URL" : node.type === "code" ? "Code" : "Inhalt";
+    node.type === "image" ? "Bild-URL" : hasSource ? "Eigener Inhalt ohne Verknüpfung" : code ? "Code" : "Inhalt";
 
   return (
     <aside
-      className="nx-canvas-inspector"
+      className="nx-canvas-inspector" data-node-id={node.id} aria-label="Inspector"
       style={{
         ["--nx-canvas-inspector-rgb" as any]: rgb,
         ["--nx-canvas-inspector-accent" as any]: nodeAccent,
@@ -156,31 +206,22 @@ export const CanvasInspector = React.memo(function CanvasInspector({
       }}
     >
       <div className="nx-canvas-inspector-header">
-        <div
-          className="nx-canvas-inspector-icon"
-          style={{
-            color: nodeAccent,
-          }}
-        >
-          <SlidersHorizontal size={15} />
-        </div>
+        <div className="nx-canvas-inspector-icon"><CardIcon size={19} /></div>
         <div className="nx-canvas-inspector-title">
-          <div>
-            Inspector
-          </div>
-          <span>
-            {preset?.label || node.type}
-          </span>
+          <strong>{({goal:"Ziel", milestone:"Meilenstein", decision:"Entscheidung", risk:"Risiko"} as Record<string,string>)[node.type] || preset?.label || node.type}</strong>
+          <span>Änderungen erscheinen direkt auf der Karte.</span>
         </div>
-        <div className="nx-canvas-inspector-node">
-          <strong>{node.title || "Untitled node"}</strong>
-          <span>{node.type}</span>
-        </div>
+        <nav className="nx-inspector-jump" aria-label="Zum Abschnitt im Inspector">
+          <button type="button" onClick={() => jump("content")}><PenLine />Inhalt</button>
+          <button type="button" onClick={() => jump("plan")}><CalendarClock />Planung</button>
+          <button type="button" onClick={() => jump("style")}><Palette />Design</button>
+          <button type="button" onClick={() => jump("links")}><Link2 />Bezüge</button>
+        </nav>
         <button
           type="button"
           onClick={onClose}
-          title="Inspector schliessen"
-          aria-label="Inspector schliessen"
+          title="Inspector schließen"
+          aria-label="Inspector schließen"
           style={{
             ...baseButtonStyle,
             width: 30,
@@ -192,30 +233,49 @@ export const CanvasInspector = React.memo(function CanvasInspector({
         </button>
       </div>
 
-      <div className="nx-canvas-inspector-body">
-        {relatedWork}
-        {onPromoteNode && <button type="button" style={baseButtonStyle} onClick={() => void onPromoteNode()}>Als Aufgabe dauerhaft übernehmen</button>}
+      <div className="nx-canvas-inspector-body" ref={bodyRef}>
+        <div className="nx-editor-group" data-group="content" tabIndex={-1}>
         <section className="nx-canvas-inspector-section nx-canvas-inspector-section--title">
-          <FieldLabel>Titel</FieldLabel>
+          <FieldLabel>{hasSource ? "Kartentitel · unabhängig von der Quelle" : "Titel"}</FieldLabel>
           <input
+            aria-label="Titel"
+            placeholder="Titel der Karte"
             value={node.title}
             onChange={(event) => onUpdateNode({ title: event.currentTarget.value })}
             style={{ ...fieldStyle, fontWeight: 800 }}
           />
         </section>
 
+        <CanvasInspectorSource node={node} navigate={navigate} onUpdateNode={onUpdateNode} />
+        {node.type === "checklist" && <InspectorChecklist node={node} onUpdateNode={onUpdateNode} />}
         <section className="nx-canvas-inspector-section nx-canvas-inspector-section--content">
           <FieldLabel>{contentLabel}</FieldLabel>
+          {markdown && !hasSource && <div className="nx-inspector-insert" role="group" aria-label="Markdown einfügen">
+            <button type="button" onClick={() => insert("## ", "Überschrift")}>Überschrift</button>
+            <button type="button" onClick={() => insert("- [ ] ", "Eintrag")}>Checkliste</button>
+            <button type="button" onClick={() => insert("```nexus-callout\ninfo | ", "Hinweis", "\nDein Text\n```")}><Sparkles />Hinweis</button>
+          </div>}
           <textarea
+            ref={contentRef}
+            placeholder={node.type === "image" ? "https://…" : code ? "Code einfügen…" : markdown ? "Text oder Markdown einfügen…" : "Details ergänzen…"}
+            aria-label={contentLabel}
             value={node.content || ""}
             onChange={(event) => onUpdateNode({ content: event.currentTarget.value })}
-            spellCheck={node.type !== "code"}
+            spellCheck={!code}
+            onKeyDown={event => {
+              if (!code || event.key !== "Tab" || event.shiftKey || event.ctrlKey) return;
+              event.preventDefault();
+              const field = event.currentTarget;
+              const start = field.selectionStart;
+              flushSync(() => onUpdateNode({ content: field.value.slice(0, start) + "  " + field.value.slice(field.selectionEnd) }));
+              field.setSelectionRange(start + 2, start + 2);
+            }}
             style={{
               ...fieldStyle,
-              minHeight: node.type === "code" ? 148 : 116,
+              minHeight: code ? 148 : 116,
               resize: "vertical",
               fontFamily:
-                node.type === "code"
+                code
                   ? "ui-monospace, SFMono-Regular, Menlo, monospace"
                   : undefined,
               lineHeight: 1.45,
@@ -223,10 +283,16 @@ export const CanvasInspector = React.memo(function CanvasInspector({
           />
         </section>
 
-        {node.type === "code" && (
+        {!hasSource && markdown && /`{3}nexus-/.test(node.content) &&
+          <section className="nx-inspector-magic">
+            <FieldLabel>Magic-Blöcke bearbeiten</FieldLabel>
+            <NodeDocument content={node.content} edit={editDocument} accent={nodeAccent} />
+          </section>}
+        {code && (
           <section className="nx-canvas-inspector-section nx-canvas-inspector-section--language">
             <FieldLabel>Sprache</FieldLabel>
             <input
+              aria-label="Sprache"
               value={node.codeLang || ""}
               placeholder="typescript"
               onChange={(event) => onUpdateNode({ codeLang: event.currentTarget.value })}
@@ -235,17 +301,23 @@ export const CanvasInspector = React.memo(function CanvasInspector({
           </section>
         )}
 
+        </div>
+        <div className="nx-editor-group" data-group="plan" tabIndex={-1}>
+        <h3><CalendarClock />Planung</h3>
+        {hasSource && <small>Diese Angaben gelten für die Karte. Öffne die Quelle, um den verknüpften Eintrag zu ändern.</small>}
+        {reminder && !hasSource && <small>Für eine Benachrichtigung verknüpfe eine Erinnerung. Die Uhrzeit der Karte dient zur Anzeige.</small>}
         <section
           className="nx-canvas-inspector-section nx-canvas-inspector-section--state"
           style={{
             display: "grid",
-            gridTemplateColumns: "1fr 1fr",
+            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
             gap: 9,
           }}
         >
           <div>
             <FieldLabel>Status</FieldLabel>
             <select
+              aria-label="Status"
               value={node.status || "todo"}
               onChange={(event) =>
                 onUpdateNode({ status: event.currentTarget.value as CanvasNodeStatus })
@@ -254,14 +326,15 @@ export const CanvasInspector = React.memo(function CanvasInspector({
             >
               {STATUS_OPTIONS.map((status) => (
                 <option key={status} value={status}>
-                  {status}
+                  {statusNames[status]}
                 </option>
               ))}
             </select>
           </div>
           <div>
-            <FieldLabel>Prioritaet</FieldLabel>
+            <FieldLabel>Priorität</FieldLabel>
             <select
+              aria-label="Priorität"
               value={node.priority || "mid"}
               onChange={(event) =>
                 onUpdateNode({
@@ -272,7 +345,7 @@ export const CanvasInspector = React.memo(function CanvasInspector({
             >
               {PRIORITY_OPTIONS.map((priority) => (
                 <option key={priority} value={priority}>
-                  {priority}
+                  {priorities[priority]}
                 </option>
               ))}
             </select>
@@ -280,63 +353,80 @@ export const CanvasInspector = React.memo(function CanvasInspector({
         </section>
 
         <section className="nx-canvas-inspector-section nx-canvas-inspector-section--progress">
-          <FieldLabel>Progress {Math.round(node.progress ?? 0)}%</FieldLabel>
+          <FieldLabel>{progressLabel} {Math.round(progress)}%</FieldLabel>
           <input
             type="range"
+            aria-label={progressLabel}
             min={0}
             max={100}
-            value={node.progress ?? 0}
+            value={progress}
             onChange={(event) => onUpdateNode({ progress: Number(event.currentTarget.value) })}
             style={{ width: "100%", accentColor: nodeAccent }}
           />
         </section>
 
+        {risk && <NumberField label="Auswirkung (1–10)" value={node.effort ?? 7} min={1} max={10}
+          onChange={effort => onUpdateNode({ effort })} />}
         <section
           className="nx-canvas-inspector-section nx-canvas-inspector-section--owner"
           style={{
             display: "grid",
-            gridTemplateColumns: "1fr 1fr",
+            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
             gap: 9,
           }}
         >
           <div>
-            <FieldLabel>Owner</FieldLabel>
+            <FieldLabel>Zuständig</FieldLabel>
             <input
+              aria-label="Zuständig"
               value={node.owner || ""}
               onChange={(event) => onUpdateNode({ owner: event.currentTarget.value })}
               style={fieldStyle}
             />
           </div>
           <div>
-            <FieldLabel>Faellig</FieldLabel>
+            <FieldLabel>Fällig</FieldLabel>
             <input
-              type="date"
-              value={node.dueDate || ""}
-              onChange={(event) => onUpdateNode({ dueDate: event.currentTarget.value || undefined })}
+              type={reminder ? "datetime-local" : "date"}
+              aria-label="Fällig"
+              value={reminder ? reminderLocalValue(node.dueDate) : node.dueDate?.slice(0, 10) || ""}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                onUpdateNode({ dueDate: value && reminder ? new Date(value).toISOString() : value || undefined });
+              }}
               style={fieldStyle}
             />
           </div>
         </section>
 
         <section className="nx-canvas-inspector-section nx-canvas-inspector-section--tags">
-          <FieldLabel>Tags</FieldLabel>
+          <FieldLabel>Tags · mit Kommas trennen</FieldLabel>
           <input
-            value={tagsValue}
-            onChange={(event) => onUpdateNode({ tags: parseTagsInput(event.currentTarget.value) })}
-            placeholder="release, design, blocker"
+            aria-label="Tags"
+            value={tagDraft ?? tagsValue}
+            onChange={(event) => {
+              setTagDraft(event.currentTarget.value);
+              onUpdateNode({ tags: parseTagsInput(event.currentTarget.value) });
+            }}
+            onBlur={() => setTagDraft(null)}
+            placeholder="Idee, Reise, Sommer"
             style={fieldStyle}
           />
         </section>
 
+        </div>
+        <div className="nx-editor-group" data-group="style" tabIndex={-1}>
+        <h3><Palette />Farbe und Größe</h3>
         <section className="nx-canvas-inspector-section nx-canvas-inspector-section--color">
-          <FieldLabel>Farbe</FieldLabel>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(8, 1fr)", gap: 6 }}>
+          <button className="nx-reset-color" type="button" onClick={() => onUpdateNode({color:preset?.accent || accent})}>Standardfarbe</button>
+          <div className="nx-color-options">
             {NODE_COLORS.map((color) => (
               <button
                 key={color}
                 type="button"
                 onClick={() => onUpdateNode({ color })}
                 title={color}
+                aria-pressed={nodeAccent.toLowerCase() === color.toLowerCase()}
                 aria-label={`Farbe ${color}`}
                 style={{
                   width: 24,
@@ -353,7 +443,7 @@ export const CanvasInspector = React.memo(function CanvasInspector({
                       ? `0 0 0 2px ${color}55`
                       : "none",
                 }}
-              />
+              >{nodeAccent.toLowerCase() === color.toLowerCase() && <Check size={15} strokeWidth={3} />}</button>
             ))}
           </div>
         </section>
@@ -366,20 +456,37 @@ export const CanvasInspector = React.memo(function CanvasInspector({
             gap: 9,
           }}
         >
+          <button type="button" className="nx-node-sizing" aria-pressed={sizedToContent}
+            style={{ ...baseButtonStyle, gridColumn: "1 / -1" }}
+            onClick={() => onUpdateNode({ autoSize: !sizedToContent, width: node.width, height: node.height })}>
+            <SlidersHorizontal size={14} />Größe an Inhalt anpassen <b>{sizedToContent ? "An" : "Aus"}</b>
+          </button>
+          <small style={{gridColumn:"1 / -1"}}>Eigene Maße schalten die automatische Größe aus. X und Y bestimmen die Position.</small>
           <NumberField label="X" value={node.x} min={-100000} max={100000} onChange={(x) => onMoveNode(x, node.y)} />
           <NumberField label="Y" value={node.y} min={-100000} max={100000} onChange={(y) => onMoveNode(node.x, y)} />
           <NumberField label="Breite" value={node.width} min={120} max={1600} onChange={(width) => onResizeNode(width, node.height)} />
-          <NumberField label="Hoehe" value={node.height} min={80} max={1400} onChange={(height) => onResizeNode(node.width, height)} />
+          <NumberField label="Höhe" value={node.height} min={80} max={1400} onChange={(height) => onResizeNode(node.width, height)} />
         </section>
 
-        <section className="nx-canvas-inspector-section nx-canvas-inspector-actions">
+        </div>
+        <div className="nx-editor-group" data-group="links" tabIndex={-1}>
+        <h3><Link2 />Verknüpfte Arbeit</h3>
+        {relatedWork && <div className="nx-canvas-inspector-related">{relatedWork}</div>}
+        {onPromoteNode && !node.linkedTaskId && (
+          <div className="nx-canvas-inspector-related">
+            <button type="button" style={baseButtonStyle} onClick={() => void onPromoteNode()}>Als Aufgabe dauerhaft übernehmen</button>
+          </div>
+        )}
+        </div>
+      </div>
+      <div className="nx-canvas-inspector-actions">
           <button type="button" onClick={onFocusNode} style={baseButtonStyle}>
             <LocateFixed size={13} />
             Fokus
           </button>
           <button type="button" onClick={onDuplicateNode} style={baseButtonStyle}>
             <Copy size={13} />
-            Kopie
+            Duplizieren
           </button>
           <button
             type="button"
@@ -392,9 +499,8 @@ export const CanvasInspector = React.memo(function CanvasInspector({
             }}
           >
             <Trash2 size={13} />
-            Loeschen
+            Löschen
           </button>
-        </section>
       </div>
     </aside>
   );

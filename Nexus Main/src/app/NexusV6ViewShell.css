@@ -12,9 +12,38 @@
   display: none;
 }
 
-@media (max-width: 980px) {
+/* Focus mode must retain a visible way to return to the full workspace. */
+.nx-app-shell .nx-v6-view-shell[data-focus="true"] { grid-template-rows: auto minmax(0, 1fr); }
+.nx-app-shell .nx-v6-view-shell[data-focus="true"] .nx-v6-view-header {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  max-height: none;
+}
+.nx-app-shell .nx-v6-view-shell[data-focus="true"] .nx-v6-header-primary-actions { display: none; }
+
+@media (max-width: 1280px) {
+  .nx-app-shell .nx-v6-view-shell[data-inspector="open"][data-focus="false"] .nx-v6-workbench {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: minmax(0, 1fr) min(33%, 230px);
+  }
+  .nx-app-shell .nx-v6-view-shell[data-inspector="open"][data-focus="false"] .nx-v6-inspector-rail {
+    display: flex !important;
+    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    overflow: auto;
+  }
+}
+@media (max-width: 600px) {
   #root .nx-app-shell .nx-v6-view-header {
     position: relative;
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 6px;
+    max-height: none;
     z-index: 310;
     overflow: visible !important;
   }
@@ -22,24 +51,21 @@
   #root .nx-app-shell .nx-v6-header-actions {
     position: static;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: 4px;
-    width: 100%;
+    width: auto;
+    margin-inline-start: auto;
     min-width: 0;
     overflow: visible !important;
   }
 
   #root .nx-app-shell .nx-v6-header-primary-actions {
-    flex: 1 1 auto;
+    flex-wrap: wrap;
     justify-content: flex-end;
-    overflow: hidden;
   }
-
-  #root .nx-app-shell .nx-v6-header-primary-actions .nx-v6-action--secondary,
-  #root .nx-app-shell .nx-v6-header-utility-actions {
-    display: none !important;
-  }
+  #root .nx-app-shell .nx-v6-header-utility-actions button { min-height: 36px; font-size: 12px; }
 
   #root .nx-app-shell .nx-v6-header-primary-actions .nx-v6-action--primary {
     min-width: 0;

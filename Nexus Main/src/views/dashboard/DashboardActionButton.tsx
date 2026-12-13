@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import { useButtonFeedback } from "../../render/useButtonFeedback";
+import React from "react";
 import { motion } from "framer-motion";
 import { LiquidGlassButton } from "../../components/LiquidGlassButton";
 import { SurfaceHighlight } from "../../components/render/SurfaceHighlight";
@@ -36,9 +37,9 @@ export function DashboardActionButton({
   const accent = liquidColor || t.accent;
   const rgb = hexToRgb(accent);
   const internalId = React.useId();
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const [pressed, setPressed] = useState(false);
+  const { hovered, focused, pressed, events } = useButtonFeedback({
+    ...rest, onMouseEnter, onMouseLeave, onFocus, onBlur, onPointerDown, onPointerUp, onPointerCancel,
+  });
   const interaction = useInteractiveSurfaceMotion({
     id: `dashboard-action-${id || internalId}`,
     hovered,
@@ -51,39 +52,6 @@ export function DashboardActionButton({
     family: "micro",
     visibilityState: active ? 'visible' : 'hidden',
   });
-
-  const interactionEvents = {
-    onMouseEnter: (event: React.MouseEvent<HTMLButtonElement>) => {
-      setHovered(true);
-      onMouseEnter?.(event);
-    },
-    onMouseLeave: (event: React.MouseEvent<HTMLButtonElement>) => {
-      setHovered(false);
-      setPressed(false);
-      onMouseLeave?.(event);
-    },
-    onFocus: (event: React.FocusEvent<HTMLButtonElement>) => {
-      setFocused(true);
-      onFocus?.(event);
-    },
-    onBlur: (event: React.FocusEvent<HTMLButtonElement>) => {
-      setFocused(false);
-      setPressed(false);
-      onBlur?.(event);
-    },
-    onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => {
-      setPressed(true);
-      onPointerDown?.(event);
-    },
-    onPointerUp: (event: React.PointerEvent<HTMLButtonElement>) => {
-      setPressed(false);
-      onPointerUp?.(event);
-    },
-    onPointerCancel: (event: React.PointerEvent<HTMLButtonElement>) => {
-      setPressed(false);
-      onPointerCancel?.(event);
-    },
-  };
 
   if (isLiquidGlass) {
     return (
@@ -106,7 +74,7 @@ export function DashboardActionButton({
         <LiquidGlassButton
           id={id}
           {...rest}
-          {...interactionEvents}
+          {...events}
           className={`nx-motion-managed ${className || ""}`.trim()}
           color={accent}
           size={liquidSize}
@@ -128,7 +96,7 @@ export function DashboardActionButton({
     <motion.button
       id={id}
       {...(rest as any)}
-      {...interactionEvents}
+      {...events}
       className={`nx-motion-managed ${className || ""}`.trim()}
       animate={interaction.content.animate}
       transition={interaction.content.transition}

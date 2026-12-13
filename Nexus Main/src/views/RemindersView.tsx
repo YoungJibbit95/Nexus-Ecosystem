@@ -9,6 +9,9 @@ import { canHandleViewKeyboardEvent, hasPlainShortcutModifiers, isEditableShortc
 import { useProductNavigationTarget } from '../app/useProductNavigation';
 import {
   Plus,
+  Clock3,
+  BellRing,
+  CircleCheck,
   Bell,
   Calendar,
   Search,
@@ -17,7 +20,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Glass } from "../components/Glass";
-import { useApp } from "../store/appStore";
+import { useApp, type Reminder } from "../store/appStore";
+import { shallow } from "zustand/shallow";
 import { useTheme } from "../store/themeStore";
 import { hexToRgb } from "../lib/utils";
 import { AnimatePresence } from "framer-motion";
@@ -38,8 +42,70 @@ import {
   ReminderModal,
 } from "./reminders/ReminderViewParts";
 
+import { useVisibleClock } from './useVisibleClock';
+import { ReminderSlot } from './reminders/ReminderSlot';
+import { indexReminders, reminderBuckets, searchReminders, groupRemindersByDay } from './reminders/reminderList';
+
 const REMINDER_FILTER_STORAGE_KEY = "nx-reminders-filter-v1";
 const REMINDER_SEARCH_STORAGE_KEY = "nx-reminders-search-v1";
+
+// Updating the text field or opening the editor doesn't change the list.
+const ReminderRows = React.memo(function ReminderRows({ filtered, byDay, now, onEdit, setView }: {
+  filtered: Reminder[];
+  byDay: boolean;
+  now: Date;
+  onEdit: (id: string) => void;
+  setView?: (viewId: string) => void;
+}) {
+  const grouped = useMemo(
+    () => byDay ? groupRemindersByDay(filtered, now) : null,
+    [filtered, byDay, now],
+  );
+  const firstPage = useMemo(() => new Set(filtered.slice(0, 8)), [filtered]);
+  const renderReminder = (r: Reminder) => (
+    <ReminderSlot key={r.id} label={r.title} eager={filtered.length <= 12 || firstPage.has(r)}
+      last={r === filtered[filtered.length - 1]}>
+      <ReminderCard r={r} now={now} onEdit={onEdit} setView={setView} />
+    </ReminderSlot>
+  );
+  return grouped ? (
+    Array.from(grouped.entries()).map(([day, items]) => (
+      <div key={day} style={{ marginBottom: 20 }}>
+        <div
+          style={{
+            fontSize: 11,
+            fontWeight: 800,
+            opacity: 0.4,
+            textTransform: "uppercase",
+            letterSpacing: 1,
+            marginBottom: 8,
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+          }}
+        >
+          <Calendar size={10} /> {day}
+          <div
+            style={{
+              flex: 1,
+              height: 1,
+              background: "rgba(255,255,255,0.07)",
+              marginLeft: 4,
+            }}
+          />
+          <span style={{ opacity: 0.6 }}>{items.length}</span>
+        </div>
+        <AnimatePresence>
+          {items.map(renderReminder)}
+        </AnimatePresence>
+      </div>
+    ))
+  ) : (
+    <AnimatePresence>
+      {filtered.map(renderReminder)}
+    </AnimatePresence>
+  );
+});
 
 export function RemindersView({
   setView,
@@ -47,9 +113,12 @@ export function RemindersView({
   const activeCommandScope = useActiveViewCommandScope();
   const t = useTheme();
   const rgb = hexToRgb(t.accent);
-  const { reminders, tasks, updateReminder, delRem, addRem, snoozeRem } = useApp();
+  const { reminders, tasks, updateReminder, delRem, addRem, snoozeRem } = useApp(s => ({
+    reminders: s.reminders, tasks: s.tasks, updateReminder: s.updateReminder,
+    delRem: s.delRem, addRem: s.addRem, snoozeRem: s.snoozeRem,
+  }), shallow);
 
-  const [now, setNow] = useState(new Date());
+  const now = useVisibleClock(30_000);
   const [search, setSearch] = useState(() => {
     if (typeof window === "undefined") return "";
     return window.localStorage.getItem(REMINDER_SEARCH_STORAGE_KEY) || "";
@@ -88,11 +157,6 @@ export function RemindersView({
     return true;
   });
 
-  // Tick every 30s
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 30000);
-    return () => clearInterval(id);
-  }, []);
   useEffect(() => {
     try {
       localStorage.setItem(QUIET_HOURS_KEY, JSON.stringify(quietHours));
@@ -109,86 +173,17 @@ export function RemindersView({
     window.localStorage.setItem(REMINDER_SEARCH_STORAGE_KEY, search);
   }, [search]);
 
-  const editReminder = reminders.find((r) => r.id === editId);
+  const editReminder = editId ? reminders.find((r) => r.id === editId) : undefined;
 
-  const filtered = useMemo(() => {
-    let rs = reminders;
-    if (search)
-      rs = rs.filter(
-        (r) =>
-          r.title.toLowerCase().includes(search.toLowerCase()) ||
-          r.msg?.toLowerCase().includes(search.toLowerCase()),
-      );
-    switch (filter) {
-      case "upcoming":
-        return rs
-          .filter(
-            (r) => !r.done && new Date(r.snoozeUntil || r.datetime) >= now,
-          )
-          .sort(
-            (a, b) =>
-              new Date(a.snoozeUntil || a.datetime).getTime() -
-              new Date(b.snoozeUntil || b.datetime).getTime(),
-          );
-      case "overdue":
-        return rs
-          .filter((r) => !r.done && new Date(r.snoozeUntil || r.datetime) < now)
-          .sort(
-            (a, b) =>
-              new Date(a.snoozeUntil || a.datetime).getTime() -
-              new Date(b.snoozeUntil || b.datetime).getTime(),
-          );
-      case "soon":
-        return rs
-          .filter(
-            (r) =>
-              !r.done &&
-              new Date(r.snoozeUntil || r.datetime) >= now &&
-              new Date(r.snoozeUntil || r.datetime).getTime() - now.getTime() <=
-                30 * 60000,
-          )
-          .sort(
-            (a, b) =>
-              new Date(a.snoozeUntil || a.datetime).getTime() -
-              new Date(b.snoozeUntil || b.datetime).getTime(),
-          );
-      case "done":
-        return rs
-          .filter((r) => r.done)
-          .sort((a, b) => b.datetime.localeCompare(a.datetime));
-      default:
-        return [...rs].sort(
-          (a, b) =>
-            new Date(a.snoozeUntil || a.datetime).getTime() -
-            new Date(b.snoozeUntil || b.datetime).getTime(),
-        );
-    }
-  }, [reminders, search, filter, now]);
-
-  const overdue = reminders.filter(
-    (r) => !r.done && new Date(r.snoozeUntil || r.datetime) < now,
-  );
-  const upcoming = reminders.filter(
-    (r) => !r.done && new Date(r.snoozeUntil || r.datetime) >= now,
-  );
-  const done = reminders.filter((r) => r.done);
-  const soonCount = upcoming.filter(
-    (r) =>
-      new Date(r.snoozeUntil || r.datetime).getTime() - now.getTime() <
-      30 * 60000,
-  ).length;
-  const openReminderCount = reminders.filter((r) => !r.done).length;
+  const index = useMemo(() => indexReminders(reminders), [reminders]);
+  const buckets = useMemo(() => reminderBuckets(index, now.getTime()), [index, now]);
+  const { overdue, upcoming, done } = buckets;
+  const { nextReminder } = index;
+  const soonCount = buckets.soon.length;
+  const openReminderCount = index.open.length;
   const notifyAvailable = Boolean((window as any).api?.notify);
-  const nextReminder = useMemo(() => {
-    const next = reminders
-      .filter((r) => !r.done)
-      .sort(
-        (a, b) =>
-          new Date(a.snoozeUntil || a.datetime).getTime() -
-          new Date(b.snoozeUntil || b.datetime).getTime(),
-      )[0];
-    return next ? next.snoozeUntil || next.datetime : null;
-  }, [reminders]);
+  const query = React.useDeferredValue(search);
+  const filtered = useMemo(() => searchReminders(buckets[filter], query), [buckets, filter, query]);
   const todaySummary = useMemo(
     () => computeTodayLayerSummary(tasks, reminders, now),
     [tasks, reminders, now],
@@ -201,11 +196,11 @@ export function RemindersView({
   }, [filter, search]);
 
   const staleDoneCount = useMemo(() => {
-    const cutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
+    const cutoff = now.getTime() - 14 * 24 * 60 * 60 * 1000;
     return done.filter(
-      (reminder) => new Date(reminder.datetime).getTime() < cutoff,
+      ({ reminder }) => Date.parse(reminder.datetime) < cutoff,
     ).length;
-  }, [done]);
+  }, [done, now]);
 
   const reminderQuality = useMemo(
     () =>
@@ -349,27 +344,6 @@ export function RemindersView({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeCommandScope, newOpen]);
 
-  // Group by day for 'all'/'upcoming'
-  const grouped = useMemo(() => {
-    if (filter !== "all" && filter !== "upcoming") return null;
-    const map = new Map<string, (typeof reminders)[number][]>();
-    filtered.forEach((r) => {
-      const dt = new Date(r.snoozeUntil || r.datetime);
-      const today = now.toDateString();
-      const tomorrow = new Date(now.getTime() + 86400000).toDateString();
-      let key = dt.toLocaleDateString([], {
-        weekday: "long",
-        month: "long",
-        day: "numeric",
-      });
-      if (dt.toDateString() === today) key = "Today";
-      if (dt.toDateString() === tomorrow) key = "Tomorrow";
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(r);
-    });
-    return map;
-  }, [filtered, filter, now]);
-
   return (
     <div
       className="nx-reminders-v6 nx-release-view"
@@ -394,7 +368,7 @@ export function RemindersView({
           background: "rgba(0,0,0,0.1)",
         }}
       >
-        <div style={{ position: "relative", flex: 1, maxWidth: 280 }}>
+        <div style={{ position: "relative", flex: 1, maxWidth: 520 }}>
           <Search
             size={13}
             style={{
@@ -407,6 +381,7 @@ export function RemindersView({
           />
           <input
             ref={searchInputRef}
+            aria-label="Erinnerungen durchsuchen"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search reminders…"
@@ -421,72 +396,6 @@ export function RemindersView({
               color: "inherit",
             }}
           />
-        </div>
-        <div
-          style={{
-            display: "flex",
-            background: "rgba(255,255,255,0.06)",
-            borderRadius: 9,
-            overflow: "hidden",
-          }}
-        >
-          {(["upcoming", "soon", "overdue", "all", "done"] as const).map(
-            (f) => (
-              <button
-                key={f}
-                onClick={() => setFilter(f)}
-                style={{
-                  padding: "6px 11px",
-                  background: filter === f ? t.accent : "transparent",
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: filter === f ? "#fff" : "inherit",
-                  opacity: filter === f ? 1 : 0.5,
-                  transition: "all 0.12s",
-                  textTransform: "capitalize",
-                  position: "relative",
-                }}
-              >
-                {f}
-                {f === "overdue" && overdue.length > 0 && (
-                  <span
-                    style={{
-                      marginLeft: 4,
-                      fontSize: 10,
-                      padding: "1px 5px",
-                      borderRadius: 8,
-                      background:
-                        filter === "overdue"
-                          ? "rgba(0,0,0,0.2)"
-                          : "rgba(255,69,58,0.8)",
-                      color: "#fff",
-                    }}
-                  >
-                    {overdue.length}
-                  </span>
-                )}
-                {f === "soon" && soonCount > 0 && (
-                  <span
-                    style={{
-                      marginLeft: 4,
-                      fontSize: 10,
-                      padding: "1px 5px",
-                      borderRadius: 8,
-                      background:
-                        filter === "soon"
-                          ? "rgba(0,0,0,0.2)"
-                          : "rgba(255,159,10,0.8)",
-                      color: "#fff",
-                    }}
-                  >
-                    {soonCount}
-                  </span>
-                )}
-              </button>
-            ),
-          )}
         </div>
         <button
           onClick={() => setNewOpen(true)}
@@ -506,70 +415,26 @@ export function RemindersView({
             flexShrink: 0,
           }}
         >
-          <Plus size={13} /> New
+          <Plus size={15} /> Erinnerung erstellen
         </button>
       </div>
 
-      {/* ── Stats strip ── */}
-      <div
-        className="nx-reminders-stats nx-release-strip"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 14,
-          padding: "8px 18px",
-          borderBottom: "1px solid rgba(255,255,255,0.07)",
-          background: "rgba(0,0,0,0.06)",
-          flexShrink: 0,
-        }}
-      >
-        {[
-          { label: "Upcoming", val: upcoming.length, color: t.accent },
-          {
-            label: "Overdue",
-            val: overdue.length,
-            color: overdue.length ? "#ff453a" : "inherit",
-          },
-          {
-            label: "Soon (<30m)",
-            val: soonCount,
-            color: soonCount ? "#ff9f0a" : "inherit",
-          },
-          { label: "Done", val: done.length, color: "#30d158" },
-        ].map((s) => (
-          <div key={s.label} style={{ textAlign: "center", fontSize: 10 }}>
-            <div
-              style={{
-                fontWeight: 800,
-                fontSize: 16,
-                color: s.color,
-                lineHeight: 1,
-              }}
-            >
-              {s.val}
-            </div>
-            <div style={{ opacity: 0.4, marginTop: 2 }}>{s.label}</div>
-          </div>
+      <div className="nx-reminders-stats nx-release-strip" role="group" aria-label="Erinnerungen nach Status">
+        {([
+          { id: "all", label: "Alle", val: reminders.length, color: t.accent, Icon: Bell },
+          { id: "upcoming", label: "Anstehend", val: upcoming.length, color: t.accent, Icon: Calendar },
+          { id: "soon", label: "Nächste 30 Min.", val: soonCount, color: "#ffad39", Icon: Clock3 },
+          { id: "overdue", label: "Überfällig", val: overdue.length, color: "#ff657d", Icon: BellRing },
+          { id: "done", label: "Erledigt", val: done.length, color: "#30d58a", Icon: CircleCheck },
+        ] as const).map(({ id, Icon, color, label, val }) => (
+          <button key={id} type="button" aria-pressed={filter === id}
+            style={{ "--reminder-tone": color } as React.CSSProperties}
+            onClick={() => setFilter(filter === id ? "all" : id)}>
+            <Icon size={17} aria-hidden="true" /><span>{label}</span><strong>{val}</strong>
+          </button>
         ))}
       </div>
 
-      {/*<div className="nx-view-quality-strip nx-reminders-quality-strip" style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:10, padding:'8px 14px', borderBottom:'1px solid rgba(255,255,255,0.06)', background:'rgba(0,0,0,0.045)', flexShrink:0, flexWrap:'wrap' }}>
-        <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap', minWidth:0 }}>
-          <span className={`nx-view-quality-badge nx-view-quality-badge--${reminderQuality.tone}`} style={{ fontSize:10, fontWeight:800 }}>
-            {reminderQuality.score}% {reminderQuality.label}
-          </span>
-          <span style={{ fontSize:11, opacity:0.68 }}>{reminderQuality.summary}</span>
-        </div>
-        <div className="nx-view-quality-metrics" style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
-          <span style={{ fontSize:10, opacity:0.68 }}>Visible: <b>{filtered.length}</b></span>
-          <span style={{ fontSize:10, opacity:0.68 }}>Stale done: <b>{staleDoneCount}</b></span>
-          {activeFilterCount > 0 ? (
-            <button onClick={resetReminderView} style={{ padding:'4px 8px', borderRadius:8, border:'1px solid rgba(255,255,255,0.14)', background:'rgba(255,255,255,0.05)', color:'inherit', cursor:'pointer', fontSize:10, fontWeight:750 }}>
-              Reset view
-            </button>
-          ) : null}
-        </div>
-      </div>*/}
       <div
         className="nx-reminders-today-strip nx-release-strip"
         style={{
@@ -600,13 +465,13 @@ export function RemindersView({
               textTransform: "uppercase",
             }}
           >
-            Today Layer
+            Heute
           </span>
           <span style={{ fontSize: 11, opacity: 0.72 }}>
-            Open Tasks: <b>{todaySummary.openTaskCount}</b>
+            Offen <b>{todaySummary.openTaskCount}</b>
           </span>
           <span style={{ fontSize: 11, opacity: 0.72 }}>
-            Due Today: <b>{todaySummary.dueTodayCount}</b>
+            Heute fällig <b>{todaySummary.dueTodayCount}</b>
           </span>
           <span
             style={{
@@ -615,7 +480,7 @@ export function RemindersView({
               color: todaySummary.overdueCount > 0 ? "#ff453a" : "inherit",
             }}
           >
-            Overdue: <b>{todaySummary.overdueCount}</b>
+            Überfällig <b>{todaySummary.overdueCount}</b>
           </span>
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -633,21 +498,6 @@ export function RemindersView({
             }}
           >
             Zu Tasks
-          </button>
-          <button
-            onClick={() => setView?.("reminders")}
-            style={{
-              padding: "6px 10px",
-              borderRadius: 8,
-              border: `1px solid rgba(${rgb},0.26)`,
-              background: `rgba(${rgb},0.12)`,
-              color: t.accent,
-              cursor: "pointer",
-              fontSize: 11,
-              fontWeight: 700,
-            }}
-          >
-            Reminders
           </button>
           <button
             onClick={() => setControlOpen((open) => !open)}
@@ -743,7 +593,7 @@ export function RemindersView({
                     background: "rgba(255,255,255,0.05)",
                   }}
                 >
-                  Overdue: <b>{overdue.length}</b>
+                  Überfällig <b>{overdue.length}</b>
                 </span>
               </div>
             </div>
@@ -1027,93 +877,24 @@ export function RemindersView({
       ) : null}
 
       {/* ── List ── */}
-      <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px" }}>
+      <div data-reminder-list="" style={{ flex: 1, overflowY: "auto", padding: "12px 14px" }}>
         {filtered.length === 0 ? (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              height: "60%",
-              gap: 12,
-              opacity: 0.45,
-            }}
-          >
-            <Bell
-              size={44}
-              strokeWidth={1}
-              style={{ color: t.accent, opacity: 0.4 }}
-            />
-            <div style={{ textAlign: "center" }}>
-              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 5 }}>
-                {filter === "overdue"
-                  ? "No overdue reminders"
-                  : filter === "done"
-                    ? "No completed reminders"
-                    : filter === "soon"
-                      ? "No reminders in the next 30 minutes"
-                      : "No reminders"}
-              </div>
-              <div style={{ fontSize: 12, opacity: 0.6 }}>
-                {filter === "upcoming"
-                  ? "You're all caught up!"
-                  : "Click + New to add one"}
-              </div>
-            </div>
+          <div className="nx-reminders-empty">
+            <Bell size={34} aria-hidden="true" />
+            <h2>{search.trim() ? "Keine Treffer" : {
+              overdue: "Nichts überfällig",
+              done: "Noch keine erledigten Erinnerungen",
+              soon: "In den nächsten 30 Minuten steht nichts an",
+              upcoming: "Keine anstehenden Erinnerungen",
+              all: "Noch keine Erinnerungen",
+            }[filter]}</h2>
+            {reminders.length > 0 && <button type="button" onClick={() => { setSearch(""); setFilter("all"); }}>
+              Alle Erinnerungen anzeigen
+            </button>}
           </div>
-        ) : grouped ? (
-          Array.from(grouped.entries()).map(([day, items]) => (
-            <div key={day} style={{ marginBottom: 20 }}>
-              <div
-                style={{
-                  fontSize: 11,
-                  fontWeight: 800,
-                  opacity: 0.4,
-                  textTransform: "uppercase",
-                  letterSpacing: 1,
-                  marginBottom: 8,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                }}
-              >
-                <Calendar size={10} /> {day}
-                <div
-                  style={{
-                    flex: 1,
-                    height: 1,
-                    background: "rgba(255,255,255,0.07)",
-                    marginLeft: 4,
-                  }}
-                />
-                <span style={{ opacity: 0.6 }}>{items.length}</span>
-              </div>
-              <AnimatePresence>
-                {items.map((r) => (
-                  <ReminderCard
-                    key={r.id}
-                    r={r}
-                    now={now}
-                    onEdit={() => setEditId(r.id)}
-                    setView={setView}
-                  />
-                ))}
-              </AnimatePresence>
-            </div>
-          ))
         ) : (
-          <AnimatePresence>
-            {filtered.map((r) => (
-              <ReminderCard
-                key={r.id}
-                r={r}
-                now={now}
-                onEdit={() => setEditId(r.id)}
-                setView={setView}
-              />
-            ))}
-          </AnimatePresence>
+          <ReminderRows filtered={filtered} byDay={filter === "all" || filter === "upcoming"}
+            now={now} onEdit={setEditId} setView={setView} />
         )}
       </div>
 

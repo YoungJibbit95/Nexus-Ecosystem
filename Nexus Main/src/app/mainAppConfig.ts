@@ -161,17 +161,6 @@ export const resolveMainRuntimeChannelConfig = (
   };
 };
 
-export const isLowPowerDevice = () => {
-  if (typeof window === "undefined" || typeof navigator === "undefined") {
-    return false;
-  }
-
-  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const cores = Number(navigator.hardwareConcurrency || 8);
-  const memory = Number((navigator as any).deviceMemory || 8);
-  return Boolean(reducedMotion) || cores <= 4 || memory <= 4;
-};
-
 export const isOfflineBootstrapResourceError = (errorCodeRaw: unknown) =>
   isOfflineControlErrorCode(String(errorCodeRaw || "INVALID_PAYLOAD"));
 

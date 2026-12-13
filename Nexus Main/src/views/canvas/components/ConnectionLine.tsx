@@ -12,53 +12,80 @@ const crispCoord = (value: number) =>
 
 const ConnectionLine = React.memo(function ConnectionLine({
   conn,
-  nodeById,
+  fromNode,
+  toNode,
   zoom,
+  interactive,
   onDelete,
   reduceEffects,
 }: {
   conn: CanvasConnection;
-  nodeById: globalThis.Map<string, CanvasNode>;
-  zoom: number;
+  fromNode: CanvasNode;
+  toNode: CanvasNode;
+  zoom?: number;
+  interactive: boolean;
   onDelete: (id: string) => void;
   reduceEffects?: boolean;
 }) {
   const t = useTheme();
-  const fromNode = nodeById.get(conn.fromId);
-  const toNode = nodeById.get(conn.toId);
-  if (!fromNode || !toNode) return null;
 
   const safeZoom = clampZoom(zoom || 1);
-  const x1 = crispCoord(fromNode.x + fromNode.width / 2);
-  const y1 = crispCoord(fromNode.y + fromNode.height / 2);
-  const x2 = crispCoord(toNode.x + toNode.width / 2);
-  const y2 = crispCoord(toNode.y + toNode.height / 2);
-  const dx = Math.abs(x2 - x1) * 0.5;
-  const path = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+  // Meet the facing sides of the cards. Reversed links must not loop
+  // through either participant, and the arrow must stay outside the card.
+  const ax = fromNode.x + fromNode.width / 2, ay = fromNode.y + fromNode.height / 2;
+  const bx = toNode.x + toNode.width / 2, by = toNode.y + toNode.height / 2;
+  const horizontal = Math.abs(bx - ax) - (fromNode.width + toNode.width) / 2 >
+    Math.abs(by - ay) - (fromNode.height + toNode.height) / 2;
+  const sideX = horizontal ? Math.sign(bx - ax) : 0;
+  const sideY = horizontal ? 0 : Math.sign(by - ay);
+  const x1 = crispCoord(ax + sideX * fromNode.width / 2);
+  const x2 = crispCoord(bx - sideX * toNode.width / 2);
+  const y1 = crispCoord(ay + sideY * fromNode.height / 2);
+  const y2 = crispCoord(by - sideY * toNode.height / 2);
+  const dx = horizontal ? (x2 - x1) / 2 : 0;
+  const dy = horizontal ? 0 : (y2 - y1) / 2;
+  const path = `M ${x1} ${y1} C ${x1 + dx} ${y1 + dy}, ${x2 - dx} ${y2 - dy}, ${x2} ${y2}`;
 
   const [hovered, setHovered] = useState(false);
   const connColor = conn.color || t.accent;
-  const showDetail = !reduceEffects && hovered;
+  const [focused, setFocused] = useState(false);
+  const showDetail = interactive && (hovered || focused);
   const lowZoom = safeZoom < 0.7;
-  const showGlow = showDetail && !lowZoom;
-  const hitStrokeWidth = (reduceEffects ? 1.2 : 18) / safeZoom;
-  const lineStrokeWidth = (showDetail ? 2.35 : lowZoom ? 1.25 : 1.45) / safeZoom;
+  const showGlow = showDetail && !lowZoom && !reduceEffects;
+  const lineOpacity = showDetail ? (lowZoom ? 0.86 : 0.95) : reduceEffects ? 0.58 : 0.5;
+  // A plain overview path has no fill, filter or opacity transition.
+  // Applying alpha to its stroke avoids compositing each SVG path separately.
+  const plainStroke = reduceEffects && !interactive;
+  const hitStrokeWidth = reduceEffects ? "var(--edge-hit)" : 18 / safeZoom;
+  const lineStrokeWidth = reduceEffects ? "var(--edge-line)" : (showDetail ? 2.35 : lowZoom ? 1.25 : 1.45) / safeZoom;
   const glowStrokeWidth = 4.5 / safeZoom;
   const dashSize = `${Math.max(5, 8 / safeZoom)} ${Math.max(3, 4 / safeZoom)}`;
 
   return (
     <g
-      onMouseEnter={() => !reduceEffects && setHovered(true)}
-      onMouseLeave={() => !reduceEffects && setHovered(false)}
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      aria-label={`Verbindung von ${fromNode.title} zu ${toNode.title} entfernen`}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      onKeyDown={event => {
+        if (interactive && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          event.stopPropagation();
+          onDelete(conn.id);
+        }
+      }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
     >
-      <path
+      {interactive && <path
         d={path}
-        stroke={reduceEffects ? connColor : "transparent"}
+        stroke="transparent"
         strokeWidth={hitStrokeWidth}
         fill="none"
         strokeLinecap="round"
-        style={{ cursor: reduceEffects ? "default" : "pointer", opacity: 0.45 }}
-      />
+        style={{ cursor: "default" }}
+      />}
       {showGlow && (
         <path
           d={path}
@@ -84,7 +111,8 @@ const ConnectionLine = React.memo(function ConnectionLine({
               ? "none"
               : dashSize
         }
-        opacity={showDetail ? (lowZoom ? 0.86 : 0.95) : reduceEffects ? 0.58 : 0.5}
+        opacity={plainStroke ? undefined : lineOpacity}
+        strokeOpacity={plainStroke ? lineOpacity : undefined}
         style={{
           transition: reduceEffects ? "none" : "opacity 0.16s, stroke-width 0.16s",
           filter: showGlow
@@ -94,7 +122,7 @@ const ConnectionLine = React.memo(function ConnectionLine({
       />
       {showDetail &&
         (() => {
-          const angle = Math.atan2(y2 - y1, x2 - x1);
+          const angle = Math.atan2(sideY, sideX);
           const ax = x2 - (8 / safeZoom) * Math.cos(angle);
           const ay = y2 - (8 / safeZoom) * Math.sin(angle);
           return (
@@ -135,13 +163,15 @@ const ConnectionLine = React.memo(function ConnectionLine({
           />
         </g>
       )}
-      {conn.label && (
+      {conn.label && <title>{conn.label}</title>}
+      {conn.label && interactive && (showDetail || (!reduceEffects && safeZoom >= 0.74 && (horizontal ? Math.abs(x2 - x1) : Math.abs(y2 - y1)) * safeZoom > Math.max(50, conn.label.length * 7))) && (
         <text
           x={(x1 + x2) / 2}
           y={(y1 + y2) / 2 - 14 / safeZoom}
           textAnchor="middle"
           fill={t.mode === "dark" ? "#fff" : "#000"}
-          fontSize={11 / safeZoom}
+          fontSize={12 / safeZoom}
+          pointerEvents="none"
           opacity={lowZoom ? 0.56 : 0.68}
         >
           {conn.label}

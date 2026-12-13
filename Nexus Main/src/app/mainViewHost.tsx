@@ -205,6 +205,76 @@ const renderActiveView = (
   }
 };
 
+type PaneProps = Omit<Props, "view" | "mountedViews"> & {
+  viewId: View;
+  active: boolean;
+  keepBoard: boolean;
+  handleShellCommand: (command: NexusResolvedViewCommand) => ReturnType<typeof routeShellCapture>;
+  canHandleShellCommand: (command: NexusResolvedViewCommand) => boolean;
+};
+
+const canRetainLayout = typeof CSS !== "undefined" && CSS.supports("content-visibility", "hidden");
+
+const ViewPane = React.memo(function ViewPane({
+  viewId, active, keepBoard, availableViews, reducedMotion, onRequestViewChange, onPrefetchView,
+  onOpenWalkthrough, handleShellCommand, canHandleShellCommand,
+}: PaneProps) {
+  // Retain layout only for frequently switched editors. Inactive panes are
+  // inert and skip painting. Draft and workspace-exit handlers stay attached.
+  const retainLayout = canRetainLayout && (viewId === "canvas" || viewId === "notes" || keepBoard);
+  const suspend = !active && !retainLayout && ["dashboard", "tasks", "calendar", "settings"].includes(viewId);
+  const content = React.useMemo(
+    () => renderActiveView(viewId, onRequestViewChange, onOpenWalkthrough, onPrefetchView),
+    [viewId, onRequestViewChange, onOpenWalkthrough, onPrefetchView],
+  );
+  return (
+    <div
+      inert={!active}
+      style={{
+        position: "absolute",
+        inset: 0,
+        overflow: "hidden",
+        display: active || retainLayout ? "block" : "none",
+        contentVisibility: !active && retainLayout ? "hidden" : undefined,
+        pointerEvents: active ? "auto" : "none",
+        animation:
+          active && !reducedMotion
+            ? "nx-view-enter calc(var(--nx-motion-regular, 210ms) + 70ms) cubic-bezier(0.22, 1, 0.36, 1) both"
+            : undefined,
+      }}
+    >
+      <NexusV6ViewShell
+        viewId={viewId}
+        availableViews={availableViews}
+        active={active}
+        reducedMotion={reducedMotion}
+        onRequestViewChange={onRequestViewChange}
+        onPrefetchView={onPrefetchView}
+        onExecuteCommand={handleShellCommand}
+        onCanExecuteCommand={canHandleShellCommand}
+      >
+        <Suspense
+          fallback={
+            active ? (
+              <div className="nx-view-loading-state">
+                <span className="nx-view-loading-dot" aria-hidden="true" />
+                Lade View...
+              </div>
+            ) : null
+          }
+        >
+          {/* Suspend background surfaces. Editors with draft or exit hooks must stay subscribed. */}
+          <React.Activity mode={suspend ? "hidden" : "visible"}>
+            <ViewCommandScope value={active}>
+              {content}
+            </ViewCommandScope>
+          </React.Activity>
+        </Suspense>
+      </NexusV6ViewShell>
+    </div>
+  );
+});
+
 export const MainViewHost = React.memo(function MainViewHost({
   view,
   mountedViews,
@@ -215,8 +285,8 @@ export const MainViewHost = React.memo(function MainViewHost({
   onOpenWalkthrough,
 }: Props) {
   const renderedViews = mergeUniqueViews(
-    [view],
     mountedViews.filter((entry) => availableViews.includes(entry)),
+    [view],
   ).filter((entry) => {
     if (entry === MAIN_FEATURE_FLAGS_VIEW_ID) return isMainDevelopmentOnlyViewsEnabled();
     if (entry === "diagnostics") return isMainDiagnosticsEnabled();
@@ -243,48 +313,19 @@ export const MainViewHost = React.memo(function MainViewHost({
     >
       <ApplicationCaptureSurface client="main" owner={applicationCommands} navigate={onRequestViewChange} />
       {renderedViews.map((viewId) => (
-        <div
+        <ViewPane
           key={viewId}
-          style={{
-            position: "absolute",
-            inset: 0,
-            overflow: "hidden",
-            display: viewId === view ? "block" : "none",
-            pointerEvents: viewId === view ? "auto" : "none",
-            animation:
-              viewId === view && !reducedMotion
-                ? "nx-view-enter calc(var(--nx-motion-regular, 210ms) + 70ms) cubic-bezier(0.22, 1, 0.36, 1) both"
-                : undefined,
-          }}
-        >
-          <NexusV6ViewShell
-            viewId={viewId}
-            availableViews={availableViews}
-            active={viewId === view}
-            reducedMotion={reducedMotion}
-            onRequestViewChange={onRequestViewChange}
-            onPrefetchView={onPrefetchView}
-            onExecuteCommand={handleShellCommand}
-            onCanExecuteCommand={canHandleShellCommand}
-          >
-            <Suspense
-              fallback={
-                viewId === view ? (
-                  <div className="nx-view-loading-state">
-                    <span className="nx-view-loading-dot" aria-hidden="true" />
-                    Lade View...
-                  </div>
-                ) : null
-              }
-            >
-              <React.Activity mode={viewId === "dashboard" && view !== viewId ? "hidden" : "visible"}>
-                <ViewCommandScope value={viewId === view}>
-                  {renderActiveView(viewId, onRequestViewChange, onOpenWalkthrough, onPrefetchView)}
-                </ViewCommandScope>
-              </React.Activity>
-            </Suspense>
-          </NexusV6ViewShell>
-        </div>
+          viewId={viewId}
+          active={viewId === view}
+          keepBoard={viewId === "tasks" && (view === "canvas" || view === "notes" || view === "tasks")}
+          availableViews={availableViews}
+          reducedMotion={reducedMotion}
+          onRequestViewChange={onRequestViewChange}
+          onPrefetchView={onPrefetchView}
+          onOpenWalkthrough={onOpenWalkthrough}
+          handleShellCommand={handleShellCommand}
+          canHandleShellCommand={canHandleShellCommand}
+        />
       ))}
     </div>
   );

@@ -22,6 +22,7 @@ import { DndProvider, useDrag, useDrop } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
 import { Glass } from "../components/Glass";
 import { useApp, type Reminder, type Task } from "../store/appStore";
+import { shallow } from "zustand/shallow";
 import { useTheme } from "../store/themeStore";
 import { isViewCommandScopeActive, useActiveViewCommandScope } from "../app/ViewCommandScope";
 import { hexToRgb } from "../lib/utils";
@@ -201,10 +202,8 @@ const formatDayTitle = (date: Date) =>
     year: "numeric",
   });
 
-const formatTime = (date: Date) =>
-  date.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-
 const hourFormatter = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" });
+const formatTime = (date: Date) => hourFormatter.format(date);
 const hourLabels = HOUR_MARKS.map((hour) => hourFormatter.format(new Date(2026, 0, 1, hour)));
 
 const combineDateAndTime = (dateKey: string, timeValue: string) => {
@@ -351,14 +350,29 @@ const groupByDateKey = (items: CalendarItem[]) => {
   return grouped;
 };
 
-const countItemsByType = (items: CalendarItem[]) => ({
-  tasks: items.filter((item) => item.type === "task").length,
-  reminders: items.filter((item) => item.type === "reminder").length,
-});
+const countItemsByType = (items: CalendarItem[]) => {
+  let tasks = 0;
+  for (const item of items) if (item.type === "task") tasks++;
+  return { tasks, reminders: items.length - tasks };
+};
 
-const countOpenHighPriority = (items: CalendarItem[]) =>
-  items.filter((item) => item.type === "task" && item.priority === "high" && !item.done)
-    .length;
+const countOpenHighPriority = (items: CalendarItem[]) => {
+  let count = 0;
+  for (const item of items) if (item.type === "task" && item.priority === "high" && !item.done) count++;
+  return count;
+};
+
+// buildItems already orders by start time. A live clock read keeps overdue
+// counts current when the composer rerenders, without scanning the month.
+function countBefore(sorted: number[], now: number) {
+  let lo = 0, hi = sorted.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (sorted[mid] < now) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
 
 const isItemOverdue = (item: CalendarItem) =>
   !item.done && item.date.getTime() < Date.now();
@@ -724,8 +738,17 @@ const CalendarTimeline = ({
     const now = new Date();
     const hasToday = days.some((day) => toDateKey(day) === todayKey);
     const targetHour = hasToday ? Math.max(0, now.getHours() - 2) : 8;
-    const hourHeight = mode === "day" ? 70 : 62;
-    element.scrollTop = targetHour * hourHeight;
+    const scrollToHour = () => {
+      const row = element.querySelectorAll<HTMLElement>(".nx-calendar-time-label")[targetHour];
+      if (!row || !element.clientHeight) return false;
+      element.scrollTop += row.getBoundingClientRect().top - element.getBoundingClientRect().top;
+      return true;
+    };
+    if (scrollToHour()) return;
+    // A cached view can mount while hidden and has no measurable hours yet.
+    const observer = new ResizeObserver(() => { if (scrollToHour()) observer.disconnect(); });
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [daysKey, mode, todayKey]);
 
   return (
@@ -818,7 +841,10 @@ export function CalendarView({
     updateReminder,
     addTask,
     addRem,
-  } = useApp();
+  } = useApp(s => ({
+    tasks: s.tasks, reminders: s.reminders, updateTask: s.updateTask,
+    updateReminder: s.updateReminder, addTask: s.addTask, addRem: s.addRem,
+  }), shallow);
 
   const today = useMemo(() => new Date(), []);
   const todayKey = toDateKey(today);
@@ -869,7 +895,7 @@ export function CalendarView({
   const allItems = useMemo(() => buildItems(tasks, reminders), [tasks, reminders]);
   const filteredItems = useMemo(
     () =>
-      allItems.filter((item) => {
+      typeFilter === "all" && priorityFilter === "all" ? allItems : allItems.filter((item) => {
         if (typeFilter !== "all" && item.type !== typeFilter) return false;
         if (priorityFilter !== "all") {
           return item.type === "task" && item.priority === priorityFilter;
@@ -890,29 +916,22 @@ export function CalendarView({
     return formatMonthTitle(viewMonth);
   }, [calendarMode, selectedDateKey, viewMonth, weekDays]);
   const selectedItems = itemsByDate.get(selectedDateKey) || [];
-  const selectedUnfilteredItems = allItems.filter(
-    (item) => item.dateKey === selectedDateKey,
-  );
   const selectedCounts = countItemsByType(selectedItems);
-  const selectedHiddenCount = Math.max(
-    0,
-    selectedUnfilteredItems.length - selectedItems.length,
-  );
-  const monthItems = filteredItems.filter(
-    (item) =>
-      item.date.getFullYear() === viewMonth.getFullYear() &&
-      item.date.getMonth() === viewMonth.getMonth(),
-  );
-  const monthCounts = countItemsByType(monthItems);
-  const monthHighPriorityCount = countOpenHighPriority(monthItems);
+  const selectedHiddenCount = useMemo(() => {
+    if (allItems === filteredItems) return 0;
+    let count = 0;
+    for (const item of allItems) if (item.dateKey === selectedDateKey) count++;
+    return Math.max(0, count - selectedItems.length);
+  }, [allItems, filteredItems, selectedDateKey, selectedItems.length]);
+  const { monthCounts, monthHighPriorityCount } = useMemo(() => {
+    const year = viewMonth.getFullYear(), month = viewMonth.getMonth();
+    const items = filteredItems.filter(item => item.date.getFullYear() === year && item.date.getMonth() === month);
+    return { monthCounts: countItemsByType(items), monthHighPriorityCount: countOpenHighPriority(items) };
+  }, [filteredItems, viewMonth]);
   const selectedHighPriorityCount = countOpenHighPriority(selectedItems);
-  const taskCount = filteredItems.filter((item) => item.type === "task").length;
-  const reminderCount = filteredItems.filter(
-    (item) => item.type === "reminder",
-  ).length;
-  const overdueCount = allItems.filter(
-    (item) => !item.done && item.date.getTime() < Date.now(),
-  ).length;
+  const { tasks: taskCount, reminders: reminderCount } = useMemo(() => countItemsByType(filteredItems), [filteredItems]);
+  const openTimes = useMemo(() => allItems.filter(item => !item.done).map(item => item.date.getTime()), [allItems]);
+  const overdueCount = countBefore(openTimes, Date.now());
   const hasActiveFilters = typeFilter !== "all" || priorityFilter !== "all";
   const filteredHiddenCount = Math.max(0, allItems.length - filteredItems.length);
   const composerCanSubmit = composerTitle.trim().length > 0;

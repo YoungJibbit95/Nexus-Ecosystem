@@ -57,12 +57,12 @@ export function NodeConnectionPort({
     ...(side === "top" && { top: 0, left: "50%" }),
     ...(side === "right" && {
       top: "50%",
-      right: -7,
+      right: 0,
       left: "auto",
       transform: "translate(50%, -50%)",
     }),
     ...(side === "bottom" && {
-      bottom: -7,
+      bottom: 0,
       left: "50%",
       top: "auto",
       transform: "translate(-50%, 50%)",
@@ -71,7 +71,7 @@ export function NodeConnectionPort({
   };
   return (
     <motion.div
-      className="nx-motion-managed"
+      className="nx-motion-managed node-interactive"
       style={posStyle}
       animate={interaction.content.animate}
       transition={interaction.content.transition}
@@ -80,7 +80,7 @@ export function NodeConnectionPort({
         setHovered(false);
         setPressed(false);
       }}
-      onFocus={() => setFocused(true)}
+      onFocus={(event) => setFocused(event.target.matches(":focus-visible"))}
       onBlur={() => {
         setFocused(false);
         setPressed(false);
@@ -93,7 +93,7 @@ export function NodeConnectionPort({
       onMouseUp={(e) => {
         e.stopPropagation();
         setPressed(false);
-        onEndConnect(nodeId);
+        if (!connecting) onEndConnect(nodeId);
       }}
     >
       <SurfaceHighlight highlight={interaction.highlight} inset={0} radius={999}>

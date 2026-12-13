@@ -160,6 +160,19 @@ const DEMOTE_GRACE_WINDOW_MS = 260;
 const SHADER_COOLDOWN_MS = 480;
 const BURST_COOLDOWN_MS = 260;
 
+/** Repeated measurements may still release a hold, but only once its
+ * time window has elapsed. Keep its original interaction timestamp. */
+export function budgetHoldExpired(entry: RenderSurfaceState, policy: EffectBudgetPolicyState, now: number) {
+  switch (policy.lastDecisionReason) {
+    case "promote-stability-wait":
+      return now >= Math.max(entry.updatedAt, entry.lastInteractionAt ?? entry.updatedAt) + PROMOTE_STABILITY_WINDOW_MS;
+    case "demote-grace-hold": return now >= policy.lastModeChangeAt + DEMOTE_GRACE_WINDOW_MS;
+    case "shader-cooldown-hold": return now >= policy.shaderCooldownUntil;
+    case "burst-cooldown-hold": return now >= policy.burstCooldownUntil;
+    default: return false;
+  }
+}
+
 const nowMs = () =>
   typeof performance !== "undefined" ? performance.now() : Date.now();
 

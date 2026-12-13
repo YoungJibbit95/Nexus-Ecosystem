@@ -10,7 +10,6 @@ export function CanvasSidebar({
   rgb,
   canvases,
   activeCanvasId,
-  activeCanvas,
   addCanvas,
   setActiveCanvas,
   deleteCanvas,
@@ -22,7 +21,6 @@ export function CanvasSidebar({
   rgb: string;
   canvases: Canvas[];
   activeCanvasId: string | null;
-  activeCanvas: Canvas | null | undefined;
   addCanvas: () => void;
   setActiveCanvas: (id: string) => void;
   deleteCanvas: (id: string) => void;
@@ -66,7 +64,6 @@ export function CanvasSidebar({
 
   const totalNodes = canvases.reduce((sum, entry) => sum + entry.nodes.length, 0);
   const totalLinks = canvases.reduce((sum, entry) => sum + entry.connections.length, 0);
-  const activeStats = activeCanvas ? canvasStats.get(activeCanvas.id) : null;
 
   if (!visible) return null;
 
@@ -90,7 +87,7 @@ export function CanvasSidebar({
         <header className="nx-canvas-sidebar-header">
           <div className="nx-canvas-sidebar-title">
             <FileText size={14} />
-            <span>Canvas Library</span>
+            <span>Canvas-Bibliothek</span>
           </div>
           <button
             type="button"
@@ -100,14 +97,14 @@ export function CanvasSidebar({
             aria-label="Neues Canvas erstellen"
           >
             <Plus size={14} />
-            <span>New</span>
+            <span>Neu</span>
           </button>
           <button
             type="button"
             onClick={onClose}
             className="nx-canvas-sidebar-close"
-            title="Canvas Library schliessen"
-            aria-label="Canvas Library schliessen"
+            title="Bibliothek schließen"
+            aria-label="Bibliothek schließen"
           >
             <X size={17} />
           </button>
@@ -116,11 +113,11 @@ export function CanvasSidebar({
         <div className="nx-canvas-sidebar-overview">
           <span>
             <strong>{canvases.length}</strong>
-            <small>Canvases</small>
+            <small>Canvas</small>
           </span>
           <span>
             <strong>{totalNodes}</strong>
-            <small>Nodes</small>
+            <small>Karten</small>
           </span>
           <span>
             <strong>{totalLinks}</strong>
@@ -133,8 +130,8 @@ export function CanvasSidebar({
           <input
             value={canvasQuery}
             onChange={(event) => setCanvasQuery(event.target.value)}
-            placeholder="Search library..."
-            aria-label="Canvas Library durchsuchen"
+            placeholder="Canvas suchen"
+            aria-label="Canvas-Bibliothek durchsuchen"
           />
         </label>
 
@@ -152,6 +149,7 @@ export function CanvasSidebar({
                 tabIndex={0}
                 onClick={() => setActiveCanvas(entry.id)}
                 onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return;
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
                     setActiveCanvas(entry.id);
@@ -165,24 +163,21 @@ export function CanvasSidebar({
                 }}
               >
                 <span className="nx-canvas-sidebar-item-main">
-                  <strong>{entry.name || "Untitled Canvas"}</strong>
-                  <small>
-                    {entry.nodes.length} nodes / {entry.connections.length} links
-                  </small>
+                  <strong>{entry.name || "Ohne Titel"}</strong>
                   <span className="nx-canvas-sidebar-status-row">
-                    <span title="Done nodes">
+                    <span title="Erledigt">
                       <CheckCircle2 size={10} />
                       {stats?.done ?? 0}
                     </span>
                     {(stats?.blocked ?? 0) > 0 ? (
-                      <span title="Blocked nodes" data-tone="danger">
+                      <span title="Blockiert" data-tone="danger">
                         <AlertTriangle size={10} />
                         {stats?.blocked}
                       </span>
                     ) : null}
                     {(stats?.critical ?? 0) > 0 ? (
                       <span title="Critical priority" data-tone="warning">
-                        critical {stats?.critical}
+                        Kritisch {stats?.critical}
                       </span>
                     ) : null}
                     {entry.connections.length > 0 ? (
@@ -193,16 +188,16 @@ export function CanvasSidebar({
                     ) : null}
                   </span>
                 </span>
-                <span className="nx-canvas-sidebar-count">{entry.nodes.length}</span>
+                <span className="nx-canvas-sidebar-count" title="Karten">{entry.nodes.length}</span>
                 <button
                   type="button"
                   className="nx-interactive nx-bounce-target nx-canvas-sidebar-delete"
                   onClick={(event) => {
                     event.stopPropagation();
-                    if (confirm(`Canvas "${entry.name}" loeschen?`)) deleteCanvas(entry.id);
+                    if (confirm(`Canvas "${entry.name}" löschen?`)) deleteCanvas(entry.id);
                   }}
-                  aria-label={`${entry.name} loeschen`}
-                  title="Canvas loeschen"
+                  aria-label={`${entry.name} löschen`}
+                  title="Canvas löschen"
                 >
                   <Trash2 size={12} />
                 </button>
@@ -212,13 +207,6 @@ export function CanvasSidebar({
           )}
         </div>
 
-        <footer className="nx-canvas-sidebar-footer">
-          <span title={activeCanvas?.name || "No active canvas"}>Active</span>
-          <strong>
-            {activeCanvas?.nodes.length ?? 0} nodes / {activeCanvas?.connections.length ?? 0} links
-            {activeStats && activeStats.blocked > 0 ? ` / ${activeStats.blocked} blocked` : ""}
-          </strong>
-        </footer>
       </div>
     </Glass>
   );

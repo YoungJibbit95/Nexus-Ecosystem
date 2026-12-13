@@ -1,4 +1,5 @@
 import React, { lazy, Suspense } from "react";
+import { AnimatePresence } from "framer-motion";
 import {
   FullWidthToolbarLayout,
   IslandToolbarLayout,
@@ -11,11 +12,15 @@ const CommandPanel = lazy(() =>
 );
 
 export function NexusToolbar({
+  commandsOnly,
+  sidebarNavigation,
   spotlightMode: forceSpotlight,
   setView,
   activeView,
   availableViews,
 }: {
+  commandsOnly?: boolean;
+  sidebarNavigation?: boolean;
   spotlightMode?: boolean;
   setView?: (v: any) => void;
   activeView?: string;
@@ -40,7 +45,6 @@ export function NexusToolbar({
     isFullWidth,
     isBottom,
     reducedMotion,
-    spotlightAnchorX,
     activeToolbarView,
     pendingTasks,
     doneTasks,
@@ -55,18 +59,20 @@ export function NexusToolbar({
     isPinned,
     pinnedCommands,
     recentCommands,
-    quickActionCommands,
     viewItems,
   } = useNexusToolbarModel({ forceSpotlight, setView, activeView, availableViews });
 
   const panel = (
     <Suspense fallback={null}>
-      <CommandPanel
-        isBottom={isBottom}
+      <AnimatePresence>
+      {panelOpen && <CommandPanel
+        key="spotlight"
+        runtime={motionRuntime}
         t={t}
         rgb={rgb}
         search={search}
         setSearch={setSearch}
+        views={viewItems.map(item => item.id)}
         list={list}
         selIdx={selIdx}
         setSelIdx={setSelIdx}
@@ -76,88 +82,26 @@ export function NexusToolbar({
         }}
         onKeyDown={handleKey}
         inputRef={inputRef}
-        setView={setView}
         onSelectItem={runItem}
         onTogglePin={togglePin}
         isPinned={isPinned}
         pinnedCommands={pinnedCommands}
         recentCommands={recentCommands}
-        quickActions={quickActionCommands}
-        viewItems={viewItems}
-      />
+      />}
+      </AnimatePresence>
     </Suspense>
   );
 
-  if (isSpotlight) {
-    return (
-      <SpotlightToolbarLayout
-        isBottom={isBottom}
-        t={t}
-        rgb={rgb}
-        pendingTasks={pendingTasks}
-        doneTasks={doneTasks}
-        overdueReminders={overdueReminders}
-        timeStr={timeStr}
-        terminal={terminal}
-        panelOpen={panelOpen}
-        panel={panel}
-        setPanelOpen={setPanelOpen}
-        setExpanded={setExpanded}
-        setView={setView}
-        motionRuntime={motionRuntime}
-        reducedMotion={reducedMotion}
-        spotlightAnchorX={spotlightAnchorX}
-      />
-    );
-  }
-
-  if (isFullWidth) {
-    return (
-      <FullWidthToolbarLayout
-        isBottom={isBottom}
-        t={t}
-        rgb={rgb}
-        pendingTasks={pendingTasks}
-        doneTasks={doneTasks}
-        overdueReminders={overdueReminders}
-        timeStr={timeStr}
-        terminal={terminal}
-        panelOpen={panelOpen}
-        panel={panel}
-        setPanelOpen={setPanelOpen}
-        setExpanded={setExpanded}
-        setView={setView}
-        motionRuntime={motionRuntime}
-        activeView={activeToolbarView}
-        viewItems={viewItems}
-      />
-    );
-  }
-
-  return (
-    <IslandToolbarLayout
-      isBottom={isBottom}
-      t={t}
-      rgb={rgb}
-      pendingTasks={pendingTasks}
-      doneTasks={doneTasks}
-      overdueReminders={overdueReminders}
-      timeStr={timeStr}
-      terminal={terminal}
-      panelOpen={panelOpen}
-      panel={panel}
-      setPanelOpen={setPanelOpen}
-      setExpanded={setExpanded}
-      reducedMotion={reducedMotion}
-      spotlightAnchorX={spotlightAnchorX}
-      islandRef={islandRef}
-      islandWidth={islandWidth}
-      expanded={expanded}
-      islandCompact={islandCompact}
-      setView={setView}
-      motionRuntime={motionRuntime}
-      activeView={activeToolbarView}
-      viewItems={viewItems}
-    />
-  );
+  const common = {
+    sidebarNavigation, isBottom, t, rgb, pendingTasks, doneTasks, overdueReminders,
+    timeStr, terminal, panelOpen, setPanelOpen, setExpanded, setView, motionRuntime,
+    reducedMotion, activeView: activeToolbarView, viewItems,
+  };
+  return <>
+    {!commandsOnly && (isSpotlight ? <SpotlightToolbarLayout {...common} /> :
+      isFullWidth ? <FullWidthToolbarLayout {...common} /> :
+      <IslandToolbarLayout {...common} islandRef={islandRef} islandWidth={islandWidth}
+        expanded={expanded} islandCompact={islandCompact} />)}
+    {panel}
+  </>;
 }

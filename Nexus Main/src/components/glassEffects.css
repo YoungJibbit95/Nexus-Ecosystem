@@ -1,0 +1,104 @@
+/* Keep the rounded mask and the bloom fixed. Only the gradient inside
+   rotates. Its diagonal covers all four corners at every angle. */
+.nx-spinning-ring {
+    background: var(--nx-ring-gradient);
+}
+@supports (width: hypot(100cqw, 100cqh)) {
+    .nx-spinning-ring {
+        container-type: size;
+        overflow: clip;
+        background: none;
+    }
+    .nx-spinning-ring::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: hypot(100cqw + 4px, 100cqh + 4px);
+        aspect-ratio: 1;
+        background: var(--nx-ring-gradient);
+        animation: nx-ring-turn var(--nx-ring-duration) linear infinite;
+    }
+}
+@keyframes nx-ring-turn {
+    from { transform: translate(-50%, -50%) rotate(0deg); }
+    to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+/* Clip the movement to the existing border. Translation is in panel widths
+   before scaling the art to match the original 200% or 400% gradient. */
+.nx-glass-shimmer, .nx-plasma-halo, .nx-plasma-tint {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    overflow: clip;
+    pointer-events: none;
+}
+.nx-glass-shimmer { z-index: 4; }
+.nx-plasma-halo {
+    inset: -50%;
+    z-index: 0;
+    mix-blend-mode: screen;
+    filter: blur(20px);
+}
+.nx-plasma-tint {
+    z-index: 1;
+    --nx-tint: linear-gradient(-45deg, rgba(var(--nx-rgb),.12), rgba(var(--nx-rgb2),.07),
+        rgba(var(--nx-rgb),.04), rgba(var(--nx-rgb2),.1));
+}
+
+.nx-glass-shimmer::before, .nx-plasma-halo::before, .nx-plasma-tint::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 0;
+}
+.nx-glass-shimmer::before {
+    background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,0.05) 50%, transparent 70%);
+    background-size: 40% 100%;
+    right: -400%;
+    animation: nx-shimmer-slide 2s ease-in-out infinite;
+}
+@keyframes nx-shimmer-slide {
+    from { transform: translateX(0); }
+    to { transform: translateX(-80%); }
+}
+
+.nx-plasma-halo::before {
+    --nx-plasma-scale: 2;
+    --nx-plasma-travel: -100%;
+    background:
+        radial-gradient(ellipse 80% 60% at var(--mx, 50%) var(--my, 50%), rgba(var(--nx-rgb), .18), transparent 60%),
+        radial-gradient(ellipse 60% 80% at calc(100% - var(--mx, 50%)) calc(100% - var(--my, 50%)), rgba(var(--nx-rgb2), .12), transparent 60%);
+    animation: nx-plasma-drift calc(var(--nx-plasma-speed, 4s) * 1.3) ease infinite reverse;
+}
+.nx-plasma-tint::before {
+    --nx-plasma-scale: 4;
+    --nx-plasma-travel: -300%;
+    background: var(--nx-tint);
+    animation: nx-plasma-drift var(--nx-plasma-speed, 4s) ease infinite;
+}
+[data-nx-art-idle] > .nx-plasma-tint {
+    background: var(--nx-tint) 0 50% / 400% 400%;
+}
+[data-nx-art-idle] > .nx-plasma-tint::before { content: none; }
+@keyframes nx-plasma-drift {
+    0%, 100% { transform: translate(0, calc(var(--nx-plasma-travel) / 2)) scale(var(--nx-plasma-scale)); }
+    25% { transform: translate(var(--nx-plasma-travel), 0) scale(var(--nx-plasma-scale)); }
+    50% { transform: translate(var(--nx-plasma-travel), var(--nx-plasma-travel)) scale(var(--nx-plasma-scale)); }
+    75% { transform: translate(0, var(--nx-plasma-travel)) scale(var(--nx-plasma-scale)); }
+}
+
+/* In a dense collection, let the panel under the pointer or keyboard
+   focus drift. Pause the others in place so their color never snaps. */
+[data-nx-plasma-motion="interaction"] [data-nx-surface-id]:not(:hover, :focus-within)
+    > :is(.nx-plasma-halo, .nx-plasma-tint)::before,
+:is([data-nx-art-idle], [data-art-paused], [data-nx-motion-reduced="1"])
+    :is(.nx-plasma-halo, .nx-plasma-tint, .nx-spinning-ring, .nx-glass-shimmer)::before {
+    animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+    :is(.nx-plasma-halo, .nx-plasma-tint, .nx-spinning-ring, .nx-glass-shimmer)::before {
+        animation-play-state: paused;
+    }
+}

@@ -1,6 +1,6 @@
 import React from "react";
 import { motion } from "framer-motion";
-import { Eye, EyeOff, GripVertical, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Sparkles } from "lucide-react";
 import { Glass } from "../../components/Glass";
 import { hexToRgb } from "../../lib/utils";
 import { clampX, type Widget } from "./dashboardLayout";
@@ -33,6 +33,7 @@ export type DashboardWidgetGridSectionProps = {
   editLayout: boolean;
   layoutLocked: boolean;
   beginPointerDrag: (event: React.PointerEvent, widgetId: any) => void;
+  swapWidgets: (source: Widget, target: Widget) => void;
   setSpan: (widgetId: any, span: 1 | 2) => void;
   toggleWidget: (widgetId: any) => void;
   t: any;
@@ -56,6 +57,7 @@ export function DashboardWidgetGridSection({
   editLayout,
   layoutLocked,
   beginPointerDrag,
+  swapWidgets,
   setSpan,
   toggleWidget,
   t,
@@ -124,7 +126,7 @@ export function DashboardWidgetGridSection({
           visibleWidgets.map((w, idx) => (
             <motion.div
               key={w.id}
-              layout={editLayout && dragState?.widgetId !== w.id ? "position" : false}
+              layout={contentMotion.allowEntry && editLayout && dragState?.widgetId !== w.id ? "position" : false}
               initial={
                 contentMotion.allowEntry
                   ? { opacity: 0, y: 7, scale: 0.998 }
@@ -183,26 +185,7 @@ export function DashboardWidgetGridSection({
               data-dashboard-widget-id={w.id}
             >
               {editLayout && (
-                <div
-                  style={{
-                    position: "absolute",
-                    top: 6,
-                    left: 6,
-                    right: 6,
-                    zIndex: 2,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 6,
-                    padding: "3px 5px",
-                    borderRadius: 999,
-                    background: "rgba(0,0,0,0.35)",
-                    border: "1px solid rgba(255,255,255,0.12)",
-                    fontSize: 9,
-                    fontWeight: 700,
-                    opacity: 0.95,
-                  }}
-                >
+                <div className="nx-widget-editor">
                   <button
                     onPointerDown={(event) => beginPointerDrag(event, w.id)}
                     type="button"
@@ -221,11 +204,23 @@ export function DashboardWidgetGridSection({
                     disabled={layoutLocked}
                     title="Widget ziehen und mit anderem tauschen"
                   >
-                    <GripVertical size={10} />
+                    <GripVertical size={15} />
                     {w.label}
                   </button>
-                  <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <div className="nx-widget-editor-buttons">
+                    <button type="button" className="nx-widget-move" disabled={layoutLocked || idx === 0}
+                      aria-label={`${w.label} nach vorne verschieben`} title="Nach vorne verschieben"
+                      onClick={() => swapWidgets(w, visibleWidgets[idx - 1])}>
+                      <ArrowUp size={15} aria-hidden="true" />
+                    </button>
+                    <button type="button" className="nx-widget-move" disabled={layoutLocked || idx === visibleWidgets.length - 1}
+                      aria-label={`${w.label} nach hinten verschieben`} title="Nach hinten verschieben"
+                      onClick={() => swapWidgets(w, visibleWidgets[idx + 1])}>
+                      <ArrowDown size={15} aria-hidden="true" />
+                    </button>
                     <DashboardActionButton
+                      aria-pressed={w.span === 1}
+                      aria-label={`${w.label} – Eine Spalte`}
                       onClick={() => setSpan(w.id, 1)}
                       liquidColor={w.span === 1 ? t.accent : t.accent2}
                       style={{
@@ -233,16 +228,18 @@ export function DashboardWidgetGridSection({
                         border: `1px solid ${w.span === 1 ? t.accent : "rgba(255,255,255,0.16)"}`,
                         background: w.span === 1 ? `rgba(${rgb},0.2)` : "rgba(255,255,255,0.05)",
                         color: w.span === 1 ? t.accent : "inherit",
-                        fontSize: 9,
+                        fontSize: 11,
                         fontWeight: 800,
                         padding: "2px 6px",
                         cursor: layoutLocked ? "not-allowed" : "pointer",
                       }}
                       disabled={layoutLocked}
                     >
-                      1w
+                      1 Sp.
                     </DashboardActionButton>
                     <DashboardActionButton
+                      aria-pressed={w.span === 2}
+                      aria-label={`${w.label} – Zwei Spalten`}
                       onClick={() => setSpan(w.id, 2)}
                       liquidColor={w.span === 2 ? t.accent : t.accent2}
                       style={{
@@ -250,21 +247,22 @@ export function DashboardWidgetGridSection({
                         border: `1px solid ${w.span === 2 ? t.accent : "rgba(255,255,255,0.16)"}`,
                         background: w.span === 2 ? `rgba(${rgb},0.2)` : "rgba(255,255,255,0.05)",
                         color: w.span === 2 ? t.accent : "inherit",
-                        fontSize: 9,
+                        fontSize: 11,
                         fontWeight: 800,
                         padding: "2px 6px",
                         cursor: layoutLocked ? "not-allowed" : "pointer",
                       }}
                       disabled={layoutLocked}
                     >
-                      2w
+                      2 Sp.
                     </DashboardActionButton>
                     <DashboardActionButton
+                      aria-label={`${w.label} ausblenden`}
                       onClick={() => toggleWidget(w.id)}
                       liquidColor={w.visible ? t.accent : t.accent2}
                       style={{
-                        width: 24,
-                        height: 20,
+                        width: 32,
+                        height: 32,
                         borderRadius: 7,
                         border: "1px solid rgba(255,255,255,0.16)",
                         background: "rgba(255,255,255,0.05)",
@@ -277,7 +275,7 @@ export function DashboardWidgetGridSection({
                       }}
                       disabled={layoutLocked}
                     >
-                      {w.visible ? <Eye size={11} /> : <EyeOff size={11} />}
+                      {w.visible ? <Eye size={15} /> : <EyeOff size={11} />}
                     </DashboardActionButton>
                   </div>
                 </div>
@@ -427,7 +425,7 @@ export function DashboardWidgetGridSection({
                   opacity: 0.62,
                 }}
               >
-                Hidden Widgets Tray
+                Ausgeblendete Widgets
               </span>
               <span style={{ fontSize: 10, opacity: 0.58 }}>
                 {hiddenWidgets.length} versteckt
@@ -452,7 +450,7 @@ export function DashboardWidgetGridSection({
                   }}
                   disabled={layoutLocked}
                 >
-                  <Eye size={11} />
+                  <Eye size={15} />
                   {widget.icon} {widget.label}
                 </DashboardActionButton>
               ))}
@@ -463,7 +461,7 @@ export function DashboardWidgetGridSection({
       {editLayout ? (
         <div style={{ marginTop: 10, textAlign: "center", fontSize: 10, opacity: 0.32 }}>
           <Sparkles size={10} style={{ display: "inline", marginRight: 5 }} />
-          Widget-Swap: Ziehe ein Widget auf ein anderes, auch ueber Zeilen hinweg.
+          Verschiebe Widgets mit den Pfeilen oder ziehe sie zum Tauschen aufeinander.
         </div>
       ) : null}
     </>

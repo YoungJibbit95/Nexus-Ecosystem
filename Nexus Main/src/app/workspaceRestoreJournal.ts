@@ -11,7 +11,7 @@ export function prepareWorkspaceRecovery(value: unknown): WorkspaceRecoverySnaps
   // Retain the September journal's before/after backup reader verbatim.
   const legacy = raw && 'schemaVersion' in raw
   if (!legacy && (!raw || raw.format !== 'nexus-main-workspace-recovery' || raw.version !== 2 || Object.keys(raw).some(key => !['format', 'version', 'snapshot', 'reminderLedger'].includes(key)))) throw new Error('Unsupported Main recovery format')
-  const parsed = parseWorkspaceBackupSnapshot(legacy ? value : raw.snapshot)
+  const parsed = parseWorkspaceBackupSnapshot(legacy ? value : raw.snapshot, true)
   if (!parsed.ok) throw new Error(parsed.message)
   return { format: 'nexus-main-workspace-recovery', version: 2, snapshot: parsed.snapshot,
     ...(!legacy && raw.reminderLedger ? { reminderLedger: prepareReminderLedger(raw.reminderLedger) } : {}),

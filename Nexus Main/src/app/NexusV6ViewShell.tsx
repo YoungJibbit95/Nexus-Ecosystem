@@ -1,3 +1,4 @@
+import { mainViewLabel } from "./mainViewLabel";
 import React from "react";
 import {
   buildNexusViewCssVars,
@@ -102,7 +103,10 @@ export function NexusV6ViewShell({
   children,
 }: Props) {
   const themeMode = useTheme((state) => state.mode);
-  const contract = React.useMemo(() => resolveViewContract(viewId), [viewId]);
+  const contract = React.useMemo(() => {
+    const view = resolveViewContract(viewId);
+    return { ...view, title: mainViewLabel(viewId, view.title) };
+  }, [viewId]);
   const relatedViews = React.useMemo(
     () => sameCategoryViews(viewId, availableViews, contract),
     [availableViews, contract, viewId],
@@ -178,15 +182,17 @@ export function NexusV6ViewShell({
       ),
     [commandRegistry, onCanExecuteCommand],
   );
+  // Local creation controls stay available in focus mode and carry the view's context.
+  const viewCommands = executableCommands.filter(command => command.id !== "focus-mode" &&
+    command.commandId !== "dashboard.quick-capture" && command.commandId !== "reminders.new-reminder");
   const primaryAction =
-    executableCommands.find(
+    viewCommands.find(
       (command) => command.id === contract.defaultActionId,
     ) ??
-    executableCommands.find((command) => command.placement === "primary") ??
+    viewCommands.find((command) => command.placement === "primary") ??
     null;
-  const toolbarActions = executableCommands
-    .filter((command) => command.commandId !== primaryAction?.commandId)
-    .slice(0, 2);
+  const toolbarActions = viewCommands
+    .filter((command) => command.commandId !== primaryAction?.commandId);
   const lastCommand = commandRegistry.find(
     (command) => command.commandId === lastCommandId,
   );
@@ -231,7 +237,7 @@ export function NexusV6ViewShell({
 
   React.useEffect(() => {
     if (!headerOverflowOpen || typeof window === "undefined") return;
-    const media = window.matchMedia("(max-width: 980px)");
+    const media = window.matchMedia("(max-width: 600px)");
     if (!media.matches) {
       setHeaderOverflowOpen(false);
       return;
@@ -397,14 +403,14 @@ export function NexusV6ViewShell({
                     key={manifest.id}
                     type="button"
                     onClick={() =>
-                      requestShellViewChange(manifest.id, manifest.navLabel)
+                      requestShellViewChange(manifest.id, mainViewLabel(manifest.id, manifest.navLabel))
                     }
                     onMouseEnter={() => {
                       onPrefetchView(manifest.id as View);
                     }}
                   >
                     <span style={{ background: manifest.accent }} />
-                    {manifest.navLabel}
+                    {mainViewLabel(manifest.id, manifest.navLabel)}
                   </button>
                 ))
               : null}
@@ -442,18 +448,18 @@ export function NexusV6ViewShell({
               aria-pressed={focusMode}
               onClick={() => setFocusMode((next) => !next)}
             >
-              {focusMode ? "Zurueck" : "Fokus"}
+              {focusMode ? "Zurück" : "Fokus"}
             </button>
             <button
               type="button"
               className="nx-v6-action"
-              aria-pressed={inspectorOpen}
-              onClick={() => setInspectorOpen((next) => !next)}
+              aria-pressed={inspectorOpen && !focusMode}
+              onClick={() => { setFocusMode(false); setInspectorOpen((next) => focusMode || !next); }}
             >
               Details
             </button>
           </div>
-          <button
+          {toolbarActions.length > 0 && <button
             ref={headerOverflowTriggerRef}
             type="button"
             className="nx-v6-header-more-button"
@@ -464,7 +470,7 @@ export function NexusV6ViewShell({
             onClick={() => setHeaderOverflowOpen((open) => !open)}
           >
             <MoreHorizontal size={18} aria-hidden="true" />
-          </button>
+          </button>}
           {headerOverflowOpen ? (
             <>
               <button
@@ -520,13 +526,14 @@ export function NexusV6ViewShell({
                 </button>
                 <button
                   type="button"
-                  aria-pressed={inspectorOpen}
+                  aria-pressed={inspectorOpen && !focusMode}
                   onClick={() => {
-                    setInspectorOpen((next) => !next);
+                    setFocusMode(false);
+                    setInspectorOpen((next) => focusMode || !next);
                     setHeaderOverflowOpen(false);
                   }}
                 >
-                  <strong>{inspectorOpen ? "Details schliessen" : "Details oeffnen"}</strong>
+                  <strong>{inspectorOpen && !focusMode ? "Details schließen" : "Details öffnen"}</strong>
                   <span>Panels und Statussignale</span>
                 </button>
               </div>

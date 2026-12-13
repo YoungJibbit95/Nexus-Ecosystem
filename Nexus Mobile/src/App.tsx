@@ -496,6 +496,7 @@ export default function App() {
       },
     })
     runtime.start()
+    const hideTelemetryStatus = runtime.control.showTelemetryStatus()
     runtime.control.setViewValidationDefaults(viewAccessContext)
     runtimeRef.current = runtime
     const stopLagProbe = installRuntimeLagProbe({
@@ -741,6 +742,7 @@ export default function App() {
       active = false
       clearTimeout(forceBootReadyTimer)
       stopLagProbe()
+      hideTelemetryStatus()
       runtime.stop()
       runtimeRef.current = null
       validatedAccessRef.current = {}

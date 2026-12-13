@@ -21,6 +21,7 @@ import { InteractiveIconButton } from "../../components/render/InteractiveIconBu
 import { SurfaceHighlight } from "../../components/render/SurfaceHighlight";
 import { NexusMarkdown } from "../../components/NexusMarkdown";
 import { useApp, type Reminder } from "../../store/appStore";
+import { shallow } from "zustand/shallow";
 import { useTheme } from "../../store/themeStore";
 import { hexToRgb } from "../../lib/utils";
 import { useInteractiveSurfaceMotion } from "../../render/useInteractiveSurfaceMotion";
@@ -164,7 +165,10 @@ export function ReminderModal({
 }) {
   const t = useTheme();
   const rgb = hexToRgb(t.accent);
-  const { addRem, updateReminder, tasks, notes: noteEntries, openNote, setNote } = useApp();
+  const { addRem, updateReminder, tasks, notes: noteEntries, openNote, setNote } = useApp(s => ({
+    addRem: s.addRem, updateReminder: s.updateReminder, tasks: s.tasks,
+    notes: s.notes, openNote: s.openNote, setNote: s.setNote,
+  }), shallow);
   const active = useActiveViewCommandScope(), dialogRef = useRef<HTMLDivElement>(null), titleId = useId();
   const openerRef = useRef(document.activeElement as HTMLElement | null);
   const closeRef = useRef(onClose); closeRef.current = onClose;
@@ -295,7 +299,7 @@ export function ReminderModal({
         onClick={(event) => event.stopPropagation()}
         style={{ width: 440, maxWidth: 'calc(100vw - 24px)', maxHeight: "85vh", display: "flex", flexDirection: "column" }}
       >
-        <Glass glow style={{ padding: 0, display: "flex", flexDirection: "column", maxHeight: "85vh" }}>
+        <Glass type="modal" className="nx-entity-sheet" glow style={{ padding: 0, display: "flex", flexDirection: "column", maxHeight: "85vh" }}>
           <div
             style={{
               display: "flex",
@@ -371,13 +375,13 @@ export function ReminderModal({
             ))}
           </div>
 
-          <div style={{ flex: 1, overflow: "auto" }}>
+          <div className="nx-entity-fields" style={{ flex: 1, overflowY: "auto" }}>
             {tab === "basic" && (
               <div style={{ padding: "16px 20px" }}>
                 <input
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
-                  placeholder="Reminder title…"
+                  aria-label="Reminder title" placeholder="Reminder title…"
                   style={{
                     width: "100%",
                     padding: "9px 12px",
@@ -394,7 +398,7 @@ export function ReminderModal({
                 <textarea
                   value={msg}
                   onChange={(event) => setMsg(event.target.value)}
-                  placeholder="Additional details… (optional)"
+                  aria-label="Additional details" placeholder="Additional details… (optional)"
                   rows={2}
                   style={{
                     width: "100%",
@@ -468,7 +472,7 @@ export function ReminderModal({
                         fontSize: 11,
                         fontWeight: 700,
                         color: repeat === entry.id ? t.accent : "inherit",
-                        transition: "all 0.12s",
+                        transition: "background-color 120ms ease, color 120ms ease, border-color 120ms ease",
                       }}
                     >
                       {entry.label}
@@ -478,7 +482,7 @@ export function ReminderModal({
                 {repeat !== "none" && <p style={{fontSize:11,opacity:0.75}}>Repeats in UTC. Monthly dates clamp to the last day and retain the original anchor day. Local civil-time recurrence is unavailable.</p>}
                 <div style={{ marginTop: 12, display: "grid", gap: 8 }}>
                   <label style={{ display: "grid", gap: 4, fontSize: 11, opacity: 0.8 }}>
-                    Verknupfte Task
+                    Verknüpfte Aufgabe
                     <select
                       value={linkedTaskId}
                       onChange={(event) => setLinkedTaskId(event.target.value)}
@@ -491,8 +495,8 @@ export function ReminderModal({
                         fontSize: 12,
                       }}
                     >
-                      <option value="">Keine Task</option>
-                      {tasks.slice(0, 120).map((task) => (
+                      <option value="">Keine Aufgabe</option>
+                      {tasks.map((task) => (
                         <option key={task.id} value={task.id}>
                           {task.title}
                         </option>
@@ -500,7 +504,7 @@ export function ReminderModal({
                     </select>
                   </label>
                   <label style={{ display: "grid", gap: 4, fontSize: 11, opacity: 0.8 }}>
-                    Verknupfte Note
+                    Verknüpfte Notiz
                     <select
                       value={linkedNoteId}
                       onChange={(event) => setLinkedNoteId(event.target.value)}
@@ -513,8 +517,8 @@ export function ReminderModal({
                         fontSize: 12,
                       }}
                     >
-                      <option value="">Keine Note</option>
-                      {noteEntries.slice(0, 160).map((note) => (
+                      <option value="">Keine Notiz</option>
+                      {noteEntries.map((note) => (
                         <option key={note.id} value={note.id}>
                           {note.title}
                         </option>
@@ -639,28 +643,55 @@ export function ReminderModal({
   );
 }
 
-export function ReminderCard({
-  r,
-  onEdit,
-  now,
-  setView,
-}: {
+type LinkTarget = { id: string; title: string };
+const linkIndexes = new WeakMap<readonly LinkTarget[], Map<string, LinkTarget>>();
+
+// Each immutable store snapshot needs just one lookup table across all cards.
+function linkedEntry(entries: readonly LinkTarget[], id?: string) {
+  if (!id) return;
+  let index = linkIndexes.get(entries);
+  if (!index) {
+    index = new Map<string, LinkTarget>();
+    for (const entry of entries) if (!index.has(entry.id)) index.set(entry.id, entry);
+    linkIndexes.set(entries, index);
+  }
+  return index.get(id);
+}
+
+type CardProps = {
   r: Reminder;
-  onEdit: () => void;
+  onEdit: (id: string) => void;
   now: Date;
   setView?: (viewId: string) => void;
-}) {
-  const t = useTheme();
-  const rgb = hexToRgb(t.accent);
-  const { doneRem, delRem, snoozeRem, tasks, notes, openNote, setNote } = useApp();
-  const [commandMessage, setCommandMessage] = useState("");
-  const runCommand = async (pending:Promise<ReminderCommandResult>) => { const result=await pending; setCommandMessage(result.ok===false?result.message:result.skipped?`Advanced; ${result.skipped} missed occurrences skipped.`:""); };
+};
+
+// A clock tick changes only cards crossing a time or day boundary.
+export function ReminderCard({ now, ...props }: CardProps) {
+  const { r } = props;
   const dt = new Date(r.snoozeUntil || r.datetime);
   const isPast = dt < now && !r.done;
-  const isSoon = !isPast && dt.getTime() - now.getTime() < 30 * 60000;
-  const hasnotes = !!(r as any).notes;
-  const linkedTask = r.linkedTaskId ? tasks.find((task) => task.id === r.linkedTaskId) ?? null : null;
-  const linkedNote = r.linkedNoteId ? notes.find((note) => note.id === r.linkedNoteId) ?? null : null;
+  const isSoon = !isPast && dt.getTime() - now.getTime() <= 30 * 60000;
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const day = dt.toDateString();
+  const dayLabel = day === now.toDateString() ? "Today" : day === tomorrow.toDateString() ? "Tomorrow" : "";
+  return <ReminderCardContent {...props} isPast={isPast} isSoon={isSoon} dayLabel={dayLabel} />;
+}
+
+const ReminderCardContent = React.memo(function ReminderCardContent({
+  r, onEdit, setView, isPast, isSoon, dayLabel,
+}: Omit<CardProps, "now"> & { isPast: boolean; isSoon: boolean; dayLabel: string }) {
+  const t = useTheme();
+  const rgb = hexToRgb(t.accent);
+  const { doneRem, delRem, snoozeRem, linkedTask, linkedNote, openNote, setNote } = useApp(s => ({
+    doneRem: s.doneRem, delRem: s.delRem, snoozeRem: s.snoozeRem,
+    linkedTask: linkedEntry(s.tasks, r.linkedTaskId),
+    linkedNote: linkedEntry(s.notes, r.linkedNoteId),
+    openNote: s.openNote, setNote: s.setNote,
+  }), shallow);
+  const [commandMessage, setCommandMessage] = useState("");
+  const runCommand = async (pending:Promise<ReminderCommandResult>) => { const result=await pending; setCommandMessage(result.ok===false?result.message:result.skipped?`Advanced; ${result.skipped} missed occurrences skipped.`:""); };
+  const hasnotes = !!r.notes;
   const [expanded, setExpanded] = useState(false);
   const cardDecision = useRenderSurfaceBudget({
     id: `reminder-card-${r.id}`,
@@ -706,15 +737,11 @@ export function ReminderCard({
     <Bell size={14} />
   );
 
-  const fmtDt = (date: Date) => {
-    const today = date.toDateString() === now.toDateString();
-    const tomorrow =
-      new Date(now.getTime() + 86400000).toDateString() === date.toDateString();
-    const timeStr = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    if (today) return `Today ${timeStr}`;
-    if (tomorrow) return `Tomorrow ${timeStr}`;
-    return `${date.toLocaleDateString([], { month: "short", day: "numeric" })} ${timeStr}`;
-  };
+  const timeLabel = useMemo(() => {
+    const date = new Date(r.snoozeUntil || r.datetime);
+    const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return `${dayLabel || date.toLocaleDateString([], { month: "short", day: "numeric" })} ${time}`;
+  }, [r.datetime, r.snoozeUntil, dayLabel]);
 
   const openLinkedNote = () => {
     if (!linkedNote) return;
@@ -739,7 +766,7 @@ export function ReminderCard({
           setHovered(false);
           setPressed(false);
         }}
-        onFocusCapture={() => setFocused(true)}
+        onFocusCapture={(event) => setFocused(event.target.matches(":focus-visible"))}
         onBlurCapture={() => {
           setFocused(false);
           setPressed(false);
@@ -755,7 +782,7 @@ export function ReminderCard({
             marginBottom: 8,
             opacity: r.done ? 0.55 : 1,
             borderLeft: `2px solid ${statusColor}`,
-            transition: "all 0.15s",
+            transition: "opacity 150ms ease, border-color 150ms ease",
             position: "relative",
             overflow: "hidden",
           }}
@@ -789,7 +816,7 @@ export function ReminderCard({
                 flexShrink: 0,
                 marginTop: 1,
                 color: r.done ? "#fff" : "inherit",
-                transition: "all 0.15s",
+                transition: "opacity 150ms ease, border-color 150ms ease",
               }}
             >
               {r.done && <Check size={12} />}
@@ -828,7 +855,7 @@ export function ReminderCard({
                   )}
                   <InteractiveIconButton
                     motionId={`reminder-edit-${r.id}`}
-                    onClick={onEdit}
+                    onClick={() => onEdit(r.id)}
                     idleOpacity={0.3}
                     radius={4}
                   >
@@ -857,7 +884,7 @@ export function ReminderCard({
                     fontWeight: 600,
                   }}
                 >
-                  {statusIcon} {fmtDt(dt)}
+                  {statusIcon} {timeLabel}
                 </span>
                 {r.repeat !== "none" && (
                   <span
@@ -1012,4 +1039,4 @@ export function ReminderCard({
       </motion.div>
     </motion.div>
   );
-}
+})

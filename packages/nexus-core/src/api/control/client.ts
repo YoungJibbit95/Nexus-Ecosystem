@@ -12,7 +12,6 @@ import type {
 import type {
   NexusBundleFetchOptions,
   NexusCatalogFetchOptions,
-  NexusControlBatch,
   NexusControlClientOptions,
   NexusFetchResult,
   NexusLayoutFetchOptions,
@@ -37,10 +36,15 @@ import { buildReadHeaders, clearRemoteCaches } from './client/common'
 import { reportCapabilities } from './client/capabilities'
 import { resolveFeatureCompatibility } from './client/compatibility'
 import { fetchCatalog, fetchCurrentRelease, fetchLayoutSchema, fetchLiveBundle } from './client/fetch-v2'
-import { flush, pushEvent } from './client/flush'
+import { showTelemetryStatus } from './client/telemetry-status'
+import { TelemetryDelivery } from './client/flush'
 import { subscribeReleaseUpdates } from './client/subscription'
 import { validateViewAccess } from './client/view-access'
 import { warmupViewAccess } from './client/warmup'
+
+const telemetryLimit = (value: number | undefined, fallback: number, min: number, max: number) =>
+  clamp(value !== undefined && Number.isFinite(value) ? Math.floor(value) : fallback, min, max)
+
 export class NexusControlClient {
   private appId: NexusControlClientOptions['appId']
   private appVersion: string
@@ -51,9 +55,6 @@ export class NexusControlClient {
   private deviceId: string
   private deviceLabel: string
   private flushIntervalMs: number
-  private maxQueueSize: number
-  private maxQueueBytes: number
-  private maxBatchSize: number
   private requestTimeoutMs: number
   private requestDedupeEnabled: boolean
   private readRetryMax: number
@@ -67,14 +68,11 @@ export class NexusControlClient {
   private defaultUserId: string
   private defaultUsername: string
   private defaultUserTier: NexusUserTier
-  private maxFlushRetries: number
-  private flushRetryBaseMs: number
   private releasePollIntervalMs: number
   private defaultReleaseChannel: any
-  private queue: NexusConnectionEvent[] = []
+  private readonly telemetry: TelemetryDelivery
   private started = false
   private timer: ReturnType<typeof setInterval> | null = null
-  private flushing = false
   private viewAccessCache = new Map<string, { expiresAt: number; result: NexusViewAccessResult }>()
   private catalogCache = new Map<string, { fetchedAt: number; etag: string | null; item: NexusFeatureCatalog }>()
   private layoutCache = new Map<string, { fetchedAt: number; etag: string | null; item: NexusUiSchemaDocument }>()
@@ -89,11 +87,8 @@ export class NexusControlClient {
     this.ingestKey = options.ingestKey ?? ''
     this.deviceId = String(options.deviceId ?? '').trim().slice(0, 120)
     this.deviceLabel = String(options.deviceLabel ?? '').trim().slice(0, 80)
-    this.flushIntervalMs = clamp(Math.floor(options.flushIntervalMs ?? 5_000), 1_000, 60_000)
-    this.maxQueueSize = clamp(Math.floor(options.maxQueueSize ?? 500), 50, 5_000)
-    this.maxQueueBytes = clamp(Math.floor(options.maxQueueBytes ?? 1_200_000), 64_000, 10_000_000)
-    this.maxBatchSize = clamp(Math.floor(options.maxBatchSize ?? 150), 1, 1_000)
-    this.requestTimeoutMs = clamp(Math.floor(options.requestTimeoutMs ?? 4_000), 500, 30_000)
+    this.flushIntervalMs = telemetryLimit(options.flushIntervalMs, 5_000, 1_000, 60_000)
+    this.requestTimeoutMs = telemetryLimit(options.requestTimeoutMs, 4_000, 500, 30_000)
     this.requestDedupeEnabled = options.requestDedupeEnabled !== false
     this.readRetryMax = clamp(Math.floor(options.readRetryMax ?? 2), 0, 5)
     this.readRetryBaseMs = clamp(Math.floor(options.readRetryBaseMs ?? 220), 50, 2_000)
@@ -106,29 +101,47 @@ export class NexusControlClient {
     this.defaultUserId = normalizeUserId(options.defaultUserId || '')
     this.defaultUsername = normalizeUserId(options.defaultUsername || '')
     this.defaultUserTier = normalizeUserTier(options.defaultUserTier) || 'free'
-    this.maxFlushRetries = clamp(Math.floor(options.maxFlushRetries ?? 2), 0, 5)
-    this.flushRetryBaseMs = clamp(Math.floor(options.flushRetryBaseMs ?? 300), 50, 3_000)
     this.releasePollIntervalMs = clamp(Math.floor(options.releasePollIntervalMs ?? 15_000), 2_000, 120_000)
     this.defaultReleaseChannel = normalizeReleaseChannel(options.defaultReleaseChannel, 'production')
+    this.telemetry = new TelemetryDelivery(this.telemetryContext(), {
+      appVersion: this.appVersion,
+      maxQueueSize: telemetryLimit(options.maxQueueSize, 500, 50, 5_000),
+      maxQueueBytes: telemetryLimit(options.maxQueueBytes, 1_200_000, 64_000, 10_000_000),
+      maxBatchSize: telemetryLimit(options.maxBatchSize, 150, 1, 1_000),
+      maxFlushRetries: telemetryLimit(options.maxFlushRetries, 2, 0, 5),
+      flushRetryBaseMs: telemetryLimit(options.flushRetryBaseMs, 300, 50, 3_000),
+      requestTimeoutMs: this.requestTimeoutMs,
+      debug: this.debug,
+    })
+  }
+  private telemetryContext() {
+    return { appId: this.appId, baseUrl: this.baseUrl, token: this.token, ingestKey: this.ingestKey,
+      deviceId: this.deviceId, deviceLabel: this.deviceLabel }
   }
   start() {
-    if (this.started || !this.enabled || !isBrowser || !this.baseUrl) return
+    if (!this.enabled || !this.baseUrl) return
+    this.telemetry.setActive(true)
+    if (this.started || !isBrowser) return
     this.started = true
     this.timer = setInterval(() => { void this.flush() }, this.flushIntervalMs)
     if (this.debug) console.info(`[NexusAPI:${this.appId}] control client started`) // eslint-disable-line no-console
   }
   stop() {
+    this.telemetry.setActive(false)
     if (!this.started) return
     this.started = false
     if (this.timer) {
       clearInterval(this.timer)
       this.timer = null
     }
-    void this.flush()
     if (this.debug) console.info(`[NexusAPI:${this.appId}] control client stopped`) // eslint-disable-line no-console
   }
   setToken(token: string) {
-    this.token = token || ''
+    const next = token || ''
+    if (this.token !== next) {
+      this.token = next
+      this.telemetry.change(this.telemetryContext())
+    }
     clearRemoteCaches(this)
   }
   setDeviceContext(input: { deviceId?: string; deviceLabel?: string } = {}) {
@@ -137,17 +150,22 @@ export class NexusControlClient {
     if (nextDeviceId !== this.deviceId || nextDeviceLabel !== this.deviceLabel) {
       this.deviceId = nextDeviceId
       this.deviceLabel = nextDeviceLabel
+      this.telemetry.change(this.telemetryContext())
       clearRemoteCaches(this)
     }
   }
   setBaseUrl(baseUrl: string) {
-    this.baseUrl = normalizeBaseUrl(baseUrl)
+    const next = normalizeBaseUrl(baseUrl)
+    if (this.baseUrl !== next) {
+      this.baseUrl = next
+      this.telemetry.change(this.telemetryContext())
+    }
     this.enabled = Boolean(this.baseUrl)
     clearRemoteCaches(this)
   }
   ingestConnectionEvent(event: NexusConnectionEvent) {
     if (!this.enabled || !this.baseUrl || event.source !== this.appId || !shouldSample(this.sampleRate)) return
-    pushEvent(this, event)
+    this.telemetry.push(event)
   }
   ingestPerformanceMetric(metric: NexusPerformanceMetric) {
     if (!this.enabled || !this.baseUrl || metric.appId !== this.appId || !shouldSample(this.sampleRate)) return
@@ -159,7 +177,7 @@ export class NexusControlClient {
       type: 'performance-metric',
       payload: metric,
     }
-    pushEvent(this, wrapped)
+    this.telemetry.push(wrapped)
   }
   async fetchRemoteConfig() {
     if (!this.baseUrl || !this.token) return null
@@ -227,7 +245,23 @@ export class NexusControlClient {
   subscribeReleaseUpdates(options: NexusReleaseSubscriptionOptions = {}, listener: (event: any) => void) {
     return subscribeReleaseUpdates(this, options, listener)
   }
+  /** Re-arm exhausted batches in the current credential scope after explicit recovery. */
+  retryPendingTelemetry() {
+    return this.enabled ? this.telemetry.retryPending() : Promise.resolve()
+  }
+  showTelemetryStatus() {
+    if (!this.enabled || typeof document === 'undefined') return () => {}
+    return showTelemetryStatus(this.telemetry, this.appId === 'mobile' && !!this.ingestKey && !this.token)
+  }
+  /** Inspect a persisted 401/403 in the current credential scope without sending. */
+  getTelemetryAuthenticationPause() {
+    return this.enabled ? this.telemetry.authenticationPause() : Promise.resolve(null)
+  }
+  /** Make one authorized recovery attempt in this exact scope after authentication is restored. */
+  resumeTelemetryAfterAuthentication() {
+    return this.enabled ? this.telemetry.resumeAfterAuthentication() : Promise.resolve(null)
+  }
   async flush() {
-    return flush(this)
+    if (this.enabled) await this.telemetry.flush()
   }
 }

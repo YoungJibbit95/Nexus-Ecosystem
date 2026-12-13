@@ -31,6 +31,8 @@ import { HTML5Backend } from 'react-dnd-html5-backend'
 import { shallow } from 'zustand/shallow'
 import { canHandleViewKeyboardEvent, hasPlainShortcutModifiers, isEditableShortcutTarget, isViewCommandScopeActive, useActiveViewCommandScope } from '../app/ViewCommandScope'
 import { taskDeadlineDate, taskDeadlineForSave } from './tasks/taskDeadline'
+import { TaskCardSlot } from './tasks/TaskCardSlot'
+import { buildTaskBoard, filterTaskBoard, TASK_WORK_MODES, type TaskBoardRow, type TaskWorkMode } from './tasks/taskBoardModel'
 import { requestPlanningNavigation } from '@nexus/core/planning/planningNavigation'
 import { useCanvas } from '../store/canvasStore'
 import { TaskContextSection, openContext } from './context/ContextRelations'
@@ -44,9 +46,6 @@ const COLS: { id: 'todo'|'doing'|'done'; label: string; emoji: string; color: st
   { id: 'done',  label: 'Done',        emoji: '03', color: '#30D158' },
 ]
 
-const TASK_WORK_MODES = ['board', 'focus', 'due-soon', 'high-priority', 'blocked'] as const
-type TaskWorkMode = typeof TASK_WORK_MODES[number]
-
 const TASK_WORK_MODE_META: Record<TaskWorkMode, { label: string; icon: React.ReactNode }> = {
   board: { label: 'Board', icon: <CheckSquare size={11} /> },
   focus: { label: 'My Day / Focus', icon: <Pin size={11} /> },
@@ -56,96 +55,27 @@ const TASK_WORK_MODE_META: Record<TaskWorkMode, { label: string; icon: React.Rea
 }
 
 const TASK_MODE_STORAGE_KEY = 'nx-tasks-work-mode-v1'
-const DUE_SOON_WINDOW_MS = 48 * 60 * 60 * 1000
 
-const normalizeText = (value: string) => value.trim().toLowerCase()
-
-const parseDeadlineTs = (task: Task) => {
-  if (!task.deadline) return null
-  const ts = new Date(task.deadline).getTime()
-  return Number.isFinite(ts) ? ts : null
-}
-
-const isTaskDueSoon = (task: Task, nowMs = Date.now()) => {
-  if (task.status === 'done') return false
-  const ts = parseDeadlineTs(task)
-  return ts !== null && ts > nowMs && ts - nowMs <= DUE_SOON_WINDOW_MS
-}
-
-const isTaskOverdue = (task: Task, nowMs = Date.now()) => {
-  if (task.status === 'done') return false
-  const ts = parseDeadlineTs(task)
-  return ts !== null && ts < nowMs
-}
-
-const getOpenDependencyCount = (task: Task, taskMap: Map<string, Task>) => {
-  const dependencies = task.dependsOnTaskIds || []
-  if (!dependencies.length) return 0
-  return dependencies.reduce((count, depId) => {
-    const dependency = taskMap.get(depId)
-    if (!dependency || dependency.status === 'done') return count
-    return count + 1
-  }, 0)
-}
-
-const isTaskBlocked = (task: Task, taskMap: Map<string, Task>) =>
-  Boolean(task.blocked) || getOpenDependencyCount(task, taskMap) > 0
-
-const scoreTaskForFocus = (task: Task, taskMap: Map<string, Task>, nowMs: number) => {
-  if (task.status === 'done') return -1
-  let score = 0
-  if (task.status === 'doing') score += 4
-  if (task.priority === 'high') score += 3
-  if (isTaskDueSoon(task, nowMs)) score += 3
-  if (isTaskOverdue(task, nowMs)) score += 4
-  if (isTaskBlocked(task, taskMap)) score += 2
-  if ((task.tags || []).includes('focus')) score += 2
-  if ((task.tags || []).includes('today')) score += 1
-  return score
-}
-
-const applyTaskWorkMode = (tasks: Task[], mode: TaskWorkMode, taskMap: Map<string, Task>) => {
-  const nowMs = Date.now()
-
-  if (mode === 'board') return tasks
-  if (mode === 'due-soon') return tasks.filter((task) => isTaskDueSoon(task, nowMs))
-  if (mode === 'high-priority') return tasks.filter((task) => task.status !== 'done' && task.priority === 'high')
-  if (mode === 'blocked') return tasks.filter((task) => task.status !== 'done' && isTaskBlocked(task, taskMap))
-
-  if (mode === 'focus') {
-    return [...tasks]
-      .filter((task) => task.status !== 'done')
-      .sort((a, b) => scoreTaskForFocus(b, taskMap, nowMs) - scoreTaskForFocus(a, taskMap, nowMs))
-      .filter((task) => scoreTaskForFocus(task, taskMap, nowMs) > 0)
-  }
-
-  return tasks
-}
-
-function StatsBar({ tasks }: { tasks: Task[] }) {
+function StatsBar({ stats, visible }: { stats: ReturnType<typeof buildTaskBoard>['stats']; visible: number }) {
   const t = useTheme()
   const rgb = hexToRgb(t.accent)
-  const total    = tasks.length
-  const done     = tasks.filter((task) => task.status === 'done').length
-  const overdue  = tasks.filter((task) => isTaskOverdue(task)).length
-  const high     = tasks.filter((task) => task.priority === 'high' && task.status !== 'done').length
-  const blocked  = tasks.filter((task) => task.blocked).length
+  const { total, done, doing, overdue } = stats
   const pct      = total ? Math.round((done / total) * 100) : 0
 
   return (
     <div className="nx-tasks-stats-bar nx-release-strip" style={{ display:'flex', alignItems:'center', gap:8, padding:'6px 10px', borderBottom:'1px solid rgba(255,255,255,0.055)', background:'rgba(255,255,255,0.025)', flexShrink:0, minHeight:36 }}>
       <div style={{ display:'flex', alignItems:'center', gap:7, flex:'1 1 220px', minWidth:180 }}>
-        <span style={{ fontSize:10, fontWeight:900, letterSpacing:0.6, textTransform:'uppercase', color:t.accent }}>Flow {pct}%</span>
+        <span style={{ fontSize:10, fontWeight:900, letterSpacing:0.6, textTransform:'uppercase', color:t.accent }}>Fortschritt {pct}%</span>
         <div style={{ height:4, flex:1, borderRadius:999, background:'rgba(255,255,255,0.07)', overflow:'hidden', boxShadow:'inset 0 0 0 1px rgba(255,255,255,0.04)' }}>
-          <div style={{ width:`${pct}%`, height:'100%', borderRadius:999, background:`linear-gradient(90deg, ${t.accent}, ${t.accent2})`, transition:'width 0.28s ease', boxShadow:`0 0 16px rgba(${rgb},0.28)` }} />
+          <div style={{ width:'100%', transform:`scaleX(${pct / 100})`, transformOrigin:'left', height:'100%', borderRadius:999, background:`linear-gradient(90deg, ${t.accent}, ${t.accent2})`, transition:'transform var(--nx-motion-regular, 180ms) ease-out', boxShadow:`0 0 16px rgba(${rgb},0.28)` }} />
         </div>
       </div>
       {[
-        { label:'Total', val:total, color:'inherit' },
-        { label:'Done',  val:done,  color:'#30d158' },
-        { label:'Overdue', val:overdue, color: overdue > 0 ? '#ff453a' : 'inherit' },
-        { label:'High', val:high, color: high > 0 ? '#ff9f0a' : 'inherit' },
-        { label:'Blocked', val:blocked, color: blocked > 0 ? '#ff453a' : 'inherit' },
+        ...(visible !== total ? [{ label:'Sichtbar', val:visible, color:'inherit' }] : []),
+        { label:'In Arbeit', val:doing, color:t.accent },
+        { label:'Erledigt', val:done,  color:'#30d158' },
+        { label:'Überfällig', val:overdue, color: overdue > 0 ? '#ff453a' : 'inherit' },
+
       ].map((stat) => (
         <div key={stat.label} style={{ display:'flex', alignItems:'center', gap:5, padding:'4px 7px', borderRadius:999, border:'1px solid rgba(255,255,255,0.09)', background:'rgba(255,255,255,0.045)', fontSize:10, whiteSpace:'nowrap' }}>
           <strong style={{ color:stat.color, fontSize:12, lineHeight:1 }}>{stat.val}</strong>
@@ -158,38 +88,42 @@ function StatsBar({ tasks }: { tasks: Task[] }) {
 
 type TaskCardProps = {
   tk: Task
-  onEdit: () => void
-  onSchedule: () => void
-  onDelete: () => void
+  onEdit: (id: string) => void
+  onSchedule: (id: string) => void
+  onDelete: (id: string) => void
   batchMode: boolean
   selected: boolean
   onToggleSelect: (taskId: string) => void
   reminderCount: number
+  overdue: boolean
   linkedNoteTitle?: string
   isBlocked: boolean
   blockedByDepsCount: number
   onOpenLinkedNote?: (task: Task) => void
 }
 
-function TaskCard({
+const TaskCard = React.memo(function TaskCard({
   tk,
-  onEdit,
-  onSchedule,
-  onDelete,
+  onEdit: edit,
+  onSchedule: schedule,
+  onDelete: remove,
   batchMode,
   selected,
   onToggleSelect,
   reminderCount,
+  overdue,
   linkedNoteTitle,
   isBlocked,
   blockedByDepsCount,
   onOpenLinkedNote,
 }: TaskCardProps) {
+  const onEdit = () => edit(tk.id)
+  const onSchedule = () => schedule(tk.id)
+  const onDelete = () => remove(tk.id)
   const t = useTheme()
   const rgb = hexToRgb(t.accent)
   const [, drag] = useDrag({ type: 'TASK', item: tk })
 
-  const overdue = isTaskOverdue(tk)
   const subDone  = (tk.subtasks || []).filter((sub) => sub.done).length
   const subTotal = (tk.subtasks || []).length
 
@@ -227,16 +161,16 @@ function TaskCard({
                       {selected && <Check size={10} />}
                     </button>
                   )}
-                  <span style={{ fontSize:12.5, fontWeight:760, lineHeight:1.35, opacity: tk.status==='done'?0.45:1, textDecoration: tk.status==='done'?'line-through':undefined, overflow:'hidden', textOverflow:'ellipsis', letterSpacing:-0.1 }}>
+                  <span style={{ fontSize:12.5, fontWeight:760, lineHeight:1.35, opacity: tk.status==='done'?0.75:1, textDecoration: tk.status==='done'?'line-through':undefined, overflow:'hidden', textOverflow:'ellipsis', letterSpacing:-0.1 }}>
                     {tk.title}
                   </span>
                 </div>
-                <div style={{ display:'flex', gap:3, flexShrink:0 }}>
-                  <InteractiveIconButton motionId={`task-edit-${tk.id}`} onClick={onEdit} idleOpacity={0.35} radius={4}>
+                <div className="nx-task-card-actions" style={{ display:'flex', gap:3, flexShrink:0 }}>
+                  <InteractiveIconButton motionId={`task-edit-${tk.id}`} title="Aufgabe bearbeiten" aria-label={`Bearbeiten: ${tk.title}`} onClick={onEdit} idleOpacity={0.8} radius={4}>
                     <Edit3 size={11}/>
                   </InteractiveIconButton>
                   {tk.status !== 'done' && <button type="button" aria-label={`Schedule ${tk.title}`} onClick={onSchedule} style={{ background: 'none', border: 0, color: 'inherit', cursor: 'pointer', padding: 4 }}><Calendar size={12} /></button>}
-                  <InteractiveIconButton motionId={`task-delete-${tk.id}`} onClick={onDelete} intent="danger" idleOpacity={0.35} radius={4}>
+                  <InteractiveIconButton motionId={`task-delete-${tk.id}`} title="Aufgabe löschen" aria-label={`Löschen: ${tk.title}`} onClick={onDelete} intent="danger" idleOpacity={0.75} radius={4}>
                     <Trash2 size={11}/>
                   </InteractiveIconButton>
                 </div>
@@ -295,7 +229,7 @@ function TaskCard({
       </motion.div>
     </div>
   )
-}
+})
 
 function DropCol({ id, children }: { id: string; children: React.ReactNode }) {
   const moveTask = useApp((state) => state.moveTask)
@@ -452,10 +386,11 @@ function TaskModal({
       .slice(0, 5)
   }, [reminders, task])
 
-  const dependencyOptions = useMemo(
-    () => tasks.filter((entry) => entry.id !== task?.id).slice(0, 24),
-    [tasks, task?.id],
-  )
+  const [dependencyQuery, setDependencyQuery] = useState('')
+  const dependencyOptions = useMemo(() => {
+    const query = dependencyQuery.trim().toLocaleLowerCase()
+    return tasks.filter(entry => entry.id !== task?.id && (!query || entry.title.toLocaleLowerCase().includes(query)))
+  }, [tasks, task?.id, dependencyQuery])
 
   const openLinkedNote = useCallback((noteId: string) => {
     if (noteId) openContext({ kind: 'note', id: noteId }, setView)
@@ -570,9 +505,9 @@ function TaskModal({
         exit={panelInitial}
         transition={panelTransition}
         onClick={(event) => event.stopPropagation()}
-        style={{ width:520, maxHeight:'85vh', display:'flex', flexDirection:'column' }}
+        style={{ width:520, maxWidth:'calc(100vw - 24px)', maxHeight:'85vh', display:'flex', flexDirection:'column' }}
       >
-        <Glass className="nx-task-modal-sheet" glow style={{ padding:0, display:'flex', flexDirection:'column', maxHeight:'85vh', color:t.mode==='light'?'rgba(15,23,42,0.92)':undefined }}>
+        <Glass type="modal" className="nx-task-modal-sheet nx-entity-sheet" glow style={{ padding:0, display:'flex', flexDirection:'column', maxHeight:'85vh', color:t.mode==='light'?'rgba(15,23,42,0.92)':undefined }}>
           <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'16px 20px 12px', borderBottom:'1px solid rgba(255,255,255,0.08)', flexShrink:0 }}>
             <div id={dialogLabelId} style={{ fontSize:15, fontWeight:800 }}>{task ? 'Edit Task' : 'New Task'}</div>
             <button aria-label="Close task dialog" onClick={onClose} style={{ background:'none', border:'none', cursor:'pointer', opacity:0.5, color:'inherit', padding:4, borderRadius:6 }}>
@@ -621,7 +556,7 @@ function TaskModal({
 
           <div style={{ flex:1, overflow:'hidden', display:'flex', flexDirection:'column' }}>
             {tab === 'details' && (
-              <div style={{ flex:1, overflowY:'auto', padding:'14px 20px' }}>
+              <div className="nx-entity-fields" style={{ flex:1, overflowY:'auto', padding:'14px 20px' }}>
                 <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Description</label>
                 <textarea value={desc} onChange={(event) => setDesc(event.target.value)} placeholder="Add a description…" rows={3} style={{ width:'100%', padding:'9px 12px', borderRadius:9, background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', outline:'none', fontSize:13, color:'inherit', resize:'vertical', fontFamily:'inherit', marginBottom:14 }} />
 
@@ -651,9 +586,9 @@ function TaskModal({
                   {task ? <TaskContextSection taskId={task.id} navigate={setView} /> : <div>
                     <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Linked Note</label>
                     <div style={{ display:'flex', gap:6 }}>
-                      <select disabled={Boolean(task)} value={linkedNoteId} onChange={(event) => setLinkedNoteId(event.target.value)} style={{ flex:1, padding:'7px 10px', borderRadius:8, background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', outline:'none', fontSize:12, color:'inherit' }}>
+                      <select aria-label="Linked Note" disabled={Boolean(task)} value={linkedNoteId} onChange={(event) => setLinkedNoteId(event.target.value)} style={{ flex:1, padding:'7px 10px', borderRadius:8, background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', outline:'none', fontSize:12, color:'inherit' }}>
                         <option value="">No linked note</option>
-                        {notes.slice(0, 200).map((note: Note) => (
+                        {notes.map((note: Note) => (
                           <option key={note.id} value={note.id}>{note.title || 'Untitled note'}</option>
                         ))}
                       </select>
@@ -665,15 +600,19 @@ function TaskModal({
 
                   <div>
                     <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Task Dependencies</label>
-                    <div style={{ display:'flex', flexWrap:'wrap', gap:6 }}>
+                    <input type="search" value={dependencyQuery} className="nx-dependency-search"
+                      aria-label="Abhängigkeiten durchsuchen" placeholder="Aufgaben durchsuchen …"
+                      onChange={event => setDependencyQuery(event.target.value)} />
+                    <div className="nx-task-dependencies">
                       {dependencyOptions.length === 0 && (
-                        <span style={{ fontSize:11, opacity:0.5 }}>No other tasks available</span>
+                        <span style={{ fontSize:11, opacity:0.5 }}>Keine passenden Aufgaben</span>
                       )}
                       {dependencyOptions.map((entry) => {
                         const active = dependsOnTaskIds.includes(entry.id)
                         return (
                           <button
                             key={entry.id}
+                            aria-pressed={active}
                             onClick={() => toggleDependency(entry.id)}
                             style={{
                               padding:'4px 8px',
@@ -683,7 +622,7 @@ function TaskModal({
                               color:active ? '#ff9f0a' : 'inherit',
                               cursor:'pointer',
                               fontSize:10,
-                              maxWidth:220,
+                              maxWidth:'100%',
                               overflow:'hidden',
                               textOverflow:'ellipsis',
                               whiteSpace:'nowrap',
@@ -746,7 +685,7 @@ function TaskModal({
             )}
 
             {tab === 'subtasks' && (
-              <div style={{ flex:1, overflowY:'auto', padding:'14px 20px' }}>
+              <div className="nx-entity-fields" style={{ flex:1, overflowY:'auto', padding:'14px 20px' }}>
                 {task && (task.subtasks||[]).map((subtask) => (
                   <div key={subtask.id} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 12px', marginBottom:4, borderRadius:8, background:'rgba(255,255,255,0.04)', border:'1px solid rgba(255,255,255,0.06)' }}>
                     <button onClick={() => toggleSubtask(task.id, subtask.id)} style={{ width:18, height:18, borderRadius:5, border:`2px solid ${subtask.done?t.accent:'rgba(255,255,255,0.25)'}`, background:subtask.done?t.accent:'transparent', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0, transition:'all 0.12s' }}>
@@ -810,18 +749,19 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
     reminders,
     notes,
     addTask,
-    updateTask,
+    changeTasks,
     delTask,
   } = useApp((state) => ({
     tasks: state.tasks,
     reminders: state.reminders,
     notes: state.notes,
     addTask: state.addTask,
-    updateTask: state.updateTask,
+    changeTasks: state.changeTasks,
     delTask: state.delTask,
   }), shallow)
 
   const [search, setSearch] = useState('')
+  const deferredSearch = React.useDeferredValue(search)
   const [editId, setEditId] = useState<string | null>(null)
   const [newStatus, setNewStatus] = useState<'todo'|'doing'|'done'|null>(null)
   const [filterPri, setFilterPri] = useState<string[]>([])
@@ -856,9 +796,19 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
     }
   }, [batchMode, selectedTaskIds.length])
 
+  const [deadlineRevision, refreshDeadlines] = React.useReducer(n => n + 1, 0)
+  const { taskMap, rows, counts: modeCounts, allTags, stats, nextChange } = useMemo(
+    () => buildTaskBoard(tasks), [tasks, deadlineRevision],
+  )
   useEffect(() => {
-    setSelectedTaskIds((previous) => previous.filter((id) => tasks.some((task) => task.id === id)))
-  }, [tasks])
+    if (!active || !Number.isFinite(nextChange)) return
+    const delay = Math.max(0, Math.min(2_147_483_647, nextChange - Date.now()))
+    const timer = window.setTimeout(refreshDeadlines, delay)
+    return () => window.clearTimeout(timer)
+  }, [active, nextChange, deadlineRevision])
+  useEffect(() => {
+    setSelectedTaskIds(previous => previous.every(id => taskMap.has(id)) ? previous : previous.filter(id => taskMap.has(id)))
+  }, [taskMap])
 
   const filterPanelDecision = useRenderSurfaceBudget({
     id: 'tasks-filter-panel',
@@ -875,67 +825,26 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
   })
   const filterPanelRuntime = useSurfaceMotionRuntime(filterPanelDecision, { family: 'status' })
 
-  const taskMap = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks])
-
-  const modeCounts = useMemo(() => {
-    const counts: Record<TaskWorkMode, number> = {
-      board: tasks.length,
-      focus: applyTaskWorkMode(tasks, 'focus', taskMap).length,
-      'due-soon': applyTaskWorkMode(tasks, 'due-soon', taskMap).length,
-      'high-priority': applyTaskWorkMode(tasks, 'high-priority', taskMap).length,
-      blocked: applyTaskWorkMode(tasks, 'blocked', taskMap).length,
+  const reminderCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const { linkedTaskId } of reminders) {
+      if (linkedTaskId) counts.set(linkedTaskId, (counts.get(linkedTaskId) ?? 0) + 1)
     }
     return counts
-  }, [tasks, taskMap])
-
-  const allTags = useMemo(() => {
-    const tagSet = new Set<string>()
-    tasks.forEach((task) => (task.tags || []).forEach((tag) => tagSet.add(tag)))
-    return Array.from(tagSet)
-  }, [tasks])
-
-  const remindersByTaskId = useMemo(() => {
-    const map = new Map<string, Reminder[]>()
-    reminders.forEach((reminder) => {
-      if (!reminder.linkedTaskId) return
-      const list = map.get(reminder.linkedTaskId) || []
-      list.push(reminder)
-      map.set(reminder.linkedTaskId, list)
-    })
-    return map
   }, [reminders])
 
   const noteById = useMemo(() => new Map(notes.map((note) => [note.id, note])), [notes])
+  const { columns, visible } = useMemo(
+    () => filterTaskBoard(rows, workMode, deferredSearch, filterPri, filterTag, showDone),
+    [rows, workMode, deferredSearch, filterPri, filterTag, showDone],
+  )
 
-  const filtered = useMemo(() => {
-    let next = applyTaskWorkMode(tasks, workMode, taskMap)
-
-    const searchQuery = normalizeText(search)
-    if (searchQuery) {
-      next = next.filter((task) => {
-        const source = `${task.title}\n${task.desc || ''}`.toLowerCase()
-        return source.includes(searchQuery)
-      })
-    }
-
-    if (filterPri.length) {
-      next = next.filter((task) => filterPri.includes(task.priority))
-    }
-
-    if (filterTag) {
-      next = next.filter((task) => (task.tags || []).includes(filterTag))
-    }
-
-    if (!showDone) {
-      next = next.filter((task) => task.status !== 'done')
-    }
-
-    return next
-  }, [tasks, workMode, taskMap, search, filterPri, filterTag, showDone])
-
-  const editTask = tasks.find((task) => task.id === editId)
-  const dueSoonCount = useMemo(() => tasks.filter((task) => isTaskDueSoon(task)).length, [tasks])
-  const doingCount = useMemo(() => tasks.filter((task) => task.status === 'doing').length, [tasks])
+  const editTask = editId ? taskMap.get(editId) : undefined
+  const selectedIds = useMemo(() => new Set(selectedTaskIds), [selectedTaskIds])
+  const scheduleTask = useCallback((taskId: string) => {
+    requestPlanningNavigation('main', { mode: 'schedule', taskId, localStart: '' })
+    setView?.('calendar')
+  }, [setView])
 
   const selectedCount = selectedTaskIds.length
 
@@ -948,8 +857,8 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
   }, [])
 
   const applyBatchPatch = useCallback((patch: Partial<Task>) => {
-    selectedTaskIds.forEach((taskId) => updateTask(taskId, patch))
-  }, [selectedTaskIds, updateTask])
+    changeTasks(selectedIds, () => patch)
+  }, [selectedIds, changeTasks])
 
   const applyBatchStatus = useCallback((status: Task['status']) => {
     applyBatchPatch({ status })
@@ -963,24 +872,38 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
     const nextTag = batchTagInput.trim().replace(/^#/, '')
     if (!nextTag) return
 
-    selectedTaskIds.forEach((taskId) => {
-      const task = taskMap.get(taskId)
-      if (!task) return
-      const nextTags = Array.from(new Set([...(task.tags || []), nextTag]))
-      updateTask(taskId, { tags: nextTags })
-    })
+    changeTasks(selectedIds, task => ({ tags: Array.from(new Set([...(task.tags || []), nextTag])) }))
 
     setBatchTagInput('')
-  }, [batchTagInput, selectedTaskIds, taskMap, updateTask])
+  }, [batchTagInput, selectedIds, changeTasks])
 
   const batchDelete = useCallback(() => {
-    selectedTaskIds.forEach((taskId) => delTask(taskId))
+    changeTasks(selectedIds, null)
     setSelectedTaskIds([])
-  }, [delTask, selectedTaskIds])
+  }, [changeTasks, selectedIds])
 
   const openLinkedNote = useCallback((task: Task) => {
     if (task.linkedNoteId) openContext({ kind: 'note', id: task.linkedNoteId }, setView)
   }, [setView])
+
+  const renderCard = useCallback(({ task, blocked, dependencyCount, overdue }: TaskBoardRow) => (
+    <TaskCard
+      key={task.id}
+      tk={task}
+      onEdit={setEditId}
+      onSchedule={scheduleTask}
+      onDelete={delTask}
+      batchMode={batchMode}
+      selected={selectedIds.has(task.id)}
+      onToggleSelect={toggleSelectedTask}
+      reminderCount={reminderCounts.get(task.id) ?? 0}
+      linkedNoteTitle={task.linkedNoteId ? noteById.get(task.linkedNoteId)?.title : undefined}
+      isBlocked={blocked}
+      blockedByDepsCount={dependencyCount}
+      overdue={overdue}
+      onOpenLinkedNote={openLinkedNote}
+    />
+  ), [scheduleTask, delTask, batchMode, selectedIds, toggleSelectedTask, reminderCounts, noteById, openLinkedNote])
 
   const quickAdd = useCallback((kind: 'today' | 'bug' | 'focus') => {
     if (kind === 'today') addTask('Heute: Wichtigste Aufgabe', 'todo', 'Tagesfokus', 'mid')
@@ -1097,6 +1020,7 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
             return (
               <button
                 key={mode}
+                aria-pressed={active}
                 onClick={() => setWorkMode(mode)}
                 style={{
                   display:'flex',
@@ -1118,6 +1042,11 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
               </button>
             )
           })}
+          <div className="nx-task-presets" style={{ marginLeft:'auto', display:'flex', gap:6 }}>
+            <button onClick={() => quickAdd('today')} style={{ padding:'5px 9px', borderRadius:8, border:`1px solid rgba(${rgb},0.3)`, background:`rgba(${rgb},0.14)`, color:t.accent, fontSize:10, fontWeight:700, cursor:'pointer' }}>+ Heute</button>
+            <button onClick={() => quickAdd('focus')} style={{ padding:'5px 9px', borderRadius:8, border:'1px solid rgba(255,255,255,0.14)', background:'rgba(255,255,255,0.06)', color:'inherit', fontSize:10, fontWeight:700, cursor:'pointer' }}>+ Fokus</button>
+            <button onClick={() => quickAdd('bug')} style={{ padding:'5px 9px', borderRadius:8, border:'1px solid rgba(255,69,58,0.35)', background:'rgba(255,69,58,0.12)', color:'#FF453A', fontSize:10, fontWeight:700, cursor:'pointer' }}>+ Bugfix</button>
+          </div>
         </div>
 
         <AnimatePresence>
@@ -1192,30 +1121,14 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
           )}
         </AnimatePresence>
 
-        <StatsBar tasks={tasks} />
+        <StatsBar stats={stats} visible={visible} />
 
-        <div className="nx-tasks-quick-strip nx-release-strip" style={{ display:'flex', alignItems:'center', gap:7, padding:'6px 10px', borderBottom:'1px solid rgba(255,255,255,0.055)', background:'rgba(255,255,255,0.018)', flexWrap:'wrap' }}>
-          <span style={{ fontSize:10, padding:'3px 8px', borderRadius:999, background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)' }}>
-            <strong>{dueSoonCount}</strong> <span style={{ opacity:0.6 }}>Due &lt; 48h</span>
-          </span>
-          <span style={{ fontSize:10, padding:'3px 8px', borderRadius:999, background:doingCount > 5 ? 'rgba(255,69,58,0.14)' : 'rgba(255,255,255,0.06)', border:doingCount > 5 ? '1px solid rgba(255,69,58,0.35)' : '1px solid rgba(255,255,255,0.1)', color:doingCount > 5 ? '#FF453A' : 'inherit' }}>
-            <strong>{doingCount}</strong> <span style={{ opacity:0.7 }}>WIP</span>
-          </span>
-          <span style={{ fontSize:10, padding:'3px 8px', borderRadius:999, background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)' }}>
-            <strong>{filtered.length}</strong> <span style={{ opacity:0.7 }}>{TASK_WORK_MODE_META[workMode].label}</span>
-          </span>
-          <div style={{ marginLeft:'auto', display:'flex', gap:6 }}>
-            <button onClick={() => quickAdd('today')} style={{ padding:'5px 9px', borderRadius:8, border:`1px solid rgba(${rgb},0.3)`, background:`rgba(${rgb},0.14)`, color:t.accent, fontSize:10, fontWeight:700, cursor:'pointer' }}>+ Today</button>
-            <button onClick={() => quickAdd('focus')} style={{ padding:'5px 9px', borderRadius:8, border:'1px solid rgba(255,255,255,0.14)', background:'rgba(255,255,255,0.06)', color:'inherit', fontSize:10, fontWeight:700, cursor:'pointer' }}>+ Focus</button>
-            <button onClick={() => quickAdd('bug')} style={{ padding:'5px 9px', borderRadius:8, border:'1px solid rgba(255,69,58,0.35)', background:'rgba(255,69,58,0.12)', color:'#FF453A', fontSize:10, fontWeight:700, cursor:'pointer' }}>+ Bugfix</button>
-          </div>
-        </div>
 
-        <div className="nx-tasks-board" style={{ flex:1, display:'flex', gap:10, padding:10, overflow:'visible', minHeight:0 }}>
+        <div className="nx-tasks-board" data-nx-plasma-motion="interaction" style={{ flex:1, display:'flex', gap:10, padding:10, overflow:'visible', minHeight:0 }}>
           {COLS.map((column) => {
             if (!showDone && column.id === 'done') return null
 
-            const items = filtered.filter((task) => task.status === column.id)
+            const items = columns[column.id]
 
             return (
               <div key={column.id} className="nx-tasks-column" style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0, minHeight:0 }}>
@@ -1225,7 +1138,7 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
                     <span style={{ fontSize:12, fontWeight:820, letterSpacing:-0.1 }}>{column.label}</span>
                     <span style={{ fontSize:11, padding:'2px 8px', borderRadius:10, background:`${column.color}1a`, color:column.color, fontWeight:700 }}>{items.length}</span>
                   </div>
-                  <InteractiveIconButton motionId={`task-col-add-${column.id}`} intent="accent" idleOpacity={0.7} radius={6} style={{ padding: '3px 5px' }} onClick={() => setNewStatus(column.id)}>
+                  <InteractiveIconButton motionId={`task-col-add-${column.id}`} aria-label={`Aufgabe hinzufügen · ${column.label}`} title={`Aufgabe hinzufügen · ${column.label}`} intent="accent" idleOpacity={0.7} radius={6} style={{ padding: '3px 5px' }} onClick={() => setNewStatus(column.id)}>
                     <Plus size={15}/>
                   </InteractiveIconButton>
                 </Glass>
@@ -1236,28 +1149,9 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
                       <div className="nx-release-empty" style={{ height:94, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', border:'1px dashed rgba(255,255,255,0.11)', borderRadius:12, fontSize:12, opacity:0.42, gap:5, background:'rgba(255,255,255,0.018)' }}>
                         <span>Drop tasks here</span>
                       </div>
-                    ) : items.map((task) => {
-                      const reminderCount = remindersByTaskId.get(task.id)?.length || 0
-                      const linkedNote = task.linkedNoteId ? noteById.get(task.linkedNoteId) : undefined
-                      const blockedByDepsCount = getOpenDependencyCount(task, taskMap)
-                      return (
-                        <TaskCard
-                          key={task.id}
-                          tk={task}
-                          onEdit={() => setEditId(task.id)}
-                          onSchedule={() => { requestPlanningNavigation('main', { mode: 'schedule', taskId: task.id, localStart: '' }); setView?.('calendar') }}
-                          onDelete={() => delTask(task.id)}
-                          batchMode={batchMode}
-                          selected={selectedTaskIds.includes(task.id)}
-                          onToggleSelect={toggleSelectedTask}
-                          reminderCount={reminderCount}
-                          linkedNoteTitle={linkedNote?.title}
-                          isBlocked={isTaskBlocked(task, taskMap)}
-                          blockedByDepsCount={blockedByDepsCount}
-                          onOpenLinkedNote={openLinkedNote}
-                        />
-                      )
-                    })}
+                    ) : items.length <= 12 ? items.map(renderCard) : items.map((row, index) => (
+                      <TaskCardSlot key={row.task.id} row={row} initial={index < 6} renderCard={renderCard} />
+                    ))}
                   </DropCol>
                 </div>
               </div>

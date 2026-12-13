@@ -43,7 +43,7 @@ export function Row({ children }: { children: React.ReactNode }) {
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+        gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
         gap: 10,
       }}
     >
@@ -63,6 +63,12 @@ const clampFinite = (
   return Math.max(min, Math.min(max, next));
 };
 
+const optionNames: Record<string,string> = {
+  default:"Standard", floating:"Schwebend", minimal:"Minimal", rail:"Symbole", hidden:"Ausgeblendet",
+  left:"Links", right:"Rechts", top:"Oben", bottom:"Unten", comfortable:"Komfortabel", compact:"Kompakt",
+  spacious:"Luftig", dark:"Dunkel", light:"Hell", fade:"Einblenden", slide:"Gleiten", scale:"Skalieren",
+};
+
 export function Segmented({
   label,
   value,
@@ -76,19 +82,20 @@ export function Segmented({
 }) {
   const t = useTheme();
   const rgb = hexToRgb(t.accent);
-  const labelId = label
-    ? `nx-segmented-${label.replace(/\s+/g, "-").toLowerCase()}`
-    : undefined;
+  const id = React.useId();
+  const labelId = label ? id : undefined;
   const normalizedOptions = options.map((rawOption) =>
     typeof rawOption === "string"
-      ? { value: rawOption, label: rawOption }
+      ? { value: rawOption, label: optionNames[rawOption] ?? rawOption }
       : rawOption,
   );
   const selectedIndex = normalizedOptions.findIndex(
     (option) => option.value === value,
   );
   const activeIndex = selectedIndex >= 0 ? selectedIndex : 0;
+  const group = React.useRef<HTMLDivElement>(null);
   const selectByIndex = (index: number) => {
+    group.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[index]?.focus();
     const option = normalizedOptions[index];
     if (option) onChange(option.value);
   };
@@ -126,6 +133,7 @@ export function Segmented({
         </div>
       ) : null}
       <div
+        ref={group}
         role="radiogroup"
         aria-labelledby={labelId}
         onKeyDown={handleKeyDown}
@@ -183,7 +191,7 @@ export function ThemeLibraryGrid({
       className="nx-settings-theme-library"
       style={{
         display: "grid",
-        gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))",
+        gridTemplateColumns: "repeat(auto-fit,minmax(min(100%, 170px),1fr))",
         gap: 8,
       }}
     >
@@ -217,7 +225,7 @@ export function ThemeLibraryGrid({
             data-saved-theme={saved?.id}
             onClick={() => onApply(name, saved?.payload)}
             style={{
-              minHeight: 132,
+              minHeight: 118,
               borderRadius: 14,
               border: "1px solid rgba(255,255,255,0.12)",
               background: `radial-gradient(90px circle at 12% 10%, color-mix(in srgb, ${preview.accent} 42%, transparent), transparent 68%), radial-gradient(120px circle at 92% 0%, color-mix(in srgb, ${preview.accent2} 30%, transparent), transparent 70%), linear-gradient(135deg, ${preview.bg} 0%, color-mix(in srgb, ${preview.bg} 78%, ${preview.accent} 22%) 100%)`,
@@ -263,13 +271,15 @@ export function ThemeLibraryGrid({
                   }}
                 />
               </div>
-              <span style={{ fontSize: 18, lineHeight: 1 }}>{detail.emoji}</span>
+              <span style={{ fontSize: 11, color: preview.mode === "light" ? "#24314a" : "#eef2ff" }}>
+                {saved ? "Eigenes Theme" : preview.mode === "light" ? "Hell" : "Dunkel"}
+              </span>
             </div>
             <div>
               <div
                 style={{
-                  fontSize: 12.5,
-                  fontWeight: 900,
+                  fontSize: 13.5,
+                  fontWeight: 720,
                   color: preview.mode === "light" ? "#111827" : "#eef2ff",
                 }}
               >
@@ -278,33 +288,13 @@ export function ThemeLibraryGrid({
               <div
                 style={{
                   marginTop: 4,
-                  fontSize: 10.5,
+                  fontSize: 12,
                   lineHeight: 1.35,
                   color: preview.mode === "light" ? "rgba(17,24,39,0.7)" : "rgba(238,242,255,0.72)",
                 }}
               >
                 {detail.description}
               </div>
-            </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-              {[detail.mood, detail.surface].map((tag) => (
-                <span
-                  key={`${name}-${tag}`}
-                  style={{
-                    borderRadius: 999,
-                    border: preview.mode === "light" ? "1px solid rgba(15,23,42,0.12)" : "1px solid rgba(255,255,255,0.14)",
-                    background: preview.mode === "light" ? "rgba(255,255,255,0.52)" : "rgba(0,0,0,0.22)",
-                    color: preview.mode === "light" ? "rgba(17,24,39,0.72)" : "rgba(238,242,255,0.74)",
-                    fontSize: 9,
-                    fontWeight: 800,
-                    padding: "2px 6px",
-                    textTransform: "uppercase",
-                    letterSpacing: 0.35,
-                  }}
-                >
-                  {tag}
-                </span>
-              ))}
             </div>
           </button>
         );
@@ -324,7 +314,7 @@ export function FontLibrary({
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))",
+        gridTemplateColumns: "repeat(auto-fit,minmax(min(100%, 220px),1fr))",
         gap: 8,
       }}
     >
@@ -386,6 +376,7 @@ export function Toggle({
   return (
     <button
       type="button"
+      className="nx-setting-switch"
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
@@ -393,7 +384,7 @@ export function Toggle({
         width: "100%",
         textAlign: "left",
         borderRadius: "min(var(--nx-panel-radius, 12px), 14px)",
-        border: `1px solid ${checked ? t.accent : "rgba(255,255,255,0.12)"}`,
+        border: `1px solid ${checked ? `rgba(${hexToRgb(t.accent)},.36)` : "var(--nx-v6-line)"}`,
         background: checked
           ? `rgba(${hexToRgb(t.accent)},0.16)`
           : "rgba(255,255,255,0.03)",
@@ -401,10 +392,8 @@ export function Toggle({
         cursor: "pointer",
       }}
     >
-      <div style={{ fontSize: 12, fontWeight: 760 }}>{label}</div>
-      {desc ? (
-        <div style={{ fontSize: 10, opacity: 0.7, marginTop: 2 }}>{desc}</div>
-      ) : null}
+      <span>{label}{desc && <small>{desc}</small>}</span>
+      <span className="nx-setting-thumb" aria-hidden="true" />
     </button>
   );
 }
@@ -431,6 +420,18 @@ export function Slider({
   const safeMax = Number.isFinite(max) && max > safeMin ? max : safeMin + 1;
   const safeStep = Number.isFinite(step) && step > 0 ? step : 1;
   const safeValue = clampFinite(value, safeMin, safeMax, safeMin);
+  const [draft,setDraft] = React.useState<string | null>(null);
+  const cancel = React.useRef(false);
+  const commit = () => {
+    if (!cancel.current && draft?.trim()) {
+      const typed = clampFinite(draft.replace(",", "."), safeMin, safeMax, safeValue);
+      const stepped = safeMin + Math.round((typed - safeMin) / safeStep) * safeStep;
+      const next = clampFinite(Number(stepped.toFixed(8)), safeMin, safeMax, safeValue);
+      if (next !== safeValue) onChange(next);
+    }
+    cancel.current = false;
+    setDraft(null);
+  };
   const pct = ((safeValue - safeMin) / (safeMax - safeMin)) * 100;
   return (
     <div>
@@ -438,17 +439,32 @@ export function Slider({
         style={{
           display: "flex",
           justifyContent: "space-between",
-          marginBottom: 4,
+          alignItems: "center",
+          gap: 6,
+          flexWrap: "wrap",
         }}
       >
-        <div style={{ fontSize: 11, opacity: 0.76 }}>{label}</div>
-        <div style={{ fontSize: 11, fontWeight: 700, color: t.accent }}>
-          {Number.isInteger(safeValue) ? safeValue : safeValue.toFixed(2)}
+        <label className="nx-setting-number">
+          <span>{label}</span>
+          <input type="text" inputMode="decimal" aria-label={label + " als Zahl"}
+            value={draft ?? String(Number(safeValue.toFixed(8))).replace(".", ",")}
+            onFocus={event => event.currentTarget.select()}
+            onChange={event => setDraft(event.target.value)} onBlur={commit}
+            title={`${safeMin} bis ${safeMax} ${unit}`}
+            onKeyDown={event => {
+              if (event.key !== "Escape" && event.key !== "Enter") return;
+              event.preventDefault();
+              event.stopPropagation();
+              cancel.current = event.key === "Escape";
+              event.currentTarget.blur();
+            }} />
           {unit}
-        </div>
+        </label>
       </div>
       <input
         type="range"
+        aria-label={label}
+        aria-valuetext={`${safeValue}${unit}`}
         min={safeMin}
         max={safeMax}
         step={safeStep}
@@ -458,10 +474,10 @@ export function Slider({
         }
         style={{
           width: "100%",
-          height: 4,
+          height: 28,
           borderRadius: 999,
           appearance: "none",
-          background: `linear-gradient(to right, ${t.accent} ${pct}%, rgba(255,255,255,0.15) ${pct}%)`,
+          background: `linear-gradient(to right, ${t.accent} ${pct}%, var(--nx-v6-line) ${pct}%) center / 100% 5px no-repeat`,
           outline: "none",
         }}
       />

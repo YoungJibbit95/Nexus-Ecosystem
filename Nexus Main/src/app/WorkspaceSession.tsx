@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { LayoutGrid } from 'lucide-react'
 import { PersistenceNotice } from '@nexus/core/storage/PersistenceNotice'
 import { WorkspaceMutationGuard } from '@nexus/core/storage/WorkspaceMutationGuard'
@@ -76,8 +76,11 @@ export function WorkspaceSession({ entry, recovered }: { entry: WorkspaceEntry; 
       {canLeaveWithLocalCopy && <button type="button" className="nx-workspace-session-error-action"
         onClick={() => void leaveWorkspace(true)}>Mit lokalem Stand zur Auswahl</button>}
     </div>}
-    <App />
+    <WorkspaceApp />
     <WorkspaceMutationGuard />
     <PersistenceNotice />
   </WorkspaceSessionContext.Provider>
 }
+
+// Disk progress should only update session consumers.
+const WorkspaceApp = memo(App)

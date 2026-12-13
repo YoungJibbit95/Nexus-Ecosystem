@@ -1,15 +1,30 @@
 import { draftRegistry } from '@nexus/core/storage/draftRegistry'
 import { normalizeRuntimeSelection } from '@nexus/core/workspace/runtimeHandoff'
 import { validateRuntimeSnapshot } from '@nexus/core/workspace/runtimeSnapshot'
-import { createRuntimeExchange, runtimePlanning, runtimeReminderOccurrences, runtimeStateWithoutPlanning, validateRuntimeExchange } from '@nexus/core/workspace/runtimeExchange'
+import { createRuntimeExchange, validateRuntimeExchange } from '@nexus/core/workspace/runtimeExchange'
 import { planningStore } from '../store/planningStore'
 import { renewPlanningGeneration } from '@nexus/core/planning/formats'
 import { buildWorkspaceRuntimeSnapshot, type WorkspaceRuntimeSnapshot, type WorkspaceRuntimeState } from '../lib/workspaceFsRuntime'
-import { createWorkspaceBackupSnapshot } from './workspaceBackup'
+import { buildImportBackup } from './importBackup'
 import { captureWorkspaceSources, hydrateWorkspaceSources, restoreWorkspaceBackup } from './workspaceRestore'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
 import { reminderController } from '../lib/reminderService'
 import type { ReminderPortableState } from '@nexus/core/reminders/reminderDomain'
+import { useApp } from '../store/appStore'
+import { useCanvas } from '../store/canvasStore'
+import { useWorkspaces } from '../store/workspaceStore'
+import type { DiskState } from './workspaceDiskEncoding'
+
+/** Synchronous read of immutable store slices. A disk write needs only bytes,
+ * unlike a portable export that must own an independent copy of the object. */
+export function captureDiskState(occurrences: ReminderPortableState): DiskState {
+  draftRegistry.flush()
+  return {
+    ...selectState(useApp.getState(), useCanvas.getState(), useWorkspaces.getState()),
+    planning: planningStore.capturePlanning(),
+    reminderOccurrences: occurrences,
+  }
+}
 
 export function captureWorkspaceRuntime(reminderOccurrences?: ReminderPortableState): WorkspaceRuntimeSnapshot {
   draftRegistry.flush()
@@ -36,11 +51,16 @@ const selectState = (app: any, canvas: any, workspaces: any): RuntimeState => ({
 })
 export async function importWorkspaceState(incoming: RuntimeState | ((current: RuntimeState) => RuntimeState), planning?: ReturnType<typeof planningStore.capturePlanning>, reminderOccurrences?: ReminderPortableState) {
   const prepared = typeof incoming === 'function' ? incoming : buildWorkspaceRuntimeSnapshot(incoming).state
+  await importPreparedState(prepared, planning, reminderOccurrences)
+}
+
+async function importPreparedState(prepared: RuntimeState | ((current: RuntimeState) => RuntimeState), planning?: ReturnType<typeof planningStore.capturePlanning>, reminderOccurrences?: ReminderPortableState) {
   await restoreWorkspaceBackup(before => {
-    const current = buildWorkspaceRuntimeSnapshot(selectState(before.data.app, before.data.canvas, before.data.workspaces)).state
-    const state = normalizeRuntimeSelection(typeof prepared === 'function' ? prepared(current) : prepared)
+    const state = normalizeRuntimeSelection(typeof prepared === 'function'
+      ? prepared(buildWorkspaceRuntimeSnapshot(selectState(before.data.app, before.data.canvas, before.data.workspaces)).state)
+      : prepared)
     validateRuntimeSnapshot({ version: 1, app: 'Nexus Main import', exportedAt: new Date().toISOString(), state })
-    return createWorkspaceBackupSnapshot({
+    return buildImportBackup({
       ...before.data,
       planning: renewPlanningGeneration(planning ?? before.data.planning!, crypto.randomUUID()),
       reminderOccurrences,
@@ -53,5 +73,9 @@ export async function importWorkspaceState(incoming: RuntimeState | ((current: R
 }
 export async function importWorkspaceExchange(snapshot: WorkspaceRuntimeSnapshot) {
   validateRuntimeExchange(snapshot)
-  await importWorkspaceState(runtimeStateWithoutPlanning(snapshot), runtimePlanning(snapshot), runtimeReminderOccurrences(snapshot))
+  // Capture before the first await. A parsed exchange is already JSON data,
+  // so large document strings do not need another JSON encode/decode cycle.
+  if (snapshot.version === 1) return importPreparedState(structuredClone(snapshot.state))
+  const { planning, reminderOccurrences, ...state } = structuredClone(snapshot.state)
+  await importPreparedState(state, planning, reminderOccurrences)
 }

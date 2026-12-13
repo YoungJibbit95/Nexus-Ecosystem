@@ -1,0 +1,84 @@
+.nx-spotlight {
+  --bg: #0c1424; --fg: #f0f5ff; --sub: #b6c1d6;
+  --light:color-mix(in srgb,var(--tint) 48%,var(--fg));
+  --line:color-mix(in srgb,var(--fg) 13%,transparent);
+  --wash:color-mix(in srgb,var(--fg) 6%,transparent);
+  position:fixed;inset:clamp(48px,15dvh,165px) 0 auto;margin:0 auto;
+  width:min(708px,calc(100vw - 24px));max-width:none;max-height:none;overflow:visible;
+  background:none;border:0;padding:0;color:var(--fg);pointer-events:auto;
+  transform-origin:50% 20%; -webkit-app-region:no-drag;
+}
+[data-nx-color-mode=light] .nx-spotlight {--bg:#f7f9ff;--fg:#151e33;--sub:#485873;}
+.nx-spotlight::backdrop {
+  background:radial-gradient(ellipse at 50% 28%, color-mix(in srgb,var(--tint) 7%,transparent),transparent 65%),#02081963;
+  backdrop-filter:blur(7px) saturate(.91);
+  animation:nx-finder-dim var(--speed) ease-out;
+}
+@keyframes nx-finder-dim { from {opacity:0;} }
+.nx-app-shell .nx-spotlight .nx-command-panel {container:commands / inline-size;width:100%;padding:0!important;overflow:hidden!important;}
+.nx-finder {min-height:0;display:flex;flex-direction:column;max-height:min(600px,78dvh);font-size:13px;
+  background:radial-gradient(ellipse at 100% -12%,color-mix(in srgb,var(--secondary) 16%,transparent),transparent 48%),
+    radial-gradient(ellipse at 4% 0%,color-mix(in srgb,var(--tint) 12%,transparent),transparent 44%),
+    color-mix(in srgb,var(--bg) 94%,transparent);
+  color:var(--fg);border-radius:inherit;backdrop-filter:blur(22px) saturate(135%);
+}
+.nx-finder :is(header,footer,button,kbd,.nx-finder-fast,.nx-finder-meta,.nx-command-result) {display:flex;align-items:center;gap:8px;}
+.nx-finder svg {width:15px;height:15px;flex-shrink:0;}
+.nx-finder button {
+  background:transparent;font:inherit;color:inherit;border:1px solid transparent;
+  cursor:pointer;justify-content:center;padding:6px;border-radius:8px;line-height:1.35;
+  transition:background var(--speed), color var(--speed), border-color var(--speed);
+}
+.nx-finder header {gap:11px;padding:13px 18px 10px;}
+.nx-finder header > svg {width:24px;height:24px;color:var(--light);}
+.nx-finder header input {
+  flex:1;min-width:0;background:transparent!important;outline:none!important;box-shadow:none!important;border:none!important;
+  color:inherit;font:inherit;font-size:21px;letter-spacing:-.02em;padding:6px 0;caret-color:var(--light);
+}
+.nx-spotlight .nx-finder header input:focus-visible {outline:none !important;box-shadow:none !important;}
+.nx-finder header:has(input:focus-visible) {background:linear-gradient(180deg,color-mix(in srgb,var(--tint) 9%,transparent),transparent);}
+.nx-finder header:focus-within > svg {filter:drop-shadow(0 0 7px var(--tint));}
+.nx-finder header input::placeholder {color:var(--sub);opacity:.84;}
+.nx-finder header button,.nx-finder kbd,.nx-finder-fast button,.nx-finder-empty button {font:inherit;font-size:12px;padding:5px 8px;min-height:28px;border-radius:7px;background:var(--wash);border:1px solid var(--line);color:var(--sub);}
+.nx-finder .nx-finder-fast {padding:2px 18px 14px;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--line);}
+.nx-finder-fast button[aria-pressed=true] {border-color:var(--light);color:var(--light);}
+.nx-finder-meta {justify-content:space-between;font-size:12px;color:var(--sub);padding:11px 19px 6px;}
+.nx-finder-meta span:first-child {font-weight:650;}
+.nx-command-results {min-height:0;overflow:auto;padding:0 10px;overscroll-behavior:contain;scrollbar-width:thin;}
+.nx-finder .nx-command-result {gap:4px;position:relative;scroll-margin-block:4px;border-radius:11px;}
+.nx-finder .nx-finder-option {width:100%;flex:1;min-width:0;padding:7px 10px 7px 9px;border-radius:11px;gap:12px;justify-content:flex-start;text-align:left;}
+.nx-finder .nx-command-result:has([aria-selected=true]) {
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hue) 27%,transparent);
+  background:linear-gradient(108deg,color-mix(in srgb,var(--hue) 18%,transparent),color-mix(in srgb,var(--tint) 12%,transparent));
+}
+.nx-finder-icon {display:grid;place-items:center;flex:none;width:31px;height:31px;border-radius:9px;color:color-mix(in srgb,var(--hue) 65%,var(--fg));background:color-mix(in srgb,var(--hue) 17%,transparent);}
+.nx-finder-icon svg {width:17px;height:17px;}
+.nx-finder-text {font-size:14px;font-weight:555;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.nx-finder-option small,.nx-finder-option > svg {font-size:12px;color:var(--sub);}
+.nx-finder .nx-finder-pin {flex:none;margin-right:6px;min-width:30px;min-height:30px;color:var(--sub);}
+.nx-finder-pin[aria-pressed=true] {color:var(--light);}
+.nx-finder-empty {padding:24px;min-height:0;overflow:auto;display:grid;justify-items:center;gap:10px;color:var(--sub);text-align:center;}
+.nx-finder-empty > svg {width:27px;height:27px;color:var(--light);}
+.nx-finder footer {margin-top:8px;padding:10px 16px;min-height:50px;border-top:1px solid var(--line);color:var(--sub);font-size:12px;background:var(--wash);}
+.nx-finder footer span {min-width:0;flex:1;display:flex;align-items:center;gap:8px;overflow-wrap:anywhere;}
+.nx-finder footer span svg {color:color-mix(in srgb,var(--focus-ink) 60%,var(--fg));transition:color var(--speed);}
+.nx-finder footer button {color:var(--light);font-weight:610;background:color-mix(in srgb,var(--tint) 14%,transparent);padding-inline:10px;}
+@media (hover:hover) { .nx-finder button:hover {border-color:var(--line);background-color:var(--wash);} }
+.nx-finder button:active {background-color:color-mix(in srgb,var(--tint) 22%,transparent);}
+@container commands (width < 560px) {
+  .nx-finder header input {font-size:17px;}
+  .nx-finder .nx-finder-fast {gap:5px;padding:0 10px 9px;}
+  .nx-finder .nx-finder-fast button {font-size:12px;flex:1 1 27%;}
+  .nx-finder .nx-finder-option {gap:8px;padding-right:4px;}
+  .nx-finder header,.nx-finder footer {padding:9px 12px;}
+  .nx-finder kbd {display:none;}
+  .nx-finder footer span {font-size:11px;}
+}
+@media (max-height:640px) {
+  .nx-spotlight {top:5dvh;}
+  .nx-finder {max-height:90dvh;}
+}
+@media (max-height:430px) {
+  .nx-finder {overflow:auto;}
+  .nx-command-results {min-height:55px;}
+}

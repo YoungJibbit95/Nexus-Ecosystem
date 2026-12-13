@@ -5,7 +5,15 @@ export type DurabilityStatus = {
   error: string | null
   blockedNames: readonly string[]
 }
-type Entry = { name: string; bytes: string; revision: number }
+type Payload = string | (() => string)
+type Entry = { name: string; bytes: Payload; revision: number }
+
+// Only the latest immutable revision needs encoding. Keep its exact bytes across
+// pending reads, checkpoints and retries, even while a write is in flight.
+function materialize(entry: Entry): string {
+  if (typeof entry.bytes === 'function') entry.bytes = entry.bytes()
+  return entry.bytes
+}
 
 /** Revisions are acknowledged only after the backend's transaction completes. */
 export function createDurableQueue(options: {
@@ -45,7 +53,7 @@ export function createDurableQueue(options: {
         while (pending.size) {
           const entry = pending.values().next().value as Entry
           if (blocked.has(entry.name)) return false
-          await options.write(entry.name, entry.bytes)
+          await options.write(entry.name, materialize(entry))
           acknowledge(entry)
         }
         return blocked.size === 0 && rejected.size === 0
@@ -56,7 +64,7 @@ export function createDurableQueue(options: {
     return running
   }
   return {
-    enqueue(name: string, bytes: string) {
+    enqueue(name: string, bytes: Payload) {
       if (blocked.has(name)) return false
       rejected.delete(name)
       const revision = status.queuedRevision + 1
@@ -72,13 +80,16 @@ export function createDurableQueue(options: {
       clearTimer()
       for (const entry of pending.values()) {
         if (blocked.has(entry.name)) continue
-        try { write(entry.name, entry.bytes); acknowledge(entry) } catch (error) { fail(error); return false }
+        try { write(entry.name, materialize(entry)); acknowledge(entry) } catch (error) { fail(error); return false }
       }
       return blocked.size === 0 && rejected.size === 0
     },
     fail,
     reject(name: string, error: unknown) { rejected.add(name); fail(error) },
-    getPending: (name: string) => pending.get(name)?.bytes,
+    getPending(name: string) {
+      const entry = pending.get(name)
+      return entry && materialize(entry)
+    },
     getStatus: () => status,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
   }

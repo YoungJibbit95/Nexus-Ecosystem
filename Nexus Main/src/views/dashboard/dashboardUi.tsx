@@ -1,3 +1,4 @@
+import { useButtonFeedback } from "../../render/useButtonFeedback";
 import React from "react";
 import { motion } from "framer-motion";
 import { Glass } from "../../components/Glass";
@@ -11,11 +12,14 @@ export function Sparkline({
   data,
   color,
   height = 32,
+  fluid = false,
 }: {
   data: number[];
   color: string;
   height?: number;
+  fluid?: boolean;
 }) {
+  const gradientId = React.useId();
   if (!data.length) return null;
   const max = Math.max(...data, 1);
   const w = 80;
@@ -23,16 +27,16 @@ export function Sparkline({
   const toX = (i: number) => (data.length === 1 ? w / 2 : (i / maxIndex) * w);
   const pts = data.map((v, i) => `${toX(i)},${height - (v / max) * height}`).join(" ");
   return (
-    <svg width={w} height={height} viewBox={`0 0 ${w} ${height}`} style={{ overflow: "visible" }}>
+    <svg preserveAspectRatio={fluid ? "none" : undefined} width={w} height={height} viewBox={`0 0 ${w} ${height}`} style={{ overflow: "visible", maxWidth: "100%" }} role="img" aria-label={`Verlauf: ${data.join(", ")}`}>
       <defs>
-        <linearGradient id={`sg-${color.replace("#", "")}`} x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={color} stopOpacity="0.4" />
           <stop offset="100%" stopColor={color} stopOpacity="0" />
         </linearGradient>
       </defs>
       <polyline
         points={`${pts} ${w},${height} 0,${height}`}
-        fill={`url(#sg-${color.replace("#", "")})`}
+        fill={`url(#${gradientId})`}
         stroke="none"
       />
       <polyline
@@ -40,10 +44,11 @@ export function Sparkline({
         fill="none"
         stroke={color}
         strokeWidth="1.5"
+        vectorEffect="non-scaling-stroke"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      {data.length > 0 && (
+      {!fluid && data.length > 0 && (
         <circle
           cx={toX(data.length - 1)}
           cy={height - (data[data.length - 1] / max) * height}
@@ -77,9 +82,17 @@ export function StatCard({
   const rgb = hexToRgb(color);
   return (
     <motion.div
-      initial={{ opacity: 0, y: 14 }}
+      initial={false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay, duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={(event) => {
+        if (onClick && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          onClick();
+        }
+      }}
       onClick={onClick}
       style={{ cursor: onClick ? "pointer" : "default" }}
     >
@@ -111,8 +124,8 @@ export function StatCard({
         <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1 }}>
           {value}
         </div>
-        <div style={{ fontSize: 11, fontWeight: 600, opacity: 0.5, marginTop: 4 }}>{label}</div>
-        {sub ? <div style={{ fontSize: 10, opacity: 0.35, marginTop: 2 }}>{sub}</div> : null}
+        <div style={{ fontSize: 13, fontWeight: 650, opacity: 0.9, marginTop: 4 }}>{label}</div>
+        {sub ? <div style={{ fontSize: 12, opacity: 0.74, marginTop: 2 }}>{sub}</div> : null}
       </Glass>
     </motion.div>
   );
@@ -134,9 +147,7 @@ export function QuickChip({
     false;
   const rgb = hexToRgb(color);
   const chipId = React.useId();
-  const [hovered, setHovered] = React.useState(false);
-  const [focused, setFocused] = React.useState(false);
-  const [pressed, setPressed] = React.useState(false);
+  const { hovered, focused, pressed, events: interactiveEvents } = useButtonFeedback({});
   const interaction = useInteractiveSurfaceMotion({
     id: `dashboard-quick-chip-${chipId}`,
     hovered,
@@ -148,22 +159,6 @@ export function QuickChip({
     areaHint: 62,
     family: "micro",
   });
-
-  const interactiveEvents = {
-    onMouseEnter: () => setHovered(true),
-    onMouseLeave: () => {
-      setHovered(false);
-      setPressed(false);
-    },
-    onFocus: () => setFocused(true),
-    onBlur: () => {
-      setFocused(false);
-      setPressed(false);
-    },
-    onPointerDown: () => setPressed(true),
-    onPointerUp: () => setPressed(false),
-    onPointerCancel: () => setPressed(false),
-  };
 
   if (isLiquidGlass) {
     return (

@@ -70,28 +70,29 @@ export const useInteractiveSurfaceMotion = (
 
   const runtime = useSurfaceMotionRuntime(decision, { family });
 
+  // Selection and keyboard focus have persistent borders. Only animate direct interaction.
   const highlight = useMemo(
     () =>
       resolveInteractiveHighlightMotion(runtime, {
-        hovered,
-        focused,
-        selected,
+        hovered: hovered || pressed,
+        focused: false,
+        selected: false,
         pressed,
         alignRight,
       }),
-    [alignRight, focused, hovered, pressed, runtime, selected],
+    [alignRight, hovered, pressed, runtime],
   );
 
   const content = useMemo(
     () =>
       resolveInteractiveContentMotion(runtime, {
-        hovered,
-        focused,
-        selected,
+        hovered: hovered || pressed,
+        focused: false,
+        selected: false,
         pressed,
         alignRight,
       }),
-    [alignRight, focused, hovered, pressed, runtime, selected],
+    [alignRight, hovered, pressed, runtime],
   );
 
   return { decision, runtime, highlight, content };

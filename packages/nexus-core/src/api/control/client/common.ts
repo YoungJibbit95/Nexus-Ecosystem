@@ -73,12 +73,3 @@ export const getViewValidationErrorReason = (_client: any, error: unknown, failO
 }
 
 export const shouldRetryStatus = (_client: any, status: number) => status === 408 || status === 429 || status >= 500
-
-export const requeue = (client: any, batch: any[]) => {
-  if (batch.length === 0) return
-  client.queue = [...batch, ...client.queue]
-
-  if (client.queue.length > client.maxQueueSize) {
-    client.queue.splice(client.maxQueueSize)
-  }
-}

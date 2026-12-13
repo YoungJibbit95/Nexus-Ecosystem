@@ -1,12 +1,40 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createWorkspaceBackupSnapshot, parseWorkspaceBackupSnapshot, hashWorkspaceBackupText } from './workspaceBackup.ts'
+import { createWorkspaceBackupPreview, createWorkspaceBackupSnapshot, parseWorkspaceBackupSnapshot, hashWorkspaceBackupText } from './workspaceBackup.ts'
 import { emptyPlanningDocument } from '../../../packages/nexus-core/src/planning/domain.ts'
 
 const note = { id: 'note', title: 'Keep', content: 'Text ü', tags: [], dirty: false, created: '2026-01-01', updated: '2026-01-01', extension: { preserve: true } }
 const create = () => createWorkspaceBackupSnapshot({ app: { notes: [note] }, canvas: {}, workspaces: {}, workspaceFs: {}, terminal: {} })
 const stable = value => Array.isArray(value) ? `[${value.map(stable).join(',')}]` : value && typeof value === 'object' ? `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(',')}}` : JSON.stringify(value)
 const resign = snapshot => { snapshot.checksum = hashWorkspaceBackupText(stable({ ...snapshot, checksum: '', stats: { ...snapshot.stats, bytes: 0 } })); return snapshot }
+
+test('incremental checksum preserves sorted UTF-16 encoding for legacy and planning backups', () => {
+  const content = '😄\t\n\\\u0000ü\uD800'.repeat(14000)
+  const extra = { 'quote"': [null, true, 'ü', -1.25, { 10: 'a', 2: 'b' }], '': [] }
+  for (const planning of [undefined, emptyPlanningDocument('fixture')]) {
+    const snapshot = createWorkspaceBackupSnapshot({app: {notes:[{ ...note, content, extra }]},
+      canvas: {}, workspaces: {}, workspaceFs: {}, terminal: {}, planning })
+    const text = stable({ ...snapshot, checksum: '', stats: { ...snapshot.stats, bytes: 0 } })
+    assert.equal(snapshot.checksum, hashWorkspaceBackupText(text))
+    assert.equal(snapshot.stats.bytes, text.length + 8)
+    assert.equal(parseWorkspaceBackupSnapshot(snapshot).ok, true)
+  }
+})
+
+test('preview ignores key order, compares nested arrays, caps conflicts and still counts new entries', () => {
+  const notes = Array.from({length: 55}, (_, i) => ({...note, id:String(i), extension:{b: [1,2],a: true}}))
+  const sources = {app:{notes}, canvas:{}, workspaces:{}, workspaceFs:{}, terminal:{}}
+  const incoming = createWorkspaceBackupSnapshot(sources)
+  incoming.data.app.notes[0].extension = {a: true, b: [1,2]}
+  incoming.data.app.notes[1].extension.b.reverse()
+  for (const entry of incoming.data.app.notes.slice(2)) entry.content += ' changed'
+  incoming.data.app.notes.push({...note, id:'new'})
+  const preview = createWorkspaceBackupPreview(incoming, sources)
+  assert.equal(preview.conflicts.length, 40)
+  assert.equal(preview.conflicts[0].id, '1')
+  assert.equal(preview.newItems, 1)
+  assert.equal(preview.current.notes, 55)
+})
 
 test('backup JSON roundtrip preserves entity metadata and does not alias live data', () => {
   const backup = create()

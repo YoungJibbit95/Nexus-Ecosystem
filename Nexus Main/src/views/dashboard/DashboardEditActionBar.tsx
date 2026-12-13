@@ -44,9 +44,10 @@ export function DashboardEditActionBar({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 16, scale: 0.98 }}
+      className="nx-widget-edit-actions"
+      initial={contentMotion.allowEntry ? { opacity: 0, y: 6 } : false}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 12, scale: 0.98 }}
+      exit={{ opacity: 0 }}
       transition={
         contentMotion.allowHover
           ? {
@@ -64,9 +65,12 @@ export function DashboardEditActionBar({
             }
       }
       style={{
-        position: "fixed",
-        right: 22,
-        bottom: 18,
+        position: "relative",
+        width: "fit-content",
+        maxWidth: "100%",
+        flexWrap: "wrap",
+        margin: "4px auto 8px",
+        color: "var(--nx-v6-text)",
         zIndex: 130,
         display: "flex",
         alignItems: "center",
@@ -74,7 +78,7 @@ export function DashboardEditActionBar({
         padding: "8px 10px",
         borderRadius: 14,
         border: "1px solid rgba(255,255,255,0.14)",
-        background: "rgba(17,20,31,0.86)",
+        background: "var(--nx-v6-surface-strong)",
         backdropFilter: "blur(12px)",
         boxShadow: "0 16px 34px rgba(0,0,0,0.3)",
       }}
@@ -93,7 +97,7 @@ export function DashboardEditActionBar({
         }}
         disabled={layoutHistoryCount === 0 || layoutLocked}
       >
-        Undo
+        Zurück
       </DashboardActionButton>
       <DashboardActionButton
         onClick={redoLayoutChange}
@@ -109,7 +113,7 @@ export function DashboardEditActionBar({
         }}
         disabled={layoutFutureCount === 0 || layoutLocked}
       >
-        Redo
+        Wiederholen
       </DashboardActionButton>
       <div style={{ position: "relative" }}>
         <DashboardActionButton
@@ -186,7 +190,7 @@ export function DashboardEditActionBar({
           padding: "5px 9px",
         }}
       >
-        {layoutLocked ? "Locked" : "Lock"}
+        {layoutLocked ? "Entsperren" : "Sperren"}
       </DashboardActionButton>
       <DashboardActionButton
         onClick={resetLayout}

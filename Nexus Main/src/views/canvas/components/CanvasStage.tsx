@@ -1,4 +1,7 @@
 import React from "react";
+import type { CanvasLayoutGuides } from "../canvasAutoLayout";
+import { canvasDetail, type CanvasDetail } from "../canvasZoom";
+import type { MotionRuntime } from "../../../lib/motionEngine";
 import { Link } from "lucide-react";
 import type { CanvasConnection, CanvasNode } from "../../../store/canvasStore";
 import { ConnectionLine } from "./ConnectionLine";
@@ -15,6 +18,26 @@ const stabilizeZoom = (zoom: number) =>
   ZOOM_PRECISION;
 const stabilizePixel = (value: number) =>
   Math.round(value * PIXEL_PRECISION) / PIXEL_PRECISION;
+
+// Changing the inverse content scale runs container queries and wraps text
+// in every card. Let the camera handle small intermediate steps on large
+// boards. Reflow on a detail change, large jump, or at the exact final zoom.
+function useCardMagnification(zoom: number, detail: CanvasDetail, batch: boolean) {
+  const scale = 1 / Math.min(1, zoom);
+  const [layout, setLayout] = React.useState({ scale, detail });
+  const immediate = !batch || detail !== layout.detail ||
+    Math.max(scale / layout.scale, layout.scale / scale) > 1.25;
+  React.useLayoutEffect(() => {
+    if (!batch || (layout.scale === scale && layout.detail === detail)) return;
+    if (immediate) {
+      setLayout({ scale, detail });
+      return;
+    }
+    const timer = window.setTimeout(() => setLayout({ scale, detail }), 120);
+    return () => window.clearTimeout(timer);
+  }, [scale, detail, immediate, layout, batch]);
+  return immediate ? scale : layout.scale;
+}
 
 export function CanvasStage({
   canvasRef,
@@ -39,7 +62,8 @@ export function CanvasStage({
   deleteConnection,
   visibleNodes,
   selectedNodeId,
-  setSelectedNodeId,
+  onEditNode,
+  motion,
   handleStartConnect,
   handleEndConnect,
   onHubQuickAction,
@@ -59,16 +83,17 @@ export function CanvasStage({
   gridMode: "dots" | "lines" | "none";
   viewport: { panX: number; panY: number; zoom: number };
   onCanvasMouseDown: (event: React.MouseEvent<HTMLDivElement>) => void;
-  onCanvasWheel: (event: React.WheelEvent<HTMLDivElement>) => void;
+  onCanvasWheel: (event: WheelEvent) => void;
   setQuickAddPos: (next: { x: number; y: number } | null) => void;
-  layoutGuides: any;
+  layoutGuides: CanvasLayoutGuides;
   reduceConnectionEffects: boolean;
   visibleConnections: CanvasConnection[];
   visibleNodeById: globalThis.Map<string, CanvasNode>;
   deleteConnection: (id: string) => void;
   visibleNodes: CanvasNode[];
   selectedNodeId: string | null;
-  setSelectedNodeId: (next: string | null) => void;
+  onEditNode: (id: string) => void;
+  motion: MotionRuntime;
   handleStartConnect: (id: string) => void;
   handleEndConnect: (id: string) => void;
   onHubQuickAction: (
@@ -79,6 +104,18 @@ export function CanvasStage({
   reduceNodeEffects: boolean;
 }) {
   const stableZoom = stabilizeZoom(viewport.zoom);
+  const lastDetail = React.useRef<CanvasDetail>(undefined);
+  const detail = canvasDetail(stableZoom, lastDetail.current);
+  const magnification = useCardMagnification(stableZoom, detail, reduceNodeEffects && !motion.reduced);
+  React.useLayoutEffect(() => { lastDetail.current = detail; }, [detail]);
+
+  // React wheel handlers are passive. Own the gesture here to prevent
+  // Ctrl+wheel from also zooming the entire Electron window.
+  React.useEffect(() => {
+    const element = canvasRef.current;
+    element?.addEventListener("wheel", onCanvasWheel, { passive: false });
+    return () => element?.removeEventListener("wheel", onCanvasWheel);
+  }, [canvasRef, onCanvasWheel]);
   const stablePanX = stabilizePixel(viewport.panX);
   const stablePanY = stabilizePixel(viewport.panY);
   const stableGridSize = Math.max(
@@ -102,6 +139,37 @@ export function CanvasStage({
         ? `linear-gradient(${gridColor} 1px, transparent 1px), linear-gradient(90deg, ${gridColor} 1px, transparent 1px)`
         : "none";
   const sceneTransform = `translate(${stablePanX}px, ${stablePanY}px) scale(${stableZoom})`;
+  // In the overview the SVG owns stroke widths, so paths stay memoized.
+  const edgeZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, viewport.zoom || 1));
+  const detailZoom = detail === "detail" || !reduceConnectionEffects ? edgeZoom : undefined;
+  const edges = React.useMemo(() => visibleConnections.map(conn => (
+    <ConnectionLine
+      key={conn.id}
+      conn={conn}
+      fromNode={visibleNodeById.get(conn.fromId)!}
+      toNode={visibleNodeById.get(conn.toId)!}
+      zoom={detailZoom}
+      interactive={detail === "detail"}
+      onDelete={deleteConnection}
+      reduceEffects={reduceConnectionEffects}
+    />
+  )), [visibleConnections, visibleNodeById, detailZoom, detail, deleteConnection, reduceConnectionEffects]);
+  const cards = React.useMemo(() => visibleNodes.map(node => (
+    <NodeWidget
+      key={node.id}
+      node={node}
+      isSelected={selectedNodeId === node.id}
+      detail={detail}
+      onEdit={onEditNode}
+      onStartConnect={handleStartConnect}
+      onEndConnect={handleEndConnect}
+      connectingFrom={connectingFrom}
+      onHubQuickAction={onHubQuickAction}
+      snapToGrid={snapToGrid}
+      reduceEffects={reduceNodeEffects}
+    />
+  )), [visibleNodes, selectedNodeId, detail, onEditNode, handleStartConnect,
+    handleEndConnect, connectingFrom, onHubQuickAction, snapToGrid, reduceNodeEffects]);
 
   return (
     <div
@@ -132,7 +200,7 @@ export function CanvasStage({
           }}
         >
           <Link size={14} style={{ color: accent }} />
-          Klicke auf einen anderen Node zum Verbinden
+          Zielkarte auswählen
           <button
             type="button"
             onClick={() => setConnectingFrom(null)}
@@ -168,37 +236,7 @@ export function CanvasStage({
             pointerEvents: "none",
           }}
         >
-          Canvas pan active
-        </div>
-      )}
-
-      {!connectingFrom && (
-        <div
-          className="nx-canvas-hint-pill"
-          style={{
-            position: "absolute",
-            left: 14,
-            bottom: 14,
-            zIndex: 190,
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "6px 10px",
-            borderRadius: 999,
-            background: mode === "dark" ? "rgba(6,10,24,0.52)" : "rgba(255,255,255,0.68)",
-            border: "1px solid rgba(255,255,255,0.12)",
-            backdropFilter: "blur(14px)",
-            fontSize: 10,
-            fontWeight: 700,
-            opacity: 0.72,
-            pointerEvents: "none",
-          }}
-        >
-          Canvas ready
-          <span style={{ opacity: 0.42 }}>/</span>
-          Add nodes
-          <span style={{ opacity: 0.42 }}>/</span>
-          Link ideas
+          Canvas verschieben
         </div>
       )}
 
@@ -212,7 +250,6 @@ export function CanvasStage({
           contain: "layout paint",
         }}
         onMouseDown={onCanvasMouseDown}
-        onWheel={onCanvasWheel}
         onDoubleClick={(event) => {
           const target = event.target as HTMLElement;
           const isInsideNode = Boolean(target.closest(".nx-canvas-node"));
@@ -230,21 +267,20 @@ export function CanvasStage({
           });
         }}
       >
+        {/* Only the grid needs a temporary layer while panning. A permanent
+            promotion of the scene splits sparse cards and paths into layers
+            even when the camera is stationary. */}
         <div
           aria-hidden="true"
           data-canvas-layer="background-grid"
           style={{
             position: "absolute",
-            inset: 0,
+            inset: -stableGridSize,
             pointerEvents: "none",
             backgroundImage: gridBackgroundImage,
-            backgroundPosition: `${stablePanX}px ${stablePanY}px`,
+            transform: `translate(${stablePanX % stableGridSize}px, ${stablePanY % stableGridSize}px)`,
             backgroundSize: `${stableGridSize}px ${stableGridSize}px`,
-            transition:
-              panning || wheelPanning
-                ? "none"
-                : "background-position 0.08s ease-out, background-size 0.12s ease-out",
-            willChange: panning || wheelPanning ? "background-position" : "auto",
+            willChange: gridMode !== "none" && (panning || wheelPanning) ? "transform" : "auto",
           }}
         />
         <div
@@ -258,12 +294,12 @@ export function CanvasStage({
             right: 0,
             bottom: 0,
             transform: sceneTransform,
+            ["--node-duration" as string]: motion.reduced ? "0ms" : `${motion.regularMs}ms`,
+            ["--node-ease" as string]: motion.settleEase,
             transformOrigin: "0 0",
-            willChange: "transform",
-            backfaceVisibility: "hidden",
           }}
         >
-          {layoutGuides?.type === "board" && !reduceConnectionEffects && (
+          {layoutGuides?.type === "board" && detail !== "title" && (
             <div
               style={{
                 position: "absolute",
@@ -273,7 +309,7 @@ export function CanvasStage({
               }}
               data-canvas-layer="guides"
             >
-              {layoutGuides.lanes.map((lane: any) => (
+              {layoutGuides.lanes.map((lane) => (
                 <div
                   key={lane.id}
                   style={{
@@ -322,69 +358,17 @@ export function CanvasStage({
             </div>
           )}
 
-          {layoutGuides?.type === "timeline" && !reduceConnectionEffects && (
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                pointerEvents: "none",
-                zIndex: 0,
-              }}
-              data-canvas-layer="guides"
-            >
-              <div
-                style={{
-                  position: "absolute",
-                  left: layoutGuides.points[0]?.x ?? 0,
-                  top: layoutGuides.axisY,
-                  width: Math.max(0, layoutGuides.points.length - 1) * 320 + 120,
-                  height: 2,
-                  borderRadius: 999,
+          {layoutGuides?.type === "timeline" && detail !== "title" && (
+            <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 0 }} data-canvas-layer="guides">
+              {layoutGuides.rows.map(row => (
+                <div key={row.y} style={{
+                  position: "absolute", top: row.y, left: row.start, width: row.end - row.start, height: 2,
                   background: `linear-gradient(90deg, ${accent}, ${accent2})`,
-                  opacity: 0.5,
-                }}
-              />
-              {layoutGuides.points.map((point: any) => (
-                <div
-                  key={point.id}
-                  style={{
-                    position: "absolute",
-                    left: point.x - 8,
-                    top: point.y - 6,
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    gap: 6,
-                    width: 220,
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 14,
-                      height: 14,
-                      borderRadius: "50%",
-                      background: `linear-gradient(135deg, ${accent}, ${accent2})`,
-                      border: "1px solid rgba(255,255,255,0.48)",
-                      boxShadow: `0 0 14px rgba(${rgb},0.45)`,
-                    }}
-                  />
-                  <div
-                    style={{
-                      padding: "3px 8px",
-                      borderRadius: 999,
-                      fontSize: 10,
-                      fontWeight: 700,
-                      maxWidth: 220,
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      background: "rgba(0,0,0,0.35)",
-                      border: "1px solid rgba(255,255,255,0.2)",
-                    }}
-                    title={point.label}
-                  >
-                    {point.label}
-                  </div>
+                }}>
+                  {row.points.map((x, i) => <i key={i} style={{
+                    position: "absolute", left: x - row.start - 6, top: -5, width: 12, height: 12,
+                    borderRadius: "50%", background: accent, boxShadow: `0 0 12px rgba(${rgb},.45)`,
+                  }} />)}
                 </div>
               ))}
             </div>
@@ -395,52 +379,33 @@ export function CanvasStage({
               data-canvas-layer="edges"
               shapeRendering="geometricPrecision"
               style={{
+                ["--edge-hit" as string]: reduceConnectionEffects && detail === "detail" ? 14 / edgeZoom : undefined,
+                ["--edge-line" as string]: reduceConnectionEffects ? (edgeZoom < 0.7 ? 1.25 : 1.45) / edgeZoom : undefined,
                 position: "absolute",
                 left: 0,
                 top: 0,
                 width: "100%",
                 height: "100%",
                 overflow: "visible",
-                pointerEvents: reduceConnectionEffects ? "none" : "auto",
+                pointerEvents: detail === "detail" ? "auto" : "none",
                 zIndex: 1,
               }}
             >
-              {visibleConnections.map((conn) => (
-                <ConnectionLine
-                  key={conn.id}
-                  conn={conn}
-                  nodeById={visibleNodeById}
-                  zoom={viewport.zoom}
-                  onDelete={deleteConnection}
-                  reduceEffects={reduceConnectionEffects}
-                />
-              ))}
+              {edges}
             </svg>
           )}
 
           <div
             data-canvas-layer="nodes"
             style={{
+              ["--node-magnify" as string]: magnification,
               position: "absolute",
               inset: 0,
               zIndex: 2,
               pointerEvents: "none",
             }}
           >
-            {visibleNodes.map((node) => (
-              <NodeWidget
-                key={node.id}
-                node={node}
-                isSelected={selectedNodeId === node.id}
-                onSelect={setSelectedNodeId}
-                onStartConnect={handleStartConnect}
-                onEndConnect={handleEndConnect}
-                connectingFrom={connectingFrom}
-                onHubQuickAction={onHubQuickAction}
-                snapToGrid={snapToGrid}
-                reduceEffects={reduceNodeEffects}
-              />
-            ))}
+            {cards}
           </div>
         </div>
       </div>

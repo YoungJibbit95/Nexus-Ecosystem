@@ -1,0 +1,73 @@
+export const STANDARD_MARKDOWN = [
+  { title: "Überschriften", syntax: "# H1\n## H2\n### H3", use: "Dokumente in klare, scanbare Abschnitte gliedern." },
+  { title: "Betonung", syntax: "**fett**  *kursiv*  ~~durchgestrichen~~  `inline code`", use: "Begriffe betonen, Änderungen markieren und kurze technische Werte zeigen." },
+  { title: "Listen", syntax: "- Punkt\n  - Unterpunkt\n1. Erster Schritt\n2. Zweiter Schritt", use: "Sammlungen und geordnete Abläufe dokumentieren." },
+  { title: "Aufgabenliste", syntax: "- [ ] Offen\n- [x] Erledigt", use: "Einfache Checklisten im Dokument. Für verknüpfte Aufgaben gibt es nexus-task." },
+  { title: "Links & Bilder", syntax: "[Nexus](https://nexusproject.dev)\n![Alt-Text](https://example.test/bild.png)", use: "Quellen und externe Bilder referenzieren. Externe URLs können Netzwerkzugriffe auslösen." },
+  { title: "Wikilinks", syntax: "[[Projekt Alpha]]", use: "Verlinke eine andere Notiz mit ihrem Titel in doppelten eckigen Klammern." },
+  { title: "Zitat", syntax: "> Eine Entscheidung mit Quelle oder Kontext.", use: "Zitate und herausgehobenen Kontext kennzeichnen." },
+  { title: "Codeblock", syntax: "```ts\nexport const ready = true;\n```", use: "Mehrzeiligen Code mit Sprachkennzeichnung anzeigen und kopieren." },
+  { title: "Tabelle (GFM)", syntax: "| Bereich | Status |\n| --- | --- |\n| API | bereit |", use: "Kleine Vergleiche und Statusübersichten. Große Datensätze gehören nicht in Markdown-Tabellen." },
+  { title: "Trennlinie", syntax: "---", use: "Lange Dokumente visuell unterteilen." },
+];
+
+export const MAGIC_USE_CASES: Record<string, string> = {
+  "nexus-list": "Kompakte Label/Detail-Übersichten.",
+  "nexus-checklist": "Visueller Fortschritt für eine lokale Dokument-Checkliste.",
+  "nexus-alert": "Kurze Info-, Erfolgs-, Warn- oder Fehlermeldung.",
+  "nexus-progress": "Mehrere Prozentwerte vergleichbar darstellen.",
+  "nexus-timeline": "Termine, Releases oder Ereignisse chronologisch zeigen.",
+  "nexus-grid": "Kurze Inhalte in einem responsiven Raster anordnen.",
+  "nexus-card": "Externe Bild-URL mit Titel und Beschreibung präsentieren.",
+  "nexus-metrics": "KPI, Wert und Delta als kompakte Kennzahlen zeigen.",
+  "nexus-steps": "Einen Prozess mit benannten Schritten erklären.",
+  "nexus-quadrant": "Bis zu vier Prioritäts- oder Mapping-Felder vergleichen.",
+  "nexus-kanban": "Zeigt den Stand direkt im Dokument. Diese Karten werden unabhängig vom Aufgabenboard gepflegt.",
+  "nexus-callout": "Einen Hinweis mit Typ, Titel und Text hervorheben.",
+  "nexus-details": "Langen Zusatzkontext aufklappbar halten, ohne rohes HTML.",
+  "nexus-daily-brief": "Callout, Checkliste und Blockerliste als Tagesbriefing kombinieren.",
+  "nexus-decision-log": "Entscheidungen plus Review-Timeline dokumentieren.",
+  badge: "Ein kleines Inline-Abzeichen im Fließtext erzeugen.",
+  "nexus-task": "Entwirf eine Aufgabe in der Notiz. Übernimm sie über den Block ins Board.",
+  "nexus-reminder": "Bereite eine Erinnerung vor und verknüpfe sie über den Block in der Notiz.",
+};
+
+// Keep the catalogue IDs as search aliases. Copy only editable note content.
+type NoteExample = {title: string; detail: string; code: string};
+const note = (title: string, detail: string, body: string): NoteExample =>
+  ({title, detail, code: `# ${title}\n\n${body}`});
+
+export const TEMPLATE_NOTES: Record<string, NoteExample | undefined> = {
+  "notes-daily-focus": note("Tagesplan", "Halte deine Priorität und ein realistisches Zeitfenster fest.",
+    "## Heute wichtig\n- [ ] Angebot fertigstellen\n- [ ] Rückmeldung einholen\n\n## Zeit dafür\n09:00 – 09:45 · Entwurf schreiben\n\n## Für morgen\n- Offene Fragen sammeln"),
+  "notes-meeting-brief": note("Besprechungsprotokoll", "Notiere eine Entscheidung und wer sich darum kümmert.",
+    "**Thema** · Neue Startseite\n**Dabei** · Alex und Kim\n\n## Entscheidung\nWir testen zwei Varianten.\n\n## Nächste Schritte\n- [ ] Alex entwirft beide Varianten bis Mittwoch\n- [ ] Kim organisiert den Test"),
+  "notes-project-brief": note("Projektsteckbrief", "Grenze Ziel, Umfang und Erfolgskriterien ein.",
+    "## Ziel\nGäste finden den Veranstaltungsort ohne Rückfrage.\n\n## Umfang\n- Anreise per Bahn und zu Fuß\n- Barrierefreier Zugang\n\n## Fertig, wenn …\n- [ ] Zwei Gäste haben die Wegbeschreibung getestet"),
+  "notes-release-notes": note("Versionshinweise", "Beschreibe Änderungen aus der Sicht deiner Nutzer.",
+    "## Version 1.2\n\n### Neu\n- Suche nach Stichworten\n\n### Behoben\n- Lange Titel bleiben im Fenster sichtbar\n\n### Bekannte Einschränkungen\n- Der Export enthält nur Text"),
+  "tasks-sprint-board": note("Sprintboard", "Ordne die Karten im Dokument nach ihrem aktuellen Stand.",
+    "**Ziel** · Anmeldung vereinfachen\n\n```nexus-kanban\nOffen | Hinweise überarbeiten\nIn Arbeit | Formular testen\nFertig | Rückmeldungen auswerten\n```"),
+  "tasks-bugfix-triage": note("Fehlerbericht", "Mach einen Fehler für andere nachvollziehbar.",
+    "**Umgebung** · Windows, kleines Fenster\n\n## Schritte\n1. Suche öffnen\n2. Fenster verkleinern\n\n**Erwartet** · Alle Aktionen bleiben erreichbar.\n\n**Beobachtet** · Speichern wird abgeschnitten.\n\n- [ ] Korrektur bei kleiner und großer Breite prüfen"),
+  "tasks-launch-checklist": note("Checkliste zur Veröffentlichung", "Prüfe die letzten Schritte vor und nach dem Start.",
+    "## Vor dem Start\n- [ ] Freigabe einholen\n- [ ] Sicherung prüfen\n- [ ] Verantwortliche benennen\n\n## Danach\n- [ ] Anmeldung und Suche testen\n- [ ] Rückmeldungen sammeln"),
+  "canvas-project-hub": note("Projektübersicht", "Nutze einen Zeitstrahl als Ausgangspunkt für deine Projektkarte.",
+    "## Ausstellung\n**Kontakt** · Projektteam\n\n```nexus-timeline\nMai | Raum reservieren\nJuni | Exponate auswählen\nJuli | Ausstellung eröffnen\n```"),
+  "canvas-risk-matrix": note("Risikomatrix", "Ordne Risiken nach Eintrittswahrscheinlichkeit und Auswirkung.",
+    "```nexus-quadrant\nHäufig · großer Schaden | Lieferverzug\nSelten · großer Schaden | Ausfall des Veranstaltungsorts\nHäufig · kleiner Schaden | Verspätete Zusagen\nSelten · kleiner Schaden | Fehldruck einzelner Karten\n```\n\n- [ ] Ersatzlieferanten anfragen"),
+  "canvas-decision-flow": note("Entscheidungshilfe", "Vergleiche Optionen und halte den Grund für deine Wahl fest.",
+    "## Wie reisen wir an?\n\n| Option | Vorteil | Nachteil |\n| --- | --- | --- |\n| Bahn | Schnell | Umstieg |\n| Bus | Direkt | Längere Fahrt |\n\n**Entscheidung** · Bahn mit Zeitpuffer\n\n- [ ] Anschluss prüfen"),
+  "code-fetch-smoke": note("API-Antwort prüfen", "Dokumentiere einen kurzen Test einer eigenen Schnittstelle. Der Code bleibt Text.",
+    "```js\nasync function pruefen(url) {\n  const antwort = await fetch(url)\n  if (!antwort.ok) throw new Error(String(antwort.status))\n  return antwort.json()\n}\n```\n\n- [ ] Status und Format der Antwort prüfen"),
+  "code-ui-component-scratch": note("Komponentenentwurf", "Halte Markup und Testfälle zusammen fest.",
+    "```html\n<button type=\"button\">Plan speichern</button>\n```\n\n- [ ] Mit Tab erreichbar\n- [ ] Fokus sichtbar\n- [ ] Erfolg und Fehler verständlich"),
+  "code-release-script-checklist": note("Prüfliste für ein Release-Skript", "Dokumentiere Voraussetzungen, Ergebnis und Rückweg.",
+    "**Version** · 1.2\n**Ziel** · Testumgebung\n\n- [ ] Ziel und Version abgleichen\n- [ ] Probelauf prüfen\n- [ ] Rückweg testen\n\n## Ergebnis\nZeitpunkt und Link zum Protokoll ergänzen"),
+  "flux-morning-triage": note("Morgenüberblick", "Sortiere Hinweise aus Flux nach Dringlichkeit.",
+    "## Heute fällig\n- [ ] Druckdaten freigeben\n\n## Blockiert\n- Fotos fehlen · bei Kim nachfragen\n\n## Später\n- Archiv sortieren"),
+  "flux-release-ops": note("Freigabestatus", "Halte Abhängigkeiten und Zuständigkeiten vor dem Start fest.",
+    "| Bereich | Stand | Kontakt |\n| --- | --- | --- |\n| Tests | Offen | Kim |\n| Texte | Fertig | Alex |\n\n## Nächste Entscheidung\nFreigabe nach dem letzten Test"),
+  "flux-bottleneck-hunt": note("Engpässe finden", "Arbeite vom blockierten Schritt bis zur offenen Frage zurück.",
+    "**Blockiert** · Einladung verschicken\n\n**Fehlt** · Bestätigung des Veranstaltungsorts\n\n**Davon abhängig** · Druck und Versand\n\n- [ ] Raum bis Mittwoch bestätigen lassen"),
+};

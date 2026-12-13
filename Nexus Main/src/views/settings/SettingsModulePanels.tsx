@@ -1,6 +1,6 @@
 import React from "react";
 import { applyMotionProfile } from "../../lib/motionEngine";
-import { buildBackground, buildPanelSurfaceTokens } from "../../lib/visualUtils";
+import { buildBackgroundLayers, buildPanelSurfaceTokens } from "../../lib/visualUtils";
 import type { BgMode, PanelBgMode, Theme } from "../../store/themeStore";
 import { applyThemeTransferPayload } from "./themeTransfer";
 import { MODULES, MOTION_PROFILES, EXPERIENCE_PRESETS } from "./settingsConstants";
@@ -25,14 +25,14 @@ const PANEL_TEXTURE_PRESETS: { value: PanelBgMode; label: string; desc: string }
   { value: "solid", label: "Ruhig", desc: "maximale Lesbarkeit" },
   { value: "gradient", label: "Farbiger Look", desc: "mehr Markenfarbe" },
   { value: "mist", label: "Weich", desc: "sanfter Glow ohne Unruhe" },
-  { value: "hologram", label: "Schimmer", desc: "auffaellig, aber kontrolliert" },
+  { value: "hologram", label: "Schimmer", desc: "auffällig, aber kontrolliert" },
   { value: "linen", label: "Papier", desc: "feine, ruhige Struktur" },
   { value: "dots", label: "Punkte", desc: "leichte Orientierung" },
-  { value: "grid", label: "Raster", desc: "geordnet und praezise" },
+  { value: "grid", label: "Raster", desc: "geordnet und präzise" },
   { value: "stripes", label: "Linien", desc: "subtile Bewegung im Look" },
   { value: "carbon", label: "Dunkle Struktur", desc: "kontrastreich und dicht" },
-  { value: "circuit", label: "Tech Pattern", desc: "fuer technische Arbeitsbereiche" },
-  { value: "noise", label: "Sanfte Koernung", desc: "sehr dezente Textur" },
+  { value: "circuit", label: "Tech Pattern", desc: "für technische Arbeitsbereiche" },
+  { value: "noise", label: "Sanfte Körnung", desc: "sehr dezente Textur" },
 ];
 
 const CORE_THEME_PRESETS = [
@@ -100,7 +100,7 @@ export function SettingsModulePanels({
   const panelModeHelp: Record<RendererMode, { label: string; desc: string }> = {
     blur: {
       label: "Soft Blur",
-      desc: "Empfohlen fuer Alltag: stabil, klar und schnell.",
+      desc: "Empfohlen für Alltag: stabil, klar und schnell.",
     },
     "fake-glass": {
       label: "Leichtes Glas",
@@ -108,12 +108,12 @@ export function SettingsModulePanels({
     },
     "glass-shader": {
       label: "Showcase Glas",
-      desc: "Mehr Tiefe fuer starke Rechner und Praesentationen.",
+      desc: "Mehr Tiefe für starke Rechner und Präsentationen.",
     },
   };
   const activePanelHelp = panelModeHelp[panelRenderer];
   const liveBackgroundPreview = React.useMemo(
-    () => buildBackground(t.background, t.bg, t.mode),
+    () => buildBackgroundLayers(t.background, t.bg, t.mode),
     [t.background, t.bg, t.mode],
   );
   const livePanelPreview = React.useMemo(
@@ -158,11 +158,11 @@ export function SettingsModulePanels({
     }
     if (panelBlur > 28 || sidebarBlur > 28) {
       score -= 12;
-      issues.push("Blur ist fuer Alltag und Mobile recht schwer");
+      issues.push("Blur ist für Alltag und Mobile recht schwer");
     }
     if (tintOpacity > 0.08) {
       score -= 10;
-      issues.push("Panel Tint ueberdeckt Background-Farben");
+      issues.push("Panel Tint überdeckt Background-Farben");
     }
     if (meshIntensity > 0.72 && backgroundVisibility > 0.82) {
       score -= 8;
@@ -170,7 +170,7 @@ export function SettingsModulePanels({
     }
     if ((texture === "carbon" || texture === "circuit") && t.mode === "dark") {
       score -= 5;
-      issues.push("Texture ist visuell dicht fuer lange Sessions");
+      issues.push("Texture ist visuell dicht für lange Sessions");
     }
 
     const value = Math.max(0, Math.min(100, Math.round(score)));
@@ -185,7 +185,7 @@ export function SettingsModulePanels({
           ? {
               label: "Tune",
               color: "#ffcc00",
-              text: "Der Look ist nutzbar, aber ein Auto-Tune wuerde ihn ruhiger machen.",
+              text: "Der Look ist nutzbar, aber ein Auto-Tune würde ihn ruhiger machen.",
             }
           : {
               label: "Fix",
@@ -260,10 +260,10 @@ export function SettingsModulePanels({
     const value = Math.max(0, Math.min(100, Math.round(score)));
     const level =
       value >= 78
-        ? { label: "Sehr gut", color: "#30d158", text: "Alltagstauglich auch auf mittleren Geraeten." }
+        ? { label: "Sehr gut", color: "#30d158", text: "Alltagstauglich auch auf mittleren Geräten." }
         : value >= 58
-          ? { label: "Okay", color: "#ffcc00", text: "Sieht gut aus, kann auf schwacher Hardware spuerbar werden." }
-          : { label: "Schwer", color: "#ff453a", text: "Fuer Release-Smokes lieber Blur, Shader und Animationen reduzieren." };
+          ? { label: "Okay", color: "#ffcc00", text: "Sieht gut aus, kann auf schwacher Hardware spürbar werden." }
+          : { label: "Schwer", color: "#ff453a", text: "Für Release-Smokes lieber Blur, Shader und Animationen reduzieren." };
     return {
       value,
       ...level,
@@ -440,7 +440,7 @@ export function SettingsModulePanels({
       panelBlur: Math.max(18, t.blur.panelBlur),
       sidebarBlur: Math.max(16, t.blur.sidebarBlur),
     });
-    toast("Background Sichtbarkeit erhoeht");
+    toast("Background Sichtbarkeit erhöht");
   }, [t, toast]);
 
   const applyReadabilityBoost = React.useCallback(() => {
@@ -468,8 +468,8 @@ export function SettingsModulePanels({
             {module === "appearance" ? (
               <>
                 <ModuleCard
-                  title="Schnell starten"
-                  desc="Eine sichere Richtung waehlen, danach nur noch Details anpassen"
+                  title="Darstellungsprofile"
+                  desc="Ein Klick passt Farben, Glas und Bewegung gemeinsam an."
                 >
                   <div
                     style={{
@@ -499,7 +499,7 @@ export function SettingsModulePanels({
                           {preset.title}
                         </div>
                         <div
-                          style={{ fontSize: 11, opacity: 0.62, marginTop: 2 }}
+                          style={{ fontSize: 12, opacity: 0.8, marginTop: 4 }}
                         >
                           {preset.desc}
                         </div>
@@ -510,7 +510,7 @@ export function SettingsModulePanels({
 
                 <ModuleCard
                   title="Theme-Auswahl"
-                  desc="Nexus-Presets und deine gespeicherten Themes"
+                  desc="Wähle ein Farbschema oder lade ein selbst gespeichertes Theme."
                 >
                   <ThemeLibraryGrid
                     presetNames={showAdvancedSettings ? undefined : CORE_THEME_PRESETS}
@@ -522,7 +522,7 @@ export function SettingsModulePanels({
                   />
                 </ModuleCard>
 
-                <ModuleCard title="Farben und Hell/Dunkel">
+                <ModuleCard title="Akzentfarben und Helligkeit">
                   <Row>
                     <div>
                       <div
@@ -599,7 +599,7 @@ export function SettingsModulePanels({
 
                 <ModuleCard
                   title="Schrift"
-                  desc="Globale Schrift und Grundlesbarkeit der Oberflaeche"
+                  desc="Globale Schrift und Grundlesbarkeit der Oberfläche"
                 >
                   <FontLibrary
                     value={t.globalFont}
@@ -614,25 +614,25 @@ export function SettingsModulePanels({
               <>
                 <ModuleCard
                   title="Lesbarkeit"
-                  desc="Diese Optionen wirken direkt auf die gesamte App-Oberflaeche."
+                  desc="Diese Optionen wirken direkt auf die gesamte App-Oberfläche."
                 >
                   <Row>
                     <Toggle
                       label="Hoher Kontrast"
-                      desc="Verstaerkt Oberflaechen- und Textkontraste appweit."
+                      desc="Verstärkt Oberflächen- und Textkontraste appweit."
                       checked={Boolean(t.qol?.highContrast)}
                       onChange={(next) => t.setQOL({ highContrast: next })}
                     />
                     <Toggle
                       label="Bewegung reduzieren"
-                      desc="Deaktiviert oder kuerzt Animationen appweit."
+                      desc="Deaktiviert oder kürzt Animationen appweit."
                       checked={Boolean(t.qol?.reducedMotion)}
                       onChange={(next) => t.setQOL({ reducedMotion: next })}
                     />
                   </Row>
                   <div style={{ marginTop: 10 }}>
                     <Slider
-                      label="Oberflaechen-Schriftgroesse"
+                      label="Oberflächen-Schriftgrösse"
                       value={t.qol.fontSize}
                       min={12}
                       max={18}
@@ -645,7 +645,7 @@ export function SettingsModulePanels({
 
                 <ModuleCard
                   title="Kontrast-Preset"
-                  desc="Setzt einen realen, gespeicherten Theme-Preset; eigene Inhalte bleiben unveraendert."
+                  desc="Setzt einen realen, gespeicherten Theme-Preset; eigene Inhalte bleiben unverändert."
                 >
                   <button
                     type="button"
@@ -677,7 +677,7 @@ export function SettingsModulePanels({
               <>
                 <ModuleCard
                   title="Fenster zuerst"
-                  desc="Sichere Looks fuer den Alltag. Detailregler bleiben optional."
+                  desc="Sichere Looks für den Alltag. Detailregler bleiben optional."
                 >
                   <div
                     className="nx-settings-material-presets"
@@ -701,7 +701,7 @@ export function SettingsModulePanels({
                       },
                       {
                         label: "Weiche Ruhe",
-                        desc: "angenehm fuer lange Sessions",
+                        desc: "angenehm für lange Sessions",
                         action: applyReadablePanels,
                       },
                       {
@@ -886,8 +886,8 @@ export function SettingsModulePanels({
                         lineHeight: 1.45,
                       }}
                     >
-                      Detailregler fuer Blur, Glas und Showcase-Look sind unter{" "}
-                      <strong>Details anzeigen</strong> verfuegbar.
+                      Detailregler für Blur, Glas und Showcase-Look sind unter{" "}
+                      <strong>Details anzeigen</strong> verfügbar.
                     </div>
                   ) : null}
                 </ModuleCard>
@@ -895,7 +895,7 @@ export function SettingsModulePanels({
                 {showAdvancedSettings && panelRenderer === "blur" ? (
                   <ModuleCard
                     title="Soft Blur feinjustieren"
-                    desc="Fuer ruhige, transparente Fenster"
+                    desc="Für ruhige, transparente Fenster"
                   >
                     <Row>
                       <Slider
@@ -927,7 +927,7 @@ export function SettingsModulePanels({
                   >
                     <Row>
                       <Slider
-                        label="Rahmenstaerke"
+                        label="Rahmenstärke"
                         value={t.glassmorphism.borderOpacity}
                         min={0.05}
                         max={0.6}
@@ -937,7 +937,7 @@ export function SettingsModulePanels({
                         }
                       />
                       <Slider
-                        label="Farbtoenung"
+                        label="Farbtönung"
                         value={t.glassmorphism.tintOpacity}
                         min={0}
                         max={0.3}
@@ -955,7 +955,7 @@ export function SettingsModulePanels({
                 panelRenderer === "glass-shader" ? (
                   <ModuleCard
                     title="Showcase Glas feinjustieren"
-                    desc="Mehr Tiefe. Fuer schwaechere Geraete lieber Soft Blur."
+                    desc="Mehr Tiefe. Für schwächere Geräte lieber Soft Blur."
                   >
                     <Row>
                       <Slider
@@ -1018,7 +1018,7 @@ export function SettingsModulePanels({
                 {showAdvancedSettings ? (
                   <ModuleCard
                     title="Leuchteffekte"
-                    desc="Mehr Akzentlicht, mit sicheren Grenzen fuer Alltag und Leistung"
+                    desc="Mehr Akzentlicht, mit sicheren Grenzen für Alltag und Leistung"
                   >
                   <Segmented
                     label="Leuchtstil"
@@ -1038,7 +1038,7 @@ export function SettingsModulePanels({
                   <div style={{ marginTop: 10 }}>
                     <Row>
                       <Slider
-                        label="Leuchtstaerke"
+                        label="Leuchtstärke"
                         value={t.glow.intensity}
                         min={0}
                         max={1.35}
@@ -1162,7 +1162,7 @@ export function SettingsModulePanels({
 
                 <ModuleCard
                   title="Leistungscheck"
-                  desc="Schaetzung fuer aktuelle Fenster-, Glow-, Hintergrund- und Bewegungsoptionen."
+                  desc="Schätzung für aktuelle Fenster-, Glow-, Hintergrund- und Bewegungsoptionen."
                 >
                   <div
                     style={{
@@ -1286,10 +1286,10 @@ export function SettingsModulePanels({
                 {showAdvancedSettings ? (
                   <ModuleCard
                     title="Fensterstruktur"
-                    desc="Fertige Oberflaechen mit Vorschau."
+                    desc="Fertige Oberflächen mit Vorschau."
                   >
                   <Segmented
-                    label="Oberflaeche"
+                    label="Oberfläche"
                     value={t.background.panelBgMode}
                     options={visiblePanelTexturePresets.map((item) => ({
                       value: item.value,
@@ -1409,7 +1409,7 @@ export function SettingsModulePanels({
                         }
                       />
                       <Slider
-                        label="Koernung"
+                        label="Körnung"
                         value={t.background.noiseOpacity}
                         min={0}
                         max={0.16}
@@ -1438,7 +1438,8 @@ export function SettingsModulePanels({
                     <div
                       className="nx-settings-live-material-stage"
                       style={{
-                        ...liveBackgroundPreview,
+                        ...liveBackgroundPreview.base,
+                        isolation: "isolate",
                         minHeight: 148,
                         borderRadius: 14,
                         border: "1px solid rgba(255,255,255,0.12)",
@@ -1449,6 +1450,9 @@ export function SettingsModulePanels({
                         alignItems: "end",
                       }}
                     >
+                      {liveBackgroundPreview.moving && (
+                        <div aria-hidden="true" className="nx-moving-background" style={liveBackgroundPreview.moving} />
+                      )}
                       <div
                         aria-hidden="true"
                         style={{
@@ -1534,7 +1538,7 @@ export function SettingsModulePanels({
                           {[
                             ["Sichtbar", `${Math.round(t.background.overlayOpacity * 100)}%`],
                             ["Blur", `${t.blur.panelBlur}px`],
-                            ["Toenung", t.glassmorphism.tintOpacity.toFixed(2)],
+                            ["Tönung", t.glassmorphism.tintOpacity.toFixed(2)],
                           ].map(([label, value]) => (
                             <div
                               key={label}
@@ -1581,9 +1585,9 @@ export function SettingsModulePanels({
                     >
                       {[
                         ["Sichtbarkeit", `${Math.round(t.background.overlayOpacity * 100)}%`],
-                        ["Oberflaeche", t.background.panelBgMode],
+                        ["Oberfläche", t.background.panelBgMode],
                         ["Blur", `${t.blur.panelBlur}px`],
-                        ["Toenung", t.glassmorphism.tintOpacity.toFixed(2)],
+                        ["Tönung", t.glassmorphism.tintOpacity.toFixed(2)],
                       ].map(([label, value]) => (
                         <div
                           key={label}
@@ -1626,7 +1630,7 @@ export function SettingsModulePanels({
                     <Row>
                       <Toggle
                         label="Hintergrund bewegen"
-                        desc="Bewegt Aura und Farbflaechen; fuer ruhige Arbeit abschaltbar."
+                        desc="Bewegt Aura und Farbflächen; für ruhige Arbeit abschaltbar."
                         checked={Boolean(t.background.animated)}
                         onChange={(next) => t.setBackground({ animated: next })}
                       />
@@ -1728,8 +1732,8 @@ export function SettingsModulePanels({
                       label="Toolbar-Darstellung"
                       value={t.toolbar.toolbarMode}
                       options={[
-                        { value: "island", label: "Island" },
-                        { value: "full-width", label: "Full Width" },
+                        { value: "island", label: "Insel" },
+                        { value: "full-width", label: "Volle Breite" },
                         { value: "spotlight", label: "Spotlight" },
                       ]}
                       onChange={(value) =>
@@ -1779,13 +1783,13 @@ export function SettingsModulePanels({
                       lineHeight: 1.45,
                     }}
                   >
-                    Hoehe und Detail-Geometrie bleiben stabil, damit die Toolbar verlaesslich bleibt.
+                    Höhe und Detail-Geometrie bleiben stabil, damit die Toolbar verlässlich bleibt.
                   </div>
                 </ModuleCard>
 
                 <ModuleCard
-                  title="Abstaende und Rundung"
-                  desc="Steuert Inhalt, Luftigkeit und Kanten der Oberflaeche"
+                  title="Abstände und Rundung"
+                  desc="Steuert Inhalt, Luftigkeit und Kanten der Oberfläche"
                 >
                   <Segmented
                     label="Dichte"
@@ -1811,7 +1815,7 @@ export function SettingsModulePanels({
                         }
                       />
                       <Slider
-                        label="Schattenstaerke"
+                        label="Schattenstärke"
                         value={t.visual.shadowDepth}
                         min={0}
                         max={1}
@@ -1831,7 +1835,7 @@ export function SettingsModulePanels({
               <>
                 <ModuleCard
                   title="Bewegungs-Presets"
-                  desc="Erst ein ruhiges oder lebendiges Profil waehlen, Details danach"
+                  desc="Erst ein ruhiges oder lebendiges Profil wählen, Details danach"
                 >
                   <div
                     style={{
@@ -1949,11 +1953,11 @@ export function SettingsModulePanels({
               <>
                 <ModuleCard
                   title="Code-Editor"
-                  desc="Schrift und Lesbarkeit fuer Codebereiche"
+                  desc="Schrift und Lesbarkeit für Codebereiche"
                 >
                   <Row>
                     <Slider
-                      label="Schriftgroesse"
+                      label="Schriftgrösse"
                       value={t.editor.fontSize}
                       min={10}
                       max={22}
@@ -1962,7 +1966,7 @@ export function SettingsModulePanels({
                       onChange={(value) => t.setEditor({ fontSize: value })}
                     />
                     <Slider
-                      label="Einrueckung"
+                      label="Einrückung"
                       value={t.editor.tabSize}
                       min={2}
                       max={8}
@@ -2002,7 +2006,7 @@ export function SettingsModulePanels({
 
                 <ModuleCard
                   title="Editor-Verhalten"
-                  desc="Speichern, Uebersicht und Cursor"
+                  desc="Speichern, Übersicht und Cursor"
                 >
                   <Row>
                     <Toggle
@@ -2011,7 +2015,7 @@ export function SettingsModulePanels({
                       onChange={(next) => t.setEditor({ autosave: next })}
                     />
                     <Toggle
-                      label="Code-Uebersicht"
+                      label="Code-Übersicht"
                       checked={Boolean(t.editor.minimap)}
                       onChange={(next) => t.setEditor({ minimap: next })}
                     />
@@ -2043,7 +2047,7 @@ export function SettingsModulePanels({
                 <ModuleCard title="Notizen">
                   <Row>
                     <Slider
-                      label="Notiz-Schriftgroesse"
+                      label="Notiz-Schriftgrösse"
                       value={t.notes.fontSize}
                       min={10}
                       max={24}
@@ -2052,7 +2056,7 @@ export function SettingsModulePanels({
                       onChange={(value) => t.setNotes({ fontSize: value })}
                     />
                     <Slider
-                      label="Zeilenhoehe"
+                      label="Zeilenhöhe"
                       value={t.notes.lineHeight}
                       min={1}
                       max={2.4}

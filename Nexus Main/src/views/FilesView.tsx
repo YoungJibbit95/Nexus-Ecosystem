@@ -1,4 +1,4 @@
-import { useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Check, ChevronDown, FileText, FolderOpen, Layers3, Search, X } from 'lucide-react';
 import { shallow } from 'zustand/shallow';
 import { requestEntityNavigation } from '@nexus/core/planning/entityNavigation';
@@ -14,9 +14,26 @@ import { WorkspaceFolderView } from './files/WorkspaceFolderView';
 import './files/WorkspaceFiles.css';
 
 const dateFormatter = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium' });
-const date = (value: string) => Number.isFinite(Date.parse(value)) ? dateFormatter.format(new Date(value)) : '—';
-const keyOf = (item: FileItem) => JSON.stringify([item.type, item.id]);
+const date = (timestamp: number) => Number.isFinite(timestamp) ? dateFormatter.format(timestamp) : '—';
+function indexFile(item: FileItem) {
+  return { ...item, key: JSON.stringify([item.type, item.id]), timestamp: Date.parse(item.updated) };
+}
 const pageSize = 100;
+
+const FileRow = memo(function FileRow({ item, collection, selected, select, open }: {
+  item: ReturnType<typeof indexFile>;
+  collection?: string;
+  selected: boolean;
+  select: (key: string) => void;
+  open: (item: FileItem) => void;
+}) {
+  const Icon = TYPE_META[item.type].icon;
+  return <li><button type="button" className="nx-files-v7-row nx-files-card" aria-pressed={selected}
+    onClick={() => select(item.key)} onDoubleClick={() => open(item)}>
+    <Icon size={18} /><span><strong>{item.title}</strong>{collection && <small>{collection}</small>}</span>
+    <small>{TYPE_META[item.type].label}</small><time>{date(item.timestamp)}</time>
+  </button></li>;
+});
 
 export function FilesView({ setView }: { setView?: (view: string) => void } = {}) {
   const session = useContext(WorkspaceSessionContext);
@@ -30,30 +47,43 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
   const [folder, setFolder] = useState('all');
   const [limit, setLimit] = useState(pageSize);
   const [selection, setSelection] = useState<string>();
-  const [diskTab, setDiskTab] = useState(false);
+  const [tab, setTab] = useState<'library' | 'disk'>('library');
+  const diskTab = tab === 'disk';
   const [visitedDisk, setVisitedDisk] = useState(false);
   const [error, setError] = useState('');
   const search = useRef<HTMLInputElement>(null);
   const deferredQuery = useDeferredValue(query);
 
-  const items = useMemo((): FileItem[] => [
+  const items = useMemo(() => [
     ...notes.map((item): FileItem => ({ id: item.id, title: item.title || 'Unbenannte Notiz', type: 'note', updated: item.updated || item.created, preview: item.content?.slice(0, 160), folderId: item.folderId })),
     ...codes.map((item): FileItem => ({ id: item.id, title: item.name, type: 'code', updated: item.updated || item.created, preview: item.lang, folderId: item.folderId })),
     ...tasks.map((item): FileItem => ({ id: item.id, title: item.title, type: 'task', updated: item.updated || item.created, preview: item.desc?.slice(0, 160), folderId: item.folderId })),
     ...reminders.map((item): FileItem => ({ id: item.id, title: item.title, type: 'reminder', updated: item.datetime, preview: item.msg?.slice(0, 160), folderId: item.folderId })),
     ...canvases.map((item): FileItem => ({ id: item.id, title: item.name || 'Unbenannter Canvas', type: 'canvas', updated: item.updated || item.created, preview: `${item.nodes.length} Elemente` })),
-  ].sort((a, b) => (Date.parse(b.updated) || 0) - (Date.parse(a.updated) || 0)), [notes, codes, tasks, reminders, canvases]);
+  ].map(indexFile).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)), [notes, codes, tasks, reminders, canvases]);
+  const searchIndex = useMemo(() => {
+    const cache = new WeakMap<FileItem, string>();
+    return (item: FileItem) => {
+      let text = cache.get(item);
+      if (text === undefined) {
+        text = `${item.title} ${item.preview ?? ''}`.toLocaleLowerCase('de');
+        cache.set(item, text);
+      }
+      return text;
+    };
+  }, []);
   const foldersById = useMemo(() => new Map(folders.map(item => [item.id, item.name])), [folders]);
   const visible = useMemo(() => {
     const searchText = deferredQuery.trim().toLocaleLowerCase('de');
+    if (!searchText && type === 'all' && folder === 'all') return items;
     return items.filter(item => (type === 'all' || type === item.type) && (folder === 'all' || item.folderId === folder)
-      && (!searchText || `${item.title} ${item.preview ?? ''}`.toLocaleLowerCase('de').includes(searchText)));
-  }, [items, type, folder, deferredQuery]);
-  const selected = visible.find(item => keyOf(item) === selection);
+      && (!searchText || searchIndex(item).includes(searchText)));
+  }, [items, type, folder, deferredQuery, searchIndex]);
+  const selected = selection ? visible.find(item => item.key === selection) : undefined;
   const SelectedIcon = selected && TYPE_META[selected.type].icon;
 
   useEffect(() => {
-    if (!commandScope || diskTab) return;
+    if (!commandScope || tab !== 'library') return;
     function shortcut(event: KeyboardEvent) {
       if (!canHandleViewKeyboardEvent(event, commandScope) || isEditableShortcutTarget(event.target)) return;
       if (event.key === '/' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f')) {
@@ -62,9 +92,9 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
     }
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [commandScope, diskTab]);
+  }, [commandScope, tab]);
 
-  function open(item: FileItem) {
+  const open = useCallback((item: FileItem) => {
     if (!setView || !commandScope || workspaceOperation.isActive()) return;
     const state = useApp.getState();
     const sources = item.type === 'canvas' ? useCanvas.getState().canvases : item.type === 'note' ? state.notes
@@ -78,7 +108,7 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
     if (item.type === 'task' || item.type === 'reminder') { openProductTarget({ kind: item.type, id: item.id }, setView); return; }
     requestEntityNavigation('main', { kind: item.type, id: item.id });
     setView(item.type === 'note' ? 'notes' : 'canvas');
-  }
+  }, [setView, commandScope]);
 
   const diskStatus = session?.diskStatus;
   const statusLabel = diskStatus?.kind === 'saved' ? 'Im Workspace-Ordner gespeichert'
@@ -97,11 +127,11 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
       <span>{diskStatus.message} Die lokale Kopie bleibt erhalten.</span>
       <button type="button" className="nx-files-v7-button" onClick={() => void session?.saveDisk().catch(() => undefined)}>Erneut speichern</button>
     </div>}
-    {session?.directory && <nav className="nx-files-v7-areas" aria-label="Inhaltsbereich">
-      <button type="button" aria-pressed={!diskTab} onClick={() => setDiskTab(false)}><FileText size={17} /> Nexus-Inhalte</button>
-      <button type="button" aria-pressed={diskTab} onClick={() => { setVisitedDisk(true); setDiskTab(true); }}><FolderOpen size={17} /> Ordnerdateien</button>
-    </nav>}
-    {!diskTab && <section className="nx-files-v7-library" aria-label="Nexus-Inhalte im Workspace">
+    <nav className="nx-files-v7-areas" aria-label="Inhaltsbereich">
+      <button type="button" aria-pressed={tab === 'library'} onClick={() => setTab('library')}><FileText size={17} /> Nexus-Inhalte</button>
+      {session?.directory && <button type="button" aria-pressed={diskTab} onClick={() => { setVisitedDisk(true); setTab('disk'); }}><FolderOpen size={17} /> Ordnerdateien</button>}
+    </nav>
+    {tab === 'library' && <section className="nx-files-v7-library" aria-label="Nexus-Inhalte im Workspace">
       <div className="nx-files-v7-toolbar">
         <label className="nx-files-v7-search"><Search size={16} /><input type="search" ref={search} aria-label="Dateien durchsuchen"
           placeholder="Workspace durchsuchen" value={query} onChange={event => { setQuery(event.target.value); setLimit(pageSize); }} /></label>
@@ -118,15 +148,10 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
           {visible.length ? <>
             <div className="nx-files-v7-columns" aria-hidden="true"><span>Name</span><span>Typ</span><span>Datum</span></div>
             <ul className="nx-files-v7-list">
-              {visible.slice(0, limit).map(item => {
-                const Icon = TYPE_META[item.type].icon;
-                const collection = item.folderId && foldersById.get(item.folderId);
-                return <li key={keyOf(item)}><button type="button" className="nx-files-v7-row nx-files-card" aria-pressed={keyOf(item) === selection}
-                  onClick={() => setSelection(keyOf(item))} onDoubleClick={() => open(item)}>
-                  <Icon size={18} /><span><strong>{item.title}</strong>{collection && <small>{collection}</small>}</span>
-                  <small>{TYPE_META[item.type].label}</small><time>{date(item.updated)}</time>
-                </button></li>;
-              })}
+              {visible.slice(0, limit).map(item => (
+                <FileRow key={item.key} item={item} collection={item.folderId ? foldersById.get(item.folderId) : undefined}
+                  selected={item.key === selection} select={setSelection} open={open} />
+              ))}
             </ul>
             {visible.length > limit && <button type="button" className="nx-files-v7-button nx-files-v7-more" onClick={() => setLimit(limit + pageSize)}>Weitere Inhalte</button>}
           </> : <div className="nx-files-v7-empty"><FileText size={26} /><h3>{items.length ? 'Keine passenden Inhalte' : 'Dieser Workspace ist leer'}</h3>
@@ -137,12 +162,12 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
         {selected && SelectedIcon && <aside id="nx-files-detail-pane" className="nx-files-v7-details" aria-label="Inhaltsdetails">
           <div className="nx-files-v7-detail-heading"><SelectedIcon size={19} /><h3>{selected.title}</h3>
             <button type="button" className="nx-files-v7-button" aria-label="Details schließen" onClick={() => setSelection(undefined)}><X size={16} /></button></div>
-          <dl><dt>Typ</dt><dd>{TYPE_META[selected.type].label}</dd><dt>{selected.type === 'reminder' ? 'Erinnerungszeit' : 'Datum'}</dt><dd>{date(selected.updated)}</dd></dl>
+          <dl><dt>Typ</dt><dd>{TYPE_META[selected.type].label}</dd><dt>{selected.type === 'reminder' ? 'Erinnerungszeit' : 'Datum'}</dt><dd>{date(selected.timestamp)}</dd></dl>
           {selected.preview && <p className="nx-files-v7-preview">{selected.preview}</p>}
           <div className="nx-files-v7-detail-actions nx-files-detail-actions"><button type="button" className="nx-files-v7-button" disabled={!setView}
             aria-label={`${TYPE_META[selected.type].destination}: ${selected.title}`} onClick={() => open(selected)}>{TYPE_META[selected.type].destination} <ArrowUpRight size={16} /></button></div>
           {selected.type === 'note' || selected.type === 'canvas'
-            ? <ContextUsagePanel key={keyOf(selected)} target={{ kind: selected.type, id: selected.id }} navigate={setView} />
+            ? <ContextUsagePanel key={selected.key} target={{ kind: selected.type, id: selected.id }} navigate={setView} />
             : selected.type === 'task' && <TaskContextSummary taskId={selected.id} navigate={setView} />}
         </aside>}
       </div>

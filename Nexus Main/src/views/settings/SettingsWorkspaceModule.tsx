@@ -89,7 +89,7 @@ export function SettingsWorkspaceModule({
             gap: 7,
           }}
         >
-          <Sparkles size={13} /> Guide erneut oeffnen
+          <Sparkles size={13} /> Guide erneut öffnen
         </button>
       </ModuleCard>
 
@@ -120,21 +120,21 @@ export function SettingsWorkspaceModule({
       </ModuleCard>
 
       <ModuleCard
-        title="Einstellungen zuruecksetzen"
+        title="Einstellungen zurücksetzen"
         desc="Gezielte Resets, ohne Workspace-Daten oder Backups anzufassen."
       >
         <div style={{ display: "grid", gap: 8 }}>
-          <button onClick={() => runWithConfirm("Appearance wirklich zuruecksetzen?", onResetAppearanceSettings)} style={actionButtonStyle()}>
-            <RotateCcw size={13} /> Appearance zuruecksetzen
+          <button onClick={() => runWithConfirm("Appearance wirklich zurücksetzen?", onResetAppearanceSettings)} style={actionButtonStyle()}>
+            <RotateCcw size={13} /> Appearance zurücksetzen
           </button>
-          <button onClick={() => runWithConfirm("Layout wirklich zuruecksetzen?", onResetLayoutSettings)} style={actionButtonStyle()}>
-            <LayoutGrid size={13} /> Layout zuruecksetzen
+          <button onClick={() => runWithConfirm("Layout wirklich zurücksetzen?", onResetLayoutSettings)} style={actionButtonStyle()}>
+            <LayoutGrid size={13} /> Layout zurücksetzen
           </button>
-          <button onClick={() => runWithConfirm("Motion wirklich zuruecksetzen?", onResetMotionSettings)} style={actionButtonStyle()}>
-            <RotateCcw size={13} /> Motion zuruecksetzen
+          <button onClick={() => runWithConfirm("Motion wirklich zurücksetzen?", onResetMotionSettings)} style={actionButtonStyle()}>
+            <RotateCcw size={13} /> Motion zurücksetzen
           </button>
-          <button onClick={() => runWithConfirm("Alle Settings wirklich zuruecksetzen?", onResetAllSettings)} style={actionButtonStyle("#ff453a")}>
-            <RotateCcw size={13} /> Alle Settings zuruecksetzen
+          <button onClick={() => runWithConfirm("Alle Settings wirklich zurücksetzen?", onResetAllSettings)} style={actionButtonStyle("#ff453a")}>
+            <RotateCcw size={13} /> Alle Settings zurücksetzen
           </button>
         </div>
       </ModuleCard>

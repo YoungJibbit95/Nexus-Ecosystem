@@ -1,5 +1,15 @@
 export type SourceRange = { start: number; end: number };
 
+// Keep the sidebar's existing 64 UTF-16 units without cleaning an entire note.
+export function noteExcerpt(content: string) {
+  let text = "";
+  for (let i = 0; i < content.length && text.length < 64; i++) {
+    const char = content[i];
+    if (char !== "#" && char !== "*" && char !== "`") text += char;
+  }
+  return text;
+}
+
 type PositionedNode = {
   position?: { start: { offset?: number }; end: { offset?: number } };
 };

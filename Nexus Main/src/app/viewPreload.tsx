@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import { lazy, useState, type ComponentType } from 'react';
 import {
   MAIN_FEATURE_FLAGS_VIEW_ID,
   MAIN_VIEW_IDS,
@@ -10,11 +10,28 @@ import { DashboardView as DashboardViewComponent } from '../views/DashboardView'
 
 const loadDashboardView = () => Promise.resolve({ DashboardView: DashboardViewComponent });
 const loadCalendarView = () => import('../views/CalendarView');
-const loadNotesView = () => import('../views/NotesView');
+type EditorProps = { setView?: (view: string) => void };
+
+// A resolved preload can render immediately without first showing a fallback.
+// Choose once at mount so a late import never replaces a live editor.
+function editorChunk(importView: () => Promise<ComponentType<EditorProps>>) {
+  let loaded: ComponentType<EditorProps> | undefined;
+  const load = async () => {
+    loaded = await importView();
+    return { default: loaded };
+  };
+  const Lazy = lazy(load);
+  function Editor(props: EditorProps) {
+    const [Component] = useState(() => loaded ?? Lazy);
+    return <Component {...props} />;
+  }
+  return { load, Editor };
+}
+const notes = editorChunk(() => import('../views/NotesView').then(module => module.NotesView));
 const loadCodeView = () => import('../views/CodeView');
-const loadTasksView = () => import('../views/TasksView');
+const tasks = editorChunk(() => import('../views/TasksView').then(module => module.TasksView));
 const loadRemindersView = () => import('../views/RemindersView');
-const loadCanvasView = () => import('../views/CanvasView');
+const canvas = editorChunk(() => import('../views/CanvasView').then(module => module.CanvasView));
 const loadFilesView = () => import('../views/FilesView');
 const loadFluxView = () => import('../views/FluxView');
 const loadSettingsView = () => import('../views/SettingsView');
@@ -31,21 +48,15 @@ export const DashboardView = DashboardViewComponent;
 export const CalendarView = lazy(() =>
   loadCalendarView().then((m) => ({ default: m.CalendarView })),
 );
-export const NotesView = lazy(() =>
-  loadNotesView().then((m) => ({ default: m.NotesView })),
-);
+export const NotesView = notes.Editor;
 export const CodeView = lazy(() =>
   loadCodeView().then((m) => ({ default: m.CodeView })),
 );
-export const TasksView = lazy(() =>
-  loadTasksView().then((m) => ({ default: m.TasksView })),
-);
+export const TasksView = tasks.Editor;
 export const RemindersView = lazy(() =>
   loadRemindersView().then((m) => ({ default: m.RemindersView })),
 );
-export const CanvasView = lazy(() =>
-  loadCanvasView().then((m) => ({ default: m.CanvasView })),
-);
+export const CanvasView = canvas.Editor;
 export const FilesView = lazy(() =>
   loadFilesView().then((m) => ({ default: m.FilesView })),
 );
@@ -79,11 +90,11 @@ export const VIEW_IDS: View[] = MAIN_VIEW_IDS;
 export const VIEW_CHUNK_PRELOADERS: Partial<Record<View, () => Promise<unknown>>> = {
   dashboard: loadDashboardView,
   calendar: loadCalendarView,
-  notes: loadNotesView,
+  notes: notes.load,
   code: loadCodeView,
-  tasks: loadTasksView,
+  tasks: tasks.load,
   reminders: loadRemindersView,
-  canvas: loadCanvasView,
+  canvas: canvas.load,
   files: loadFilesView,
   flux: loadFluxView,
   settings: loadSettingsView,
@@ -127,3 +138,27 @@ export const isMainViewChunkWarm = (viewId: View) => {
   if (typeof loader !== "function") return false;
   return MAIN_PRELOAD_PROMISES.has(loader);
 };
+
+// Warm only local editor code, one idle slice at a time. Never mount hidden
+// editors, fetch remote previews or compete with the workspace import.
+export function warmProjectEditors(available: View[]) {
+  if (location.protocol !== 'file:' || typeof window.requestIdleCallback !== 'function') return;
+  const queue = (['canvas', 'notes', 'tasks'] as const).filter(id => available.includes(id) && !isMainViewChunkWarm(id));
+  let stopped = false;
+  let idle: number | undefined;
+  const schedule = () => {
+    if (stopped || !queue.length || document.hidden) return;
+    idle = window.requestIdleCallback(deadline => {
+      if (stopped || document.hidden) return;
+      if (deadline.timeRemaining() < 5) { schedule(); return; }
+      const request = preloadMainViewChunk(queue.shift()!);
+      if (request) void request.promise.then(schedule, schedule);
+      else schedule();
+    });
+  };
+  schedule();
+  return () => {
+    stopped = true;
+    if (idle !== undefined) window.cancelIdleCallback(idle);
+  };
+}

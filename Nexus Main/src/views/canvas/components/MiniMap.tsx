@@ -31,15 +31,21 @@ function MiniMap({
   const viewportFill =
     t.mode === "dark" ? "rgba(99,179,237,0.13)" : "rgba(37,99,235,0.11)";
 
-  const drawableNodes = nodes.filter(
-    (node) =>
-      Number.isFinite(node.x) &&
-      Number.isFinite(node.y) &&
-      Number.isFinite(node.width) &&
-      Number.isFinite(node.height) &&
-      node.width > 0 &&
-      node.height > 0,
-  );
+  const { drawableNodes, bounds } = React.useMemo(() => {
+    const drawableNodes: CanvasNode[] = [];
+    const bounds = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    for (const node of nodes) {
+      if (!Number.isFinite(node.x) || !Number.isFinite(node.y) ||
+          !Number.isFinite(node.width) || !Number.isFinite(node.height) ||
+          node.width <= 0 || node.height <= 0) continue;
+      drawableNodes.push(node);
+      bounds.left = Math.min(bounds.left, node.x);
+      bounds.right = Math.max(bounds.right, node.x + node.width);
+      bounds.top = Math.min(bounds.top, node.y);
+      bounds.bottom = Math.max(bounds.bottom, node.y + node.height);
+    }
+    return { drawableNodes, bounds };
+  }, [nodes]);
 
   const viewportWorldLeft = -safePanX / safeZoom;
   const viewportWorldTop = -safePanY / safeZoom;
@@ -48,26 +54,10 @@ function MiniMap({
   const viewportWorldRight = viewportWorldLeft + viewportWorldWidth;
   const viewportWorldBottom = viewportWorldTop + viewportWorldHeight;
 
-  const minX =
-    Math.min(
-      viewportWorldLeft,
-      ...drawableNodes.map((node) => node.x),
-    ) - PADDING;
-  const maxX =
-    Math.max(
-      viewportWorldRight,
-      ...drawableNodes.map((node) => node.x + node.width),
-    ) + PADDING;
-  const minY =
-    Math.min(
-      viewportWorldTop,
-      ...drawableNodes.map((node) => node.y),
-    ) - PADDING;
-  const maxY =
-    Math.max(
-      viewportWorldBottom,
-      ...drawableNodes.map((node) => node.y + node.height),
-    ) + PADDING;
+  const minX = Math.min(viewportWorldLeft, bounds.left) - PADDING;
+  const maxX = Math.max(viewportWorldRight, bounds.right) + PADDING;
+  const minY = Math.min(viewportWorldTop, bounds.top) - PADDING;
+  const maxY = Math.max(viewportWorldBottom, bounds.bottom) + PADDING;
 
   const rangeX = Math.max(maxX - minX, 100);
   const rangeY = Math.max(maxY - minY, 100);
@@ -92,6 +82,20 @@ function MiniMap({
   const clippedVpBottom = clamp(vpTop + vpH, INSET, MAP_H - INSET);
   const hasVisibleViewport =
     clippedVpRight > clippedVpLeft && clippedVpBottom > clippedVpTop;
+  const markers = React.useMemo(() => drawableNodes.map(node => (
+    <rect
+      key={node.id}
+      x={(node.x - minX) * scale + offsetX}
+      y={(node.y - minY) * scale + offsetY}
+      width={Math.max(node.width * scale, 4)}
+      height={Math.max(node.height * scale, 3)}
+      rx={2}
+      fill={node.color || nodeColor}
+      stroke={t.mode === "dark" ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.75)"}
+      strokeWidth={0.75}
+      opacity={0.88}
+    />
+  )), [drawableNodes, minX, minY, scale, offsetX, offsetY, nodeColor, t.mode]);
 
   return (
     <div
@@ -155,24 +159,7 @@ function MiniMap({
             />
           </>
         )}
-        {drawableNodes.map((node) => (
-          <rect
-            key={node.id}
-            x={toMapX(node.x)}
-            y={toMapY(node.y)}
-            width={Math.max(node.width * scale, 4)}
-            height={Math.max(node.height * scale, 3)}
-            rx={2}
-            fill={node.color || nodeColor}
-            stroke={
-              t.mode === "dark"
-                ? "rgba(255,255,255,0.18)"
-                : "rgba(255,255,255,0.75)"
-            }
-            strokeWidth={0.75}
-            opacity={0.88}
-          />
-        ))}
+        {markers}
         {hasVisibleViewport && (
           <rect
             x={clippedVpLeft}

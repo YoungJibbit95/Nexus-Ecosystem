@@ -172,6 +172,23 @@
   overflow-wrap: anywhere;
 }
 .nx-notes-document .nx-prose { font: inherit !important; color: inherit; }
+/* Retain measured block heights as long documents scroll out of view. */
+.nx-notes-document .nx-prose > :is(p, pre, blockquote, ul, ol, table) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 72px;
+}
+.nx-notes-document .nx-notes-magic-block {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 220px;
+}
+/* Mounted sections need their actual height for accurate outline jumps. */
+.nx-notes-document .nx-notes-sections .nx-prose > :is(p, pre, blockquote, ul, ol, table),
+.nx-notes-document .nx-notes-sections .nx-notes-magic-block {
+  content-visibility: visible;
+}
+.nx-notes-document .nx-notes-sections .nx-prose:not(:first-child) {
+  padding-block-start: 0.8em;
+}
 .nx-notes-document .nx-prose h1 { font-size: 1.65em; font-weight: 650; line-height: 1.25; }
 .nx-notes-document .nx-prose h2 { font-size: 1.35em; font-weight: 650; line-height: 1.3; }
 .nx-notes-document .nx-prose h3 { font-size: 1.16em; font-weight: 650; }

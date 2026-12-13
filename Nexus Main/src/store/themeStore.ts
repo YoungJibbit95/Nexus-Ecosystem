@@ -920,11 +920,14 @@ export type PresetDetail = {
 const PRESET_COPY: Record<string, PresetDetail> = {
   'macOS Dark': { emoji: '🖥️', description: 'Klassischer dunkler Apple-naher Arbeitslook.', mood: 'daily driver', surface: 'glass' },
   'Neon Ultra': { emoji: '🧪', description: 'Laut, bunt und bewusst experimentell.', mood: 'showcase', surface: 'animated' },
+  'Emerald Mist': { emoji: '🌿', description: 'Sattes Grün und Türkis auf dunklem Glas.', mood: 'dark', surface: 'glass' },
+  'Solar Flare': { emoji: '☀️', description: 'Goldene Akzente und warmes Korallenrot.', mood: 'dark', surface: 'glass' },
+  'Paper Ink': { emoji: '📄', description: 'Dunkle Schrift auf hellem Papier mit blauen Akzenten.', mood: 'light', surface: 'glass' },
   'Ocean Wave': { emoji: '🌊', description: 'Kühle Blautöne für lange, ruhige Sessions.', mood: 'calm', surface: 'gradient' },
   'Light Clean': { emoji: '☁️', description: 'Heller, einfacher Standard für viel Text.', mood: 'clean', surface: 'solid' },
   'Cyberpunk': { emoji: '⚡', description: 'Kontrastreiches Gelb/Pink für Demo-Momente.', mood: 'bold', surface: 'animated' },
-  'Graphite Pro': { emoji: '🪨', description: 'Dunkel, professionell und screenshot-tauglich.', mood: 'pro', surface: 'gradient' },
-  'Nexus Product Glow': { emoji: '✨', description: 'Am nächsten an der Nexus-Product-Page: blau, glowy, aber noch lesbar.', mood: 'product', surface: 'mist' },
+  'Graphite Pro': { emoji: '🪨', description: 'Graublaue Verläufe und kühle Akzente.', mood: 'pro', surface: 'gradient' },
+  'Nexus Product Glow': { emoji: '✨', description: 'Leuchtendes Cyan und Violett auf tiefem Blau.', mood: 'product', surface: 'mist' },
   'Calm Linen': { emoji: '📜', description: 'Warmer Paper-Look für Notes und lange Doku.', mood: 'reading', surface: 'linen' },
   'Obsidian Graph': { emoji: '🧩', description: 'Dunkler Canvas-/Graph-Look mit klarer Struktur.', mood: 'thinking', surface: 'grid' },
   'Studio Neutral': { emoji: '🎚️', description: 'Zurückhaltendes UI für reale Arbeit und QA.', mood: 'release', surface: 'solid' },
@@ -940,8 +943,8 @@ export const PRESET_DETAILS = PRESETS.reduce<Record<string, PresetDetail>>((acc,
   acc[presetName] = PRESET_COPY[presetName] ?? {
     emoji: P[presetName]?.mode === 'light' ? '☀️' : '🌙',
     description: P[presetName]?.mode === 'light'
-      ? 'Helles v6 Theme mit sauberer Grundlesbarkeit.'
-      : 'Dunkles v6 Theme mit abgestimmtem Glow und Panel-Kontrast.',
+      ? 'Helle Flächen mit dunkler Schrift.'
+      : 'Dunkle Glasflächen mit farbigem Lichtschein.',
     mood: P[presetName]?.mode === 'light' ? 'light' : 'dark',
     surface: String(P[presetName]?.background?.panelBgMode ?? 'glass'),
   }

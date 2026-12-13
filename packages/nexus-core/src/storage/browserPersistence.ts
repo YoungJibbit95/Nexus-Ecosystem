@@ -4,6 +4,10 @@ import { encodeSnapshot, legacyKeys, readLegacy, readSnapshot, snapshotKey, type
 
 export type PersistenceOptions = {
   debounceMs?: number
+  /** Opt in only for immutable store snapshots. Mutable callers still encode immediately. */
+  deferEncoding?: boolean
+  /** Concurrent hydration callers may share an immutable IndexedDB result. */
+  shareHydration?: boolean
   /** Retained in client configuration for compatibility; scheduling has one owner. */
   idleTimeoutMs?: number
   flushBudgetMs?: number
@@ -85,6 +89,8 @@ function createStorage<T>(options: PersistenceOptions, indexed?: ReturnType<type
   // A fallback snapshot is authoritative across restarts, avoiding stale IDB resurrection.
   // Automatic promotion/cleanup is intentionally absent; migration never deletes old data.
   const localNames = new Set<string>()
+  let reading: { name: string; promise: Promise<PersistedValue<T> | null> } | undefined
+  let latest: { name: string; value: PersistedValue<T> } | undefined
   const queue = createDurableQueue({ debounceMs: options.debounceMs, write: async (name, bytes) => {
     if (indexed && !localNames.has(name)) {
       try { await indexed.write(name, bytes); return } catch { localNames.add(name) }
@@ -95,7 +101,7 @@ function createStorage<T>(options: PersistenceOptions, indexed?: ReturnType<type
   const unsubscribe = queue.subscribe(changed)
   const checkpoint = () => {
     draftRegistry.flush()
-    return queue.checkpoint((name, bytes) => { localNames.add(name); writeLocal(name, bytes) })
+    return queue.checkpoint((name, bytes) => { writeLocal(name, bytes); localNames.add(name) })
   }
   checkpoints.add(checkpoint)
   const onVisibility = () => { if (document.visibilityState === 'hidden') checkpoint() }
@@ -110,10 +116,18 @@ function createStorage<T>(options: PersistenceOptions, indexed?: ReturnType<type
     return readLegacy<T>(name, segments, readLocal(legacyKeys(name, segments).slice(1)))
   }
   const getLocalItem = (name: string): PersistedValue<T> | null => {
+    latest = undefined
     try { const pending = queue.getPending(name); return pending === undefined ? readLocalValue(name) : readSnapshot<T>(pending) }
     catch (error) { queue.fail(error, name); throw error }
   }
+  const readIndexed = async (name: string) => {
+    let values: Map<string, unknown>
+    try { values = await indexed!.read(name, segments) }
+    catch { localNames.add(name); return readLocalValue(name) }
+    return values.size ? readLegacy<T>(name, segments, values, 'structured') : readLocalValue(name)
+  }
   const getIndexedItem = async (name: string): Promise<PersistedValue<T> | null> => {
+    latest = undefined
     try {
       const pending = queue.getPending(name)
       if (pending !== undefined) return readSnapshot<T>(pending)
@@ -121,23 +135,47 @@ function createStorage<T>(options: PersistenceOptions, indexed?: ReturnType<type
       let local: Map<string, unknown> | undefined
       try { local = readLocal([snapshotKey(name)]) } catch { /* try the primary backend */ }
       if (local?.has(snapshotKey(name))) { localNames.add(name); return readSnapshot<T>(local.get(snapshotKey(name))) }
-      let values: Map<string, unknown>
-      try { values = await indexed!.read(name, segments) }
-      catch { localNames.add(name); return readLocalValue(name) }
-      if (values.size) return readLegacy<T>(name, segments, values, 'structured')
-      return readLocalValue(name)
+      // Zustand's automatic hydration and the session barrier can overlap.
+      // Pending edits and local checkpoints above always take precedence.
+      if (!options.shareHydration) return await readIndexed(name)
+      if (reading?.name === name) return reading.promise
+      const request = { name, promise: readIndexed(name) }
+      reading = request
+      try { return await request.promise }
+      finally { if (reading === request) reading = undefined }
     } catch (error) { queue.fail(error, name); throw error }
   }
   return {
     getItem: indexed ? getIndexedItem : getLocalItem,
     setItem(name: string, value: PersistedValue<T>) {
-      try { queue.enqueue(name, encodeSnapshot(value)) } catch (error) { queue.reject(name, error) }
+      reading = undefined
+      try {
+        if (!options.deferEncoding) { queue.enqueue(name, encodeSnapshot(value)); return }
+        // Zustand calls setItem even when only transient state (e.g. pan/zoom)
+        // changed. Do not restart the debounce for identical persisted slices.
+        if (latest?.name === name && !queue.getStatus().error && latest.value.version === value.version) {
+          const previous = latest.value.state as Record<string, unknown>
+          const next = value.state as Record<string, unknown>
+          const keys = Object.keys(next)
+          if (keys.length === Object.keys(previous).length && keys.every(key =>
+            Object.prototype.hasOwnProperty.call(previous, key) && Object.is(previous[key], next[key]))) return
+        }
+        if (queue.enqueue(name, () => encodeSnapshot(value))) latest = { name, value }
+      }
+      catch (error) { queue.reject(name, error) }
     },
-    removeItem(name: string) { queue.enqueue(name, encodeSnapshot(null)); void queue.flush() },
+    removeItem(name: string) {
+      reading = undefined
+      latest = undefined
+      queue.enqueue(name, encodeSnapshot(null))
+      void queue.flush()
+    },
     flush: queue.flush,
     getStatus: queue.getStatus,
     subscribe: queue.subscribe,
     dispose() {
+      reading = undefined
+      latest = undefined
       checkpoint()
       if (typeof window !== 'undefined') {
         window.removeEventListener('pagehide', checkpoint)

@@ -5,6 +5,9 @@ import { buildPanelSurfaceTokens, getShadowStyles } from '../lib/visualUtils'
 import { ThreePanelEffect } from './ThreePanelEffect'
 import { useRenderSurfaceBudget } from '../render/useRenderSurfaceBudget'
 import { useSurfaceMotionRuntime } from '../render/useSurfaceMotionRuntime'
+import { observeSurface } from '../render/observeSurface'
+import { useLowPowerMode } from '../render/useLowPowerMode'
+import './glassEffects.css'
 
 export interface GlassProps {
   children: React.ReactNode
@@ -22,14 +25,6 @@ export interface GlassProps {
   onDoubleClick?: React.MouseEventHandler<HTMLDivElement>
   onMouseEnter?: React.MouseEventHandler<HTMLDivElement>
   onMouseLeave?: React.MouseEventHandler<HTMLDivElement>
-}
-
-const isLowPowerDevice = () => {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false
-  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  const cores = Number(navigator.hardwareConcurrency || 8)
-  const memory = Number((navigator as any).deviceMemory || 8)
-  return Boolean(reducedMotion) || cores <= 4 || memory <= 4
 }
 
 const ensureFakeGlassFilter = () => {
@@ -153,36 +148,41 @@ function getGlassModeBg(
 }
 
 // ── Gradient glow border (always uses theme colors) ───────────────
-function GradientGlowBorder({ glow, active, animSpeed }: { glow: any; active: boolean; animSpeed: number }) {
+function GradientGlowBorder({ glow, active, animSpeed, economical }: { glow: any; active: boolean; animSpeed: number; economical: boolean }) {
   const c1 = glow.gradientColor1 || glow.color
   const c2 = glow.gradientColor2 || glow.color
   const intensity = glow.intensity * (active ? 1.3 : 0.85)
   // Keep glow wander smooth and stable; avoid over-speeding when multiple speed multipliers stack.
   const effectiveSpeed = Math.max(glow.animationSpeed, 0.1) * Math.max(Math.sqrt(Math.max(animSpeed, 0.1)), 0.35)
   const dur = Math.min(24, Math.max(5.5, 11 / Math.max(effectiveSpeed, 0.1)))
-  const wanderAnim = glow.animated ? `nx-gradient-wander ${dur}s linear infinite` : undefined
+  const spin = glow.animated && !economical
+  const gradient = (a: string, b: string) => {
+    const paint = `conic-gradient(from ${glow.gradientAngle}deg, ${a}, ${b}, ${a})`
+    return spin
+      ? { '--nx-ring-gradient': paint, '--nx-ring-duration': `${dur}s` } as CSSProperties
+      : { background: paint }
+  }
+  const radius = economical ? Math.min(12, glow.radius) : glow.radius
 
   return (
     <>
       {/* Glow bloom behind the panel */}
-      <div aria-hidden="true" style={{
-        position: 'absolute', inset: -glow.radius * 0.4,
+      <div aria-hidden="true" className={spin ? 'nx-spinning-ring' : undefined} style={{
+        position: 'absolute', inset: -radius * 0.4,
         pointerEvents: 'none', zIndex: 0, borderRadius: 'inherit',
-        background: `conic-gradient(from calc(${glow.gradientAngle}deg + var(--nx-gradient-rot, 0deg)), ${c1}, ${c2}, ${c1})`,
-        filter: `blur(${glow.radius * 0.7}px)`,
+        ...gradient(c1, c2),
+        filter: `blur(${radius * 0.7}px)`,
         opacity: Math.min(intensity * 0.55, 0.9),
-        animation: wanderAnim,
       }} />
       {/* Sharp gradient border on top */}
-      <div aria-hidden="true" style={{
+      <div aria-hidden="true" className={spin ? 'nx-spinning-ring' : undefined} style={{
         position: 'absolute', inset: -1.5,
         pointerEvents: 'none', zIndex: 7, borderRadius: 'inherit',
         padding: '2px',
-        background: `conic-gradient(from calc(${glow.gradientAngle}deg + var(--nx-gradient-rot, 0deg)), ${c1}dd, ${c2}dd, ${c1}dd)`,
+        ...gradient(`${c1}dd`, `${c2}dd`),
         WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
         WebkitMaskComposite: 'xor',
         maskComposite: 'exclude',
-        animation: wanderAnim,
         opacity: Math.min(intensity, 1),
       }} />
     </>
@@ -213,9 +213,15 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
   const [visibilityState, setVisibilityState] = useState<'visible' | 'occluded' | 'hidden'>('visible')
   const [areaHint, setAreaHint] = useState(1)
   const rootRef = useRef<HTMLDivElement>(null)
+  const sweepRef = useRef<HTMLDivElement>(null)
+  const attachPanel = useCallback((node: HTMLDivElement | null) => {
+    rootRef.current = node
+    if (typeof ref === 'function') ref(node)
+    else if (ref) ref.current = node
+  }, [ref])
   const rafRef = useRef<number | null>(null)
   const nextMouseRef = useRef({ x: 0, y: 0 })
-  const lowPowerMode = useMemo(() => isLowPowerDevice(), [])
+  const lowPowerMode = useLowPowerMode()
 
   const accentRgb = hexToRgb(t.accent)
   const accent2Rgb = hexToRgb(t.accent2)
@@ -226,7 +232,6 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
   const glassMode  = (t.glassmorphism as any).glassMode ?? 'default'
   const panelRenderer = (t.glassmorphism as any)?.panelRenderer ?? 'blur'
   const normalizedPanelRenderer = panelRenderer
-  const glowRenderer = (t.glassmorphism as any).glowRenderer ?? 'css'
   const panelBgMode = (t.background as any).panelBgMode ?? 'glass'
   const reflLine   = (t.glassmorphism as any).reflectionLine ?? false
   const innerShadow = (t.glassmorphism as any).innerShadow ?? false
@@ -277,7 +282,7 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
   const renderShaderEnabled =
     shaderEligibleSurface &&
     normalizedPanelRenderer === 'glass-shader' &&
-    visibilityState !== 'hidden'
+    visibilityState !== 'hidden' && areaHint > 1
   const renderBurstEnabled = renderDecision.burst
   const renderAllowsHoverMotion = surfaceMotion.allowHover
   const renderAllowsRichMotion = surfaceMotion.allowStagger
@@ -300,7 +305,7 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
 
   // Glass mode determines the saturation boost
   const satMult = glassMode === 'crystal' ? 1.4 : glassMode === 'neon' ? 1.3 : glassMode === 'matte' ? 0.8 : 1
-  const effectiveBlur = lowPowerMode ? Math.min(14, Math.max(8, blurPx * 0.52))
+  const effectiveBlur = lowPowerMode ? Math.min(type === 'modal' ? 12 : 8, Math.max(0, blurPx * 0.52))
                       : glassMode === 'matte' ? blurPx * 0.5
                       : glassMode === 'mirror' ? blurPx * 1.5
                       : glassMode === 'frosted' ? Math.max(blurPx, 28)
@@ -359,9 +364,6 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
     t.mode
   )
 
-  // ambientGlow is now handled by a separate div element for proper external glow
-  const ambientGlow = ''
-
   const borderGlowRing = t.glassmorphism.borderGlow && showGlow && !useThreeGlowRenderer
     ? `0 0 ${10 + t.glassmorphism.borderGlowIntensity * (balancedMode ? 14 : 22)}px rgba(${accentRgb}, ${0.14 + t.glassmorphism.borderGlowIntensity * (balancedMode ? 0.24 : 0.35)}), 0 0 0 1px rgba(${accentRgb}, ${0.1 + t.glassmorphism.borderGlowIntensity * (balancedMode ? 0.18 : 0.32)})`
     : ''
@@ -370,64 +372,21 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
     ? `inset 0 2px 8px rgba(0,0,0,${glassDepth * 0.3}), inset 0 -1px 4px rgba(255,255,255,${isDark ? 0.04 : 0.2})`
     : ''
 
-  const boxShadow = [baseShadow, ambientGlow, borderGlowRing, innerShadowStyle].filter(Boolean).join(', ')
+  const boxShadow = [baseShadow, borderGlowRing, innerShadowStyle].filter(Boolean).join(', ')
 
   useEffect(() => {
     const node = rootRef.current
     if (!node) return
 
-    if (typeof IntersectionObserver === 'undefined') {
-      setVisibilityState('visible')
-      return
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0]
-        if (!entry || !entry.isIntersecting) {
-          setVisibilityState('hidden')
-          return
-        }
-        setVisibilityState(entry.intersectionRatio < 0.18 ? 'occluded' : 'visible')
-      },
-      { threshold: [0, 0.08, 0.18, 0.5] },
-    )
-
-    observer.observe(node)
-    return () => observer.disconnect()
+    return observeSurface(node, {
+      visibility: setVisibilityState,
+      area: next => setAreaHint(prev => Math.abs(prev - next) >= 120 ? next : prev),
+    })
   }, [])
 
   useEffect(() => {
-    const node = rootRef.current
-    if (!node) return
-
-    const updateArea = () => {
-      const rect = node.getBoundingClientRect()
-      const next = Math.max(1, Math.round(rect.width * rect.height))
-      setAreaHint((prev) => (Math.abs(prev - next) >= 120 ? next : prev))
-    }
-
-    updateArea()
-    if (typeof ResizeObserver === 'undefined') return
-    let frame: number | null = null
-    const schedule = () => {
-      if (frame !== null) return
-      frame = requestAnimationFrame(() => {
-        frame = null
-        updateArea()
-      })
-    }
-    const observer = new ResizeObserver(schedule)
-    observer.observe(node)
-    return () => {
-      observer.disconnect()
-      if (frame !== null) cancelAnimationFrame(frame)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (useFakeGlassRenderer) ensureFakeGlassFilter()
-  }, [useFakeGlassRenderer])
+    if (useFakeGlassRenderer && !lowPowerMode) ensureFakeGlassFilter()
+  }, [useFakeGlassRenderer, lowPowerMode])
 
   useEffect(() => {
     return () => {
@@ -439,15 +398,22 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
   }, [])
 
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
-    if (!rootRef.current) return
-    const r = rootRef.current.getBoundingClientRect()
-    nextMouseRef.current = { x: e.clientX - r.left, y: e.clientY - r.top }
+    if (!sweepRef.current) return
+    nextMouseRef.current.x = e.clientX
+    nextMouseRef.current.y = e.clientY
     if (rafRef.current !== null) return
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = null
-      if (!rootRef.current) return
-      rootRef.current.style.setProperty('--nx-mouse-x', `${nextMouseRef.current.x}px`)
-      rootRef.current.style.setProperty('--nx-mouse-y', `${nextMouseRef.current.y}px`)
+      const light = sweepRef.current
+      const clip = light?.parentElement
+      if (!light || !clip) return
+      const rect = clip.getBoundingClientRect()
+      if (!rect.width || !rect.height) return
+      // Move only the highlight. Inherited mouse coordinates would invalidate
+      // the entire panel subtree, including editors and long task lists.
+      const x = ((nextMouseRef.current.x - rect.left) / rect.width - 0.5) * clip.clientWidth
+      const y = ((nextMouseRef.current.y - rect.top) / rect.height - 0.5) * clip.clientHeight
+      light.style.transform = `translate(${x}px, ${y}px)`
     })
   }, [])
 
@@ -468,27 +434,24 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
   const ownsPointerDown = Boolean(onClick || onDoubleClick)
   const allowHoverLift = hover && type !== 'sidebar' && !ownsPointerDown && renderDynamicEnabled && renderAllowsHoverMotion
   const useCssHoverBounce = isInteractiveSurface && !(allowHoverLift && t.animations.hoverLift)
+  const animateSurface = !lowPowerMode && !balancedMode && renderDynamicEnabled && visibilityState === 'visible'
+  const showSweep = animateSurface && allowHoverLift && renderAllowsRichMotion
   const baseBackdropFilter = `blur(${(!lowPowerMode && !balancedMode && (t.glassmorphism as any).animatedBlur) ? effectiveBlurCapped * 1.2 : effectiveBlurCapped}px) saturate(${effectiveSaturate}%)${glassMode === 'frosted' ? ' brightness(0.94)' : glassMode === 'mirror' ? ' brightness(1.08)' : glassMode === 'plasma' ? ' brightness(0.97)' : ''}`
   const webkitBaseBackdropFilter = `blur(${effectiveBlurCapped}px) saturate(${effectiveSaturate}%)${glassMode === 'frosted' ? ' brightness(0.94)' : glassMode === 'mirror' ? ' brightness(1.08)' : ''}`
 
   return (
     <div
-      ref={(node) => {
-        (rootRef as any).current = node
-        if (typeof ref === 'function') ref(node)
-        else if (ref) (ref as any).current = node
-      }}
+      ref={attachPanel}
       className={[
         'nx-motion-panel',
         type === 'sidebar' ? 'nx-sidebar-surface' : '',
         useCssHoverBounce ? 'nx-bounce-target' : '',
         className,
         t.animations.rippleClick && onClick && !showGlow ? 'nx-ripple-container' : '',
-        !lowPowerMode && (t.animations as any).floatEffect && hover && isHovered ? 'nx-float' : '',
-        !lowPowerMode && !balancedMode && glassMode === 'plasma' ? 'nx-glass-plasma' : '',
-        !lowPowerMode && !balancedMode && (t.glassmorphism as any).animatedBlur ? 'nx-plasma-bg' : '',
+        animateSurface && (t.animations as any).floatEffect && hover && isHovered ? 'nx-float' : '',
       ].filter(Boolean).join(' ')}
       data-nx-surface-id={renderDecision.id}
+      data-nx-art-idle={animateSurface ? undefined : ''}
       data-nx-surface-mode={renderDecision.mode}
       data-nx-surface-motion={renderDecision.motionCapability}
       onDoubleClick={onDoubleClick}
@@ -497,10 +460,7 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
         '--nx-rgb': hexToRgb(t.accent),
         '--nx-rgb2': hexToRgb(t.accent2),
         '--nx-panel-radius': `${t.visual.panelRadius}px`,
-        '--nx-mouse-x': '50%',
-        '--nx-mouse-y': '50%',
         '--nx-plasma-speed': `${4 / Math.max((t.glassmorphism as any).animatedBlurSpeed || 3, 0.5)}s`,
-        '--nx-blur-speed': `${4 / Math.max((t.glassmorphism as any).animatedBlurSpeed || 3, 0.5)}s`,
         '--nx-panel-bg': bg,
         '--nx-panel-bg-size': bgSize || '100% 100%',
         '--nx-panel-bg-blend': bgBlendMode || 'normal',
@@ -514,7 +474,6 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
         borderRadius: `${t.visual.panelRadius}px`,
         boxShadow,
         transition: panelTransition,
-        willChange: allowHoverLift && isHovered && renderAllowsRichMotion ? 'transform, box-shadow' : 'auto',
         transform: allowHoverLift && isHovered && t.animations.hoverLift
           ? `translateY(-${surfaceMotion.hoverLiftPx}px) scale(${surfaceMotion.hoverScale + 0.006})` : undefined,
         // crystal mode gets a subtle inner highlight via outline
@@ -524,19 +483,22 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
         overflow: 'visible',
       } as React.CSSProperties}
       onClick={handleClick}
-      onMouseMove={allowHoverLift && !balancedMode && renderDynamicEnabled && renderAllowsRichMotion ? handleMouseMove : undefined}
-      onMouseEnter={(e) => { if (allowHoverLift) setIsHovered(true); onME?.(e) }}
+      onMouseMove={showSweep ? handleMouseMove : undefined}
+      onMouseEnter={(e) => { if (allowHoverLift || shimmer) setIsHovered(true); onME?.(e) }}
       onMouseLeave={(e) => {
-        if (allowHoverLift) setIsHovered(false)
+        setIsHovered(false)
         if (rafRef.current !== null) {
           cancelAnimationFrame(rafRef.current)
           rafRef.current = null
         }
         onML?.(e)
       }}
-      onFocus={() => setIsFocused(true)}
+      onFocus={(event) => setIsFocused(event.target.matches(":focus-visible"))}
       onBlur={() => setIsFocused(false)}
     >
+      {glassMode === 'plasma' && !lowPowerMode && !balancedMode && visibilityState !== 'hidden' && (
+        <div className="nx-plasma-halo" aria-hidden="true" />
+      )}
       {useThreeGlowRenderer && (
         <ThreePanelEffect
           mode="glow"
@@ -549,7 +511,8 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
 
       {/* Gradient glow border — always reads theme colors */}
       {isGradientGlow && !useThreeGlowRenderer && (
-        <GradientGlowBorder glow={t.glow} active={active} animSpeed={t.visual.animationSpeed} />
+        <GradientGlowBorder glow={t.glow} active={active} animSpeed={t.visual.animationSpeed}
+          economical={lowPowerMode || balancedMode || visibilityState !== 'visible' || !renderDynamicEnabled} />
       )}
 
       {useThreePanelRenderer && (
@@ -565,12 +528,17 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
       )}
 
       {/* Mouse light sweep */}
-      {allowHoverLift && !lowPowerMode && !balancedMode && renderDynamicEnabled && renderAllowsRichMotion && (
+      {showSweep && (
         <div aria-hidden="true" style={{
           position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 2,
           opacity: isHovered ? 1 : 0, transition: `opacity ${regularMotion} ${motionEase}`,
-          background: `radial-gradient(500px circle at var(--nx-mouse-x, 50%) var(--nx-mouse-y, 50%), rgba(${accentRgb},0.09), transparent 70%)`,
-        }} />
+          overflow: 'hidden', borderRadius: 'inherit',
+        }}>
+          <div ref={sweepRef} style={{
+            position: 'absolute', top: '50%', left: '50%', margin: -350, width: 700, height: 700,
+            background: `radial-gradient(circle 350px, rgba(${accentRgb},0.09), transparent)`,
+          }} />
+        </div>
       )}
 
       {useFakeGlassRenderer && (
@@ -580,7 +548,7 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
           pointerEvents: 'none',
           zIndex: 2,
           borderRadius: 'inherit',
-          filter: 'url(#nx-fake-glass-filter)',
+          filter: lowPowerMode ? undefined : 'url(#nx-fake-glass-filter)',
           background: `linear-gradient(135deg, rgba(${accentRgb}, 0.1), rgba(${hexToRgb(t.accent2)}, 0.08))`,
           mixBlendMode: isDark ? 'screen' : 'overlay',
           opacity: 0.82,
@@ -599,7 +567,7 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
       )}
 
       {/* ── REAL GLOW — element outside panel, not box-shadow ── */}
-      {showGlow && !isGradientGlow && t.glow.mode !== 'off' && !lowPowerMode && !useThreeGlowRenderer && (
+      {showGlow && !isGradientGlow && !useThreeGlowRenderer && (
         <div aria-hidden="true" style={{
           position: 'absolute',
           inset: -(t.glow.radius * 0.72),
@@ -607,7 +575,9 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
           background: t.glow.mode === 'ambient'
             ? `radial-gradient(ellipse at 50% 50%, rgba(${accentRgb},${t.glow.intensity * 0.42}), rgba(${hexToRgb(t.accent2)},${t.glow.intensity * 0.28}) 48%, transparent 74%)`
             : `radial-gradient(ellipse at 50% 50%, rgba(${accentRgb},${t.glow.intensity * 0.48}), rgba(${hexToRgb(t.accent2)},${t.glow.intensity * 0.3}) 44%, transparent 68%)`,
-          filter: `blur(${t.glow.radius * (balancedMode ? 0.46 : 0.72)}px)`,
+          // On low-power devices the soft radial stops provide the bloom
+          // without a second full-panel blur texture.
+          filter: lowPowerMode ? undefined : `blur(${t.glow.radius * (balancedMode ? 0.46 : 0.72)}px)`,
           pointerEvents: 'none',
           zIndex: -1,
           opacity: Math.min(1, Math.max(0.18, t.glow.intensity * (active ? 1.08 : 0.92))),
@@ -616,15 +586,10 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
         }} />
       )}
 
-      {/* Plasma animated overlay */}
-      {glassMode === 'plasma' && !lowPowerMode && !balancedMode && renderDynamicEnabled && (
-        <div aria-hidden="true" style={{
-          position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 1, borderRadius: 'inherit',
-          backgroundImage: `linear-gradient(-45deg, rgba(${hexToRgb(t.accent)},0.12), rgba(${hexToRgb(t.accent2)},0.07), rgba(${hexToRgb(t.accent)},0.04), rgba(${hexToRgb(t.accent2)},0.1))`,
-          backgroundSize: '400% 400%',
-          animation: `nx-plasma-shift ${4 / Math.max((t.glassmorphism as any).animatedBlurSpeed || 3, 0.5)}s ease infinite`,
-          mixBlendMode: isDark ? 'screen' : 'multiply',
-        }} />
+      {/* Keep the plasma tint even when motion has no frame budget. */}
+      {glassMode === 'plasma' && (
+        <div aria-hidden="true" className="nx-plasma-tint"
+          style={{ mixBlendMode: animateSurface ? (isDark ? 'screen' : 'multiply') : undefined }} />
       )}
       {/* Crystal top shine */}
       {(glassMode === 'crystal' || glassMode === 'mirror') && (
@@ -648,13 +613,8 @@ export const Glass = memo(forwardRef<HTMLDivElement, GlassProps>(function Glass(
       {reflLine && <ReflectionLine />}
 
       {/* Shimmer on hover */}
-      {!lowPowerMode && !balancedMode && renderBurstEnabled && (shimmer || (allowHoverLift && isHovered && t.animations.hoverLift)) && (
-        <div aria-hidden="true" style={{
-          position: 'absolute', inset: 0,
-          backgroundImage: 'linear-gradient(105deg, transparent 30%, rgba(255,255,255,0.05) 50%, transparent 70%)',
-          backgroundSize: '200% 100%', animation: 'nexus-shimmer 2s ease-in-out infinite',
-          zIndex: 4, pointerEvents: 'none', borderRadius: 'inherit',
-        }} />
+      {!lowPowerMode && !balancedMode && renderBurstEnabled && isHovered && (shimmer || (allowHoverLift && t.animations.hoverLift)) && (
+        <div aria-hidden="true" className="nx-glass-shimmer" />
       )}
 
       {/* Content
