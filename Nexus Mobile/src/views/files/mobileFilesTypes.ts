@@ -1,6 +1,5 @@
 import { parseRuntimeExchange, type RuntimeExchange } from '@nexus/core/workspace/runtimeExchange'
-import { Bell, CheckSquare, Code2, FileText, PenSquare } from 'lucide-react'
-import type { FC } from 'react'
+import { Bell, ListChecks, Code2, FileText, Workflow, type LucideIcon } from 'lucide-react'
 import type { CodeFile, Note, Reminder, Task } from '../../store/appStore'
 import type { Workspace } from '../../store/workspaceStore'
 
@@ -18,8 +17,6 @@ export interface FileItem {
   updated: string
   preview?: string
   tags?: string[]
-  lang?: string
-  priority?: string
   status?: string
   folderId?: string | null
   pinned?: boolean
@@ -42,12 +39,12 @@ export type WorkspaceRuntimeState = {
 }
 export type WorkspaceRuntimeSnapshot = RuntimeExchange<WorkspaceRuntimeState>
 
-export const TYPE_META: Record<ItemType, { icon: FC<any>; color: string; label: string }> = {
-  note:     { icon: FileText,    color: '#007AFF', label: 'Notiz' },
-  code:     { icon: Code2,       color: '#BF5AF2', label: 'Code' },
-  task:     { icon: CheckSquare, color: '#FF9F0A', label: 'Aufgabe' },
-  reminder: { icon: Bell,        color: '#FF453A', label: 'Erinnerung' },
-  canvas:   { icon: PenSquare,   color: '#30D158', label: 'Canvas' },
+export const TYPE_META: Record<ItemType, { icon: LucideIcon; color: string; label: string; title: string }> = {
+  note:     { icon: FileText,   color: '#368bff', label: 'Notiz',      title: 'Notizen' },
+  code:     { icon: Code2,      color: '#af70f8', label: 'Code',       title: 'Code' },
+  task:     { icon: ListChecks, color: '#ff9e1d', label: 'Aufgabe',    title: 'Aufgaben' },
+  reminder: { icon: Bell,       color: '#ff516d', label: 'Erinnerung', title: 'Erinnerungen' },
+  canvas:   { icon: Workflow,   color: '#17bd99', label: 'Canvas',     title: 'Canvas' },
 }
 
 export const parseRuntimeSnapshot = (raw: string): WorkspaceRuntimeSnapshot | null =>

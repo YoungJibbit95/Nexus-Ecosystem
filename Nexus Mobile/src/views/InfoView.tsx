@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, ChevronRight, Compass, Keyboard, Layers, Plus, Search, ShieldCheck, Sparkles, Terminal, X } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, Compass, Keyboard, Layers, Plus, Search, ShieldCheck, Sparkles, Terminal, X, GalleryVerticalEnd, WandSparkles, TextQuote } from 'lucide-react'
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
 import { useActiveViewCommandScope } from '../app/ViewCommandScope'
@@ -19,10 +19,16 @@ const icons = {
 }
 const sections = [
   { title: 'Einstieg', ids: ['start', 'dashboard', 'workspaces', 'dots'] },
-  { title: 'Deine Arbeit', ids: ['notes', 'tasks', 'calendar', 'reminders', 'canvas', 'flux', 'files', 'code'] },
-  { title: 'Gerät & Daten', ids: ['apple', 'settings', 'storage', 'keyboard', 'terminal', 'devtools', 'diagnostics'] },
+  { title: 'Bereiche', ids: ['notes', 'tasks', 'calendar', 'reminders', 'canvas', 'flux', 'files', 'code'] },
+  { title: 'System', ids: ['apple', 'settings', 'storage', 'keyboard', 'terminal', 'devtools', 'diagnostics'] },
 ]
-const exampleGroups = [...new Set(examples.map(item => item.group))]
+const exampleGroups = [
+  { group: 'Markdown', Icon: TextQuote, tone: 'sky' },
+  { group: 'Magic', Icon: WandSparkles, tone: 'iris' },
+  { group: 'Vorlagen', Icon: GalleryVerticalEnd, tone: 'apricot' },
+]
+const exampleTopic = topics.find(item => item.id === 'examples')!
+const exampleCount = (group: string) => examples.filter(item => item.group === group).length
 const capture = {
   notes: ['note', 'Neue Notiz'], tasks: ['task', 'Neue Aufgabe'],
   reminders: ['reminder', 'Neue Erinnerung'], calendar: ['event', 'Neuer Termin'],
@@ -34,6 +40,8 @@ export function InfoView({ setView, available, startTour, onTourOpened }: Props 
   const [query, setQuery] = useState('')
   const [topic, open] = useState<Topic>()
   const [category, select] = useState('')
+  const [section, setSection] = useState(sections[0])
+  const [example, chooseExample] = useState(0)
   const [tour, setTour] = useState(false)
   const search = useRef<HTMLInputElement>(null)
   const page = useRef<HTMLElement>(null)
@@ -43,7 +51,7 @@ export function InfoView({ setView, available, startTour, onTourOpened }: Props 
     return true
   })
   useEffect(() => {
-    if (!active) { open(undefined); setTour(false); return }
+    if (!active) { open(undefined); select(''); chooseExample(0); setTour(false); return }
     if (!startTour) return
     open(undefined)
     setTour(true)
@@ -62,10 +70,13 @@ export function InfoView({ setView, available, startTour, onTourOpened }: Props 
   }, [active, topic, tour])
 
   const searching = Boolean(query.trim())
-  const matchingExamples = examples.filter(item => matchesHelp(query, [item.group, item.title, item.detail, item.body, item.terms || '']))
-  const matches = visible.filter(item => matchesHelp(query, [item.title, item.hint, item.terms || '', ...item.steps])
-    || (item.id === 'examples' && matchingExamples.length))
-  const close = () => { open(undefined); select('') }
+  const matchingExamples = searching
+    ? examples.filter(item => matchesHelp(query, [item.group, item.title, item.detail, item.body, item.terms || '']))
+    : examples
+  const matches = searching ? visible.filter(item =>
+    (item.id !== 'examples' || !matchingExamples.length) &&
+    matchesHelp(query, [item.title, item.hint, item.terms || '', ...item.steps])) : []
+  const close = () => { open(undefined); select(''); chooseExample(0) }
   function launch(action: () => void) {
     if (workspaceOperation.isActive()) return
     close()
@@ -78,10 +89,11 @@ export function InfoView({ setView, available, startTour, onTourOpened }: Props 
 
   function topicButton(item: Topic) {
     const Icon = item.id in icons ? icons[item.id as keyof typeof icons] : destinations[item.id as View].icon
-    return <button key={item.id} aria-haspopup="dialog" className="nm-topic" onClick={() => open(item)}>
-      <Icon size={20}/><span><strong>{item.title}</strong><small>{item.hint}</small></span><ChevronRight size={17}/>
+    return <button key={item.id} aria-haspopup="dialog" className="nm-topic" data-topic={item.id} onClick={() => open(item)}>
+      <i className="nm-symbol"><Icon size={19}/></i><span><strong>{item.title}</strong><small>{item.hint}</small></span><ChevronRight size={17}/>
     </button>
   }
+  const entries = section.ids.map(id => visible.find(item => item.id === id)).filter((item): item is Topic => !!item)
   const destination = topic?.view
   const canOpen = destination && setView && isAvailable(destination, available)
   const create = capture[topic?.id as keyof typeof capture]
@@ -99,27 +111,49 @@ export function InfoView({ setView, available, startTour, onTourOpened }: Props 
         {!!query && <button aria-label="Suche löschen" onClick={() => { changeQuery(''); search.current?.focus() }}><X size={18}/></button>}
       </div>
       {searching ? <>
-        <p role="status">{matches.length ? matches.length + (matches.length === 1 ? ' Thema' : ' Themen') : 'Kein Treffer. Probiere einen kürzeren Suchbegriff.'}</p>
-        <nav aria-label="Suchergebnisse">{matches.map(topicButton)}</nav>
+        <p role="status">{matches.length + matchingExamples.length
+          ? [matches.length + (matches.length === 1 ? ' Thema' : ' Themen'),
+            matchingExamples.length + (matchingExamples.length === 1 ? ' Beispiel' : ' Beispiele')].join(' · ')
+          : 'Kein Treffer. Probiere einen kürzeren Suchbegriff.'}</p>
+        {!!matches.length && <nav aria-label="Suchergebnisse">{matches.map(topicButton)}</nav>}
+        {!!matchingExamples.length && <>
+          <h2>Passende Beispiele</h2>
+          <nav aria-label="Passende Beispiele">
+            {matchingExamples.map((item, index) => <button key={item.group + item.title} className="nm-topic" aria-haspopup="dialog"
+              onClick={() => { chooseExample(index); open(exampleTopic) }}>
+              <i className="nm-symbol"><Sparkles size={18}/></i>
+              <span><strong>{item.title}</strong><small>{item.group}</small></span><ChevronRight size={17}/>
+            </button>)}
+          </nav>
+        </>}
       </> : <>
-        <h2>Beispiele zum Kopieren</h2>
+        <h2>Zum Ausprobieren</h2>
         <div className="nm-catalog">
-          {exampleGroups.map(group => <button key={group} aria-haspopup="dialog" onClick={() => {
-            select(group)
-            open(topics.find(item => item.id === 'examples'))
-          }}><strong>{examples.filter(item => item.group === group).length}</strong>{group}</button>)}
+          {exampleGroups.map(({group, Icon, tone}) => <button key={group} data-tone={tone} aria-haspopup="dialog"
+            onClick={() => { select(group); open(exampleTopic) }}>
+            <i aria-hidden><Icon size={24} strokeWidth={1.8}/></i>
+            <strong>{exampleCount(group)}</strong><span>{group}</span>
+          </button>)}
         </div>
-        {sections.map(section => {
-          const entries = section.ids.map(id => visible.find(item => item.id === id)).filter((item): item is Topic => !!item)
-          return <section key={section.title}><h2>{section.title}</h2><nav aria-label={section.title}>{entries.map(topicButton)}</nav></section>
-        })}
+        <h2>Anleitungen</h2>
+        <div className="nm-sections" role="group" aria-label="Themenbereich">
+          {sections.map(item => <button type="button" key={item.title}
+            aria-pressed={section === item} onClick={() => setSection(item)}>{item.title}</button>)}
+        </div>
+        <nav aria-label={section.title}>{entries.map(topicButton)}</nav>
       </>}
     </div>
     {tour && <WalkthroughSheet setView={setView} available={available} onClose={() => setTour(false)} />}
     <MobileSheet title={category || topic?.title} open={!!topic} onClose={close} maxHeight="94dvh">
       {topic && <article className="nm-article">
-        {topic.id === 'examples' && <Examples items={showExamples}/>}
-        {topic.steps.map(text => <p key={text}>{text}</p>)}
+        {topic.id === 'examples' ? <>
+          <Examples items={showExamples} initialIndex={example}
+            prepare={canOpen ? item => launch(() => openApplicationCapture('mobile','note',setView,item.title,item.body)) : undefined}/>
+          {topic.steps.map(text => <p key={text}>{text}</p>)}
+        </> : <>
+          <p className="nm-intro">{topic.hint}</p>
+          <ol>{topic.steps.map((text, i) => <li key={text}><span aria-hidden>{i + 1}</span><p>{text}</p></li>)}</ol>
+        </>}
         <div className="nm-actions">
           {topic.id === 'start' && <>
             <button onClick={() => launch(() => window.dispatchEvent(new CustomEvent('nx-open-spotlight')))}><Search size={18}/>Spotlight öffnen</button>

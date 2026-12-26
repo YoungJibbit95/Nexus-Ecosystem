@@ -1,6 +1,27 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canMoveFolder, folderTrail, libraryResults, snapshotInfo } from './libraryModel.ts'
+import { canMoveFolder, folderTrail, libraryIndex, libraryResults, snapshotInfo } from './libraryModel.ts'
+
+test('location counts match live contents, including nested folders and shared entries', () => {
+  const folders = [{ id: 'a', parentId: null }, { id: 'b', parentId: 'a' }]
+  const note = { id: 'x', title: 'Idee', folderId: 'a', type: 'note' }
+  const task = { id: 'x', title: 'Arbeit', folderId: 'b', type: 'task' }
+  const canvas = { id: 'c', title: 'Plan', type: 'canvas' }
+  const first = { id: 'one', noteIds: ['x', 'x', 'missing'], canvasIds: ['c'] }
+  const second = { id: 'two', noteIds: ['x'] }
+  const entries = [note, task, canvas]
+  const groups = [first, second]
+  const index = libraryIndex(entries, folders, groups)
+  assert.equal(index.loose, 1)
+  assert.equal(index.contents.get('a'), 2)
+  assert.equal(index.contents.get('b'), 1)
+  assert.deepEqual(index.membership.get('note:x'), groups)
+  assert.equal(index.counts.get('one'), 2)
+  assert.equal(index.counts.get('two'), 1)
+  const results = scope => libraryResults(entries, { scope, type: 'all', order: 'title', query: '' }, groups, first, 0, index)
+  assert.deepEqual(results('workspace'), [note, canvas])
+  assert.deepEqual(results('unassigned'), [task])
+})
 
 test('folder navigation handles orphaned and cyclic data without following it indefinitely', () => {
   const folders = [

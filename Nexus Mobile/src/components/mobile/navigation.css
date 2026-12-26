@@ -1,0 +1,64 @@
+.nv-menu {
+  --nv-sky: #4a9cff;
+  --nv-mint: #29c59a;
+  --nv-gold: #f3a43e;
+  --nv-iris: #a48afa;
+  --nv-rose: #ee789a;
+  padding: 8px 14px 10px;
+  overflow-wrap: anywhere;
+}
+.nv-menu [data-id] { --nv-hue: var(--nv-sky); }
+.nv-menu :is([data-id=tasks],[data-id=create],[data-id=terminal]) { --nv-hue: var(--nv-mint); }
+.nv-menu :is([data-id=flux],[data-id=notes],[data-id=devtools]) { --nv-hue: var(--nv-gold); }
+.nv-menu :is([data-id=dots],[data-id=code],[data-id=canvas]) { --nv-hue: var(--nv-iris); }
+.nv-menu :is([data-id=calendar],[data-id=reminders]) { --nv-hue: var(--nv-rose); }
+.nv-menu :is([data-id=settings],[data-id=diagnostics]) { --nv-hue: var(--nx-muted); }
+.nv-menu button, .nx-sheet .nv-done {
+  display: inline-flex; align-items: center; justify-content: center;
+  font: inherit; font-weight: 550; color: inherit; border: 0; border-radius: 12px;
+  background: transparent; padding: 0; min-height: 44px; min-width: 44px; gap: 7px;
+}
+.nv-menu .nv-icon {
+  display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--nv-hue) 17%, transparent);
+}
+.nv-menu .nv-icon svg { color: color-mix(in srgb, var(--nv-hue) 70%, var(--nx-ink)); }
+.nv-launch { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+.nv-launch button {
+  flex-direction: column; font-size: max(.88rem,13px); padding: 9px 2px; gap: 5px;
+  background: color-mix(in srgb, var(--nv-hue) 10%, transparent);
+}
+.nv-launch .nv-icon { width: 25px; height: 25px; background: none; }
+.nv-menu h3 {
+  font-weight: 600; margin: 13px 3px 4px; color: var(--nx-muted);
+  font-size: max(.86rem,13px); letter-spacing: .006em;
+}
+.nv-menu .nx-destinations {
+  grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1px 5px;
+  padding: 3px; border-radius: 16px; background: var(--nx-soft);
+}
+.nv-menu .nx-destinations button {
+  background: transparent; min-height: 48px; min-width: 0; padding: 5px 6px; justify-content: flex-start;
+  font-size: max(.94rem,14px); gap: 8px; line-height: 1.28; hyphens: auto;
+}
+.nv-menu .nx-destinations button:is([aria-current],[aria-pressed=true]) {
+  background: color-mix(in srgb,var(--nx-brand) 15%, transparent); color: var(--nx-accent); font-weight: 660;
+}
+.nv-menu .nx-destinations button[aria-pressed=true] > svg { margin-left: auto; }
+.nv-menu .nv-adjust { width: 100%; color: var(--nx-accent); margin-top: 6px; }
+.nv-order > div { display: flex; align-items: center; min-height: 48px; border-bottom: 1px solid var(--nx-line); }
+.nv-order > div > span:nth-child(2) { flex: 1; min-width: 0; margin-left: 9px; font-size: max(14px,.95rem); }
+.nv-order p { color: var(--nx-muted); font-size: max(.9rem,14px); line-height: 1.4; margin: 4px 3px 12px; }
+.nv-order button { color: var(--nx-accent); }
+.nv-order button:last-child { color: var(--nx-muted); }
+.nx-sheet .nv-done { width: 100%; background: var(--nx-accent); color: var(--nx-page); font-weight: 650; }
+@media (max-width: 359px) {
+  .nv-menu { padding-inline: 9px; }
+  .nv-menu .nx-destinations button { padding-inline: 3px; gap: 5px; }
+  .nv-menu .nv-icon { width: 25px; height: 25px; border-radius: 7px; }
+}
+@media (min-width: 540px) {
+  .nv-menu .nx-destinations { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .nv-launch button { flex-direction: row; }
+}
