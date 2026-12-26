@@ -18,7 +18,7 @@ import { useApp, type Note } from '../store/appStore'
 import { planningStore } from '../store/planningStore'
 import { useCanvas } from '../store/canvasStore'
 import { useTheme } from '../store/themeStore'
-import { MobileContextUsage } from './product/MobileContext'
+import { MobileContextUsage, NoteBacklinks } from './product/MobileContext'
 import { NavigationNotice, type Navigate } from './product/MobileProductParts'
 import { useNotesAnalysis } from './notes/useNotesAnalysis'
 import { NotesSidebarPanels, type NoteOrder } from './notes/NotesSidebarPanels'
@@ -278,9 +278,13 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
   const graph = useMemo(() => sheet === 'context' ? buildNoteKnowledgeGraph(notes) : null, [sheet, notes])
   const headings = useMemo(() => sheet === 'context' ? extractHeadings(draft.text) : [], [sheet, draft.text])
   function openLink(title: string) {
-    const target = notes.filter(item => item.title.trim().toLowerCase() === title.trim().toLowerCase())
+    // Match the knowledge graph's title normalization, but ask the reader
+    // to choose between duplicates instead of opening the first match.
+    const normalize = (value: string) => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim()
+    const key = normalize(title)
+    const target = notes.filter(item => normalize(item.title) === key)
     if (target.length === 1) select(target[0].id)
-    else if (target.length > 1) { setSearchQuery(title); show('library') }
+    else if (target.length > 1) { changePreferences({ tagFilter: null }); setSearchQuery(title); show('library') }
     else { setMissingTitle(title); show('missing') }
   }
   async function task() {
@@ -342,7 +346,7 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
           : <button aria-label="Notizaktionen" onClick={() => show('menu')}><Ellipsis size={22} /></button>}
       </> : <strong>Notizen</strong>}
     </header>
-    {!focal && note && <MobileContextUsage target={{ kind: 'note', id: note.id }} navigate={setView} />}
+    {!focal && note && <MobileContextUsage hideEmpty target={{ kind: 'note', id: note.id }} navigate={setView} />}
     {!draft.failure && <span className="sr-only" role="status">{draft.status}</span>}
     {status && <div role={draft.failure ? 'alert' : 'status'} className="nn-status">{status}</div>}
     {!note ? <div className="nn-empty">
@@ -450,20 +454,22 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
         </>}
         {note && sheet === 'context' && graph && <>
           <button className="nn-wide nn-accent" onClick={() => show('link')}><Link2 size={18} />Notiz verlinken</button>
+          <NoteBacklinks id={note.id} navigate={setView} />
           <h3>Gliederung</h3>
           {!headings.length && <p>Noch keine Überschriften.</p>}
           {headings.map(heading => <button className="nn-action" key={heading.id}
             style={{ paddingInlineStart: 10 + (heading.level - 1) * 10 }} onClick={() => jump(heading.index)}>
             <Heading2 size={16} />{heading.text}
           </button>)}
-          <h3>Verknüpfungen</h3>
+          <h3>Links zu anderen Notizen</h3>
           {(graph.outgoingByNoteId.get(note.id) || []).map(edge => <button className="nn-action" key={'out-' + edge.targetTitle}
-            onClick={() => edge.targetId ? select(edge.targetId) : openLink(edge.targetTitle)}>
+            onClick={() => openLink(edge.targetTitle)}>
             {edge.targetId ? <ArrowUpRight size={17} /> : <Plus size={17} />}{edge.targetTitle}{!edge.targetId && ' anlegen'}
           </button>)}
+          {!graph.outgoingByNoteId.get(note.id)?.length && <p>Noch keine Notizlinks.</p>}
+          {!!graph.incomingByNoteId.get(note.id)?.length && <h3>Rückverweise</h3>}
           {(graph.incomingByNoteId.get(note.id) || []).map(edge => <button className="nn-action" key={'in-' + edge.sourceId}
             onClick={() => select(edge.sourceId)}><ArrowDownLeft size={17} />{edge.sourceTitle}</button>)}
-          {!(graph.outgoingByNoteId.get(note.id)?.length || graph.incomingByNoteId.get(note.id)?.length) && <p>Noch keine Notizlinks.</p>}
           {resolveRelatedNotes(note.id, graph, 6).filter(item =>
             !graph.outgoingByNoteId.get(note.id)?.some(edge => edge.targetId === item.id)
             && !graph.incomingByNoteId.get(note.id)?.some(edge => edge.sourceId === item.id)

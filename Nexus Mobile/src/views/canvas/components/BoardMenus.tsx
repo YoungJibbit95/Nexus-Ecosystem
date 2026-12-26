@@ -1,14 +1,51 @@
-import React, { useState } from 'react'
-import { ArrowDownToLine, Check, ChevronRight, Plus, Trash2 } from 'lucide-react'
+import React, { useRef, useState } from 'react'
+import { ArrowUpFromLine, ArrowDownToLine, Check, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { CANVAS_MAGIC_HUB_TEMPLATES, type CanvasMagicTemplatePayload } from '@nexus/core/canvas/magicHubTemplates'
 import { useCanvas, type Canvas, type CanvasNode, type ProjectStatus } from '../../../store/canvasStore'
+import { parseCanvasImportPayload } from '../../../../../Nexus Main/src/views/canvas/canvasExport'
+import { MAX_BOARD_BYTES, readBoard } from '../boardTransfer'
 import { exportCanvasFile } from '../mobileCanvasActions'
 import { STATUS_LABELS } from '../boardModel'
 import { getWidgetPreset } from '../mobileCanvasConfig'
 import type { ChangeCanvas } from './CanvasInspector'
 
-export function Boards({ board, create, select, change }: {
-  board: Canvas; create: () => void; select: (id: string) => void; change: ChangeCanvas
+export function BoardImport({ confirm }: { confirm: (board: Canvas) => void }) {
+  const picker = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [preview, setPreview] = useState<ReturnType<typeof readBoard>>()
+  const [error, report] = useState('')
+
+  async function load(file?: File) {
+    if (!file) return
+    report('')
+    if (!/\.json$/i.test(file.name)) return report('Wähle eine Canvas-JSON-Datei.')
+    if (file.size > MAX_BOARD_BYTES) return report('Die Datei darf maximal 10 MB groß sein.')
+    setBusy(true)
+    try { setPreview(readBoard(await file.text(), parseCanvasImportPayload)) }
+    catch (e) { report(e instanceof Error ? e.message : 'Die Datei konnte nicht gelesen werden.') }
+    finally { setBusy(false) }
+  }
+  if (preview) {
+    const { board, warnings } = preview
+    return <>
+      <strong>{board.name}</strong>
+      <p>{board.nodes.length} Karten · {board.connections.length} Verbindungen</p>
+      <small>Es entsteht eine neue Kopie. Verweise auf Notizen, Aufgaben und andere Quellen benötigen passende Einträge in diesem Workspace.</small>
+      {warnings.length > 0 && <small role="status">{warnings.length} Hinweise · {warnings.slice(0, 3).join(' ')}</small>}
+      <button className="cb-primary" onClick={() => confirm(board)}>Als neues Canvas importieren</button>
+      <button onClick={() => setPreview(undefined)}>Abbrechen</button>
+    </>
+  }
+  return <>
+    <input ref={picker} type="file" accept=".json,application/json" hidden aria-label="Canvas-Datei auswählen"
+      onChange={event => { void load(event.target.files?.[0]); event.target.value = '' }} />
+    <button disabled={busy} onClick={() => picker.current?.click()}><ArrowUpFromLine size={17} />{busy ? 'Wird geprüft…' : 'Canvas-JSON importieren'}</button>
+    {error && <p role="alert">{error}</p>}
+  </>
+}
+
+export function Boards({ board, create, select, change, importBoard }: {
+  board: Canvas; importBoard: (board: Canvas) => void; create: () => void; select: (id: string) => void; change: ChangeCanvas
 }) {
   const boards = useCanvas(s => s.canvases)
   const [pending, setPending] = useState<Canvas>()
@@ -32,6 +69,7 @@ export function Boards({ board, create, select, change }: {
       <button onClick={() => download('md')}><ArrowDownToLine size={17} />Markdown</button>
     </div>
     {error && <p role="alert">{error}</p>}
+    <BoardImport confirm={importBoard} />
     <button className="cb-primary" onClick={create}><Plus size={18} />Neues Canvas</button>
     {boards.map(b => <div key={b.id} className="cb-row">
       <button className="cb-fill" aria-current={board.id === b.id} onClick={() => select(b.id)}>

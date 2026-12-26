@@ -1,4 +1,4 @@
-import React, { Suspense } from "react";
+import React, { Suspense, useState } from "react";
 import type { View } from "../components/Sidebar";
 import { ViewErrorBoundary } from "../components/ViewErrorBoundary";
 import { MobileCapture } from './MobileCapture';
@@ -73,6 +73,8 @@ const renderActiveView = (
   viewId: View,
   onRequestViewChange: (viewId: View | string) => void,
   availableViews: View[],
+  requestTour: (enabled: boolean) => void,
+  tourRequested: boolean,
 ): React.ReactNode => {
   switch (viewId) {
     case "calendar":
@@ -130,9 +132,12 @@ const renderActiveView = (
         />,
       );
     case "settings":
-      return withViewBoundary("settings", <SettingsView onOpenWalkthrough={() => onRequestViewChange("info")} />);
+      return withViewBoundary("settings", <SettingsView onOpenWalkthrough={availableViews.includes("info") ? () => {
+        requestTour(true);
+        onRequestViewChange("info");
+      } : undefined} />);
     case "info":
-      return withViewBoundary("info", <InfoView setView={onRequestViewChange} available={availableViews} />);
+      return withViewBoundary("info", <InfoView setView={onRequestViewChange} available={availableViews} startTour={tourRequested} onTourOpened={requestTour} />);
     case "devtools":
       return withViewBoundary("devtools", <DevToolsView />);
     case "diagnostics":
@@ -168,6 +173,7 @@ export function MobileViewHost({
   reducedMotion,
   onRequestViewChange,
 }: Props) {
+  const [tourRequested, requestTour] = useState(false);
   const prefersStaticLayering = isLikelyIOSWebkit();
   const useSingleActiveLayer = prefersStaticLayering && reducedMotion;
   const allowViewEnterAnimation = !reducedMotion && !useSingleActiveLayer;
@@ -268,7 +274,7 @@ export function MobileViewHost({
                     position: "relative",
                   }}
                 >
-                  <ViewCommandScope value={viewId === view}>{renderActiveView(viewId, onRequestViewChange, availableViews)}</ViewCommandScope>
+                  <ViewCommandScope value={viewId === view}>{renderActiveView(viewId, onRequestViewChange, availableViews, requestTour, tourRequested && viewId === view)}</ViewCommandScope>
                 </div>
               </div>
             </NexusMobileViewShell>

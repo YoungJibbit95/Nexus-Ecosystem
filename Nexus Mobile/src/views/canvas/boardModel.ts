@@ -9,7 +9,7 @@ export const STATUS_LABELS: Record<ProjectStatus, string> = {
 export const PRIORITY_LABELS = { low: 'Niedrig', mid: 'Mittel', high: 'Hoch', critical: 'Kritisch' }
 export const zoomLimit = (zoom: number) => Math.min(3, Math.max(.15, zoom))
 
-export function fitNodes(nodes: CanvasNode[], size: Size, maxZoom = 1.15): Viewport {
+export function fitNodes(nodes: CanvasNode[], size: Size, maxZoom = 1.15, overview = false): Viewport {
   if (!nodes.length) return { zoom: 1, panX: 0, panY: 0 }
   let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity
   for (const n of nodes) {
@@ -18,7 +18,15 @@ export function fitNodes(nodes: CanvasNode[], size: Size, maxZoom = 1.15): Viewp
     right = Math.max(right, n.x + n.width)
     bottom = Math.max(bottom, n.y + n.height)
   }
-  const zoom = zoomLimit(Math.min((size.w - 36) / (right - x), (size.h - 36) / (bottom - y), maxZoom))
+  const scale = Math.min((size.w - 36) / (right - x), (size.h - 36) / (bottom - y), maxZoom)
+  const zoom = overview ? scale : zoomLimit(scale)
+  // Two distant clusters may leave the entire screen empty at the interactive zoom limit.
+  if (!overview && zoom > scale && nodes.length > 1) {
+    const cx = (x + right) / 2, cy = (y + bottom) / 2
+    const visible = nodes.some(n => Math.abs(n.x + n.width / 2 - cx) * zoom < size.w / 2 &&
+      Math.abs(n.y + n.height / 2 - cy) * zoom < size.h / 2)
+    if (!visible) return fitNodes([nodes[0]], size, zoom)
+  }
   return { zoom, panX: (size.w - (x + right) * zoom) / 2, panY: (size.h - (y + bottom) * zoom) / 2 }
 }
 

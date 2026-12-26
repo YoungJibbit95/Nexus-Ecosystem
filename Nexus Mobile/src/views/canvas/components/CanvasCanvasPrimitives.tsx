@@ -154,9 +154,11 @@ const Card = React.memo(function Card({ node: n, selected, tap }: { node: Canvas
 function Overview({ nodes, view, size, onFit }: { nodes: CanvasNode[]; view: Viewport; size: Size; onFit: () => void }) {
   const w = 108, h = 74
   const box = useMemo(() => {
-    const fit = fitNodes(nodes, { w: 10800, h: 7400 }, 100)
+    const fit = fitNodes(nodes, { w: 10800, h: 7400 }, 100, true)
     return { x: fit.panX / 100, y: fit.panY / 100, scale: fit.zoom / 100 }
   }, [nodes])
+  const cards = useMemo(() => nodes.map(n => <rect key={n.id} x={box.x + n.x * box.scale} y={box.y + n.y * box.scale}
+    width={Math.max(1, n.width * box.scale)} height={Math.max(1, n.height * box.scale)} fill={n.color || 'currentColor'} />), [box, nodes])
   return <button className="cb-map nx-motion-managed" aria-label="Minikarte, Ausschnitt verschieben" onClick={e => {
     if (!e.detail) { onFit(); return }
     const rect = e.currentTarget.getBoundingClientRect()
@@ -165,7 +167,7 @@ function Overview({ nodes, view, size, onFit }: { nodes: CanvasNode[]; view: Vie
     useCanvas.getState().setPan(size.w / 2 - x * view.zoom, size.h / 2 - y * view.zoom)
   }}>
     <svg viewBox="0 0 108 74" aria-hidden="true">
-      {nodes.map(n => <rect key={n.id} x={box.x + n.x * box.scale} y={box.y + n.y * box.scale} width={n.width * box.scale} height={n.height * box.scale} fill={n.color || 'currentColor'} />)}
+      {cards}
       <rect x={box.x - view.panX / view.zoom * box.scale} y={box.y - view.panY / view.zoom * box.scale}
         width={size.w / view.zoom * box.scale} height={size.h / view.zoom * box.scale} stroke="currentColor" fill="none" />
     </svg>
@@ -194,6 +196,9 @@ export function BoardStage(props: Props) {
             const source = index.get(link.fromId), target = index.get(link.toId)
             if (!source || !target) return null
             const a = withOffset(source), b = withOffset(target)
+            // Dense hubs can have thousands of outgoing links. Keep only the
+            // local edges on screen; the inspector always lists the full graph.
+            if (canvas.connections.length > 300 && (!visible(a) || !visible(b))) return null
             const x1 = a.x + a.width / 2, y1 = a.y + a.height / 2
             const x2 = b.x + b.width / 2, y2 = b.y + b.height / 2
             const dx = (x2 - x1) / 2
