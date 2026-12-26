@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import './tasks/tasks.css'
 import { Bell, CalendarClock, CheckCircle2, CheckSquare, Circle, CircleDashed, Clock3, Ellipsis, Filter, Flag, ListChecks, LockKeyhole, Plus, Search, Square, Trash2 } from 'lucide-react'
 import { taskRevision, type TaskRecord } from '@nexus/core/planning/domain'
 import { MobileSheet, MobileStickyBar } from '../components/mobile/MobileViewContract'
@@ -8,7 +9,7 @@ import { useApp, type Task } from '../store/appStore'
 import { useProductOverview } from './product/useProductOverview'
 import { NavigationNotice, planTask, ProductStatus, type Navigate } from './product/MobileProductParts'
 import { useOrganizer, useSavedChoice, useShortcuts, ViewPicker } from './planning/organizer'
-import { modeLabels, modes, priorities, statuses, taskFilter, templates, type Mode } from './tasks/taskModel'
+import { modeLabels, modes, priorities, statuses, taskFilter, taskLanes, templates, type Mode } from './tasks/taskModel'
 import { TaskEditor } from './tasks/TaskEditor'
 import { formatDeadline } from './tasks/taskDeadline'
 import { useTaskEditorRequest } from './tasks/taskNavigation'
@@ -55,7 +56,8 @@ function Tasks({navigate}: {navigate?: Navigate}) {
   const reasons = useMemo(() => new Map(overview.overview?.attention.flatMap(item => item.target.kind === 'task' ? [[item.target.id,item.reasons] as const] : [])), [overview.overview])
   const tags = useMemo(() => Array.from(new Set(tasks.flatMap(task => task.tags || []))).sort(), [tasks])
   const filtered = useMemo(() => taskFilter(tasks,reasons,mode,query,priority,tag), [tasks,reasons,mode,query,priority,tag])
-  const visible = filtered.filter(task => lane === 'all' ? showDone || task.status !== 'done' : lane === task.status)
+  const buckets = useMemo(() => taskLanes(filtered, showDone), [filtered, showDone])
+  const visible = buckets[lane]
   const done = tasks.filter(task => task.status === 'done').length
   const edited = editing?.id ? byId.get(editing.id) : undefined
   const hasFilters = mode !== 'board' || Boolean(priority.length || tag || query) || !showDone
@@ -136,7 +138,7 @@ function Tasks({navigate}: {navigate?: Navigate}) {
     } catch { setError('Abschluss nicht bestätigt. Bitte prüfe die Aufgaben.') }
     finally { setBusy(false) }
   }
-  return <div className="nx-organizer screen custom-scrollbar">
+  return <div className="nx-organizer screen custom-scrollbar nt-tasks">
     <header className="organizer-bar">
       <ViewPicker title="Aufgaben" detail={mode === 'board' ? (tasks.length - done) + ' offen' : modeLabels[mode]}>
         <select aria-label="Ansicht" value={mode} onChange={event => chooseMode(event.target.value as Mode)}>
@@ -151,43 +153,72 @@ function Tasks({navigate}: {navigate?: Navigate}) {
     <NavigationNotice message={navigationMessage || error}/>
     <ProductStatus state={overview}/>
     {searchOpen && <div className="toolbar"><input ref={search} type="search" aria-label="Aufgaben durchsuchen" value={query} onChange={event => setQuery(event.target.value)} placeholder="Titel, Beschreibung oder Tag"/></div>}
-    <div className="segment" role="group" aria-label="Aufgabenstatus">
-      {lanes.filter(id => id !== 'done' || mode === 'board' && showDone).map(id => <button key={id} aria-pressed={lane === id} onClick={() => {setLane(id); setLimit(35)}}>
-        {labels[id]} <small>{filtered.filter(task => id === 'all' ? showDone || task.status !== 'done' : task.status === id).length}</small>
-      </button>)}
+    <div className="nt-lanes" role="group" aria-label="Aufgabenstatus">
+      {lanes.filter(id => id !== 'done' || mode === 'board' && showDone).map(id => (
+        <button key={id} type="button" aria-pressed={lane === id} data-status={id}
+          onClick={() => {setLane(id); setLimit(35)}}>
+          <span><i aria-hidden/>{buckets[id].length}</span>{labels[id]}
+        </button>
+      ))}
     </div>
+    {hasFilters && <div className="nt-filters">
+      <span>{[mode !== 'board' && modeLabels[mode], ...priority.map(key => priorities[key]),
+        tag && '#' + tag, !showDone && 'Ohne erledigte', query && '„' + query + '“'].filter(Boolean).join(' · ')}</span>
+      <button className="bare" onClick={reset}>Zurücksetzen</button>
+    </div>}
     <div className="group">
       {!visible.length ? <div className="empty">
         <CheckSquare size={34}/>
         <h3>{!tasks.length ? 'Noch keine Aufgaben' : 'Keine Aufgaben in dieser Ansicht'}</h3>
         {tasks.length > 0 && <button onClick={reset}>Alle anzeigen</button>}
         <button className="primary" onClick={() => create()} disabled={locked}><Plus size={18}/>Aufgabe erstellen</button>
-      </div> : <div className="paper list task-list">
+      </div> : <div className="task-list">
         {visible.slice(0,limit).map(task => {
           const finished = task.status === 'done'
           const facts = reasons.get(task.id)
           const Icon = selecting ? picked.has(task.id) ? CheckSquare : Square : finished ? CheckCircle2 : task.status === 'doing' ? CircleDashed : Circle
           const deadline = formatDeadline(task)
-          return <article key={task.id}>
-            <div className="row">
-              <button className={'icon bare ' + (finished || picked.has(task.id) || task.status === 'doing' ? 'accent' : 'check')} disabled={locked}
+          const steps = task.subtasks || []
+          const checked = steps.filter(item => item.done).length
+          return <article key={task.id} data-status={task.status} data-selected={picked.has(task.id)}>
+            <div className="nt-line">
+              <button className="icon bare nt-check" disabled={locked}
                 aria-label={(selecting ? 'Auswählen ' : finished ? 'Wieder öffnen ' : 'Abschließen ') + task.title} aria-pressed={selecting ? picked.has(task.id) : undefined}
-                onClick={() => selecting ? toggle(task.id) : finished ? useApp.getState().moveTask(task.id,'todo') : void complete([task.id])}><Icon size={23}/></button>
-              <button className="identity fill" disabled={locked} onClick={() => selecting ? toggle(task.id) : setEditing({id:task.id})}>
+                onClick={() => selecting ? toggle(task.id) : finished ? useApp.getState().moveTask(task.id,'todo') : void complete([task.id])}><Icon size={24}/></button>
+              <button className="identity" disabled={locked} onClick={() => selecting ? toggle(task.id) : setEditing({id:task.id})}>
                 <span className={finished ? 'checked' : undefined}>{task.title}</span>
                 {task.desc && <span className="sub clip">{task.desc}</span>}
               </button>
-              {!selecting && !finished && <button className="icon bare" disabled={locked || !navigate} aria-label={'Zeit planen für ' + task.title} onClick={() => planTask(task.id,navigate)}><CalendarClock size={20}/></button>}
+              {!selecting && !finished && <button className="icon bare nt-schedule" disabled={locked || !navigate}
+                aria-label={'Zeit planen für ' + task.title} onClick={() => planTask(task.id,navigate)}><CalendarClock size={19}/></button>}
             </div>
-            <div className="task-meta">
-              {lane === 'all' && <small className="badge">{statuses[task.status]}</small>}
-              <small><Flag size={14} className={task.priority === 'high' ? 'danger' : undefined}/>{priorities[task.priority]}</small>
-              {deadline && <small className={facts?.includes('overdue') ? 'danger' : undefined}><Clock3 size={14}/>{facts?.includes('overdue') ? 'Überfällig · ' : ''}{deadline}</small>}
-              {facts?.includes('blocked') && <small><LockKeyhole size={14}/>Blockiert</small>}
-              {!!task.subtasks?.length && <small><ListChecks size={15}/>{task.subtasks.filter(item => item.done).length}/{task.subtasks.length}</small>}
-              {counts.has(task.id) && <small><Bell size={14}/>{counts.get(task.id)}</small>}
-              {task.tags?.slice(0,3).map((value,index) => <small key={index}>#{value}</small>)}
+            <div className="nt-details">
+              {lane === 'all' && <span className="nt-status">{statuses[task.status]}</span>}
+              <span data-priority={task.priority}><Flag size={14} fill={task.priority === 'high' ? 'currentColor' : 'none'}/>{priorities[task.priority]}</span>
+              {facts?.includes('blocked') && <span><LockKeyhole size={14}/>Blockiert</span>}
+              {counts.has(task.id) && <span><Bell size={14} aria-label="Erinnerungen"/>{counts.get(task.id)}</span>}
+              {deadline && <span className={facts?.includes('overdue') ? 'danger' : undefined}><Clock3 size={14}/>{facts?.includes('overdue') ? 'Überfällig · ' : ''}{deadline}</span>}
+              {task.tags?.slice(0,3).map((value,index) => <span key={index}>#{value}</span>)}
             </div>
+            {!!steps.length && !selecting && <details className="nt-steps">
+              <summary aria-label={'Teilaufgaben von ' + task.title + ', ' + checked + ' von ' + steps.length + ' erledigt'}>
+                <ListChecks size={17}/>Teilaufgaben
+                <span className="nt-track" aria-hidden><span style={{width: 100 * checked / steps.length + '%'}}/></span>
+                <span>{checked}/{steps.length}</span>
+              </summary>
+              {steps.map(step => <label key={step.id}>
+                <input type="checkbox" checked={step.done} disabled={locked || finished}
+                  onChange={() => {
+                    const store = useApp.getState()
+                    const current = store.tasks.find(item => item.id === task.id)
+                    if (current && current.status !== 'done' && !locked) {
+                      store.updateTask(task.id, { subtasks: current.subtasks.map(item =>
+                        item.id === step.id ? { ...item, done: !item.done } : item) })
+                    }
+                  }}/>
+                <span className={step.done ? 'checked' : undefined}>{step.title}</span>
+              </label>)}
+            </details>}
           </article>
         })}
       </div>}

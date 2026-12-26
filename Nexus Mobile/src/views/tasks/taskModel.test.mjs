@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createReminderTimeEdit, resolveReminderTimeEdit } from '../../../../packages/nexus-core/src/time/reminderTimeEdit.ts'
-import { normalizeTags, taskFilter } from './taskModel.ts'
+import { normalizeTags, taskFilter, taskLanes } from './taskModel.ts'
 import { deadlineChange, formatDeadline, reminderInstant } from './taskDeadline.ts'
 
 test('editing a task preserves precise instants and associates a zone only with new civil deadlines', () => {
@@ -44,4 +44,14 @@ test('focus skips blocked work and combined filters preserve the shared reason o
   assert.deepEqual(taskFilter(tasks,facts,'focus','',[],'').map(row => row.id), ['c','a'])
   assert.deepEqual(taskFilter(tasks,facts,'blocked','be',['high'],'UX').map(row => row.id), ['b'])
   assert.deepEqual(normalizeTags(' #UX,, UX, today '), ['UX','today'])
+})
+
+test('status summaries preserve the filtered order and respect hidden completed tasks', () => {
+  const tasks = ['doing', 'done', 'todo', 'doing'].map((status, id) => ({ status, id }))
+  const open = taskLanes(tasks, false)
+  assert.deepEqual(open.all.map(t => t.id), [0, 2, 3])
+  assert.deepEqual(open.doing.map(t => t.id), [0, 3])
+  assert.equal(open.todo.length, 1)
+  assert.deepEqual(taskLanes(tasks, true).all, tasks)
+  assert.deepEqual(taskLanes([], true), { all: [], todo: [], doing: [], done: [] })
 })

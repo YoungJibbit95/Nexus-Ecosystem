@@ -32,3 +32,12 @@ export function taskFilter(tasks: Task[], facts: Map<string,AttentionReason[]>, 
 export function normalizeTags(value: string) {
   return Array.from(new Set(value.split(',').map(tag => tag.trim().replace(/^#/, '')).filter(Boolean)))
 }
+
+export function taskLanes(tasks: Task[], showDone: boolean) {
+  const lanes: Record<'all' | Task['status'], Task[]> = { all: [], todo: [], doing: [], done: [] }
+  for (const task of tasks) {
+    if (showDone || task.status !== 'done') lanes.all.push(task)
+    lanes[task.status].push(task)
+  }
+  return lanes
+}
