@@ -1,0 +1,45 @@
+name: Nexus Mobile iOS
+
+on:
+  pull_request:
+    paths:
+      - "Nexus Mobile/ios/**"
+      - "Nexus Mobile/src/lib/apple*.ts"
+      - "Nexus Mobile/capacitor.config.ts"
+      - ".github/workflows/mobile-ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Nexus Mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install dependencies
+        run: |
+          npm ci --prefix ../packages/nexus-core
+          npm ci
+      - name: Build and synchronize Capacitor
+        run: npm run cap:build:ios
+      - name: Compile for iOS Simulator
+        run: |
+          set -o pipefail
+          xcodebuild -quiet -workspace ios/App/App.xcworkspace -scheme App \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
