@@ -1,0 +1,89 @@
+.nx-today .nx-date button.nt-invite {
+  margin-left: 6px;
+  padding-inline: 8px;
+  gap: 5px;
+  color: var(--nx-accent);
+  background: transparent;
+  white-space: nowrap;
+}
+.nt-body, .nt-controls {
+  font-size: max(15px, 1rem);
+  line-height: 1.48;
+  color: var(--nx-ink);
+  overflow-wrap: anywhere;
+}
+.nt-body { padding: 10px 16px 18px; }
+.nt-top, .nt-controls, .nt-try {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.nt-buttons button, .nt-buttons a, .nt-buttons select {
+  min-height: 44px;
+  min-width: 44px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--nx-ink);
+  font: inherit;
+  font-weight: 580;
+  padding: 7px 10px;
+}
+.nt-buttons button, .nt-buttons a, .nt-buttons label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  text-decoration: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+.nt-buttons svg { flex: none; }
+.nt-buttons .nt-next { color: var(--nx-page); background: var(--nx-accent); padding-inline: 14px; }
+.nt-buttons .nt-top select, .nt-controls button:first-child { background: var(--nx-soft); }
+.nt-top select { flex: 1; min-width: 0; padding-inline: 6px; width: 0; }
+.nt-top option { background: var(--nx-surface); color: var(--nx-ink); }
+.nt-top span, .nt-body small { font-size: max(.88rem, 13px); color: var(--nx-muted); }
+.nt-top span { font-variant-numeric: tabular-nums; margin-left: 2px; }
+.nt-reset { margin-block: 10px; padding: 12px; border: 1px solid var(--nx-line); border-radius: 14px; }
+.nt-chapter h3 { font-weight: 720; font-size: 1.4em; line-height: 1.2; margin-block: 18px 8px; letter-spacing: -.025em; }
+.nt-chapter p { user-select: text; -webkit-user-select: text; }
+.nt-chapter > small { display: block; margin-top: 6px; text-align: center; }
+.nt-sample, .nt-choices { margin-block: 16px 8px; }
+.nt-sample { background: var(--nx-soft); border-radius: 16px; padding: 10px 12px 4px; }
+.nt-example { font-weight: 620; white-space: pre-wrap; padding-block: 4px 8px; }
+.nt-example[data-light=true] { border-radius: 8px; background: #f9f9ff; color: #141622; padding: 7px; }
+.nt-try { border-top: 1px solid var(--nx-line); flex-wrap: wrap; }
+.nt-try label { min-height: 44px; font-size: .9em; }
+.nt-try input { width: 19px; height: 19px; accent-color: var(--nx-brand); flex: none; }
+.nt-try button { color: var(--nx-accent); padding-inline: 0; }
+.nt-buttons .nt-go { width: 100%; color: var(--nx-accent); gap: 9px; }
+.nt-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.nt-choices button { align-items: flex-start; flex-direction: column; background: var(--nx-soft); text-align: left; padding: 12px; }
+.nt-choices button svg { color: var(--nx-accent); }
+.nt-buttons button:active { background-color: var(--nx-soft); }
+.nt-buttons .nt-next:active { background-color: var(--nx-accent); }
+@media (max-width: 359px) {
+  .nt-controls button { padding-inline: 4px; }
+  .nt-controls button.nt-next { padding-inline: 9px; }
+  .nx-today .nx-date button.nt-invite { margin-left: 0; gap: 4px; padding-inline: 4px; }
+}
+@media (max-height: 620px) {
+  .nt-chapter h3 { margin-top: 8px; }
+  .nt-choices { margin-top: 10px; }
+  .nt-choices button { padding: 8px; }
+  .nt-body { padding-block: 6px 12px; }
+}
+@media (max-height: 440px) and (orientation: landscape) {
+  .nt-body { padding-block: 5px; }
+  .nt-chapter h3 { margin-top: 8px; }
+  .nt-choices { grid-template-columns: repeat(4, minmax(0,1fr)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nx-app-shell:not([data-nx-motion-reduced="1"]) .nt-chapter { animation: nt-chapter-in 165ms cubic-bezier(.16,1,.3,1); }
+  .nt-chapter[data-direction="-1"] { --nt-start: -8px; }
+}
+@keyframes nt-chapter-in { from { opacity: .7; transform: translateX(var(--nt-start,8px)); } }

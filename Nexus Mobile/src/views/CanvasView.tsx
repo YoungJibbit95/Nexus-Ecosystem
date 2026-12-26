@@ -6,6 +6,7 @@ import { useEntityNavigationTarget } from '@nexus/core/planning/entityNavigation
 import { draftRegistry } from '@nexus/core/storage/draftRegistry'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
 import { MobileSheet } from '../components/mobile/MobileViewContract'
+import { nextCanvasAction, subscribeCanvasActions, takeCanvasAction } from '../components/terminal/canvasCommands'
 import { useActiveViewCommandScope, isViewCommandScopeActive } from '../app/ViewCommandScope'
 import { useCanvas, flushCanvasPatches, type Canvas, type CanvasNode } from '../store/canvasStore'
 import { MobileContextUsage } from './product/MobileContext'
@@ -235,6 +236,16 @@ function Workspace({ canvas, generation, setView }: Props & { canvas?: Canvas; g
       viewport: { panX: 0, panY: 0, zoom: 1 },
     }))
   }
+
+  const pending = useSyncExternalStore(subscribeCanvasActions, nextCanvasAction)
+  useEffect(() => {
+    if (!pending || !enabled || !canvas || !size.w || !size.h) return
+    const action = takeCanvasAction(pending, canvas.id)
+    if (!action) return
+    if (action.kind === 'template') insert(action.payload)
+    if (action.kind === 'layout') layout(action.mode)
+    if (action.kind === 'focus') { setLocal(false); fit(canvas.nodes); show(null) }
+  })
 
   const message = <NavigationNotice message={nodeMessage || boardMessage || notice} />
   if (!canvas) return <div className="cb cb-empty-board">{message}<strong>Canvas</strong>

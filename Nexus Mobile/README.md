@@ -43,7 +43,9 @@ Cerebri production assistance remains disabled; manual Agenda works independentl
 
 ## Navigation auf dem Smartphone
 
-Öffne über **Mehr** alle verfügbaren Bereiche und passe die Leiste an. Auf dem Smartphone bleiben „Heute“ und bis zu drei Favoriten direkt erreichbar. Über den Workspace-Namen wechselst du lokale Arbeitsbereiche. Alle bisher lokal gespeicherten Inhalte bleiben unter „Auf diesem Gerät“ erreichbar. Beim Wechsel werden gespeicherte Änderungen gesichert und die App neu geladen. Schließe offene Formulare vorher ab.
+Öffne über **Mehr** alle verfügbaren Bereiche und passe die Leiste an. Auf dem Smartphone bleiben „Heute“ und bis zu drei Favoriten direkt erreichbar. Tippe auf **Heute** im Seitenkopf oder auf **Mehr → Workspace**, um den lokalen Arbeitsbereich zu wechseln. Alle bisher lokal gespeicherten Inhalte bleiben unter „Auf diesem Gerät“ erreichbar. Beim Wechsel werden gespeicherte Änderungen gesichert und die App neu geladen. Schließe offene Formulare vorher ab.
+
+Die Lupe öffnet **Spotlight**. Suche nach Inhalten und Bereichen, hefte Aktionen an oder beginne mit `notiz:`, `aufgabe:`, `rem:`, `termin:` oder `canvas:`. Mit `>` bereitest du einen Befehl für das Nexus-Terminal vor. Die Eingabe wird dort vor der Ausführung angezeigt. Das Terminal bietet auch Verlauf, Suche und Makros. Über **Hilfe** kannst du die Tour erneut starten.
 
 ### Kalender und Erinnerungen unter iOS
 
@@ -64,6 +66,21 @@ Im Reiter **Antwort** kannst du eine Antwort einfügen, prüfen und als Notiz sp
 
 Unterstützt der Browser WebMCP, kannst du die aktuelle Vorschau drei Minuten lang über das Lesewerkzeug `read_nexus_request` freigeben. Die Freigabe gilt für kompatible Browserassistenten in diesem Tab. Sie endet beim Bearbeiten, Verlassen der Vorschau oder manuell. Sie erteilt keinen Zugriff auf die übrigen App-Daten. [OpenAI beschreibt den Browserablauf](https://developers.openai.com/blog/webmcp-with-dots).
 
+#### Vom Dot in den iPhone-Eingang
+
+1. Installiere auf demselben iPhone im Profil des Dots unter **Customize → Plugins** das [Plugin Apple Reminders](https://learn.chatgpt.com/docs/dots/computers-and-apps), sofern es für dein Konto verfügbar ist.
+2. Wähle in Nexus Mobile **Einstellungen → ChatGPT Dots → Eingang einrichten**. Erlaube den Zugriff auf Apple Erinnerungen. Der Eingang ist eine eigene Liste für diesen lokalen Workspace. Halte sie privat. Auch andere Personen mit Schreibzugriff auf diese Liste könnten Einträge erzeugen.
+3. Verwende den Listennamen, den Nexus anzeigt. Beispiel für den [Anruf oder Chat](https://learn.chatgpt.com/docs/dots/channels) mit deinem Dot „Lege morgen um neun in Apple Erinnerungen in der Liste Nexus Eingang einen Eintrag mit dem Titel Rückruf an.“ Falls sich die Liste im Dot nicht auswählen lässt, verschiebe den Eintrag in Apple Erinnerungen selbst.
+4. Öffne den Workspace oder tippe auf **Jetzt prüfen**. Ein Titel wie `Notiz: Projektidee` übernimmt den Notiztext, `Aufgabe: Unterlagen holen` erstellt eine Aufgabe. Ohne Präfix entstehen bei einer Uhrzeit Erinnerungen, sonst Aufgaben. Eine explizite `Erinnerung:` braucht eine Uhrzeit.
+
+Nexus übernimmt offene Einzeltermine dieser Liste einmalig. Die Apple-Originale bleiben erhalten und spätere Änderungen werden nicht übernommen. Wiederholungen werden übersprungen. Doppelte Hinweise sind möglich. **Trennen** stoppt die Übernahme. Der Apple-Export und der Eingang lassen sich unabhängig schalten.
+
+#### Pläne aus Nexus Planning
+
+Wenn dein Dot den Plan selbst entwerfen soll, aktiviere unter **Auftrag** die Option **Nexus-Plan anfordern**. Die Vorschau enthält eine Vorlage und deine Zeitzone.
+
+Öffne **Mehr → Dots → Plan** und wähle eine lokale `.nexus-plan.json` aus Nexus Planning oder füge den JSON-Text ein. Entwürfe der Version 1 bis 4 MiB unterstützen Notizen, Aufgaben, Erinnerungen, Termine, Zeitblöcke und Canvas. Prüfe Ziel, Verknüpfungen und Konflikte in der Vorschau. Erst nach Bestätigung legt Nexus neue Einträge an. Die App übernimmt keine direkten Befehle aus dem Chat. Sie öffnet weder eine Verbindung zum Desktop-Workspace noch einen Fernzugriff auf dein Gerät.
+
 Main shell modules:
 
 - `src/app/MobileShellLayout.tsx`
@@ -82,7 +99,8 @@ Nexus Mobile uses the same core runtime principles as Main:
 ## Development
 
 ```bash
-npm install
+npm ci --prefix ../packages/nexus-core
+npm ci
 npm run dev:web
 npm run cap:android
 npm run cap:ios

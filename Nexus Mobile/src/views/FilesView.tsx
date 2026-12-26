@@ -191,7 +191,7 @@ export function FilesView({ setView }: { setView?: Navigate } = {}) {
     }} />
     <div className="nf-controls">
       <label className="nf-search"><Search size={18} />
-        <input ref={search} aria-label="Dateien durchsuchen" type="search" placeholder="Search…" value={filter.query}
+        <input ref={search} aria-label="Dateien durchsuchen" type="search" placeholder="Dateien suchen" value={filter.query}
           onChange={event => update({ query: event.target.value })} />
       </label>
       <button aria-label="Filtern und sortieren" aria-pressed={filter.type !== 'all' || filter.order !== 'updated'} onClick={() => setSheet('filters')}>

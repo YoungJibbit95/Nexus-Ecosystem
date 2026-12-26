@@ -1,3 +1,4 @@
+import { MobileWalkthrough } from './components/MobileWalkthrough'
 import { loadMobileFont } from './app/mobileFonts'
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { motion } from 'framer-motion'
@@ -11,7 +12,6 @@ import { MobileNav } from './components/MobileNav'
 import { MobileCommandBar } from './components/mobile/MobileCommandBar'
 import { NexusTerminal } from './components/NexusTerminal'
 import { NexusToolbar } from './components/NexusToolbar'
-import { CommandPalette } from './components/CommandPalette'
 import { buildBackground } from './lib/visualUtils'
 import { useMobile } from './lib/useMobile'
 import { hexToRgb } from './lib/utils'
@@ -138,8 +138,11 @@ export default function App() {
   })
   const [sidebarAutoPeek, setSidebarAutoPeek] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [paletteText, setPaletteText] = useState('')
+  const openPalette = useCallback((text = '') => { setPaletteText(text); setPaletteOpen(true) }, [])
+  useEffect(() => { if (!paletteOpen) setPaletteText('') }, [paletteOpen])
   useEffect(() => {
-    const open = () => setPaletteOpen(true)
+    const open = (event: Event) => openPalette(typeof (event as CustomEvent).detail === 'string' ? (event as CustomEvent).detail : '')
     window.addEventListener('nx-open-spotlight', open)
     return () => window.removeEventListener('nx-open-spotlight', open)
   }, [])
@@ -855,6 +858,26 @@ export default function App() {
     runtime.performance.trackViewRender(`mobile:${view}`)
   }, [mob.isMobile, scheduleWarmupStatsPersist, view])
 
+  const authorizeView = useCallback(async (next: View) => {
+    const runtime = runtimeRef.current
+    if (!runtime || !availableViews.includes(next) || (next === 'diagnostics' && !(import.meta as any).env?.DEV)) return false
+    try {
+      const access = await runtime.control.validateViewAccess(next, viewAccessContext)
+      if (runtime !== runtimeRef.current) return false
+      validatedAccessRef.current = { ...validatedAccessRef.current, [next]: access }
+      if (!access.allowed) setViewGuardState({
+        checking: false, blockedView: next,
+        requiredTier: access.requiredTier || 'paid', reason: access.reason || 'PAYWALL_BLOCKED',
+      })
+      return !!access.allowed
+    } catch {
+      if (runtime === runtimeRef.current) setViewGuardState({
+        checking: false, blockedView: next, requiredTier: null, reason: 'ACCESS_UNAVAILABLE',
+      })
+      return false
+    }
+  }, [availableViews, viewAccessContext])
+
   const requestViewChange = useCallback(async (nextRaw: unknown) => {
     const next = String(nextRaw || '').toLowerCase() as View
     if (next === 'diagnostics' && !(import.meta as any).env?.DEV) return
@@ -900,10 +923,7 @@ export default function App() {
       return
     }
 
-    const previousView = view
     void preloadViewChunk(next)
-    setView(next)
-    setMountedViews((prev) => (prev.includes(next) ? prev : [...prev, next]))
     setViewGuardState((prev) => ({
       ...prev,
       checking: true,
@@ -911,14 +931,24 @@ export default function App() {
       requiredTier: null,
       reason: null,
     }))
-    const access = await runtime.control.validateViewAccess(next, viewAccessContext)
-    if (requestId !== guardRequestSeq.current) return
+    let access: NexusViewAccessResult
+    try {
+      access = await runtime.control.validateViewAccess(next, viewAccessContext)
+    } catch {
+      if (requestId === guardRequestSeq.current) setViewGuardState({
+        checking: false, blockedView: next, requiredTier: null, reason: 'ACCESS_UNAVAILABLE',
+      })
+      return
+    }
+    if (requestId !== guardRequestSeq.current || runtime !== runtimeRef.current) return
     validatedAccessRef.current = {
       ...validatedAccessRef.current,
       [next]: access,
     }
 
     if (access.allowed) {
+      setView(next)
+      setMountedViews(prev => prev.includes(next) ? prev : [...prev, next])
       setViewGuardState({
         checking: false,
         blockedView: null,
@@ -934,7 +964,6 @@ export default function App() {
       requiredTier: access.requiredTier || 'paid',
       reason: access.reason || 'PAYWALL_BLOCKED',
     })
-    setView(previousView)
   }, [availableViews, preloadViewChunk, view, viewAccessContext])
 
   useEffect(() => {
@@ -1135,8 +1164,9 @@ export default function App() {
           paddingTop: 'env(safe-area-inset-top, 0px)',
           position: 'relative', top: 'var(--nx-mobile-viewport-top, 0px)',
         }}>
-        <MobileCommandBar view={view} available={availableViews} navigate={v => { void requestViewChange(v) }}
-          searchOpen={paletteOpen} setSearchOpen={setPaletteOpen} />
+        <MobileCommandBar authorize={authorizeView} view={view} available={availableViews} navigate={v => { void requestViewChange(v) }}
+          initialQuery={paletteText} searchOpen={paletteOpen} setSearchOpen={setPaletteOpen} />
+        <MobileWalkthrough view={view} available={availableViews} setView={v => { void requestViewChange(v) }} />
         {(viewGuardState.checking || viewGuardState.blockedView) ? (
           <div style={{ padding: '8px 12px 0', flexShrink: 0, zIndex: 4 }}>
             {viewGuardState.checking ? (
@@ -1151,7 +1181,7 @@ export default function App() {
                   color: t.accent,
                 }}
               >
-                Validiere View-Zugriff...
+                Zugriff wird geprüft …
               </div>
             ) : null}
             {viewGuardState.blockedView ? (
@@ -1167,7 +1197,7 @@ export default function App() {
                   color: t.mode === 'dark' ? '#ffd8d2' : '#5e1810',
                 }}
               >
-                  Serverseitige Account-Funktionen haben `{viewGuardState.blockedView}` fuer diese Sitzung nicht freigegeben.
+                  Dieser Bereich ist für die aktuelle Sitzung gesperrt.
                 </div>
               ) : null}
           </div>
@@ -1178,7 +1208,7 @@ export default function App() {
           {viewHostNode}
         </main>
         {!showMobileTabsNav && mobileNav}
-        <NexusTerminal setView={v => { void requestViewChange(v) }} openPalette={() => setPaletteOpen(true)} />
+        <NexusTerminal authorize={authorizeView} setView={v => { void requestViewChange(v) }} available={availableViews} openPalette={openPalette} />
         </div>
       </MobileShellLayout>
     )
@@ -1215,7 +1245,7 @@ export default function App() {
                 color: t.accent,
               }}
             >
-              Validiere View-Zugriff...
+              Zugriff wird geprüft …
             </div>
           ) : null}
           {viewGuardState.blockedView ? (
@@ -1231,7 +1261,7 @@ export default function App() {
                 color: t.mode === 'dark' ? '#ffd8d2' : '#5e1810',
               }}
             >
-              Serverseitige Account-Funktionen haben `{viewGuardState.blockedView}` fuer diese Sitzung nicht freigegeben.
+              Dieser Bereich ist für die aktuelle Sitzung gesperrt.
             </div>
           ) : null}
         </div>
@@ -1301,11 +1331,13 @@ export default function App() {
               {viewHostNode}
             </div>
           </motion.div>
-          <NexusTerminal setView={(v: any) => { void requestViewChange(v) }} openPalette={() => setPaletteOpen(true)} />
+          <NexusTerminal authorize={authorizeView} setView={(v: any) => { void requestViewChange(v) }} available={availableViews} openPalette={openPalette} />
           {toolbarBottom && toolbarEl}
         </div>
       </div>
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} setView={(v: any) => { void requestViewChange(v) }} />
+      <MobileCommandBar authorize={authorizeView} view={view} available={availableViews} navigate={v => { void requestViewChange(v) }}
+        initialQuery={paletteText} searchOpen={paletteOpen} setSearchOpen={setPaletteOpen} />
+      <MobileWalkthrough view={view} available={availableViews} setView={v => { void requestViewChange(v) }} />
     </MobileShellLayout>
   )
 }

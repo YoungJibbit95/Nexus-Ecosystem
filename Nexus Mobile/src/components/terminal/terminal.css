@@ -1,0 +1,114 @@
+/* Follow the visual viewport supplied by App, including the keyboard's top offset.
+   A size container allows the same layout to react when only the keyboard changes. */
+dialog.nx-sheet.nx-terminal {
+  --sheet-limit: 100dvh;
+  --nt-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  width: min(100%, 44rem);
+  height: min(76dvh, 46rem, var(--nx-mobile-vh,100dvh));
+  container: terminal / size;
+  color: var(--nx-ink);
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+.nx-terminal :is(button,input,summary), .nt-resume {
+  -webkit-tap-highlight-color: transparent; color: inherit; border: 0; background: transparent;
+  border-radius: 12px; min-height: 44px; min-width: 44px; font: inherit;
+}
+.nx-terminal button, .nt-resume {
+  display: inline-flex; cursor: pointer; touch-action: manipulation; font-weight: 580;
+  align-items: center; justify-content: center; gap: 7px; padding: 5px 10px;
+  -webkit-user-select: none; user-select: none;
+}
+.nx-terminal svg { flex: none; }
+.nx-terminal button:active, .nt-resume:active { background: var(--nx-line); }
+.nx-terminal :is(button, input, summary):focus-visible { outline: 2px solid var(--nx-accent); outline-offset: -2px; }
+.nx-terminal button:disabled { opacity: .46; }
+.nx-terminal > header {
+  display: flex; align-items: center; gap: 2px; padding: 6px 9px 6px 16px;
+  flex: none; border-bottom: 1px solid var(--nx-line);
+}
+.nx-terminal > header > svg { margin-right: 5px; color: var(--nx-accent); }
+.nx-terminal > header h2 { margin: 0 auto 0 0; font-size: 1.12rem; letter-spacing: -.025em; }
+.nx-terminal > header button:last-child, .nx-terminal button[aria-pressed=true] { background: var(--nx-soft); }
+.nx-terminal .nt-recording { color: color-mix(in srgb,#ff4545 65%,var(--nx-ink)); max-width: 38%; }
+.nt-recording span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button.nt-resume {
+  position: fixed; right: max(14px,env(safe-area-inset-right)); bottom: calc(76px + env(safe-area-inset-bottom));
+  background: var(--nx-surface); color: var(--nx-accent); border: 1px solid var(--nx-line);
+  box-shadow: 0 4px 12px #0002; z-index: 20;
+}
+.nt-log, .nt-picker { min-height: 0; flex: 1; background: var(--nx-page); }
+.nt-log, .nt-list { overflow: auto; overscroll-behavior: contain; padding: 8px 12px 12px; }
+.nt-welcome { padding: clamp(8px, 5cqh, 36px) 2px 6px; }
+.nt-welcome h3 { font-size: 1.2rem; letter-spacing: -.03em; margin: 0 0 6px; }
+.nt-welcome p, .nt-list p { color: var(--nx-muted); line-height: 1.45; font-size: .96rem; }
+.nt-welcome > div { margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(126px,100%),1fr)); gap: 8px; }
+.nt-welcome button {
+  flex-direction: column; align-items: start; gap: 4px; background: var(--nx-surface); padding: 12px;
+  text-align: left; font-size: max(.92rem,14px);
+}
+.nt-welcome code { color: var(--nx-accent); font: 14px var(--nt-mono); }
+.nt-line { min-width: 0; }
+.nt-reuse, .nt-hit { width: 100%; text-align: left; }
+.nt-log .nt-reuse { padding: 6px; color: var(--nx-accent); }
+.nt-reuse code { flex: 1; font: 600 max(.95rem,15px)/1.44 var(--nt-mono); }
+.nt-log .nt-hit { border-bottom: 1px solid var(--nx-line); border-radius: 0; font-size: .95rem; }
+.nt-hit span { flex: 1; }
+.nt-hit svg { color: var(--nx-accent); }
+.nt-output { display: flex; align-items: start; gap: 6px; margin: 2px 0; }
+.nt-output pre {
+  padding: 10px 0 10px 8px; margin: 0; white-space: pre-wrap; min-width: 0; flex: 1;
+  user-select: text; -webkit-user-select: text; font: max(14px,.93rem)/1.56 var(--nt-mono);
+}
+.nt-output button { color: var(--nx-muted); }
+.nt-line:is([data-kind=error],[data-kind=warn]) pre { color: color-mix(in srgb, #f58855 55%, var(--nx-ink)); }
+.nt-status { color: var(--nx-accent); padding: 3px 14px; font-size: .86rem; }
+.nt-picker { display: flex; flex-direction: column; }
+.nt-picker nav { display: flex; padding: 4px 8px; gap: 2px; }
+.nt-picker nav button { flex: 1; font-size: .9rem; padding: 6px; }
+.nt-picker nav button[aria-pressed=true] { color: var(--nx-accent); }
+.nt-form input { flex: 1; min-width: 0; font-size: max(1rem,16px); }
+.nt-list > button, .nt-list details { width: 100%; border-bottom: 1px solid var(--nx-line); border-radius: 0; text-align: left; }
+.nt-list > button { justify-content: flex-start; font-size: max(.9rem,14px); }
+.nt-list code { flex: 1; font: max(14px,.88rem)/1.4 var(--nt-mono); }
+.nt-list button span { max-width: 42%; color: var(--nx-muted); }
+.nt-list summary { padding: 12px 6px; cursor: pointer; }
+.nt-list details code { display: block; color: var(--nx-muted); padding: 4px 8px; }
+.nt-list details div { display: flex; gap: 12px; }
+.nt-complete {
+  overflow-x: auto; overscroll-behavior-inline: contain; display: flex; flex: none;
+  padding-inline: 8px; gap: 2px; border-top: 1px solid var(--nx-line);
+}
+.nt-complete button { flex: none; white-space: nowrap; color: var(--nx-accent); font-size: max(.91rem,14px); }
+.nt-form { display: flex; flex: none; padding: 6px 10px; gap: 6px; border-top: 1px solid var(--nx-line); }
+.nt-form input { background: var(--nx-soft); padding-inline: 12px; font-family: var(--nt-mono); }
+.nt-form input:focus { outline: 2px solid var(--nx-accent); outline-offset: -2px; }
+.nt-form button.nt-run { background: var(--nx-accent); color: var(--nx-page); border-radius: 50%; }
+@container terminal (width < 380px) {
+  .nt-recording span { display: none; }
+}
+@container terminal (height < 310px) {
+  .nx-terminal > header { padding-block: 0; }
+  .nt-welcome { padding-top: 0; }
+  .nt-welcome > :is(h3,p), .nt-welcome code { display: none; }
+  .nt-welcome > div { margin-top: 0; gap: 5px; }
+  .nt-welcome button { align-items: center; padding: 5px; }
+  .nt-form { padding-block: 2px; }
+  .nt-complete { display: none; }
+}
+@container terminal (height < 235px) {
+  .nx-terminal[data-picker=true] > header { display: none; }
+  .nt-picker nav { padding-block: 0; }
+  .nt-list { padding-block: 0; }
+  .nt-log { padding-block: 0; }
+  .nt-status { display: none; }
+}
+@container terminal (width > 460px) and (height < 310px) {
+  .nt-welcome > div { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (max-height: 500px) {
+  dialog.nx-sheet.nx-terminal { height: var(--nx-mobile-vh,100dvh); }
+}
+@media (prefers-contrast: more) {
+  .nx-terminal button { border: 1px solid currentColor; }
+}

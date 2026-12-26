@@ -1,84 +1,147 @@
-import React, { useRef, useState, useEffect } from 'react'
-import { ArrowUpRight, ChevronLeft, ChevronRight, Compass, Keyboard, Layers, Search, Sparkles, Terminal, X } from 'lucide-react'
+import React, { useEffect, useRef, useState } from 'react'
+import { ArrowUpRight, ChevronRight, Compass, Keyboard, Layers, Plus, Search, ShieldCheck, Sparkles, Terminal, X } from 'lucide-react'
+import { openApplicationCapture } from '@nexus/core/application/captureNavigation'
+import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
+import { useActiveViewCommandScope } from '../app/ViewCommandScope'
 import { destinations, isAvailable } from '../components/mobile/destinations'
 import { MobileSheet, MobileViewHeader } from '../components/mobile/MobileViewContract'
+import { WalkthroughSheet } from '../components/MobileWalkthrough'
 import type { View } from '../components/Sidebar'
 import { useTerminal } from '../store/terminalStore'
+import { openTaskEditor } from './tasks/taskNavigation'
 import { Examples, examples } from './info/InfoPrimitives'
 import { matchesHelp, topics, type Topic } from './info/topics'
 import './info/help.css'
 
-const icons = { start: Search, workspaces: Layers, terminal: Terminal, keyboard: Keyboard, examples: Sparkles, apple: destinations.calendar.icon }
-const tourIds = ['start', 'dashboard', 'notes', 'tasks', 'calendar', 'files']
+const icons = {
+  start: Search, workspaces: Layers, terminal: Terminal, keyboard: Keyboard, examples: Sparkles,
+  apple: destinations.calendar.icon, dots: Sparkles, storage: ShieldCheck,
+}
+const sections = [
+  { title: 'Einstieg', ids: ['start', 'dashboard', 'workspaces', 'dots'] },
+  { title: 'Deine Arbeit', ids: ['notes', 'tasks', 'calendar', 'reminders', 'canvas', 'flux', 'files', 'code'] },
+  { title: 'Gerät & Daten', ids: ['apple', 'settings', 'storage', 'keyboard', 'terminal', 'devtools', 'diagnostics'] },
+]
+const exampleGroups = [...new Set(examples.map(item => item.group))]
+const capture = {
+  notes: ['note', 'Neue Notiz'], tasks: ['task', 'Neue Aufgabe'],
+  reminders: ['reminder', 'Neue Erinnerung'], calendar: ['event', 'Neuer Termin'],
+} as const
 
 type Props = { setView?: (view: View) => void; available?: View[]; startTour?: boolean; onTourOpened?: (value: false) => void }
 
 export function InfoView({ setView, available, startTour, onTourOpened }: Props = {}) {
   const [query, setQuery] = useState('')
   const [topic, open] = useState<Topic>()
+  const [category, select] = useState('')
   const [tour, setTour] = useState(false)
   const search = useRef<HTMLInputElement>(null)
   const page = useRef<HTMLElement>(null)
+  const active = useActiveViewCommandScope()
   const visible = topics.filter(item => {
     if (item.id === 'diagnostics' || item.id === 'devtools') return !!available && isAvailable(item.id, available)
     return true
   })
-  const tourSteps = visible.filter(item => tourIds.includes(item.id) && (!item.view || isAvailable(item.view, available)))
-    .sort((a, b) => tourIds.indexOf(a.id) - tourIds.indexOf(b.id))
-  const firstStep = tourSteps[0]
   useEffect(() => {
-    if (!startTour || !firstStep) return
+    if (!active) { open(undefined); setTour(false); return }
+    if (!startTour) return
+    open(undefined)
     setTour(true)
-    open(firstStep)
     onTourOpened?.(false)
-  }, [startTour, firstStep, onTourOpened])
-  const step = topic ? tourSteps.indexOf(topic) : -1
-  const matchingExamples = examples.filter(item => matchesHelp(query, [item.group, item.title, item.body]))
+  }, [startTour, active, onTourOpened])
+  useEffect(() => {
+    if (!active || topic || tour) return
+    function focus(event: KeyboardEvent) {
+      if (event.key !== '/' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey
+        || document.querySelector('dialog[open]') || (event.target as Element)?.closest?.('input, textarea, select, [contenteditable]')) return
+      event.preventDefault()
+      search.current?.focus()
+    }
+    window.addEventListener('keydown', focus)
+    return () => window.removeEventListener('keydown', focus)
+  }, [active, topic, tour])
+
+  const searching = Boolean(query.trim())
+  const matchingExamples = examples.filter(item => matchesHelp(query, [item.group, item.title, item.detail, item.body, item.terms || '']))
   const matches = visible.filter(item => matchesHelp(query, [item.title, item.hint, item.terms || '', ...item.steps])
     || (item.id === 'examples' && matchingExamples.length))
-  const close = () => { open(undefined); setTour(false) }
-  const go = (target: View) => { close(); setView?.(target) }
+  const close = () => { open(undefined); select('') }
+  function launch(action: () => void) {
+    if (workspaceOperation.isActive()) return
+    close()
+    action()
+  }
   const changeQuery = (text: string) => {
     setQuery(text)
     if (page.current) page.current.scrollTop = 0
   }
 
+  function topicButton(item: Topic) {
+    const Icon = item.id in icons ? icons[item.id as keyof typeof icons] : destinations[item.id as View].icon
+    return <button key={item.id} aria-haspopup="dialog" className="nm-topic" onClick={() => open(item)}>
+      <Icon size={20}/><span><strong>{item.title}</strong><small>{item.hint}</small></span><ChevronRight size={17}/>
+    </button>
+  }
+  const destination = topic?.view
+  const canOpen = destination && setView && isAvailable(destination, available)
+  const create = capture[topic?.id as keyof typeof capture]
+  const showExamples = category ? examples.filter(item => item.group === category) : matchingExamples.length ? matchingExamples : examples
+
   return <section className="nm-help" aria-label="Hilfe für Nexus Mobile" ref={page}>
-    <MobileViewHeader title="Hilfe" right={<button className="nm-action" onClick={() => { setTour(true); open(tourSteps[0]) }}>
+    <MobileViewHeader title="Hilfe" right={<button className="nm-action" aria-haspopup="dialog" onClick={() => setTour(true)}>
       <Compass size={18} />Kurztour
     </button>} />
     <div className="nm-manual">
       <div className="nm-find">
         <Search size={19} aria-hidden="true"/>
-        <input ref={search} type="search" placeholder="Thema, Funktion oder Beispiel" aria-label="Hilfe durchsuchen"
+        <input ref={search} type="search" enterKeyHint="search" placeholder="Thema, Funktion oder Beispiel" aria-label="Hilfe durchsuchen"
           value={query} onChange={event => changeQuery(event.target.value)} />
         {!!query && <button aria-label="Suche löschen" onClick={() => { changeQuery(''); search.current?.focus() }}><X size={18}/></button>}
       </div>
-      {query.trim() && <p role="status">{matches.length ? matches.length + (matches.length === 1 ? ' Thema' : ' Themen') : 'Kein Treffer. Probiere einen kürzeren Suchbegriff.'}</p>}
-      <nav aria-label="Hilfethemen">
-        {matches.map(item => {
-          const Icon = item.id in icons ? icons[item.id as keyof typeof icons] : destinations[item.id as View].icon
-          return <button key={item.id} aria-haspopup="dialog" className="nm-topic" onClick={() => open(item)}>
-            <Icon size={21}/><span><strong>{item.title}</strong><small>{item.hint}</small></span><ChevronRight size={18}/>
-          </button>
+      {searching ? <>
+        <p role="status">{matches.length ? matches.length + (matches.length === 1 ? ' Thema' : ' Themen') : 'Kein Treffer. Probiere einen kürzeren Suchbegriff.'}</p>
+        <nav aria-label="Suchergebnisse">{matches.map(topicButton)}</nav>
+      </> : <>
+        <h2>Beispiele zum Kopieren</h2>
+        <div className="nm-catalog">
+          {exampleGroups.map(group => <button key={group} aria-haspopup="dialog" onClick={() => {
+            select(group)
+            open(topics.find(item => item.id === 'examples'))
+          }}><strong>{examples.filter(item => item.group === group).length}</strong>{group}</button>)}
+        </div>
+        {sections.map(section => {
+          const entries = section.ids.map(id => visible.find(item => item.id === id)).filter((item): item is Topic => !!item)
+          return <section key={section.title}><h2>{section.title}</h2><nav aria-label={section.title}>{entries.map(topicButton)}</nav></section>
         })}
-      </nav>
+      </>}
     </div>
-    <MobileSheet key={topic?.id} title={tour ? 'Kurztour' : 'Hilfe'} open={!!topic} onClose={close}
-      footer={tour && step >= 0 ? <div className="nm-progress">
-        <button aria-label="Zurück" disabled={!step} onClick={() => open(tourSteps[step - 1])}><ChevronLeft size={20}/></button>
-        <span>{step + 1} von {tourSteps.length}</span>
-        {step < tourSteps.length - 1 ? <button className="nm-action" onClick={() => open(tourSteps[step + 1])}>Weiter<ChevronRight size={18}/></button>
-          : <button className="nm-action" onClick={close}>Fertig</button>}
-      </div> : undefined}>
+    {tour && <WalkthroughSheet setView={setView} available={available} onClose={() => setTour(false)} />}
+    <MobileSheet title={category || topic?.title} open={!!topic} onClose={close} maxHeight="94dvh">
       {topic && <article className="nm-article">
-        <h2>{topic.title}</h2>
+        {topic.id === 'examples' && <Examples items={showExamples}/>}
         {topic.steps.map(text => <p key={text}>{text}</p>)}
-        {topic.id === 'examples' && <Examples items={matchingExamples.length ? matchingExamples : examples}/>}
-        {topic.id === 'terminal' && <button className="nm-action" onClick={() => { close(); useTerminal.getState().setOpen(true) }}>Terminal öffnen<ArrowUpRight size={18}/></button>}
-        {topic.view && setView && (isAvailable(topic.view, available)
-          ? <button className="nm-action" onClick={() => go(topic.view!)}>{destinations[topic.view].label} öffnen<ArrowUpRight size={18}/></button>
-          : <small>Dieser Bereich ist in deiner Sitzung nicht verfügbar.</small>)}
+        <div className="nm-actions">
+          {topic.id === 'start' && <>
+            <button onClick={() => launch(() => window.dispatchEvent(new CustomEvent('nx-open-spotlight')))}><Search size={18}/>Spotlight öffnen</button>
+            {isAvailable('tasks', available) && <button onClick={() => launch(() => window.dispatchEvent(
+              new CustomEvent('nx-open-spotlight', { detail: 'task: Unterkunft suchen' })))}>
+              Aufgabenbefehl ausprobieren
+            </button>}
+            <button onClick={() => launch(() => window.dispatchEvent(new CustomEvent('nx-open-mobile-pins')))}>Leiste anpassen</button>
+          </>}
+          {topic.id === 'dots' && <button onClick={() => launch(() => window.dispatchEvent(new CustomEvent('nx-open-dots')))}>
+            <Sparkles size={18}/>ChatGPT Dots öffnen</button>}
+          {topic.id === 'workspaces' && <button onClick={() => launch(() => window.dispatchEvent(new CustomEvent('nx-open-workspace')))}>
+            <Layers size={18}/>Workspace wechseln</button>}
+          {topic.id === 'storage' && <a href="https://nexusproject.dev/?page=account" target="_blank" rel="noreferrer">Konto aufrufen<ArrowUpRight size={18}/></a>}
+          {topic.id === 'terminal' && <button onClick={() => launch(() => useTerminal.getState().setOpen(true))}>Terminal öffnen<ArrowUpRight size={18}/></button>}
+          {canOpen && create && <button onClick={() => launch(() => {
+            if (create[0] === 'task') openTaskEditor(setView)
+            else openApplicationCapture('mobile', create[0], setView)
+          })}><Plus size={18}/>{create[1]}</button>}
+          {canOpen && <button onClick={() => launch(() => setView(destination))}>{destinations[destination].label} öffnen<ArrowUpRight size={18}/></button>}
+          {destination && !canOpen && <small>Dieser Bereich ist in deiner Sitzung nicht verfügbar.</small>}
+        </div>
       </article>}
     </MobileSheet>
   </section>

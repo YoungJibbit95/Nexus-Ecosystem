@@ -27,6 +27,25 @@ type MobileSheetProps = {
   maxHeight?: string
 }
 
+// The native dialog makes the page inert, but the browser can still move
+// hardware-keyboard focus to its toolbar at either end of the sheet.
+function wrapSheetFocus(event: React.KeyboardEvent<HTMLDialogElement>) {
+  if (event.key !== 'Tab' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+  const dialog = event.currentTarget
+  const current = document.activeElement
+  if (!current || current.closest('dialog') !== dialog) return
+  const controls = Array.from(dialog.querySelectorAll<HTMLElement>(
+    'button, a[href], input, select, textarea, summary, [contenteditable="true"], [tabindex]',
+  )).filter(control => control.tabIndex >= 0 && !control.matches(':disabled') &&
+    !control.closest('[hidden], [inert]') && control.closest('dialog') === dialog &&
+    control.getClientRects().length && getComputedStyle(control).visibility === 'visible')
+  const first = controls[0], last = controls[controls.length - 1]
+  if (!first || (event.shiftKey ? current !== first : current !== last)) return
+  event.preventDefault()
+  const destination = event.shiftKey ? last : first
+  destination.focus()
+}
+
 /** Use the WebView's top layer. A transformed, cached screen must never clip a
  * sheet or leave an invisible modal over the next screen. */
 export function MobileSheet({ open, onClose, title, children, footer, mode = 'bottom', maxHeight = '88dvh' }: MobileSheetProps) {
@@ -53,6 +72,7 @@ export function MobileSheet({ open, onClose, title, children, footer, mode = 'bo
   return <dialog ref={ref} className="nx-sheet" role="dialog" aria-modal="true"
     data-mode={mode} aria-labelledby={titleId}
     style={{ '--sheet-limit': maxHeight } as React.CSSProperties}
+    onKeyDown={wrapSheetFocus}
     onCancel={event => { event.preventDefault(); onClose() }}
     onClick={event => {
       if (event.target !== event.currentTarget) return

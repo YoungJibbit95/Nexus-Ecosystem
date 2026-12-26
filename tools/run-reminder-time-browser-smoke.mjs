@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { pathToFileURL, fileURLToPath } from 'node:url'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp } from 'node:fs/promises'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 
@@ -10,7 +10,8 @@ const require = createRequire(path.join(client, 'package.json'))
 const { createServer } = await import(pathToFileURL(require.resolve('vite')))
 const { default: react } = await import(pathToFileURL(require.resolve('@vitejs/plugin-react')))
 const phase = process.argv[2] || 'after'
-const evidence = path.resolve(root, '../Nexus V7 Recovery/implementation/evidence/reminder-time')
+const evidence = path.join(root, '../.workspace-maintenance', new Date().toISOString().slice(0, 10), 'mobile', 'reminder-time')
+await mkdir(evidence, {recursive: true})
 const profile = await mkdtemp(path.join(evidence, 'synthetic-ui-profile-'))
 const entry = '/@fs/' + path.join(root, 'tools/browser-smoke/reminderTimeHarness.tsx').replaceAll('\\', '/')
 const seams = {
@@ -22,7 +23,7 @@ const seams = {
   'lib/useMobile': 'export const useMobile = () => ({ isMobile: true, isLandscape: false, screenW: 390, screenH: 844 })',
 }
 const server = await createServer({
-  root: client, configFile: false, appType: 'custom', logLevel: 'error',
+  root: client, configFile: false, appType: 'custom', logLevel: 'error', cacheDir: path.join(client, 'node_modules/.vite-reminder-time'),
   plugins: [{ name: 'reminder-test-seams', enforce: 'pre',
     resolveId(source, importer) {
       if (!importer || !importer.includes('/src/')) return
@@ -41,7 +42,7 @@ const server = await createServer({
     react: path.join(client, 'node_modules/react'), 'react-dom': path.join(client, 'node_modules/react-dom'),
   } },
   server: { host: '127.0.0.1', port: 0, hmr: false, fs: { allow: [root] } },
-  optimizeDeps: { noDiscovery: true, include: ['react', 'react-dom', 'react-dom/client', 'framer-motion', 'lucide-react', 'react-markdown', 'remark-gfm'] },
+  optimizeDeps: { noDiscovery: true, include: ['react', 'react-dom', 'react-dom/client', 'framer-motion', 'lucide-react', 'react-markdown', 'remark-gfm', 'zustand/traditional', 'zustand/middleware', 'use-sync-external-store/shim/with-selector'] },
 })
 try {
   await server.listen()
@@ -56,6 +57,5 @@ try {
   if (code !== 0) throw new Error(`Reminder time UI smoke exited ${code}`)
 } finally {
   await server.close()
-  if (!path.resolve(profile).startsWith(path.resolve(evidence) + path.sep + 'synthetic-ui-profile-')) throw new Error('Unexpected profile cleanup path')
-  await rm(profile, { recursive: true, force: true })
+  // Preserve the isolated synthetic profile alongside the results for diagnosis.
 }

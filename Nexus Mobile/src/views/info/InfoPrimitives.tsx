@@ -1,28 +1,36 @@
-import React, { useState } from 'react'
+import React, { lazy, Suspense, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { writeClipboardTextSafely } from '@nexus/core/canvas/markdownSafety'
 import { NEXUS_TEMPLATE_PACKS, buildNexusTemplatePackMarkdown } from '../../../../Nexus Main/src/app/nexusTemplatePacks'
 import { NOTES_MAGIC_DEFINITIONS_WITH_PLANNING, buildNotesMagicSnippetWithPlanning } from '../../../../Nexus Main/src/views/notes/notesMagicPlanning'
+import { markdownSamples, templateNotes } from './samples'
 
-type Example = { group: string; title: string; body: string }
+const Preview = lazy(() => import('./ExamplePreview'))
+type Example = { group: string; title: string; body: string; detail: string; terms?: string }
 
 export const examples: Example[] = [
-  { group: 'Markdown', title: 'Tagesplan', body: '## Heute\n- [ ] Ziel festlegen\n- [ ] Nächsten Schritt planen\n\n## Rückblick\nWas nehme ich für morgen mit?' },
-  { group: 'Markdown', title: 'Tabelle', body: '| Thema | Zuständig |\n| --- | --- |\n| Entwurf | Kim |\n| Prüfung | Alex |' },
-  { group: 'Markdown', title: 'Notiz verlinken', body: 'Weitere Details stehen in [[Projektplan]].' },
-  { group: 'Markdown', title: 'Zitat', body: '> Was möchten wir bis Freitag erreichen?\n\n## Nächste Schritte\n- Entwurf abstimmen' },
+  ...markdownSamples.map(item => ({
+    group: 'Markdown', title: item.title, body: item.syntax, detail: item.use,
+  })),
+  { group: 'Markdown', title: 'Tagesplan', body: '## Heute\n- [ ] Ziel festlegen\n- [ ] Nächsten Schritt planen\n\n## Rückblick\nWas nehme ich für morgen mit?', detail: 'Ein kurzer Plan mit Rückblick.' },
   ...NOTES_MAGIC_DEFINITIONS_WITH_PLANNING.map(item => ({
-    group: 'Magic', title: item.label,
-    body: buildNotesMagicSnippetWithPlanning(item.id, Object.fromEntries(item.fields.map(f => [f.key, f.placeholder]))),
+    group: 'Magic', title: item.label, detail: item.desc,
+    body: buildNotesMagicSnippetWithPlanning(item.id, Object.fromEntries(item.fields.map(f => [f.key, f.placeholder]))).trim() || item.template.trim(),
+    terms: [item.id, ...item.fields.map(field => field.label)].join(' '),
   })),
-  ...NEXUS_TEMPLATE_PACKS.map(pack => ({
-    group: 'Vorlagen aus Main', title: pack.title, body: buildNexusTemplatePackMarkdown(pack),
-  })),
+  ...NEXUS_TEMPLATE_PACKS.map(pack => {
+    const note = templateNotes[pack.id]
+    return {
+      group: 'Vorlagen', title: note?.title || pack.title, detail: note?.detail || pack.summary,
+      body: note?.code || buildNexusTemplatePackMarkdown(pack), terms: [pack.id, pack.title, ...pack.tags].join(' '),
+    }
+  }),
 ]
 
 export function Examples({ items }: { items: Example[] }) {
   const [index, setIndex] = useState(0)
   const [status, setStatus] = useState('')
+  const [preview, show] = useState(false)
   const selected = items[index] || items[0]
   if (!selected) return null
   return <section className="nm-examples">
@@ -34,13 +42,21 @@ export function Examples({ items }: { items: Example[] }) {
         {items.map((item, i) => item.group === group && <option value={i} key={i}>{item.title}</option>)}
       </optgroup>)}
     </select>
-    <pre key={selected.title} tabIndex={0}>{selected.body}</pre>
+    <p>{selected.detail}</p>
+    <div className="nm-switch">
+      <button aria-pressed={!preview} onClick={() => show(false)}>Quelltext</button>
+      <button aria-pressed={preview} onClick={() => show(true)}>Vorschau</button>
+    </div>
+    {preview ? <Suspense fallback={<p role="status">Vorschau wird geladen …</p>}>
+      <Preview content={selected.body} />
+    </Suspense> : <pre key={selected.title} tabIndex={0}>{selected.body}</pre>}
     <button className="nm-action" onClick={async () => {
-      const copied = await writeClipboardTextSafely(selected.body)
+      const copied = await writeClipboardTextSafely(selected.body).catch(() => false)
+      if (!copied) show(false)
       setStatus(copied ? 'Kopiert' : 'Bitte markiere den Text oben und kopiere ihn manuell.')
     }}>
       {status === 'Kopiert' ? <Check size={18}/> : <Copy size={18}/>}Beispiel kopieren
     </button>
-    {status && <span role="status">{status}</span>}
+    {status && <small role="status">{status}</small>}
   </section>
 }

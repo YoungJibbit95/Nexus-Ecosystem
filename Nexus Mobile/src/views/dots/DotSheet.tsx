@@ -11,9 +11,11 @@ import { openMobileContext } from '../product/MobileContext'
 import { TaskEditor } from '../tasks/TaskEditor'
 import '../planning/planner.css'
 import { DotAddress, readDotAddress } from './DotAddress'
-import { dotMailDraft, dotRequest, dotUrl, offerRequest, webTools, type DotSource } from './dotHandoff'
+import { dotMailDraft, dotRequest, planRequest, dotUrl, offerRequest, webTools, type DotSource } from './dotHandoff'
 
-type Props = { available: View[]; view: View; navigate: (id: View) => void; close: () => void }
+const PlanImport = React.lazy(() => import('../plans/PlanImport').then(module => ({ default: module.PlanImport })))
+
+type Props = { authorize: (view: View) => Promise<boolean>; available: View[]; view: View; navigate: (id: View) => void; close: () => void }
 const names = { tasks: 'Aufgabe', reminders: 'Erinnerung', notes: 'Notiz', calendar: 'Termin', canvas: 'Canvas' }
 type Kind = keyof typeof names
 const choices = Object.keys(names) as Kind[]
@@ -95,9 +97,11 @@ function BrowserOffer({ text }: { text: string }) {
   </details>
 }
 
-export function DotSheet({ view, available, close, navigate }: Props) {
+export function DotSheet({ authorize, view, available, close, navigate }: Props) {
   const sheet = useRef<HTMLDivElement>(null)
-  const [page, change] = useState<'draft' | 'preview' | 'reply'>('draft')
+  const [planText, setPlanText] = useState('')
+  const [page, change] = useState<'draft' | 'preview' | 'reply' | 'plan'>('draft')
+  const [asPlan, requestPlan] = useState(false)
   const [instruction, edit] = useState('')
   const [chosen, select] = useState<DotSource[]>([])
   const [include, details] = useState(false)
@@ -118,7 +122,7 @@ export function DotSheet({ view, available, close, navigate }: Props) {
   const go = (next: typeof page) => { notify(''); change(next) }
   const exit = () => {
     if (busy) return
-    if ((reply.trim() || instruction.trim() || preview.trim()) && !window.confirm('Entwurf und eingefügte Antwort verwerfen?')) return
+    if ((planText.trim() || reply.trim() || instruction.trim() || preview.trim()) && !window.confirm('Ungespeicherte Eingaben verwerfen?')) return
     close()
   }
   async function copy() {
@@ -142,11 +146,12 @@ export function DotSheet({ view, available, close, navigate }: Props) {
     onSaved={() => { close(); navigate('tasks') }} frozen={workspaceOperation.isActive()}/>
   return <MobileSheet open onClose={exit} title="ChatGPT Dots" maxHeight="94dvh">
     <div ref={sheet} className="nx-dots nd-sheet">
-      <div className="nd-tabs">
-        <button aria-pressed={page !== 'reply'} disabled={busy} onClick={() => { if (page === 'reply') go(preview ? 'preview' : 'draft') }}>Auftrag</button>
-        <button aria-pressed={page === 'reply'} onClick={() => go('reply')}>Antwort</button>
+      <div className="nx-dots-tabs">
+        <button aria-pressed={page === 'draft' || page === 'preview'} disabled={busy} onClick={() => { if (page === 'reply' || page === 'plan') go(preview ? 'preview' : 'draft') }}>Auftrag</button>
+        <button aria-pressed={page === 'reply'} disabled={busy} onClick={() => go('reply')}>Antwort</button>
+        <button aria-pressed={page === 'plan'} disabled={busy} onClick={() => go('plan')}>Plan</button>
       </div>
-      {page === 'draft' ? <>
+      {page === 'plan' ? <React.Suspense fallback={<p role="status">Planimport wird geladen …</p>}><PlanImport authorize={authorize} available={available} initialText={planText} onTextChange={setPlanText} onBusy={setBusy}/></React.Suspense> : page === 'draft' ? <>
         <label>Was soll dein Dot tun?
           <textarea rows={3} value={instruction} placeholder="Schlage einen Plan für morgen vor …" onChange={e => edit(e.target.value)}/>
         </label>
@@ -155,9 +160,13 @@ export function DotSheet({ view, available, close, navigate }: Props) {
         {chosen.map(item => <button key={item.key} className="nd-item" aria-label={item.title + ' entfernen'}
           onClick={() => select(chosen.filter(entry => entry !== item))}><span>{item.label} · {item.title}</span><X size={18}/></button>)}
         {chosen.length > 0 && <label className="nd-check"><input type="checkbox" checked={include} onChange={e => details(e.target.checked)}/>Auch Texte, Unteraufgaben und Kartentitel einfügen</label>}
+        <label className="nd-check"><input type="checkbox" checked={asPlan} onChange={event => requestPlan(event.target.checked)}/>Nexus-Plan anfordern</label>
+        {asPlan && <p>Die Vorschau enthält eine JSON-Vorlage mit deiner Zeitzone. Füge die Antwort unter „Plan“ ein und prüfe sie vor dem Import.</p>}
         <p>Nur ausgewählte Inhalte gelangen in die Vorschau. Prüfe den Text vor der Übergabe.</p>
         <button className="nd-main" disabled={!instruction.trim()} onClick={() => { if (revised && !window.confirm('Bearbeitete Vorschau durch die neue Auswahl ersetzen?')) return
-          write(dotRequest(instruction, chosen, include))
+          const prompt = asPlan ? instruction.trim() + '\n\n' + planRequest(available, crypto.randomUUID(),
+            Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC') : instruction
+          write(dotRequest(prompt, chosen, include))
           revise(false)
           go('preview') }}>Vorschau prüfen</button>
       </> : page === 'preview' ? <>
