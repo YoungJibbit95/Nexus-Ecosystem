@@ -1,10 +1,5 @@
 import React from 'react'
-import { X } from 'lucide-react'
-import { motion } from 'framer-motion'
-import {
-  NOTES_MAGIC_DEFINITIONS,
-  buildNotesMagicSnippet,
-} from '@nexus/core/notes/magicRegistry'
+import { toggleChecklist } from './noteEditing'
 
 function MagicList({ content, accent }: { content: string; accent: string }) {
   const rows = content.trim().split('\n').filter(Boolean)
@@ -33,24 +28,18 @@ function MagicList({ content, accent }: { content: string; accent: string }) {
   )
 }
 
-function MagicChecklist({ content, accent }: { content: string; accent: string }) {
-  const parsed = React.useMemo(() => (
+function MagicChecklist({ content, accent, onChange }: { content: string; accent: string; onChange?: (body: string) => void }) {
+  const items = React.useMemo(() => (
     content
-      .trim()
       .split('\n')
-      .filter(Boolean)
-      .map((row) => {
+      .map((row, index) => ({ row, index }))
+      .filter(({ row }) => row.trim())
+      .map(({ row, index }) => {
         const [labelRaw, doneRaw] = row.split('|').map(s => s.trim())
         const done = ['1', 'true', 'done', 'x', 'yes', 'y'].includes((doneRaw || '').toLowerCase())
-        return { label: labelRaw || 'Neuer Punkt', done }
+        return { label: labelRaw || 'Neuer Punkt', done, index }
       })
   ), [content])
-  const [items, setItems] = React.useState(parsed)
-
-  React.useEffect(() => {
-    setItems(parsed)
-  }, [parsed])
-
   const doneCount = items.filter((item) => item.done).length
   const progress = items.length > 0 ? Math.round((doneCount / items.length) * 100) : 0
 
@@ -81,11 +70,8 @@ function MagicChecklist({ content, accent }: { content: string; accent: string }
         {items.map((item, i) => (
           <button
             key={i}
-            onClick={() => {
-              setItems((prev) => prev.map((entry, index) => (
-                index === i ? { ...entry, done: !entry.done } : entry
-              )))
-            }}
+            aria-pressed={item.done} disabled={!onChange}
+            onClick={() => onChange?.(toggleChecklist(content, item.index, item.done))}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -208,11 +194,11 @@ function MagicTimeline({ content, accent }: { content: string; accent: string })
 
 function MagicGrid({ content }: { content: string }) {
   const lines = content.trim().split('\n').filter(Boolean)
-  const cols = parseInt(lines[0]) || 2
+  const cols = Math.max(1, Math.min(3, parseInt(lines[0]) || 2))
   const items = lines.slice(1)
   return (
     <div className="nx-magic-fade" style={{
-      display: 'grid', gridTemplateColumns: `repeat(${cols}, 1fr)`,
+      display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
       gap: 8, margin: '12px 0',
     }}>
       {items.map((item, i) => (
@@ -237,8 +223,8 @@ function MagicCard({ content, accent }: { content: string; accent: string }) {
       margin: '12px 0', background: 'rgba(255,255,255,0.03)',
       transition: 'transform 0.2s, box-shadow 0.2s',
     }}>
-      {imgSrc && imgSrc.startsWith('http') && (
-        <img src={imgSrc} alt={title || 'card'} style={{ width: '100%', height: 140, objectFit: 'cover', display: 'block' }} />
+      {imgSrc && imgSrc.startsWith('https://') && (
+        <img loading="lazy" referrerPolicy="no-referrer" src={imgSrc} alt={title || 'card'} style={{ width: '100%', height: 140, objectFit: 'cover', display: 'block' }} />
       )}
       <div style={{ padding: '12px 14px' }}>
         {title && <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 5 }}>{title}</div>}
@@ -394,7 +380,7 @@ function MagicKanban({ content, accent }: { content: string; accent: string }) {
     <div className="nx-magic-fade" style={{
       margin: '12px 0',
       display: 'grid',
-      gridTemplateColumns: `repeat(${Math.max(1, lanes.length)}, minmax(140px, 1fr))`,
+      gridTemplateColumns: `repeat(auto-fit, minmax(min(150px, 100%), 1fr))`,
       gap: 8,
     }}>
       {lanes.length === 0 && (
@@ -456,14 +442,18 @@ function renderInlineBadge(text: string, accent: string) {
 }
 
 // ── Code block router — nexus-* → magic components, else code block ──
-export function NexusCodeBlock({ className, children, accent }: { className?: string; children: React.ReactNode; accent: string }) {
+export function NexusCodeBlock({ className, children, accent, onChange }: { className?: string; children: React.ReactNode; accent: string; onChange?: (body: string) => void }) {
   const lang = (className || '').replace('language-', '')
   // children from react-markdown is already a string for code blocks
   const raw = Array.isArray(children) ? children.join('') : String(children ?? '')
   const content = raw.replace(/\n$/, '')
 
+  if (lang === 'nexus-details') {
+    const [title, ...body] = content.split('\n')
+    return <details><summary>{title || 'Details'}</summary><p style={{ whiteSpace: 'pre-wrap' }}>{body.join('\n')}</p></details>
+  }
   if (lang === 'nexus-list')     return <MagicList content={content} accent={accent} />
-  if (lang === 'nexus-checklist') return <MagicChecklist content={content} accent={accent} />
+  if (lang === 'nexus-checklist') return <MagicChecklist content={content} accent={accent} onChange={onChange} />
   if (lang === 'nexus-alert')    return <MagicAlert content={content} />
   if (lang === 'nexus-progress') return <MagicProgress content={content} accent={accent} />
   if (lang === 'nexus-timeline') return <MagicTimeline content={content} accent={accent} />
@@ -488,221 +478,4 @@ export function NexusCodeBlock({ className, children, accent }: { className?: st
 
 export function NexusInlineCode({ children, accent }: { children: React.ReactNode; accent: string }) {
   return <>{renderInlineBadge(String(children ?? ''), accent)}</>
-}
-
-// ─────────────────────────────────────────────────────────────────
-//  MAIN
-// ─────────────────────────────────────────────────────────────────
-
-// ── Magic Element Modal — full-screen wizard ────────────────────────────────
-interface MagicModalProps {
-  accent: string
-  accent2: string
-  onClose: () => void
-  onInsert: (snippet: string) => void
-}
-
-export function MagicElementModal({ accent, accent2, onClose, onInsert }: MagicModalProps) {
-  const [selected, setSelected] = React.useState<string | null>(null)
-  const [fields, setFields] = React.useState<Record<string,string>>({})
-
-  const type = NOTES_MAGIC_DEFINITIONS.find(m => m.id === selected)
-
-  const handleSelect = (id: string) => {
-    setSelected(id)
-    const t = NOTES_MAGIC_DEFINITIONS.find(m => m.id === id)
-    if (!t) return
-    const defaults: Record<string,string> = {}
-    t.fields.forEach(f => { defaults[f.key] = f.placeholder })
-    setFields(defaults)
-  }
-
-  const handleInsert = () => {
-    if (!type) return
-    onInsert(buildNotesMagicSnippet(type.id, fields))
-  }
-
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.18 }}
-      style={{
-        position: 'absolute', inset: 0, zIndex: 500,
-        background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: 24,
-      }}
-      onClick={e => { if (e.target === e.currentTarget) onClose() }}
-    >
-      <motion.div
-        initial={{ scale: 0.94, y: 16, opacity: 0 }}
-        animate={{ scale: 1, y: 0, opacity: 1 }}
-        exit={{ scale: 0.94, y: 16, opacity: 0 }}
-        transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-        style={{
-          width: '100%', maxWidth: 720, maxHeight: '85vh',
-          background: 'rgba(12,12,22,0.97)',
-          border: `1px solid rgba(255,255,255,0.1)`,
-          borderRadius: 20,
-          boxShadow: `0 40px 100px rgba(0,0,0,0.8), 0 0 0 1px rgba(255,255,255,0.05), 0 0 60px ${accent}18`,
-          display: 'flex', flexDirection: 'column', overflow: 'hidden',
-        }}
-      >
-        {/* Header */}
-        <div style={{
-          padding: '16px 20px', borderBottom: '1px solid rgba(255,255,255,0.07)',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0,
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{
-              width: 30, height: 30, borderRadius: 10,
-              background: `linear-gradient(135deg, ${accent}40, ${accent2}30)`,
-              border: `1px solid ${accent}40`,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 14,
-            }}>✦</div>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: 14, letterSpacing: '-0.01em' }}>
-                {selected ? `Magic: ${type?.label}` : 'Magic Element einfügen'}
-              </div>
-              <div style={{ fontSize: 10, opacity: 0.4, marginTop: 1 }}>
-                {selected ? type?.desc : 'Wähle ein Element aus'}
-              </div>
-            </div>
-          </div>
-          <button onClick={onClose} style={{
-            background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)',
-            borderRadius: 8, padding: '5px 10px', cursor: 'pointer', color: 'inherit',
-            fontSize: 11, opacity: 0.7, display: 'flex', alignItems: 'center', gap: 4,
-          }}>
-            <X size={12} /> ESC
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-          {/* Left: type picker */}
-          <div style={{
-            width: 220, borderRight: '1px solid rgba(255,255,255,0.07)',
-            padding: 12, overflowY: 'auto', flexShrink: 0,
-          }}>
-            <div style={{ fontSize: 9, fontWeight: 800, opacity: 0.3, textTransform: 'uppercase', letterSpacing: '0.2em', marginBottom: 8, paddingLeft: 4 }}>
-              Elemente
-            </div>
-            {NOTES_MAGIC_DEFINITIONS.map(mt => (
-              <button
-                key={mt.id}
-                onClick={() => handleSelect(mt.id)}
-                className="nx-surface-row"
-                data-active={selected === mt.id ? "true" : "false"}
-                style={{
-                  width: '100%', padding: '9px 10px', borderRadius: 10, marginBottom: 2,
-                  display: 'flex', alignItems: 'center', gap: 10,
-                  border: `1px solid ${selected === mt.id ? mt.color + '50' : 'transparent'}`,
-                  background: selected === mt.id ? `${mt.color}18` : 'transparent',
-                  color: 'inherit', cursor: 'pointer', textAlign: 'left',
-                  ['--nx-row-hover-bg' as any]: 'rgba(255,255,255,0.05)',
-                }}
-              >
-                <span style={{ fontSize: 18, lineHeight: 1, flexShrink: 0 }}>{mt.icon}</span>
-                <div>
-                  <div style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.2 }}>{mt.label}</div>
-                  <div style={{ fontSize: 10, opacity: 0.4, marginTop: 2, lineHeight: 1.3 }}>{mt.desc}</div>
-                </div>
-              </button>
-            ))}
-          </div>
-
-          {/* Right: editor or empty state */}
-          <div style={{ flex: 1, padding: 20, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
-            {!selected ? (
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', opacity: 0.35, gap: 12 }}>
-                <div style={{ fontSize: 48 }}>✦</div>
-                <div style={{ fontSize: 13, textAlign: 'center' }}>Wähle links ein Element aus<br/>und befülle es mit deinen Daten</div>
-              </div>
-            ) : type ? (
-              <>
-                {/* Color accent bar */}
-                <div style={{ height: 3, borderRadius: 2, background: `linear-gradient(90deg, ${type.color}, ${type.color}44)`, marginBottom: 20 }} />
-
-                {type.fields.map(field => (
-                  <div key={field.key} style={{ marginBottom: 16 }}>
-                    <label style={{ display: 'block', fontSize: 11, opacity: 0.6, marginBottom: 6, fontWeight: 600 }}>
-                      {field.label}
-                    </label>
-                    {field.multiline ? (
-                      <textarea
-                        value={fields[field.key] ?? ''}
-                        onChange={e => setFields(f => ({ ...f, [field.key]: e.target.value }))}
-                        rows={field.key === 'rows' || field.key === 'items' ? 5 : 3}
-                        style={{
-                          width: '100%', background: 'rgba(255,255,255,0.05)',
-                          border: `1px solid rgba(255,255,255,0.1)`,
-                          borderRadius: 10, padding: '10px 12px', color: 'inherit',
-                          fontFamily: "'Fira Code', monospace", fontSize: 12, lineHeight: 1.6,
-                          resize: 'vertical', outline: 'none',
-                          transition: 'border-color 0.15s',
-                        }}
-                        onFocus={e => { e.target.style.borderColor = type.color + '80' }}
-                        onBlur={e => { e.target.style.borderColor = 'rgba(255,255,255,0.1)' }}
-                      />
-                    ) : (
-                      <input
-                        type="text"
-                        value={fields[field.key] ?? ''}
-                        onChange={e => setFields(f => ({ ...f, [field.key]: e.target.value }))}
-                        style={{
-                          width: '100%', background: 'rgba(255,255,255,0.05)',
-                          border: `1px solid rgba(255,255,255,0.1)`,
-                          borderRadius: 10, padding: '9px 12px', color: 'inherit',
-                          fontFamily: 'inherit', fontSize: 12,
-                          outline: 'none', transition: 'border-color 0.15s',
-                        }}
-                        onFocus={e => { e.target.style.borderColor = type.color + '80' }}
-                        onBlur={e => { e.target.style.borderColor = 'rgba(255,255,255,0.1)' }}
-                      />
-                    )}
-                  </div>
-                ))}
-
-                {/* Live preview */}
-                <div style={{ marginTop: 4, marginBottom: 16 }}>
-                  <div style={{ fontSize: 10, opacity: 0.4, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.15em', marginBottom: 8 }}>Vorschau</div>
-                  <div style={{
-                    background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)',
-                    borderRadius: 10, padding: '10px 12px',
-                    fontFamily: "'Fira Code', monospace", fontSize: 11, opacity: 0.65,
-                    lineHeight: 1.6, whiteSpace: 'pre-wrap', wordBreak: 'break-all',
-                    maxHeight: 120, overflowY: 'auto',
-                  }}>
-                    {buildNotesMagicSnippet(type.id, fields)}
-                  </div>
-                </div>
-
-                <div style={{ flex: 1 }} />
-
-                {/* Insert button */}
-                <button
-                  onClick={handleInsert}
-                  className="nx-interactive nx-bounce-target"
-                  style={{
-                    width: '100%', padding: '12px', borderRadius: 12, border: 'none',
-                    cursor: 'pointer', fontWeight: 700, fontSize: 13, color: '#fff',
-                    background: `linear-gradient(135deg, ${type.color}, ${accent2})`,
-                    boxShadow: `0 4px 20px ${type.color}44`,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                  }}
-                >
-                  <span style={{ fontSize: 16 }}>{type.icon}</span>
-                  In Notiz einfügen
-                </button>
-              </>
-            ) : null}
-          </div>
-        </div>
-      </motion.div>
-    </motion.div>
-  )
 }

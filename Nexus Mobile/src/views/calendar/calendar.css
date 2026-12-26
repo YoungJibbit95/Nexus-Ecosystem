@@ -1,0 +1,24 @@
+.nx-organizer .date-strip {display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); margin-block: 4px 12px; text-align: center}
+.nx-organizer .date-strip > small {padding-block: 4px}
+.nx-organizer .date-strip > button {min-width: 0; min-height: 46px; flex-direction: column; padding: 3px 0; gap: 4px; background: transparent; text-align: center; font-variant-numeric: tabular-nums; font-size: .99rem}
+.nx-organizer .date-strip [aria-current=date] {border-color: var(--nx-accent)}
+.nx-organizer .date-strip [aria-pressed=true] {background: color-mix(in srgb,var(--nx-accent) 25%,var(--nx-surface))}
+.nx-organizer .date-strip [data-outside=true] {color: var(--nx-muted)}
+.nx-organizer .date-strip span {display: flex; gap: 3px; height: 5px}
+.nx-organizer .date-strip i {width: 5px; height: 5px; border-radius: 50%; background: var(--nx-accent)}
+.nx-organizer .date-strip i[data-kind=reminder] {background: #eb9f40}
+.nx-organizer .date-strip i[data-kind=task] {background: #aa85ef}
+.nx-organizer .date-strip i[data-kind=block] {background: #38bc90}
+.nx-organizer .period {display:grid; grid-template-columns: 44px minmax(0,1fr) 44px; align-items:center; gap: 5px; margin-top: 6px}
+.nx-organizer .period > button:nth-child(2) {position:relative; font-size: 1.03rem; letter-spacing: -.025em; font-weight: 650}
+.nx-organizer .period input {text-align: center}
+.nx-organizer .timeline time {flex: 0 0 3.9rem; font-size:.86rem; font-variant-numeric: tabular-nums; text-align: center; color: var(--nx-muted)}
+.nx-organizer .timeline time b {display:block; color: var(--nx-ink); font-size:.95rem; font-weight:650}
+.nx-organizer .timeline .marker {align-self: stretch; width: 3px; border-radius: 4px; background:var(--nx-accent); margin-block: 6px}
+.nx-organizer .timeline [data-kind=reminder] .marker {background:#eb9f40}
+.nx-organizer .timeline [data-kind=task] .marker {background:#aa85ef}
+.nx-organizer .timeline [data-kind=block] .marker {background:#38bc90}
+.nx-organizer .timeline strong {font-size: 1rem}
+.nx-organizer .clock {display: flex; flex-wrap: wrap; align-items:center; gap: 5px; margin-block: 8px; font-size:.83rem; color:var(--nx-muted)}
+.nx-organizer .planner-note {border-left: 3px solid var(--nx-accent); padding: 8px 12px; font-size:.88rem; margin-block: 8px}
+.nx-organizer .date-strip + .group {margin-top: 6px}

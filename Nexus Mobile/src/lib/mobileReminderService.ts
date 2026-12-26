@@ -1,3 +1,4 @@
+import { localWorkspace, workspace, scopedKey, ownsNotification } from '../app/mobileWorkspace'
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { App as CapacitorApp } from '@capacitor/app'
@@ -14,10 +15,10 @@ const nativeAvailable=Capacitor.isNativePlatform()&&Capacitor.isPluginAvailable(
 const native:NativeReminderPort|undefined=nativeAvailable?{
   permission:async()=>permission((await LocalNotifications.checkPermissions()).display),
   pending:async()=>(await LocalNotifications.getPending()).notifications.map(item=>({id:item.id,
-    fingerprint:item.extra?.nexusReminderFormat==='delivery-v1'?item.extra.fingerprint:undefined,
-    legacyReminderId:item.extra?.nexusReminderFormat?undefined:item.extra?.reminderId,
+    fingerprint:ownsNotification(workspace.id,item.extra) && item.extra?.nexusReminderFormat==='delivery-v1'?item.extra.fingerprint:undefined,
+    legacyReminderId:!localWorkspace || item.extra?.nexusReminderFormat?undefined:item.extra?.reminderId,
   })),
-  delivered:async()=>(await LocalNotifications.getDeliveredNotifications()).notifications.map(item=>({id:item.id,fingerprint:item.extra?.nexusReminderFormat==='delivery-v1'?item.extra.fingerprint:undefined})),
+  delivered:async()=>(await LocalNotifications.getDeliveredNotifications()).notifications.map(item=>({id:item.id,fingerprint:ownsNotification(workspace.id,item.extra) && item.extra?.nexusReminderFormat==='delivery-v1'?item.extra.fingerprint:undefined})),
   cancel:async id=>{await LocalNotifications.cancel({notifications:[{id}]})},
   schedule:async(source,item,fingerprint)=>{
     // Some plugin versions prompt if schedule runs without permission. Check
@@ -25,10 +26,10 @@ const native:NativeReminderPort|undefined=nativeAvailable?{
     if(permission((await LocalNotifications.checkPermissions()).display)!=='granted')throw new Error('Notification permission is unavailable')
     // 8.3's default exact schedule can open Android settings from a background
     // reconciliation. Explicit inexact requests avoid that permission flow.
-    await LocalNotifications.schedule({notifications:[{id:item.nativeId,title:source.title||'Reminder',body:source.msg||'',isExactNotification:false,isExactMandatory:false,schedule:{at:new Date(item.snoozeUntil||item.datetime)},extra:{nexusReminderFormat:'delivery-v1',reminderId:source.id,fingerprint}}]})
+    await LocalNotifications.schedule({notifications:[{id:item.nativeId,title:source.title||'Reminder',body:source.msg||'',isExactNotification:false,isExactMandatory:false,schedule:{at:new Date(item.snoozeUntil||item.datetime)},extra:{workspaceId:workspace.id,nexusReminderFormat:'delivery-v1',reminderId:source.id,fingerprint}}]})
   },
 }:undefined
-export const mobileReminderController=createBrowserReminderController({client:'mobile',store:useApp,native,resume:refresh=>{
+export const mobileReminderController=createBrowserReminderController({client:'mobile',storageKey:scopedKey,store:useApp,native,resume:refresh=>{
   if(!nativeAvailable)return()=>{}
   let active=true,remove:(()=>void)|undefined
   void CapacitorApp.addListener('appStateChange',state=>{if(active&&state.isActive)refresh()}).then(handle=>{

@@ -1,3 +1,4 @@
+import { scopedKey } from '../app/mobileWorkspace'
 import { createWithEqualityFn as create } from 'zustand/traditional'
 import { persist } from 'zustand/middleware'
 import { createStoreManagerStorage } from './persistence/storeManager'
@@ -236,7 +237,7 @@ export const useTerminal = create<TerminalState>()(
       },
     }),
     {
-      name: 'nx-terminal-v2',
+      name: scopedKey('nx-terminal-v2'),
       storage: createStoreManagerStorage<TerminalState>({
         debounceMs: 2_800,
         idleTimeoutMs: 1_900,

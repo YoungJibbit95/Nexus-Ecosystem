@@ -1,0 +1,140 @@
+.nx-organizer {
+  font: inherit;
+  color: var(--nx-ink);
+  overflow-wrap: anywhere;
+  font-size: .94rem;
+  line-height: 1.4;
+  min-width: 0;
+  text-align: left;
+}
+.nx-organizer.screen {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-width: 54rem;
+  margin-inline: auto;
+  padding: 4px clamp(8px, 3.2vw, 22px) 28px;
+  scrollbar-gutter: auto;
+}
+.nx-organizer * {box-sizing: border-box}
+.nx-organizer :is(h2,h3,p) {margin: 0}
+.nx-organizer h3 {font-size: 1.03rem; font-weight: 650; letter-spacing: -.015em}
+.nx-organizer small, .nx-organizer .hint {color: var(--nx-muted); font-size: .83rem; line-height: 1.45}
+.nx-organizer .row {display: flex; align-items: center; gap: 8px; min-width: 0}
+.nx-organizer .spread {justify-content: space-between}
+.nx-organizer .wrap {flex-wrap: wrap}
+.nx-organizer .fill {min-width: 0; flex: 1}
+.nx-organizer .stack {display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0}
+.nx-organizer .pair {display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 140px),1fr)); gap: 8px; min-width: 0}
+.nx-organizer .toolbar {display: flex; gap: 8px; align-items: center; margin-block: 10px}
+.nx-organizer .group {margin-block: 14px}
+.nx-organizer .group > header {margin: 0 4px 8px}
+.nx-organizer .paper {background: var(--nx-surface); border: 1px solid var(--nx-line); border-radius: 17px; padding: 13px; min-width: 0}
+.nx-organizer .paper.list {padding: 0 10px}
+.nx-organizer .list > * + * {border-top: 1px solid var(--nx-line)}
+.nx-organizer .list > article {padding: 8px 0}
+.nx-organizer .sub {display: block; font-size: .84rem; font-weight: 450; color: var(--nx-muted); margin-top: 3px}
+.nx-organizer .clip {display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line}
+.nx-organizer :is(button,summary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--nx-soft);
+  color: inherit;
+  text-align: center;
+  font-family: inherit;
+  font-size: .89rem;
+  font-weight: 600;
+  line-height: 1.3;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 7px 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 140ms, transform 130ms ease-out;
+}
+.nx-organizer button svg {flex-shrink: 0}
+.nx-organizer button:active:not(:disabled) {transform: scale(.97); transition-duration: 60ms}
+.nx-organizer button:disabled {opacity: .55; cursor: default}
+.nx-organizer button.icon {width: 44px; height: 44px; padding: 0}
+.nx-organizer button.bare {background: transparent; padding: 0; text-align: left}
+.nx-organizer button.identity {display:block; text-align: left; background: transparent; padding: 5px 0; font-size: 1rem; line-height: 1.35; letter-spacing: -.01em; overflow-wrap: anywhere}
+.nx-organizer button.primary, .nx-organizer button[aria-pressed=true] {
+  background: color-mix(in srgb, var(--nx-accent) 20%, var(--nx-surface));
+  border-color: color-mix(in srgb,var(--nx-accent) 45%,transparent);
+  color: var(--nx-ink);
+}
+.nx-organizer button.action {background: var(--nx-ink); color: var(--nx-page)}
+.nx-organizer .danger, .nx-organizer [role=alert] {color: color-mix(in srgb, #f4454e 64%,var(--nx-ink))}
+.nx-organizer [role=alert], .nx-organizer [role=status] {font-size: .91rem; padding-block: 6px}
+.nx-organizer summary {display: flex; justify-content: space-between; list-style: none; text-align: left}
+.nx-organizer summary::-webkit-details-marker {display: none}
+.nx-organizer summary::after {content: ""; width: 7px; height: 7px; border-bottom: 2px solid; border-right: 2px solid; transform: rotate(45deg); margin: 0 3px 4px 0; flex-shrink: 0}
+.nx-organizer details[open] > summary::after {transform: rotate(-135deg); margin-block: 4px 0}
+.nx-organizer details[open] > summary {margin-bottom: 10px}
+.nx-organizer label {display: grid; gap: 5px; font-size: .88rem; font-weight: 550; min-width: 0}
+.nx-organizer label:has(input[type=checkbox]) {display: flex; align-items: center; min-height: 44px; gap: 10px}
+.nx-organizer :is(input:not([type=checkbox],[type=radio]),select,textarea) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 9px 10px;
+  background: var(--nx-soft);
+  border: 1px solid var(--nx-line);
+  color: var(--nx-ink);
+  border-radius: 11px;
+  font: inherit;
+  font-size: max(1rem,16px);
+  font-weight: 450;
+}
+.nx-organizer textarea {min-height: 94px; resize: vertical; line-height: 1.5}
+.nx-organizer input[type=checkbox] {width: 21px; height: 21px; accent-color: var(--nx-accent); flex-shrink: 0}
+.nx-organizer :focus-visible {outline: 2px solid var(--nx-accent); outline-offset: 2px}
+.nx-organizer .segment {display:flex; border-radius: 14px; padding: 3px; background: var(--nx-soft)}
+.nx-organizer .segment > button {flex: 1; background: transparent; min-width: 0; padding: 7px 2px; font-size: .84rem; flex-wrap: wrap}
+.nx-organizer .segment > button[aria-pressed=true] {background: var(--nx-surface); border-color: var(--nx-line); box-shadow: 0 1px 5px #0001}
+.nx-organizer .segment small {font-variant-numeric: tabular-nums; font-size: .78rem}
+.nx-organizer .empty {display: grid; justify-items: center; gap: 9px; text-align: center; padding: 32px 12px}
+.nx-organizer .empty > svg {color: var(--nx-accent); margin-bottom: 6px}
+.nx-organizer .check {color: var(--nx-muted)}
+.nx-organizer .checked {opacity: .7; text-decoration: line-through}
+.nx-organizer .break {flex: 1 1 160px}
+.nx-organizer .foot {display: flex; gap: 10px; justify-content: flex-end}
+.nx-organizer .foot > button {flex: 1}
+.nx-organizer .more {width: 100%; margin-top: 9px}
+.nx-organizer .nx-planning-panel {padding: 0; background: transparent; border: 0}
+.nx-organizer .nx-planning-panel nav {display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 5px}
+.nx-organizer .nx-planning-panel fieldset {display: grid; grid-template-columns: minmax(0, 1fr)}
+.nx-organizer .nx-planning-panel fieldset > * {grid-column: 1}
+.nx-organizer .nx-planning-ics {display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr)}
+.nx-organizer .nx-planning-ics button {white-space: normal; max-width: 100%; margin: 6px 0}
+@media (max-width: 355px) {
+  .nx-organizer.screen {padding-inline: 5px}
+  .nx-organizer .row {gap: 5px}
+  .nx-organizer .segment > button {font-size: .8rem}
+  .nx-organizer .paper.list {padding-inline: 5px}
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-organizer :is(button,summary):active:not(:disabled) {transform: none}
+  .nx-organizer :is(button,summary) {transition: none}
+}
+.nx-organizer .nx-screen-heading {padding-inline: 3px}
+.nx-organizer .nx-screen-heading > div:first-child {flex: 1}
+.nx-organizer .nx-screen-tools {flex-wrap: nowrap}
+.nx-organizer .nx-screen-heading h1 {hyphens: auto; font-size: clamp(1.17rem, 5.6vw, 1.42rem)}
+.nx-organizer .nx-mobile-sheet-content {overflow-y: auto}
+.nx-organizer .nx-sheet-title > button {padding: 0}
+.nx-organizer .task-meta {display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; margin: 3px 4px 3px 52px}
+.nx-organizer .task-meta small {display: flex; gap: 5px; align-items:center}
+.nx-organizer .badge {border-radius: 6px; background: var(--nx-soft); padding: 2px 6px; font-size: .79rem}
+.nx-organizer .progress {height: 4px; background: var(--nx-soft); border-radius: 4px; overflow: hidden; margin: 5px 4px 14px}
+.nx-organizer .progress > div {height: 100%; background: var(--nx-accent); border-radius: 4px}
+.nx-organizer .accent {color: var(--nx-accent)}
+.nx-organizer .toolbar select {flex: 1; width: auto}
+.nx-sheet .nx-mobile-sheet-content > .nx-organizer {padding: 14px 16px}
+.nx-organizer .nx-sheet-title > h2 {margin:0}
+.nx-organizer .nx-sheet-title > button {min-width:44px}

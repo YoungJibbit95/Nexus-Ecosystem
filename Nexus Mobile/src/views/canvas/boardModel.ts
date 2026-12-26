@@ -1,0 +1,125 @@
+import type { Canvas, CanvasNode, ProjectStatus, Viewport } from '../../store/canvasStore'
+
+export type Size = { w: number; h: number }
+export type Point = { x: number; y: number }
+export type Layout = 'mindmap' | 'timeline' | 'board'
+export const STATUS_LABELS: Record<ProjectStatus, string> = {
+  idea: 'Idee', backlog: 'Backlog', todo: 'Offen', doing: 'In Arbeit', review: 'Prüfung', done: 'Erledigt', blocked: 'Blockiert',
+}
+export const PRIORITY_LABELS = { low: 'Niedrig', mid: 'Mittel', high: 'Hoch', critical: 'Kritisch' }
+export const zoomLimit = (zoom: number) => Math.min(3, Math.max(.15, zoom))
+
+export function fitNodes(nodes: CanvasNode[], size: Size, maxZoom = 1.15): Viewport {
+  if (!nodes.length) return { zoom: 1, panX: 0, panY: 0 }
+  let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity
+  for (const n of nodes) {
+    x = Math.min(x, n.x)
+    y = Math.min(y, n.y)
+    right = Math.max(right, n.x + n.width)
+    bottom = Math.max(bottom, n.y + n.height)
+  }
+  const zoom = zoomLimit(Math.min((size.w - 36) / (right - x), (size.h - 36) / (bottom - y), maxZoom))
+  return { zoom, panX: (size.w - (x + right) * zoom) / 2, panY: (size.h - (y + bottom) * zoom) / 2 }
+}
+
+export function pinch(view: Viewport, a: Point, b: Point, c: Point, d: Point): Viewport {
+  const prior = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
+  const zoom = zoomLimit(view.zoom * Math.hypot(c.x - d.x, c.y - d.y) / prior)
+  // Follow the moving midpoint, even when the zoom limit has already been reached.
+  return {
+    zoom,
+    panX: (c.x + d.x) / 2 - ((a.x + b.x) / 2 - view.panX) * zoom / view.zoom,
+    panY: (c.y + d.y) / 2 - ((a.y + b.y) / 2 - view.panY) * zoom / view.zoom,
+  }
+}
+
+export function placeNode(node: CanvasNode, others: CanvasNode[], point: Point): Point {
+  let x = Math.round(point.x - node.width / 2), y = Math.round(point.y - node.height / 2)
+  // A free slot in the same column is always reachable in one pass.
+  const neighbors = others.filter(item => item.id !== node.id && item.x < x + node.width + 24 && x < item.x + item.width + 24)
+  for (const item of neighbors.sort((a, b) => a.y - b.y)) {
+    if (item.y >= y + node.height + 24) break
+    y = Math.max(y, item.y + item.height + 24)
+  }
+  return { x, y }
+}
+
+export function layoutNodes(nodes: CanvasNode[], mode: Layout, rootId?: string): CanvasNode[] {
+  if (nodes.length < 2) return nodes
+  const gap = 40
+  const positions = new Map<string, Point>()
+  if (mode === 'mindmap') {
+    const root = nodes.find(n => n.id === rootId) || nodes[0]
+    const pitch = nodes.reduce((value, n) => Math.max(value, Math.hypot(n.width, n.height) + gap), 0)
+    const rest = nodes.filter(n => n !== root)
+    let index = 0
+    for (let ring = 1; index < rest.length; ring++) {
+      const count = Math.min(rest.length - index, ring * 6)
+      for (let i = 0; i < count; i++) {
+        const node = rest[index++]
+        const angle = 2 * Math.PI * i / count
+        positions.set(node.id, {
+          x: Math.round(root.x + (root.width - node.width) / 2 + pitch * ring * Math.cos(angle)),
+          y: Math.round(root.y + (root.height - node.height) / 2 + pitch * ring * Math.sin(angle)),
+        })
+      }
+    }
+  } else if (mode === 'board') {
+    let x = 0
+    for (const status of Object.keys(STATUS_LABELS)) {
+      let y = 0, width = 0
+      for (const node of nodes) {
+        if ((node.pm?.status || 'idea') !== status) continue
+        positions.set(node.id, { x, y })
+        y += node.height + gap
+        width = Math.max(width, node.width)
+      }
+      if (width) x += width + gap * 2
+    }
+  } else {
+    const ordered = [...nodes].sort((a, b) => (a.pm?.dueDate || '~').localeCompare(b.pm?.dueDate || '~'))
+    const columns = Math.ceil(Math.sqrt(ordered.length * 1.6))
+    let x = 0, y = 0, height = 0
+    ordered.forEach((node, i) => {
+      if (i && i % columns === 0) { x = 0; y += height + gap * 2; height = 0 }
+      positions.set(node.id, { x, y })
+      x += node.width + gap
+      height = Math.max(height, node.height)
+    })
+  }
+  return nodes.map(n => ({ ...n, ...positions.get(n.id) }))
+}
+
+// Snapshots share unmodified records. Never replay a snapshot over a restored or externally changed board.
+export function boardHistory() {
+  let head: Canvas | undefined
+  let before: Canvas[] = [], after: Canvas[] = []
+  let previousKey: string | undefined, previousTime = 0
+  return {
+    record(from: Canvas, to: Canvas, group?: string) {
+      if (from === to || from.id !== to.id) return
+      if (head !== from) { before = []; previousKey = undefined }
+      const time = Date.now()
+      if (!group || previousKey !== group || time - previousTime > 900) {
+        before = [...before.slice(-39), from]
+      }
+      previousKey = group
+      previousTime = time
+      after = []
+      head = to
+    },
+    can(current: Canvas, redo: boolean) {
+      return head === current && (redo ? after : before).length > 0
+    },
+    step(current: Canvas, redo: boolean) {
+      if (head !== current) return
+      const next = (redo ? after : before).pop()
+      if (!next) return
+      if (redo) before.push(current)
+      else after.push(current)
+      previousKey = undefined
+      head = next
+      return next
+    },
+  }
+}

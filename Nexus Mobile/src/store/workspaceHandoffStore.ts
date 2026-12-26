@@ -1,3 +1,4 @@
+import { scopedKey } from '../app/mobileWorkspace'
 import { createWithEqualityFn as create } from 'zustand/traditional'
 import { persist } from 'zustand/middleware'
 import { createStoreManagerStorage } from '@nexus/core/storage/browserPersistence'
@@ -109,7 +110,7 @@ export const useWorkspaceHandoff = create<WorkspaceHandoffStore>()(
       clearCheckpoint: () => set({ checkpoint: null }),
     }),
     {
-      name: 'nx-workspace-handoff-v1',
+      name: scopedKey('nx-workspace-handoff-v1'),
       storage: createStoreManagerStorage<WorkspaceHandoffStore>(),
       partialize: (state) => ({
         mode: state.mode,

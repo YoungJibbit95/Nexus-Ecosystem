@@ -1,3 +1,4 @@
+import { scopedKey } from '../app/mobileWorkspace'
 import { createWithEqualityFn as create } from 'zustand/traditional'
 import { persist } from 'zustand/middleware'
 
@@ -129,7 +130,7 @@ export const useWorkspaces = create<WorkspaceStore>()(
       },
     }),
     {
-      name: 'nx-workspaces-v1',
+      name: scopedKey('nx-workspaces-v1'),
       merge: (persistedState, currentState) => {
         const persisted = (persistedState as Partial<WorkspaceStore>) || {}
         const base = {

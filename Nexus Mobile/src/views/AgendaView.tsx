@@ -1,8 +1,7 @@
-import React from 'react'
 import { MobilePlanningSurface } from './planning/MobilePlanningSurface'
+import { useOrganizer } from './planning/organizer'
 
 export function AgendaView({ setView }: { setView?: (view: string) => void }) {
-  return <div className="nx-mobile-agenda-view custom-scrollbar" style={{ height: '100%', overflowY: 'auto', padding: 8 }}>
-    <MobilePlanningSurface setView={setView} />
-  </div>
+  const { generation } = useOrganizer()
+  return <MobilePlanningSurface key={generation} setView={setView} />
 }
