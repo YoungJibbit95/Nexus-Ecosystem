@@ -1,3 +1,4 @@
+import { scopedKey, localWorkspace } from '../app/mobileWorkspace'
 import { executeReminderCommand, type ReminderCommandResult } from '@nexus/core/reminders/reminderDomain'
 import { createWithEqualityFn as create } from 'zustand/traditional'
 import { persist } from 'zustand/middleware'
@@ -205,7 +206,9 @@ interface Store {
 ============================================================ */
 
 const now = () => new Date().toISOString()
-const INITIAL_APP_DATA = createInitialAppData(now)
+const INITIAL_APP_DATA = localWorkspace ? createInitialAppData(now) : {
+  notes: [], openNoteIds: [], activeNoteId: null, codes: [], openCodeIds: [], activeCodeId: null, tasks: [], reminders: [],
+}
 
 /* ============================================================
    STORE
@@ -573,9 +576,9 @@ export const useApp = create<Store>()(
         get().codes.some(c => c.dirty)
     }),
     {
-      name: 'nx-app-v3',
+      name: scopedKey('nx-app-v3'),
       storage: createIndexedDbStorage<Store>({
-        dbName: 'nexus-mobile-state-v1',
+        dbName: scopedKey('nexus-mobile-state-v1'),
         storeName: 'persist',
         debounceMs: 3_600,
         idleTimeoutMs: 1_800,
@@ -591,6 +594,7 @@ export const useApp = create<Store>()(
           'reminders',
           'folders',
           'activities',
+          'dashboardWidgets',
         ],
       }),
       partialize: (state) => ({
@@ -604,6 +608,7 @@ export const useApp = create<Store>()(
         reminders: state.reminders,
         folders: state.folders,
         activities: state.activities,
+        dashboardWidgets: state.dashboardWidgets,
       }),
       merge: (persistedState, currentState) => ({
         ...currentState,

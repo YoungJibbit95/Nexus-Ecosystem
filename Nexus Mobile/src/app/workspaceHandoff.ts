@@ -1,3 +1,4 @@
+import { scopedKey } from './mobileWorkspace'
 import { draftRegistry } from '@nexus/core/storage/draftRegistry'
 import { persistenceRegistry } from '@nexus/core/storage/browserPersistence'
 import { createRecoveryJournal } from '@nexus/core/storage/recoveryJournal'
@@ -72,7 +73,7 @@ function prepare(value: unknown): RecoverySnapshot {
   return JSON.parse(JSON.stringify(snapshot))
 }
 export const mobileHandoffJournal = createRecoveryJournal<RecoverySnapshot>({
-  databaseName: 'nexus-mobile-workspace-recovery-v1', markerKey: 'nx-mobile-workspace-restore-pending-v1', prepare,
+  databaseName: scopedKey('nexus-mobile-workspace-recovery-v1'), markerKey: scopedKey('nx-mobile-workspace-restore-pending-v1'), prepare,
 })
 export async function captureMobileRecovery(): Promise<RecoverySnapshot> {
   const reminderLedger = await mobileReminderController.captureLocalLedger()

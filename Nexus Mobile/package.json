@@ -10,7 +10,7 @@
     "dev:android": "npm run cap:android",
     "dev:ios": "npm run cap:ios",
     "build": "npm run test:security-ui && tsc -b && vite build",
-    "test:security-ui": "node --test src/app/mobileLayout.test.mjs src/app/privacyMigrations.test.mjs src/views/notes-security.test.mjs",
+    "test:security-ui": "node --test src/app/mobileLayout.test.mjs src/app/privacyMigrations.test.mjs src/views/notes-security.test.mjs src/app/mobileWorkspace.test.mjs src/views/calendar/calendarModel.test.mjs src/views/tasks/taskModel.test.mjs src/views/reminders/reminderModel.test.mjs src/views/notes/noteEditing.test.mjs src/views/canvas/boardModel.test.mjs",
     "preview": "vite preview",
     "cap:sync": "npx cap sync",
     "cap:android": "npm run cap:build:android && npx cap open android",
@@ -25,14 +25,10 @@
     "@capacitor/keyboard": "^8.0.6",
     "@capacitor/local-notifications": "^8.2.0",
     "@capacitor/status-bar": "^8.0.4",
-    "@monaco-editor/react": "^4.7.0",
     "clsx": "^2.1.1",
     "framer-motion": "^14.0.0",
     "lucide-react": "^1.54.0",
-    "monaco-editor": "^0.57.0",
     "react": "^19.3.0",
-    "react-dnd": "^16.0.1",
-    "react-dnd-html5-backend": "^16.0.1",
     "react-dom": "^19.3.0",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
@@ -53,16 +49,18 @@
     "postcss": "^8.5.25",
     "tailwindcss": "^4.2.4",
     "typescript": "^7.0.2",
-    "vite": "^8.3.4"
+    "vite": "~8.3.8"
   },
   "overrides": {
+    "semver@^7": "7.8.6",
     "picomatch": "4.0.4",
-    "minimatch": "10.2.6",
+    "minimatch": "11.0.27",
     "brace-expansion": "5.0.12",
-    "dompurify": "3.4.16",
-    "tar": "7.5.22",
+    "tar": "8.1.12",
     "nanoid": "3.3.18",
     "uuid": "11.1.1",
-    "source-map-js": "1.2.2"
+    "source-map-js": "1.2.2",
+    "cross-spawn": "7.1.2",
+    "glob": "14.0.9"
   }
 }

@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useTheme } from '../store/themeStore'
 import { hexToRgb } from '../lib/utils'
@@ -153,9 +153,10 @@ interface NexusMarkdownProps {
   className?: string
   style?: React.CSSProperties
   components?: Record<string, any>
+  rehypePlugins?: Options['rehypePlugins']
 }
 
-export function NexusMarkdown({ content, className = '', style, components }: NexusMarkdownProps) {
+export function NexusMarkdown({ content, className = '', style, components, rehypePlugins }: NexusMarkdownProps) {
   const t = useTheme()
   const baseComponents = {
     pre({ children }: any) { return <>{children}</> },
@@ -197,6 +198,7 @@ export function NexusMarkdown({ content, className = '', style, components }: Ne
     <div style={style} className={`nx-prose ${className}`.trim()}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        rehypePlugins={rehypePlugins}
         components={mergedComponents}
       >
         {content}

@@ -1,11 +1,11 @@
-import { useCanvas, type Canvas, type CanvasNode, type NodeType, type ProjectStatus } from '../../store/canvasStore'
+import { useCanvas, type Canvas, type CanvasNode, type NodeType } from '../../store/canvasStore'
 import type { CanvasMagicTemplatePayload } from '@nexus/core/canvas/magicHubTemplates'
 import {
   buildCanvasMagicTemplate,
   normalizeCanvasMagicTemplatePayload,
 } from '@nexus/core/canvas/magicHubTemplates'
-
-const PM_STATUS_ORDER: ProjectStatus[] = ['idea', 'backlog', 'todo', 'doing', 'review', 'done', 'blocked']
+import { placeNode } from './boardModel'
+import { genId } from '../../lib/utils'
 
 const toFileSafeSlug = (value: string) =>
   (value || 'canvas')
@@ -23,7 +23,7 @@ const triggerTextDownload = (filename: string, content: string, mime = 'text/pla
   document.body.appendChild(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 1_000)
 }
 
 const resolveCanvasTemplateScale = (canvasSize: { w: number; h: number }) => {
@@ -39,12 +39,11 @@ const resolveCanvasTemplateScale = (canvasSize: { w: number; h: number }) => {
 const scaleTemplateSize = (value: number, scale: number, min: number) =>
   Math.max(min, Math.round(value * scale))
 
-export const exportCanvasFiles = (
-  canvas: Canvas | undefined,
+export const exportCanvasFile = (
+  canvas: Canvas,
   viewport: { panX: number; panY: number; zoom: number },
+  format: 'json' | 'md',
 ) => {
-  if (!canvas) return
-
   const exportedAt = new Date().toISOString()
   const stamp = exportedAt.slice(0, 19).replace(/[:T]/g, '-')
   const slug = toFileSafeSlug(canvas.name)
@@ -110,8 +109,14 @@ export const exportCanvasFiles = (
   readable.push(JSON.stringify(jsonPayload, null, 2))
   readable.push('```')
 
-  triggerTextDownload(`${baseName}.nexus-canvas.json`, JSON.stringify(jsonPayload, null, 2), 'application/json;charset=utf-8')
-  triggerTextDownload(`${baseName}.nexus-canvas.md`, readable.join('\n'), 'text/markdown;charset=utf-8')
+  const mime = format === 'json' ? 'application/json' : 'text/markdown'
+  const content = format === 'json' ? JSON.stringify(jsonPayload, null, 2) : readable.join('\n')
+  const filename = `${baseName}.nexus-canvas.${format}`
+  if (navigator.share && navigator.canShare) {
+    const files = [new File([content], filename, { type: mime })]
+    if (navigator.canShare({ files })) return navigator.share({ files })
+  }
+  triggerTextDownload(filename, content, mime)
 }
 
 export const duplicateSelectedCanvasNode = (
@@ -124,22 +129,20 @@ export const duplicateSelectedCanvasNode = (
   const source = active?.nodes.find(node => node.id === selectedNodeId)
   if (!source) return
 
-  state.addNode(source.type, source.x + 56, source.y + 56)
+  const point = placeNode({ ...source, id: '' }, active.nodes, {
+    x: source.x + source.width * 1.5 + 32, y: source.y + source.height / 2,
+  })
+  state.addNode(source.type, point.x, point.y)
   const c = state.getActiveCanvas()
   const created = c?.nodes[c.nodes.length - 1]
   if (!created) return
   state.updateNode(created.id, {
-    title: `${source.title} Copy`,
-    width: source.width,
-    height: source.height,
-    content: source.content,
-    color: source.color,
-    items: source.items?.map((item, idx) => ({ ...item, id: `${item.id}-copy-${idx}-${Date.now().toString(36)}` })),
-    codeLang: source.codeLang,
-    linkedNoteId: source.linkedNoteId,
-    linkedCodeId: source.linkedCodeId,
-    linkedTaskId: source.linkedTaskId,
-    linkedReminderId: source.linkedReminderId,
+    ...source,
+    id: created.id,
+    title: `${source.title} (Kopie)`,
+    x: created.x,
+    y: created.y,
+    items: source.items?.map(item => ({ ...item, id: genId() })),
     pm: source.pm ? { ...source.pm, tags: source.pm.tags ? [...source.pm.tags] : undefined } : undefined,
   })
   setSelectedNodeId(created.id)
@@ -223,7 +226,7 @@ export const createCanvasMagicHubTemplate = (input: {
       if (from && to) state.addConnection(from, to)
     })
     input.setSelectedNodeId(idMap.get(graph.rootId) || null)
-    setTimeout(() => input.fitView(), 30)
+    input.fitView()
     return
   }
 
@@ -249,7 +252,7 @@ export const createCanvasMagicHubTemplate = (input: {
   })
 
   input.setSelectedNodeId(created.id)
-  setTimeout(() => input.fitView(), 30)
+  input.fitView()
 }
 
 export const createCanvasProjectTemplate = (input: {
@@ -443,40 +446,22 @@ export const createCanvasProjectTemplate = (input: {
     state.addChecklistItem(sprint, 'QA + UAT')
     state.addChecklistItem(sprint, 'Launch Gate')
   }
-  setTimeout(() => input.fitView(), 10)
-}
-
-export const autoArrangeCanvasByStatus = (fitView: () => void) => {
-  const state = useCanvas.getState()
-  const c = state.getActiveCanvas()
-  if (!c) return
-  const columns = PM_STATUS_ORDER
-  const laneX = (idx: number) => 120 + idx * 300
-  const laneYStart = 140
-  const laneGap = 170
-  const counters: Record<ProjectStatus, number> = {
-    idea: 0, backlog: 0, todo: 0, doing: 0, review: 0, done: 0, blocked: 0,
-  }
-  c.nodes.forEach((n) => {
-    const s = n.pm?.status || 'idea'
-    const x = laneX(columns.indexOf(s))
-    const y = laneYStart + counters[s] * laneGap
-    counters[s] += 1
-    state.moveNode(n.id, x, y)
-  })
-  fitView()
+  input.fitView()
 }
 
 export const autoLinkCanvasWikiRefs = () => {
   const state = useCanvas.getState()
   const c = state.getActiveCanvas()
   if (!c) return
-  const byTitle = new globalThis.Map(c.nodes.map(n => [n.title.trim().toLowerCase(), n.id] as const))
-  c.nodes.forEach((n) => {
-    const refs = Array.from((n.content || '').matchAll(/\[\[([^\]]+)\]\]/g)).map((m) => m[1].trim().toLowerCase())
-    refs.forEach((r) => {
-      const toId = byTitle.get(r)
-      if (toId && toId !== n.id) state.addConnection(n.id, toId)
-    })
-  })
+  const byTitle = new Map<string, string | null>()
+  for (const n of c.nodes) {
+    const key = n.title.trim().toLowerCase()
+    if (key) byTitle.set(key, byTitle.has(key) ? null : n.id)
+  }
+  for (const n of c.nodes) {
+    for (const [, ref] of n.content.matchAll(/\[\[([^\]]+)\]\]/g)) {
+      const target = byTitle.get(ref.trim().toLowerCase())
+      if (target && target !== n.id) state.addConnection(n.id, target)
+    }
+  }
 }
