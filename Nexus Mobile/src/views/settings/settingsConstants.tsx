@@ -12,6 +12,8 @@ export const MODULES: {
   title: string
   terms: string
 }[] = [
+  { id: 'dots', group: 'Verbindungen', icon: Sparkles, title: 'ChatGPT Dots',
+    terms: 'gpt openai assistent dotmail auftrag übergabe nachricht e-mail ki' },
   { id: 'apple', group: 'Verbindungen', icon: CalendarDays, title: 'Apple Kalender & Erinnerungen',
     terms: 'icloud ios sync synchronisieren zugriff berechtigung eventkit termine aufgaben reminders' },
   { id: 'appearance', group: 'Personalisieren', icon: Palette, title: 'Farben & Schrift',

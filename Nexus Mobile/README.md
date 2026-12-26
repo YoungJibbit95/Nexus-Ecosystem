@@ -41,11 +41,28 @@ Cerebri production assistance remains disabled; manual Agenda works independentl
 | `settings` | personalization/system | appearance and runtime controls |
 | `info` | in-app docs | architecture, diagnostics, guides |
 
-## Navigation and Shell
+## Navigation auf dem Smartphone
 
-- `bottom-nav` is standard on phones
-- `tabs` has dedicated mobile rendering
-- `sidebar` is used for larger layouts (tablet/large screen)
+Öffne über **Mehr** alle verfügbaren Bereiche und passe die Leiste an. Auf dem Smartphone bleiben „Heute“ und bis zu drei Favoriten direkt erreichbar. Über den Workspace-Namen wechselst du lokale Arbeitsbereiche. Alle bisher lokal gespeicherten Inhalte bleiben unter „Auf diesem Gerät“ erreichbar. Beim Wechsel werden gespeicherte Änderungen gesichert und die App neu geladen. Schließe offene Formulare vorher ab.
+
+### Kalender und Erinnerungen unter iOS
+
+Unter **Einstellungen → Apple Kalender & Erinnerungen** lässt sich jedes Ziel für den aktuellen Workspace separat aktivieren. Vorhandene Inhalte werden nur auf Wunsch übertragen. Nexus aktualisiert seine eigenen Einträge in den Apple-Standardzielen. Änderungen laufen von Nexus zu Apple. Beim Löschen in Nexus oder Ausschalten der Freigabe bleiben exportierte Einträge in Apple erhalten.
+
+- Aufgaben mit Zeitblöcken erhalten im Kalender die Blockzeiten. Sonst gilt die Fälligkeit, bei reinen Datumsangaben ganztägig. Aufgaben ohne Zeit lassen sich in die Erinnerungs-App übertragen.
+- Eine Nexus-Erinnerung belegt im Kalender 15 Minuten. Wiederholungen verwenden die Nexus-Zeitbasis in UTC. Bei mehrfach aktivierten Hinweisen können mehrere Apps benachrichtigen.
+- Manuelle Termine werden berücksichtigt. Importierte ICS-Termine und die Beispielaufgaben der Startansicht werden übersprungen.
+- Wenn ein Apple-Eintrag verschoben wurde oder die Zuordnung fehlt, prüfe die Meldung in den Einstellungen. Nexus überschreibt keine fremden Einträge.
+
+### ChatGPT Dots
+
+Öffne das Funkensymbol, formuliere einen Auftrag und wähle bis zu acht Inhalte aus. Notiztexte, Unteraufgaben und Kartentitel sind optional. Prüfe den vollständigen Entwurf vor der Übergabe. Kopiere ihn in [deinen Dot-Chat](https://chatgpt.com/dots) oder nutze das Teilen-Menü, sofern verfügbar.
+
+Für Mailentwürfe hinterlegst du unter **Einstellungen → ChatGPT Dots** die Dotmail-Adresse für diesen Workspace. Sende den Entwurf manuell aus dem mit ChatGPT verbundenen Konto. Die Adresse bleibt auf dem Gerät. Bei langen Aufträgen nutze die Kopierfunktion. [Kontakt zu deinem Dot einrichten](https://learn.chatgpt.com/docs/dots/channels).
+
+Im Reiter **Antwort** kannst du eine Antwort einfügen, prüfen und als Notiz speichern oder als Aufgabe mit Zeit und optionaler Erinnerung vorbereiten. Nexus liest keine Nachrichten aus deinem ChatGPT-Konto. Die Entwürfe bestehen nur im offenen Dialog.
+
+Unterstützt der Browser WebMCP, kannst du die aktuelle Vorschau drei Minuten lang über das Lesewerkzeug `read_nexus_request` freigeben. Die Freigabe gilt für kompatible Browserassistenten in diesem Tab. Sie endet beim Bearbeiten, Verlassen der Vorschau oder manuell. Sie erteilt keinen Zugriff auf die übrigen App-Daten. [OpenAI beschreibt den Browserablauf](https://developers.openai.com/blog/webmcp-with-dots).
 
 Main shell modules:
 

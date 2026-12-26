@@ -4,7 +4,7 @@ import { openTaskEditor } from '../../views/tasks/taskNavigation'
 import { WorkspacePicker } from '../../app/WorkspacePicker'
 import { workspace, localWorkspace } from '../../app/mobileWorkspace'
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, ChevronDown, Command, Layers, Moon, Plus, Search, Sun, Terminal } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, Command, Layers, Moon, Plus, Search, Sparkles, Sun, Terminal } from 'lucide-react'
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
 import { useApp } from '../../store/appStore'
@@ -16,6 +16,8 @@ import { openProductTarget } from '../../app/useProductNavigation'
 import { MobileSheet } from './MobileViewContract'
 import { destinations, orderedViews, isAvailable } from './destinations'
 import type { View } from '../Sidebar'
+
+const DotSheet = React.lazy(() => import('../../views/dots/DotSheet').then(module => ({ default: module.DotSheet })))
 
 type Navigate = (id: View) => void
 type Hit = { title: string; view: View; detail?: string; run: () => void }
@@ -76,19 +78,29 @@ const createItems = [
 export function MobileCommandBar({ available, view, navigate, searchOpen, setSearchOpen }: {
   available: View[]; view: View; navigate: Navigate; searchOpen: boolean; setSearchOpen: (open: boolean) => void
 }) {
+  const [dots, setDots] = useState(false)
   const [panel, setPanel] = useState<'new' | 'menu' | null>(null)
+  useEffect(() => {
+    const open = () => setDots(true)
+    window.addEventListener('nx-open-dots', open)
+    return () => window.removeEventListener('nx-open-dots', open)
+  }, [])
   const mode = useTheme(s => s.mode)
   const close = () => { setPanel(null); setSearchOpen(false) }
   const go = (id: View) => { close(); navigate(id) }
-  useEffect(() => { setPanel(null); setSearchOpen(false) }, [view, setSearchOpen])
+  useEffect(() => { setDots(false); setPanel(null); setSearchOpen(false) }, [view, setSearchOpen])
   return <>
     <header className="nx-command-bar">
       <button className="nx-workspace-button" type="button" onClick={() => setPanel('menu')} aria-haspopup="dialog">
         <Layers size={23} strokeWidth={2.25}/><span>{localWorkspace ? 'Nexus' : workspace.name}</span><ChevronDown size={16}/>
       </button>
+      <button type="button" className="nx-touch-icon" aria-label="ChatGPT Dots" aria-haspopup="dialog" onClick={() => setDots(true)}><Sparkles size={20}/></button>
       <button type="button" className="nx-touch-icon" aria-label="Suchen" onClick={() => setSearchOpen(true)}><Search size={21}/></button>
       <button type="button" className="nx-touch-icon nx-create" aria-label="Neu erstellen" onClick={() => setPanel('new')}><Plus size={23}/></button>
     </header>
+    {dots && <React.Suspense fallback={<MobileSheet open title="ChatGPT Dots" onClose={() => setDots(false)}><p role="status">Wird geladen …</p></MobileSheet>}>
+      <DotSheet available={available} view={view} navigate={navigate} close={() => setDots(false)}/>
+    </React.Suspense>}
     <MobileSheet open={searchOpen || !!panel} onClose={close} title={searchOpen ? 'Suche' : panel === 'new' ? 'Neu erstellen' : 'Workspace'}>
       {searchOpen ? <WorkspaceSearch available={available} navigate={go}/> : panel === 'new' ?
         <div className="nx-destinations">

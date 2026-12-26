@@ -10,7 +10,7 @@
     "dev:android": "npm run cap:android",
     "dev:ios": "npm run cap:ios",
     "build": "npm run test:security-ui && tsc -b && vite build",
-    "test:security-ui": "node --test src/app/mobileLayout.test.mjs src/app/privacyMigrations.test.mjs src/views/notes-security.test.mjs src/app/mobileWorkspace.test.mjs src/views/calendar/calendarModel.test.mjs src/views/tasks/taskModel.test.mjs src/views/reminders/reminderModel.test.mjs src/views/notes/noteEditing.test.mjs src/views/canvas/boardModel.test.mjs src/views/files/libraryModel.test.mjs src/views/info/topics.test.mjs src/lib/appleProjection.test.mjs src/views/dashboard/mobilePulse.test.mjs src/views/context/contextTargets.test.mjs src/views/flux/fluxModel.test.mjs src/views/canvas/boardTransfer.test.mjs",
+    "test:security-ui": "node --test src/app/mobileLayout.test.mjs src/app/privacyMigrations.test.mjs src/views/notes-security.test.mjs src/app/mobileWorkspace.test.mjs src/views/calendar/calendarModel.test.mjs src/views/tasks/taskModel.test.mjs src/views/reminders/reminderModel.test.mjs src/views/notes/noteEditing.test.mjs src/views/canvas/boardModel.test.mjs src/views/files/libraryModel.test.mjs src/views/info/topics.test.mjs src/lib/appleProjection.test.mjs src/views/dashboard/mobilePulse.test.mjs src/views/context/contextTargets.test.mjs src/views/flux/fluxModel.test.mjs src/views/canvas/boardTransfer.test.mjs src/views/dots/dotHandoff.test.mjs",
     "preview": "vite preview",
     "cap:sync": "npx cap sync",
     "cap:android": "npm run cap:build:android && npx cap open android",
