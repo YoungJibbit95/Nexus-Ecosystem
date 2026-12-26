@@ -98,6 +98,12 @@ Nexus Mobile uses the same core runtime principles as Main:
 
 ## Development
 
+### Auf dem MacBook testen
+
+Mit Node.js 24, Xcode 26 oder neuer, CocoaPods und einem eingerichteten iPhone-Simulator genügt im Ordner `Nexus Mobile` der Befehl `npm run ios:simulator`. Er installiert bei Bedarf die Abhängigkeiten, baut die App und öffnet sie im Simulator. Die [Einrichtung und Fehlerhilfe](./SETUP.md#auf-dem-macbook-im-iphone-simulator-starten) beschreibt den ersten Start.
+
+### Weitere Entwicklungsbefehle
+
 ```bash
 npm ci --prefix ../packages/nexus-core
 npm ci
@@ -127,6 +133,7 @@ npm run cap:build:ios
 - `npm run cap:ios`
 - `npm run cap:build:android`
 - `npm run cap:build:ios`
+- `npm run ios:simulator`
 
 ## Important Paths
 
