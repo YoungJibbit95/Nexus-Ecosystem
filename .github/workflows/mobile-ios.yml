@@ -29,7 +29,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: ${{ inputs.runner == 'macos-26' && 'macos-26' || 'macos-26-intel' }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: Nexus Mobile
@@ -45,3 +45,14 @@ jobs:
         run: npm run test:ios-simulator
       - name: Build, install and launch on iPhone Simulator
         run: npm run ios:simulator -- --headless
+      - name: Capture the launched app on the clean simulator
+        run: |
+          sleep 20
+          xcrun simctl io booted screenshot "$RUNNER_TEMP/nexus-iphone.png"
+      - name: Save iPhone screenshot
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nexus-iphone
+          path: ${{ runner.temp }}/nexus-iphone.png
+          if-no-files-found: error
+          retention-days: 7

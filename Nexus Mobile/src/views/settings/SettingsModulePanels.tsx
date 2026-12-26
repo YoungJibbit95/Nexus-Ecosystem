@@ -73,13 +73,21 @@ function Layout({ t }: { t: Theme }) {
     </Group>
     <details className="ns-advanced">
       <summary>Flächen & Glaseffekte</summary>
-      <Group title="Flächen">
+      <Group title="Flächen" note="Im Stromsparmodus und bei hoher Gerätetemperatur pausieren die Glaseffekte und der Lichtschein.">
+        <Toggle label="Lichtschein am aktiven Tab" checked={t.glow.mode !== 'off'}
+          onChange={enabled => t.setGlow({ mode: enabled ? 'outline' : 'off' })} />
+        {t.glow.mode !== 'off' && <Slider label="Lichtstärke" value={t.glow.intensity} min={0} max={1} step={0.05}
+          onChange={intensity => t.setGlow({ intensity })} />}
         <Slider label="Eckenradius" value={t.visual.panelRadius} min={0} max={32} unit=" px" onChange={panelRadius => t.setVisual({ panelRadius })} />
         <Slider label="Schatten" value={t.visual.shadowDepth} min={0} max={1} step={0.05} onChange={shadowDepth => t.setVisual({ shadowDepth })} />
         <Choice label="Glaseffekt" value={glass.panelRenderer} onChange={panelRenderer => t.setGlassmorphism({ panelRenderer })}
           options={{ blur: 'Weichzeichner', 'fake-glass': 'Einfache Tönung', 'glass-shader': 'Shader (experimentell)' }} />
-        {glass.panelRenderer === 'blur' && <Slider label="Unschärfe" value={t.blur.panelBlur} min={4} max={40} unit=" px"
-          onChange={panelBlur => t.setBlur({ panelBlur })} />}
+        {glass.panelRenderer === 'blur' && <>
+          <Toggle label="Glas in der Navigation" checked={glass.frostedGlass}
+            onChange={frostedGlass => t.setGlassmorphism({ frostedGlass })} />
+          {glass.frostedGlass && <Slider label="Unschärfe" value={Math.min(8, t.blur.panelBlur)} min={0} max={8} unit=" px"
+            onChange={panelBlur => t.setBlur({ panelBlur })} />}
+        </>}
         {glass.panelRenderer === 'fake-glass' && <>
           <Slider label="Deckkraft des Randes" value={glass.borderOpacity} min={0.05} max={0.6} step={0.01}
             onChange={borderOpacity => t.setGlassmorphism({ borderOpacity })} />

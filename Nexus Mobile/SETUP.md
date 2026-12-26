@@ -24,6 +24,17 @@ Der Simulator öffnet Nexus auf dem im Terminal genannten iPhone. Ein erneuter L
 - **Buildfehler** — Öffne nach der Synchronisierung `ios/App/App.xcworkspace` in Xcode, wähle das Scheme **App** und das im Terminal genannte iPhone.
 - **Automatisierung** — `npm run ios:simulator -- --headless` installiert und startet Nexus ohne das Simulatorfenster zu öffnen. `node --test scripts/ios-simulator.test.mjs` prüft die Befehlsfolge mit Testdaten auch außerhalb von macOS.
 
+## Darstellung und Leistung auf dem iPhone prüfen
+
+Unter **Einstellungen → Layout & Hintergrund → Flächen & Glaseffekte** lassen sich der Lichtschein am aktiven Tab und die Unschärfe der Navigation ändern. Die Navigation begrenzt den Weichzeichner auf 8 Pixel. Animierte Hintergründe blenden beim Öffnen kurz ein und ruhen dann. Im Stromsparmodus, bei hoher Gerätetemperatur oder wiederholten langen Eingabeverzögerungen pausieren aufwendige Effekte. Nexus speichert diese Anpassungen nicht als Designänderung.
+
+1. In Spotlight einen Suchtext eingeben. Unter **iOS → Bedienungshilfen → Bewegung** die Bewegung reduzieren, dann zu Nexus zurückkehren. Der Text bleibt erhalten, die Seitenwechsel laufen ohne Bewegung.
+2. Unter **Bedienungshilfen → Anzeige & Textgröße** die Transparenz reduzieren. Navigation und Seitenhintergrund sollen deckend bleiben. Die beiden Einstellungen einzeln zurücksetzen.
+3. Auf einem echten iPhone den Stromsparmodus ein- und ausschalten. Die Navigation wechselt ohne Neustart zwischen getönter und deckender Darstellung, sofern Glas aktiv ist. Eine größere Canvas öffnen, verschieben und mit zwei Fingern zoomen. Danach aus einer verknüpften Aufgabe zu einer Karte springen und die Markierung prüfen.
+4. Für Messungen auf dem Gerät nach der Synchronisierung `ios/App/App.xcworkspace` öffnen, unter **Signing & Capabilities** das eigene Team auswählen und das iPhone als Ziel wählen. In **Product → Profile** mit Instruments Animation Hitches und CPU-Last bei denselben Gesten vergleichen. Simulatorzeiten sind kein Maß für die Akkulaufzeit oder die Bildrate auf dem iPhone.
+
+Der [iOS-Workflow](../.github/workflows/mobile-ios.yml) startet Nexus auf einem frischen Simulator und speichert das Startbild für sieben Tage im Artefakt `nexus-iphone`. Der lokale Simulatorbefehl lädt keine Aufnahmen hoch.
+
 ## Build environment
 
 Use Node.js 24 and npm from the Nexus Mobile directory. Keep the existing Android and iOS projects. They contain native code and permissions for the app.

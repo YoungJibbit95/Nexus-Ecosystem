@@ -58,8 +58,8 @@ export function useMobile(): MobileState {
     const update = () => {
       const { width: w, height: h } = readViewportSize()
       const isNative = Capacitor.isNativePlatform()
-      setState({
-        isMobile: w < 768 || Capacitor.isNativePlatform() || window.matchMedia('(pointer: coarse)').matches,
+      const next = {
+        isMobile: w < 768 || isNative || window.matchMedia('(pointer: coarse)').matches,
         isTablet: w >= 768 && w < 1024,
         isDesktop: w >= 1024,
         isNative,
@@ -67,7 +67,11 @@ export function useMobile(): MobileState {
         safeBottom: getSafeArea('bottom'),
         screenW: w, screenH: h,
         isLandscape: w > h,
-      })
+      }
+      // visualViewport can emit scroll events at display refresh rate with unchanged dimensions.
+      setState(previous => previous.screenW === w && previous.screenH === h &&
+        previous.safeTop === next.safeTop && previous.safeBottom === next.safeBottom &&
+        previous.isMobile === next.isMobile && previous.isNative === isNative ? previous : next)
     }
     const queueUpdate = () => {
       if (rafId !== null) return
@@ -80,7 +84,6 @@ export function useMobile(): MobileState {
     window.addEventListener('resize', queueUpdate, { passive: true })
     window.addEventListener('orientationchange', queueUpdate)
     viewport?.addEventListener('resize', queueUpdate)
-    viewport?.addEventListener('scroll', queueUpdate)
     // initial safe area read after layout
     queueUpdate()
     const warmupTimer = window.setTimeout(queueUpdate, 80)
@@ -92,7 +95,6 @@ export function useMobile(): MobileState {
       window.removeEventListener('resize', queueUpdate)
       window.removeEventListener('orientationchange', queueUpdate)
       viewport?.removeEventListener('resize', queueUpdate)
-      viewport?.removeEventListener('scroll', queueUpdate)
     }
   }, [])
 

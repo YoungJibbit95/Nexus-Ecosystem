@@ -1,6 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { boardHistory, fitNodes, layoutNodes, pinch, placeNode } from './boardModel.ts'
+import { boardHistory, fitNodes, layoutNodes, pinch, placeNode, refreshWindow } from './boardModel.ts'
+
+test('panning and zooming reuse the visible cards only within the overscan margin', () => {
+  const size = { w: 390, h: 844 }
+  const view = { panX: 10000, panY: -8000, zoom: 1 }
+  assert.equal(refreshWindow(view, { ...view, panX: 10070, panY: -8070 }, size), false)
+  assert.equal(refreshWindow(view, { ...view, panX: 10090 }, size), true)
+  assert.equal(refreshWindow(view, { ...view, panY: -8090 }, size), true)
+  assert.equal(refreshWindow(view, { panX: 10500, panY: -8400, zoom: 1.05 }, size), false)
+  assert.equal(refreshWindow(view, { panX: 9000, panY: -7200, zoom: .9 }, size), true)
+  assert.equal(refreshWindow(view, { panX: 12000, panY: -9600, zoom: 1.2 }, size), true)
+})
 
 function node(i) {
   return {

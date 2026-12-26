@@ -475,8 +475,8 @@ button.nx-icon-btn:hover::after { opacity: 1; }
   100% { opacity: 1; transform: scale(1); }
 }
 @keyframes nx-view-enter {
-  0% { opacity: 0; transform: translateY(14px) scale(0.992); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
+  0% { opacity: 0; transform: translateY(8px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
 @keyframes nx-typing-pulse {
   0% { opacity: 0.92; text-shadow: 0 0 0 rgba(120, 170, 255, 0); }
@@ -507,23 +507,19 @@ textarea.nx-typing-active,
 /* ══════════════════════════════════════════════════════════════
    RANGE INPUTS
    ══════════════════════════════════════════════════════════════ */
-input[type=range] {
-  -webkit-appearance: none; appearance: none;
-  height: 4px; border-radius: 2px; outline: none; cursor: pointer;
-}
-input[type=range]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 16px; height: 16px; border-radius: 50%;
-  background: var(--nx-accent, #007AFF);
-  box-shadow: 0 0 0 3px rgba(0,122,255,0.22), 0 2px 6px rgba(0,0,0,0.4);
-  transition: transform 0.15s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.15s;
+/* Let WebKit draw the track, fill and thumb. Keep the whole row touchable. */
+.nx-app-shell input[type=range] {
+  -webkit-appearance: auto;
+  appearance: auto;
+  min-height: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
   cursor: pointer;
+  accent-color: var(--nx-accent, #007AFF);
 }
-input[type=range]::-webkit-slider-thumb:hover {
-  transform: scale(1.22);
-  box-shadow: 0 0 0 5px rgba(0,122,255,0.28), 0 2px 8px rgba(0,0,0,0.5);
-}
-input[type=range]:active::-webkit-slider-thumb { transform: scale(1.1); }
 
 /* ══════════════════════════════════════════════════════════════
    PROSE / MARKDOWN

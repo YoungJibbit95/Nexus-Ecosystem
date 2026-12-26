@@ -19,7 +19,7 @@ export const MODULES: {
   { id: 'appearance', group: 'Personalisieren', icon: Palette, title: 'Farben & Schrift',
     terms: 'design erscheinungsbild anzeigen darstellung akzentfarbe hell dunkel kontrast schriftart schriftgröße barrierefreiheit' },
   { id: 'layout', group: 'Personalisieren', icon: LayoutGrid, title: 'Layout & Hintergrund',
-    terms: 'navigation leiste favoriten toolbar dichte abstand glas weichzeichnen unschärfe radius rahmen seitenleiste schatten desktop' },
+    terms: 'navigation leiste favoriten toolbar dichte abstand glas weichzeichnen unschärfe blur lichtschein glow lichtstärke verlauf gradient radius rahmen seitenleiste schatten desktop' },
   { id: 'motion', group: 'Personalisieren', icon: Sparkles, title: 'Bewegung & Effekte',
     terms: 'animationen geschwindigkeit reduzieren übergänge profil energie sparen' },
   { id: 'editor', group: 'Personalisieren', icon: PenLine, title: 'Notizen & Editor',

@@ -86,7 +86,13 @@ export function runSimulator(args, {
   if (!exists(plist)) throw new Error('Simulator-Build fehlt unter ' + app)
   const bundle = run('plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', plist], { capture: true })
   if (!bundle) throw new Error('Keine Bundle-ID in ' + plist)
-  const sim = (...params) => run('xcrun', ['simctl', ...params], { timeout: 240_000, hint: 'Simulator in Xcode prüfen und erneut versuchen.' })
+  const sim = (action, ...params) => {
+    log('simctl ' + action + ' · ' + phone.name)
+    return run('xcrun', ['simctl', action, ...params], {
+      timeout: args.includes('--headless') ? 600_000 : 240_000,
+      hint: 'simctl ' + action + ' fehlgeschlagen. Simulator in Xcode prüfen und erneut versuchen.',
+    })
+  }
   // bootstatus -b also starts a powered-off device. Never reset the simulator or uninstall the app.
   sim('bootstatus', phone.udid, '-b')
   if (!args.includes('--headless')) run('open', ['-a', 'Simulator', '--args', '-CurrentDeviceUDID', phone.udid])

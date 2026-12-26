@@ -102,8 +102,15 @@
   cursor: grab;
 }
 .cb-stage:active { cursor: grabbing; }
-.cb-stage[data-grid=dots] { background-image: radial-gradient(circle, var(--cb-border) 1px, transparent 1.4px); }
-.cb-stage[data-grid=lines] {
+.cb-pattern {
+  position: absolute;
+  inset: -72px calc(-16% - 12px) calc(-16% - 12px) -72px;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+.cb-pattern[data-grid=none] { display: none; }
+.cb-pattern[data-grid=dots] { background-image: radial-gradient(circle, var(--cb-border) 1px, transparent 1.4px); }
+.cb-pattern[data-grid=lines] {
   background-image: linear-gradient(var(--cb-soft) 1px, transparent 1px), linear-gradient(90deg, var(--cb-soft) 1px, transparent 1px);
 }
 .cb-world { position: absolute; transform-origin: 0 0; top: 0; left: 0; }
@@ -139,9 +146,10 @@
 .cb-progress { position: absolute; bottom: 0; left: 0; height: 4px; background: var(--card-color); }
 /* Keep titles readable in the overview. At small scales, reserve the card for labels. */
 .cb-world:not([data-density-level=full]) .cb-card {
-  font-size: clamp(16px, calc(var(--cb-inverse) * 13px), 29px) !important;
+  font-size: 21px !important;
   justify-content: center;
 }
+.cb-world[data-density-level=tiny] .cb-card { font-size: 29px !important; box-shadow: none; }
 .cb-world:not([data-density-level=full]) .cb-meta, .cb-world[data-density-level=tiny] .cb-body { display: none; }
 .cb-world:not([data-density-level=full]) .cb-card strong { flex: 0 0 auto; max-height: 2.4em; }
 .cb-world[data-density-level=compact] .cb-body { white-space: nowrap; text-overflow: ellipsis; flex: none; max-height: 1.4em; }
