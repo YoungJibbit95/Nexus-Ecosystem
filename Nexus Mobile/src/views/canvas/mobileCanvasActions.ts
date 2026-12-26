@@ -4,6 +4,7 @@ import {
   buildCanvasMagicTemplate,
   normalizeCanvasMagicTemplatePayload,
 } from '@nexus/core/canvas/magicHubTemplates'
+import { projectCanvasPlanning } from '@nexus/core/canvas/planningCompatibility'
 import { placeNode } from './boardModel'
 import { genId } from '../../lib/utils'
 
@@ -54,15 +55,12 @@ export const exportCanvasFile = (
     app: 'nexus-canvas',
     exportedAt,
     viewport,
-    canvas: {
-      id: canvas.id,
-      name: canvas.name,
-      created: canvas.created,
-      updated: canvas.updated,
-      nodes: canvas.nodes,
-      connections: canvas.connections,
-    },
+    canvas: projectCanvasPlanning([canvas], 'main')[0],
   }
+
+  const json = JSON.stringify(jsonPayload, null, 2)
+  const filename = `${baseName}.nexus-canvas.${format}`
+  if (format === 'json') return shareBoard(filename, json, 'application/json')
 
   const readable: string[] = []
   readable.push(`# Canvas Export: ${canvas.name}`)
@@ -98,20 +96,22 @@ export const exportCanvasFile = (
     readable.push('')
   })
   readable.push('## Connections')
+  const indexById = new Map(canvas.nodes.map(node => [node.id, node]))
   canvas.connections.forEach((conn, index) => {
-    const from = canvas.nodes.find((n) => n.id === conn.fromId)
-    const to = canvas.nodes.find((n) => n.id === conn.toId)
+    const from = indexById.get(conn.fromId)
+    const to = indexById.get(conn.toId)
     readable.push(`${index + 1}. ${from?.title || conn.fromId} -> ${to?.title || conn.toId}${conn.label ? ` (${conn.label})` : ''}`)
   })
   readable.push('')
   readable.push('## Raw JSON')
   readable.push('```json')
-  readable.push(JSON.stringify(jsonPayload, null, 2))
+  readable.push(json)
   readable.push('```')
 
-  const mime = format === 'json' ? 'application/json' : 'text/markdown'
-  const content = format === 'json' ? JSON.stringify(jsonPayload, null, 2) : readable.join('\n')
-  const filename = `${baseName}.nexus-canvas.${format}`
+  return shareBoard(filename, readable.join('\n'), 'text/markdown')
+}
+
+function shareBoard(filename: string, content: string, mime: string) {
   if (navigator.share && navigator.canShare) {
     const files = [new File([content], filename, { type: mime })]
     if (navigator.canShare({ files })) return navigator.share({ files })

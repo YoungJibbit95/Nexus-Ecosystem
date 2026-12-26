@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, Check, ChevronRight, Circle, Columns2, Eye, EyeOff, Pin, Redo2, SlidersHorizontal, Undo2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronRight, Circle, Columns2, Eye, EyeOff, Pin, Redo2, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { useApp, type DashboardWidgetId } from '../store/appStore'
 import { useActiveViewCommandScope } from '../app/ViewCommandScope'
 import { openProductTarget } from '../app/useProductNavigation'
@@ -9,6 +9,8 @@ import { MobileDashboardOrientation } from './product/MobileDashboardOrientation
 import { CaptureActions, type Navigate } from './product/MobileProductParts'
 import { openMobileContext } from './product/MobileContext'
 import { useProductOverview } from './product/useProductOverview'
+import { ProgressWidget, ScheduleWidget } from './dashboard/PulseWidgets'
+import { localDay } from './dashboard/mobilePulse'
 import './dashboard/today.css'
 
 const labels: Record<DashboardWidgetId, string> = {
@@ -49,7 +51,6 @@ function HomeWidgets({ navigate, state }: { navigate: Navigate; state: ReturnTyp
   const recent = useMemo(() => [...notes].sort((a,b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updated.localeCompare(a.updated)).slice(0, 4), [notes])
   const open = useMemo(() => tasks.filter(t => t.status !== 'done'), [tasks])
   const pending = useMemo(() => reminders.filter(r => !r.done).sort((a,b) => Date.parse(a.snoozeUntil || a.datetime) - Date.parse(b.snoozeUntil || b.datetime)), [reminders])
-  const completed = tasks.length - open.length
   const { overview } = state
   const busy = !state.ready || !!state.error || state.operation.kind !== 'idle'
   function render(id: DashboardWidgetId) {
@@ -68,10 +69,11 @@ function HomeWidgets({ navigate, state }: { navigate: Navigate; state: ReturnTyp
         {note.pinned && <Pin size={15}/>}<span>{note.title || 'Ohne Titel'}</span><ChevronRight size={16}/></button>)
       case 'reminders': return pending.slice(0, 4).map(item => <button key={item.id} onClick={() => openProductTarget({ kind: 'reminder', id: item.id }, navigate)}>
         <span>{item.title}</span><time>{new Date(item.snoozeUntil || item.datetime).toLocaleString('de-DE',{ day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</time></button>)
-      case 'chart': return <><p><Check size={16}/> {completed} von {tasks.length} Aufgaben erledigt</p><progress value={completed} max={tasks.length || 1}/></>
+      case 'chart': return <ProgressWidget day={overview?.day || localDay(new Date())}/>
       case 'activity': return activities.slice(0, 4).map(entry => <p key={entry.id}>{entry.action} · {entry.targetName}</p>)
-      case 'calendar': return overview && !busy ? <button onClick={() => openProductTarget({ kind: 'agenda', day: overview.day }, navigate)}>
-        <span>{overview.todayTaskCount} offene Aufgaben heute</span><ChevronRight size={16}/></button> : <p>Tagesplan nicht verfügbar</p>
+      case 'calendar': return overview && !busy
+        ? <ScheduleWidget day={overview.day} pending={pending} navigate={navigate}/>
+        : <p>Tagesplan nicht verfügbar</p>
     }
   }
   return <>

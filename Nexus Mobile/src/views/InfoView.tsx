@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useRef, useState, useEffect } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, Compass, Keyboard, Layers, Search, Sparkles, Terminal, X } from 'lucide-react'
 import { destinations, isAvailable } from '../components/mobile/destinations'
 import { MobileSheet, MobileViewHeader } from '../components/mobile/MobileViewContract'
@@ -11,9 +11,9 @@ import './info/help.css'
 const icons = { start: Search, workspaces: Layers, terminal: Terminal, keyboard: Keyboard, examples: Sparkles, apple: destinations.calendar.icon }
 const tourIds = ['start', 'dashboard', 'notes', 'tasks', 'calendar', 'files']
 
-type Props = { setView?: (view: View) => void; available?: View[] }
+type Props = { setView?: (view: View) => void; available?: View[]; startTour?: boolean; onTourOpened?: (value: false) => void }
 
-export function InfoView({ setView, available }: Props = {}) {
+export function InfoView({ setView, available, startTour, onTourOpened }: Props = {}) {
   const [query, setQuery] = useState('')
   const [topic, open] = useState<Topic>()
   const [tour, setTour] = useState(false)
@@ -25,6 +25,13 @@ export function InfoView({ setView, available }: Props = {}) {
   })
   const tourSteps = visible.filter(item => tourIds.includes(item.id) && (!item.view || isAvailable(item.view, available)))
     .sort((a, b) => tourIds.indexOf(a.id) - tourIds.indexOf(b.id))
+  const firstStep = tourSteps[0]
+  useEffect(() => {
+    if (!startTour || !firstStep) return
+    setTour(true)
+    open(firstStep)
+    onTourOpened?.(false)
+  }, [startTour, firstStep, onTourOpened])
   const step = topic ? tourSteps.indexOf(topic) : -1
   const matchingExamples = examples.filter(item => matchesHelp(query, [item.group, item.title, item.body]))
   const matches = visible.filter(item => matchesHelp(query, [item.title, item.hint, item.terms || '', ...item.steps])

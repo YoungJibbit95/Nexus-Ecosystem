@@ -1,0 +1,62 @@
+.nx-mobile-product-flux {
+  color: var(--nx-ink);
+  overscroll-behavior: contain;
+  font-variant-numeric: tabular-nums;
+}
+.nx-mobile-product-flux [data-product-overview] > header { gap: 8px; margin-bottom: 10px; }
+.nx-mobile-product-flux h1 { margin-right: auto; font-size: 1.5rem; }
+.nx-mobile-product-flux :is(.nx-flux-today,.nx-flux-tabs button,.nx-flux-info button,.nx-flux-search button,.nx-flux-history button) {
+  display: inline-flex; gap: 6px; justify-content: center; align-items: center;
+  padding: 6px 9px; font-size: .88rem; font-weight: 600; min-width: 44px;
+}
+.nx-mobile-product-flux svg { flex-shrink: 0; }
+.nx-mobile-product-flux .nx-mobile-product-capture { font-size: .9rem; }
+.nx-mobile-product-flux .nx-mobile-product-capture[open] { width: 100%; }
+.nx-flux-tabs, .nx-flux-metrics { display: grid; gap: 6px; margin-bottom: 10px; }
+.nx-flux-tabs { grid-template-columns: 2fr 3fr; gap: 3px; padding: 3px; background: var(--nx-soft); border-radius: 14px; }
+.nx-mobile-product-flux .nx-flux-tabs button { border: 0; background: transparent; color: var(--nx-muted); padding-inline: 3px; border-radius: 11px; }
+.nx-mobile-product-flux .nx-flux-tabs button[aria-pressed=true] {
+  background: var(--nx-surface); color: var(--nx-ink); box-shadow: 0 1px 5px #0001;
+}
+.nx-flux-search { display: flex; gap: 8px; margin-bottom: 10px; }
+.nx-mobile-product-flux .nx-flux-search label { flex: 1; position: relative; margin: 0; min-width: 0; }
+.nx-flux-search label svg { position: absolute; top: 50%; left: 12px; transform: translateY(-50%); color: var(--nx-muted); }
+.nx-mobile-product-flux .nx-flux-search input { padding-left: 38px; }
+.nx-mobile-product-flux .nx-flux-search input::placeholder { color: var(--nx-muted); opacity: 1; }
+.nx-flux-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 4px; }
+.nx-mobile-product-flux .nx-flux-metrics button {
+  display: flex; align-items: center; text-align: left; gap: 5px; background: var(--nx-surface);
+  font-size: .81rem; font-weight: 540; padding: 5px 8px; line-height: 1.25; border-radius: 11px;
+}
+.nx-flux-metrics button svg { color: var(--nx-muted); }
+.nx-flux-metrics button strong { margin-left: auto; font-size: .97rem; }
+.nx-mobile-product-flux :is(.nx-flux-search [data-on=true], .nx-flux-metrics [aria-pressed=true], .nx-flux-fields [aria-pressed=true]) {
+  background: color-mix(in srgb, var(--nx-accent) 15%, var(--nx-surface));
+  border-color: var(--nx-accent); color: var(--nx-ink);
+}
+.nx-flux-metrics button[aria-pressed=true] svg { color: var(--nx-accent); }
+.nx-flux-info { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 44px; margin-top: 6px; }
+.nx-mobile-product-flux .nx-flux-info h2 { font-size: 1rem; margin: 0; }
+.nx-mobile-product-flux .nx-flux-info button { color: var(--nx-accent); background: transparent; border: 0; padding-inline: 4px; }
+.nx-mobile-product-flux .nx-mobile-product-row { padding: 13px; margin: 0 0 8px; }
+.nx-mobile-product-flux .nx-mobile-product-row h3 { margin-bottom: 4px; }
+.nx-mobile-product-flux .nx-mobile-product-row p:not(.nx-mobile-product-reason), .nx-mobile-product-flux .nx-flux-empty,
+.nx-mobile-product-flux .nx-flux-active, .nx-flux-history p, .nx-flux-fields p {
+  color: var(--nx-muted); font-size: .875rem;
+}
+.nx-mobile-product-flux .nx-flux-empty { padding-block: 12px; }
+.nx-mobile-product-flux .nx-flux-history li {
+  border-top: 1px solid var(--nx-line); display: grid; grid-template-columns: minmax(0,1fr) auto;
+  align-items: center; gap: 8px; padding: 11px 0;
+}
+.nx-mobile-product-flux .nx-flux-history :is(p,h3) { margin: 0; }
+.nx-mobile-product-flux .nx-flux-history li > p { grid-column: 1 / -1; color: var(--nx-accent); }
+.nx-mobile-product-flux .nx-sheet-title, .nx-mobile-product-flux .nx-sheet-title h2 { margin: 0; }
+.nx-flux-fields { display: grid; gap: 10px; padding: 16px; }
+.nx-mobile-product-flux .nx-flux-fields label { font-size: .91rem; font-weight: 580; min-width: 0; }
+.nx-mobile-product-flux .nx-flux-fields select { font-weight: 400; }
+.nx-mobile-product-flux .nx-flux-apply, .nx-mobile-product-flux .nx-flux-more { width: 100%; font-weight: 630; }
+.nx-mobile-product-flux .nx-flux-apply { background: var(--nx-accent); color: var(--nx-page); }
+@media (min-width: 620px) {
+  .nx-flux-metrics { grid-template-columns: repeat(4, minmax(0,1fr)); }
+}

@@ -1,0 +1,36 @@
+.nc-links.nx-mobile-product {
+  color: var(--nx-ink);
+  overflow-wrap: anywhere;
+}
+.nc-links h3 { margin-top: 16px; }
+.nc-links summary { color: var(--nx-accent); font-weight: 570; }
+.nc-links p { margin-block: 8px; color: var(--nx-muted); }
+.nc-links button.nc-target {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 6px;
+  text-align: left;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid var(--nx-line);
+  background: transparent;
+  white-space: normal;
+}
+.nc-target svg { color: var(--nx-accent); flex: none; }
+.nc-target > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.nc-target small { display: block; color: var(--nx-muted); font-size: .88rem; font-weight: 440; }
+.nc-target .nc-excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.4;
+}
+.nc-links .nc-picker { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; }
+.nc-picker label { margin: 8px 0 0; }
+.nc-picker input { width: 100%; min-width: 0; }
+.nc-picker button.nc-primary { background: var(--nx-accent); color: var(--nx-page); }

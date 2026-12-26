@@ -31,6 +31,8 @@ export function localIds(canvas: Canvas, id: string) {
 
 function Relations({ canvas, node, change, onFocus, onConnect }: Props) {
   const links = canvas.connections.filter(l => l.fromId === node.id || l.toId === node.id)
+  const [expanded, setExpanded] = useState(false)
+  const [limit, setLimit] = useState(30)
   const byId = new Map(canvas.nodes.map(n => [n.id, n]))
   const neighbors = localIds(canvas, node.id)
   const nearby = new Set<string>()
@@ -40,9 +42,9 @@ function Relations({ canvas, node, change, onFocus, onConnect }: Props) {
   }
   const [query, setQuery] = useState('')
   const choices = canvas.nodes.filter(n => !neighbors.has(n.id) && n.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
-  return <details>
+  return <details onToggle={event => setExpanded(event.currentTarget.open)}>
     <summary>Verbindungen · {links.length}</summary>
-    <div className="cb-stack">
+    {expanded && <div className="cb-stack">
       <button onClick={onConnect} disabled={!choices.length && !query}><Link2 size={17} />Auf der Fläche verbinden</button>
       {neighbors.size < canvas.nodes.length && <>
         {canvas.nodes.length > 10 && <input aria-label="Zielkarte suchen" type="search" value={query} placeholder="Zielkarte suchen" onChange={event => setQuery(event.target.value)} />}
@@ -51,10 +53,11 @@ function Relations({ canvas, node, change, onFocus, onConnect }: Props) {
           if (id) change(s => s.addConnection(node.id, id))
         }}>
           <option value="">{choices.length ? 'Mit Karte verbinden…' : 'Keine Treffer'}</option>
-          {choices.map(n => <option key={n.id} value={n.id}>{n.title || getWidgetPreset(n.type).label}</option>)}
+          {choices.slice(0, limit).map(n => <option key={n.id} value={n.id}>{n.title || getWidgetPreset(n.type).label}</option>)}
         </select>
+        {choices.length > limit && <button onClick={() => setLimit(limit + 60)}>Weitere Ziele laden · {limit} von {choices.length}</button>}
       </>}
-      {links.map(l => {
+      {links.slice(0, limit).map(l => {
         const outgoing = l.fromId === node.id
         const id = outgoing ? l.toId : l.fromId
         const title = byId.get(id)?.title || 'Ohne Titel'
@@ -70,10 +73,12 @@ function Relations({ canvas, node, change, onFocus, onConnect }: Props) {
           </div>
         </div>
       })}
+      {links.length > limit && <button onClick={() => setLimit(limit + 30)}>Weitere Verbindungen laden</button>}
       {!!nearby.size && <><strong>Über Nachbarkarten erreichbar</strong>
-        {[...nearby].map(id => <button key={id} onClick={() => onFocus(id)}>{byId.get(id)?.title || 'Ohne Titel'}</button>)}
+        {[...nearby].slice(0, limit).map(id => <button key={id} onClick={() => onFocus(id)}>{byId.get(id)?.title || 'Ohne Titel'}</button>)}
+        {nearby.size > limit && <button onClick={() => setLimit(limit + 30)}>Weitere Nachbarn laden</button>}
       </>}
-    </div>
+    </div>}
   </details>
 }
 

@@ -12,7 +12,7 @@ import { MobileContextUsage } from './product/MobileContext'
 import { NavigationNotice } from './product/MobileProductParts'
 import { BoardStage } from './canvas/components/CanvasCanvasPrimitives'
 import { CanvasInspector, localIds, type ChangeCanvas } from './canvas/components/CanvasInspector'
-import { Boards, Navigator, Templates } from './canvas/components/BoardMenus'
+import { BoardImport, Boards, Navigator, Templates } from './canvas/components/BoardMenus'
 import { boardHistory, fitNodes, layoutNodes, placeNode, type Layout } from './canvas/boardModel'
 import { getWidgetPreset, WIDGET_TYPES, type MobileCanvasWidgetType } from './canvas/mobileCanvasConfig'
 import { autoLinkCanvasWikiRefs, createCanvasMagicHubTemplate, createCanvasProjectTemplate, duplicateSelectedCanvasNode } from './canvas/mobileCanvasActions'
@@ -227,9 +227,19 @@ function Workspace({ canvas, generation, setView }: Props & { canvas?: Canvas; g
     return () => window.removeEventListener('keydown', key)
   })
 
+  function importBoard(board: Canvas) {
+    if (!isViewCommandScopeActive(active) || workspaceOperation.isActive() || generation !== draftRegistry.getGeneration()) return
+    flushCanvasPatches()
+    useCanvas.setState(state => ({
+      canvases: [board, ...state.canvases], activeCanvasId: board.id,
+      viewport: { panX: 0, panY: 0, zoom: 1 },
+    }))
+  }
+
   const message = <NavigationNotice message={nodeMessage || boardMessage || notice} />
   if (!canvas) return <div className="cb cb-empty-board">{message}<strong>Canvas</strong>
     <button className="cb-primary" onClick={() => useCanvas.getState().addCanvas()}><Plus size={19} />Neues Canvas</button>
+    <BoardImport confirm={importBoard} />
   </div>
 
   function layout(mode: Layout) {
@@ -283,7 +293,7 @@ function Workspace({ canvas, generation, setView }: Props & { canvas?: Canvas; g
 
     <MobileSheet key={sheet || 'none'} open={!!sheet} title={sheet ? TITLES[sheet] : ''} onClose={() => show(null)}>
       <div className="cb cb-stack">
-        {sheet === 'list' && <Boards board={canvas} change={change}
+        {sheet === 'list' && <Boards board={canvas} change={change} importBoard={importBoard}
           create={() => useCanvas.getState().addCanvas()}
           select={id => { if (id !== canvas.id) useCanvas.getState().setActiveCanvas(id); show(null) }} />}
         {sheet === 'add' && <>
@@ -329,7 +339,7 @@ function Workspace({ canvas, generation, setView }: Props & { canvas?: Canvas; g
             setFeedback(added ? `${added} neue Verbindungen` : 'Keine neuen eindeutigen Verweise.')
             show(null)
           }}>[[Wiki-Verweise]] verbinden</button>
-          <button onClick={() => show('list')}><FileDown size={17} />Canvas exportieren</button>
+          <button onClick={() => show('list')}><FileDown size={17} />Import und Export</button>
           <small>Karte antippen und ziehen. Noch einmal tippen zum Bearbeiten. Mit zwei Fingern zoomen.</small>
         </>}
       </div>
