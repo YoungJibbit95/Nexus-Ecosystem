@@ -13,6 +13,7 @@ import { normalizeTags, priorities, statuses, templates, type ScheduledTask } fr
 import { deadlineChange, deadlineMessage, reminderInstant } from './taskDeadline'
 
 type Props = {
+  prefill?: { title: string; desc: string }
   task?: ScheduledTask
   template?: keyof typeof templates
   onClose: () => void
@@ -22,10 +23,10 @@ type Props = {
   frozen: boolean
 }
 
-export function TaskEditor({task,template,onClose,onSaved,navigate,initialStatus,frozen}: Props) {
+export function TaskEditor({task,prefill,template,onClose,onSaved,navigate,initialStatus,frozen}: Props) {
   const initial = template ? templates[template] : undefined
-  const [title, setTitle] = useState(task?.title ?? initial?.title ?? '')
-  const [desc, setDesc] = useState(task?.desc ?? initial?.desc ?? '')
+  const [title, setTitle] = useState(task?.title ?? prefill?.title ?? initial?.title ?? '')
+  const [desc, setDesc] = useState(task?.desc ?? prefill?.desc ?? initial?.desc ?? '')
   const [status, setStatus] = useState(task?.status || initial?.status || initialStatus || 'todo')
   const [priority, setPriority] = useState(task?.priority || initial?.priority || 'mid')
   const [edit] = useState(() => createReminderTimeEdit(task?.deadline || ''))

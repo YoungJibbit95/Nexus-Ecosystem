@@ -1,6 +1,6 @@
 import type { Theme } from '../../store/themeStore'
 
-export type ModuleId = 'apple' | 'appearance' | 'layout' | 'motion' | 'editor' | 'presets' | 'transfer' | 'workspace'
+export type ModuleId = 'dots' | 'apple' | 'appearance' | 'layout' | 'motion' | 'editor' | 'presets' | 'transfer' | 'workspace'
 
 export type ExperiencePreset = {
   id: 'focus' | 'balanced' | 'cinematic'

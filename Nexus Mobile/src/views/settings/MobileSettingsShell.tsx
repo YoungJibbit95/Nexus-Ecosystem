@@ -1,3 +1,4 @@
+import { DotAddress } from '../dots/DotAddress'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, Contrast, Moon, Search, Waves, X } from 'lucide-react'
 import { MobileSheet, MobileViewHeader } from '../../components/mobile/MobileViewContract'
@@ -110,7 +111,8 @@ export function MobileSettingsShell({ onOpenWalkthrough }: { onOpenWalkthrough?:
     <div className="ns-scroll" ref={scroll}>
       {!current ? <Overview query={query} search={setQuery} open={open} /> :
         <div className="ns-body" key={page}>
-          {page === 'apple' ? <AppleSettings /> :
+          {page === 'dots' ? <DotAddress /> :
+           page === 'apple' ? <AppleSettings /> :
            page === 'workspace' ? <SettingsWorkspaceModule notify={notify} confirm={confirm} onOpenWalkthrough={onOpenWalkthrough} /> :
            page === 'presets' || page === 'transfer' ? <SettingsTransfer page={page} notify={notify} confirm={confirm} /> :
            <SettingsModulePanels page={page} />}

@@ -141,7 +141,7 @@
 @media (prefers-contrast: more) { .nx-app-shell { --nx-muted: var(--nx-ink); --nx-line: currentColor; } }
 @media (prefers-reduced-transparency: reduce) { .nx-mobile-frame { background: var(--nx-page); } }
 
-.nx-command-bar .nx-workspace-button { min-width: 0; max-width: calc(100% - 104px); }
+.nx-command-bar .nx-workspace-button { min-width: 0; max-width: calc(100% - 148px); }
 .nx-workspace-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nx-workspace-button svg { flex-shrink: 0; }
 .nx-workspaces { padding: 8px 16px; }
