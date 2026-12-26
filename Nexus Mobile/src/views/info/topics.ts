@@ -16,7 +16,7 @@ export const topics: Topic[] = [
       'Tippe auf die Lupe in der Navigationsleiste. Spotlight sucht im aktuellen Workspace. Gib einen Titel, ein Wort oder einen Tag ein und tippe auf einen Treffer, um ihn zu öffnen.',
       'Mit „task: Unterkunft suchen“ bereitest du eine Aufgabe vor. „note: Packliste“ beginnt eine Notiz und „goto: Agenda“ sucht den Bereich. Häufige Befehle kannst du mit der Stecknadel anheften.',
       'Über die Befehle in Spotlight kannst du auch etwas anlegen. Das Plus unter „Heute“ oder „Mehr“ öffnet die Schnellerfassung für Aufgaben, Termine, Notizen und Erinnerungen.',
-      'Öffne „Mehr“ und wähle „Leiste anpassen“. Wähle deine Favoriten und tippe auf „Fertig“.',
+      'Öffne „Mehr“ und wähle „Leiste anpassen“. Wähle bis zu drei Favoriten, ändere ihre Reihenfolge mit den Pfeilen und tippe auf „Fertig“.',
     ],
   },
   {
@@ -67,7 +67,8 @@ export const topics: Topic[] = [
   {
     id: 'tasks', title: 'Aufgaben organisieren', hint: 'Status, Teilaufgaben und Kontext', view: 'tasks', terms: 'Task Kanban Priorität Abhängigkeiten Blocker Frist',
     steps: [
-      'Öffne eine Aufgabe und ergänze Teilaufgaben, Priorität und Fälligkeit. Prüfe bei blockierten Aufgaben, was zuerst erledigt werden muss.',
+      'Tippe oben auf einen Status, um die Aufgabenliste einzugrenzen. Öffne eine Aufgabe und ergänze Teilaufgaben, Priorität und Fälligkeit.',
+      'Klappe „Teilaufgaben“ direkt in der Liste auf und hake einzelne Schritte ab. Prüfe bei blockierten Aufgaben, was zuerst erledigt werden muss.',
       'Unter „Kontext & Zeit“ kannst du eine Notiz oder Canvas-Karte verknüpfen. Über den Verweis gelangst du später direkt zum zugehörigen Inhalt.',
       'Mit „Zeit für diese Aufgabe planen“ wechselst du zur Agenda und legst einen Arbeitsblock fest.',
     ],
@@ -91,7 +92,7 @@ export const topics: Topic[] = [
   {
     id: 'examples', title: 'Beispiele zum Kopieren', hint: 'Markdown, Magic und Vorlagen aus Main', view: 'notes', terms: 'Beispiel Template Pack Liste Tabelle Codeblock',
     steps: [
-      'Kopiere ein Beispiel und füge es in den Markdown-Text einer Notiz ein. Ersetze Beispieltexte und prüfe Datumsangaben. Kopieren allein legt keine Aufgaben oder Erinnerungen an.',
+      'Öffne „Als Notiz vorbereiten“ für einen bearbeitbaren Entwurf oder kopiere das Beispiel in eine bestehende Notiz. Ersetze Beispieltexte und prüfe Datumsangaben. Kopieren allein legt keine Aufgaben oder Erinnerungen an.',
     ],
   },
   {

@@ -19,7 +19,7 @@ function Capture({ request, navigate }: { request: CaptureRequest; navigate: Nav
   const label = useId()
   const note = request.kind === 'note'
   const [title, setTitle] = useState(request.initialTitle || '')
-  const [content, setContent] = useState('')
+  const [content, setContent] = useState(note ? request.initialNoteContent || '' : '')
   const [date, setDate] = useState(() => localTime(new Date(request.reminderInstant)))
   const [repeat, setRepeat] = useState<'none' | 'daily' | 'weekly' | 'monthly'>('none')
   const [expected, setExpected] = useState(applicationCommands.expected)

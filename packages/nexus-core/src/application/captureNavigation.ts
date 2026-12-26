@@ -2,15 +2,15 @@ import { useSyncExternalStore } from 'react'
 import { requestPlanningNavigation } from '../planning/planningNavigation'
 
 export type CaptureClient = 'main' | 'mobile'
-export type CaptureRequest = { requestId: string; kind: 'note' | 'reminder'; createdAt: string; reminderInstant: string; initialTitle?: string }
+export type CaptureRequest = { requestId: string; kind: 'note' | 'reminder'; createdAt: string; reminderInstant: string; initialTitle?: string; initialNoteContent?: string }
 const requests: Record<CaptureClient, CaptureRequest | null> = { main: null, mobile: null }
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach(listener => listener())
 /** All entrypoints open the same unsaved destination. Creation occurs only on explicit submit. */
-export function openApplicationCapture(client: CaptureClient, kind: 'note' | 'reminder' | 'task' | 'event', navigate?: (view: string) => void, initialTitle?: string) {
+export function openApplicationCapture(client: CaptureClient, kind: 'note' | 'reminder' | 'task' | 'event', navigate?: (view: string) => void, initialTitle?: string, initialNoteContent?: string) {
   if (kind === 'task' || kind === 'event') { requestPlanningNavigation(client, { mode: kind, initialTitle }); navigate?.('calendar'); return 'opened' as const }
   const now = new Date()
-  requests[client] = { requestId: crypto.randomUUID(), kind, createdAt: now.toISOString(), reminderInstant: new Date(now.getTime() + 60 * 60000).toISOString(), initialTitle }
+  requests[client] = { requestId: crypto.randomUUID(), kind, createdAt: now.toISOString(), reminderInstant: new Date(now.getTime() + 60 * 60000).toISOString(), initialTitle, ...(kind === 'note' && initialNoteContent ? { initialNoteContent } : {}) }
   notify()
   return 'opened' as const
 }

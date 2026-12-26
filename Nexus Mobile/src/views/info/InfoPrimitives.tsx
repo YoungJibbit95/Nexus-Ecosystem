@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useState } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, ChevronLeft, ChevronRight, FilePlus2 } from 'lucide-react'
 import { writeClipboardTextSafely } from '@nexus/core/canvas/markdownSafety'
 import { NEXUS_TEMPLATE_PACKS, buildNexusTemplatePackMarkdown } from '../../../../Nexus Main/src/app/nexusTemplatePacks'
 import { NOTES_MAGIC_DEFINITIONS_WITH_PLANNING, buildNotesMagicSnippetWithPlanning } from '../../../../Nexus Main/src/views/notes/notesMagicPlanning'
@@ -27,17 +27,27 @@ export const examples: Example[] = [
   }),
 ]
 
-export function Examples({ items }: { items: Example[] }) {
-  const [index, setIndex] = useState(0)
+export function Examples({ items, initialIndex = 0, prepare }: {
+  items: Example[]
+  initialIndex?: number
+  prepare?: (item: Example) => void
+}) {
+  const [index, setIndex] = useState(initialIndex)
   const [status, setStatus] = useState('')
   const [preview, show] = useState(false)
   const selected = items[index] || items[0]
   if (!selected) return null
+  function choose(next: number) {
+    setIndex(next)
+    setStatus('')
+  }
   return <section className="nm-examples">
-    <select value={index} aria-label="Beispiel auswählen" onChange={event => {
-      setIndex(Number(event.target.value))
-      setStatus('')
-    }}>
+    <div className="nm-example-rail">
+      <button aria-label="Vorheriges Beispiel" disabled={index === 0} onClick={() => choose(index - 1)}><ChevronLeft size={20}/></button>
+      <span aria-live="polite">{selected.group} · {index + 1} von {items.length}</span>
+      <button aria-label="Nächstes Beispiel" disabled={index + 1 >= items.length} onClick={() => choose(index + 1)}><ChevronRight size={20}/></button>
+    </div>
+    <select value={index} aria-label="Beispiel auswählen" onChange={event => choose(Number(event.target.value))}>
       {[...new Set(items.map(item => item.group))].map(group => <optgroup key={group} label={group}>
         {items.map((item, i) => item.group === group && <option value={i} key={i}>{item.title}</option>)}
       </optgroup>)}
@@ -50,6 +60,9 @@ export function Examples({ items }: { items: Example[] }) {
     {preview ? <Suspense fallback={<p role="status">Vorschau wird geladen …</p>}>
       <Preview content={selected.body} />
     </Suspense> : <pre key={selected.title} tabIndex={0}>{selected.body}</pre>}
+    {prepare && <button className="nm-use" onClick={() => prepare(selected)}>
+      <FilePlus2 size={18}/>Als Notiz vorbereiten
+    </button>}
     <button className="nm-action" onClick={async () => {
       const copied = await writeClipboardTextSafely(selected.body).catch(() => false)
       if (!copied) show(false)
