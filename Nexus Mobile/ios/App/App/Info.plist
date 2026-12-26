@@ -25,9 +25,9 @@
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Nexus erstellt auf deinen Wunsch Termine im Standardkalender und benötigt Zugriff, um frühere Nexus-Exporte zu aktualisieren.</string>
 	<key>NSRemindersUsageDescription</key>
-	<string>Nexus überträgt ausgewählte Aufgaben und Erinnerungen in die Standardliste und benötigt Zugriff, um frühere Nexus-Exporte zu aktualisieren.</string>
+	<string>Nexus kann eigene Exporte in der Standardliste aktualisieren und auf Wunsch offene Einträge aus einem eigenen Nexus-Eingang übernehmen.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Nexus überträgt ausgewählte Aufgaben und Erinnerungen in die Standardliste und benötigt Zugriff, um frühere Nexus-Exporte zu aktualisieren.</string>
+	<string>Nexus kann eigene Exporte in der Standardliste aktualisieren und auf Wunsch offene Einträge aus einem eigenen Nexus-Eingang übernehmen.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

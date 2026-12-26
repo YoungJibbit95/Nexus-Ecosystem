@@ -1,3 +1,4 @@
+import { startInbox } from './lib/appleInbox'
 import { PersistenceNotice } from '@nexus/core/storage/PersistenceNotice'
 import { WorkspaceMutationGuard } from '@nexus/core/storage/WorkspaceMutationGuard'
 import React from 'react'
@@ -14,7 +15,7 @@ recoverWorkspaceHandoff().then(recovered => root.render(
     <WorkspaceMutationGuard />
     <PersistenceNotice />
   </React.StrictMode>
-)).catch(error => root.render(
+)).then(startInbox).catch(error => root.render(
   <main role="alert" style={{ padding: 24 }}>
     <h1>Workspace-Wiederherstellung benötigt Aufmerksamkeit</h1>
     <p>{error instanceof Error ? error.message : String(error)}</p>

@@ -11,6 +11,7 @@
     "jsx": "react-jsx",
     "strict": false,
     "paths": {
+      "zustand/*": ["./node_modules/zustand/*"],
       "@/*": ["./src/*"],
       "@nexus/core": ["../packages/nexus-core/src/index.ts"],
       "@nexus/core/*": ["../packages/nexus-core/src/*"],

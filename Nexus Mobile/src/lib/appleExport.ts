@@ -8,7 +8,9 @@ import { planningStore } from '../store/planningStore'
 import { fingerprint, projectApple, sendChanges, type AppleItem, type AppleLedger, type AppleTarget } from './appleProjection'
 
 export const appleAvailable = Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('NexusApple')
-const bridge = registerPlugin<{
+export const appleBridge = registerPlugin<{
+  createInbox(options: { scope: string }): Promise<{ name: string }>
+  readInbox(options: { scope: string }): Promise<{ name: string; items: import('./appleIncoming').Incoming[]; skipped: number }>
   requestAccess(options: { target: AppleTarget }): Promise<{ granted: boolean }>
   upsert(item: AppleItem): Promise<void>
 }>('NexusApple')
@@ -96,7 +98,7 @@ async function flush() {
       report(target, { busy: true })
       const valid = () => known === ledgers[target] && generation === batch && !workspaceOperation.isActive()
       try {
-        const result = await sendChanges(items(target), known, valid, item => bridge.upsert(item), cachedHash)
+        const result = await sendChanges(items(target), known, valid, item => appleBridge.upsert(item), cachedHash)
         if (!result || !valid()) continue
         if (JSON.stringify(result.confirmed) !== JSON.stringify(known)) persist(target, result.confirmed)
         report(target, { error: result.error, updated: Date.now() })
@@ -131,7 +133,7 @@ export async function enableAppleExport(target: AppleTarget, includeExisting: bo
   if (!appleAvailable || snapshot[target].busy || ledgers[target] || workspaceOperation.isActive()) return
   report(target, { busy: true, error: '' })
   try {
-    if (!(await bridge.requestAccess({ target })).granted) {
+    if (!(await appleBridge.requestAccess({ target })).granted) {
       report(target, { error: 'Zugriff fehlt. Bitte Nexus in den iOS-Einstellungen vollständigen Zugriff erlauben.' })
       return
     }

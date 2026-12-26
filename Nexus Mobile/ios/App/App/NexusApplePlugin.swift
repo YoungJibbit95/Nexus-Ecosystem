@@ -199,6 +199,8 @@ public final class NexusApplePlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "NexusApple"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "requestAccess", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "createInbox", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readInbox", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "upsert", returnType: CAPPluginReturnPromise)
     ]
 
@@ -228,6 +230,103 @@ public final class NexusApplePlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             } else {
                 self.permissionStore.requestAccess(to: target.entity, completion: reply)
+            }
+        }
+    }
+
+    // A caller can only open a list this plugin created for the workspace.
+    // Never use a title match or a web-supplied calendar identifier for reads.
+    private func inboxKey(_ call: CAPPluginCall) throws -> String {
+        guard let scope = call.getString("scope"),
+              scope == "local" || UUID(uuidString: scope) != nil else { throw ExportError.invalid }
+        return "nexus.reminder.inbox.v1." + scope
+    }
+
+    @objc func createInbox(_ call: CAPPluginCall) {
+        Self.writes.async {
+            do {
+                guard Destination.reminders.hasAccess else { throw ExportError.access }
+                let key = try self.inboxKey(call)
+                let defaults = UserDefaults.standard
+                self.store.reset()
+                if let identifier = defaults.string(forKey: key),
+                   let current = self.store.calendar(withIdentifier: identifier),
+                   current.allowedEntityTypes.contains(.reminder) {
+                    call.resolve(["name": current.title ?? "Nexus Eingang"])
+                    return
+                }
+                guard let destination = self.store.defaultCalendarForNewReminders(),
+                      let source = destination.source as EKSource? else { throw ExportError.destination }
+                let list = EKCalendar(for: .reminder, eventStore: self.store)
+                list.source = source
+                let base = "Nexus Eingang"
+                let used = Set(self.store.calendars(for: .reminder).compactMap { $0.title })
+                var name = base
+                var suffix = 2
+                while used.contains(name) {
+                    name = base + " " + String(suffix)
+                    suffix += 1
+                }
+                list.title = name
+                try self.store.saveCalendar(list, commit: true)
+                defaults.set(list.calendarIdentifier, forKey: key)
+                call.resolve(["name": name])
+            } catch {
+                call.reject("Die Nexus-Liste konnte nicht eingerichtet werden. Bitte Standardkonto und Zugriff prüfen.")
+            }
+        }
+    }
+
+    @objc func readInbox(_ call: CAPPluginCall) {
+        Self.writes.async {
+            guard Destination.reminders.hasAccess,
+                  let key = try? self.inboxKey(call),
+                  let identifier = UserDefaults.standard.string(forKey: key) else {
+                call.reject("Kein freigegebener Eingang. Bitte Zugriff und Einrichtung prüfen.")
+                return
+            }
+            // Own store for the asynchronous fetch. An export must not reset it.
+            let reader = EKEventStore()
+            guard let list = reader.calendar(withIdentifier: identifier),
+                  list.allowedEntityTypes.contains(.reminder) else {
+                call.reject("Eingang fehlt. Bitte ausschalten und erneut einrichten.")
+                return
+            }
+            let predicate = reader.predicateForReminders(in: [list])
+            reader.fetchReminders(matching: predicate) { [reader] found in
+                defer { withExtendedLifetime(reader) {} }
+                guard let found = found, Destination.reminders.hasAccess else {
+                    call.reject("Der Nexus-Eingang konnte nicht gelesen werden.")
+                    return
+                }
+                let iso = ISO8601DateFormatter()
+                var rows: [[String: String]] = []
+                var skipped = 0
+                for item in found where !item.isCompleted && item.calendar?.calendarIdentifier == identifier {
+                    guard !item.hasRecurrenceRules, item.url?.scheme != "nexus-export",
+                          let title = item.title, !title.isEmpty, title.count <= 250,
+                          (item.notes ?? "").utf8.count <= 16000, !item.calendarItemIdentifier.isEmpty else {
+                        skipped += 1
+                        continue
+                    }
+                    let sourceID = key + ":" + item.calendarItemIdentifier
+                    let digest = SHA256.hash(data: Data(sourceID.utf8)).map { String(format: "%02x", $0) }.joined()
+                    var row = ["id": digest, "title": title, "text": item.notes ?? ""]
+                    if let due = item.dueDateComponents {
+                        var calendar = Calendar(identifier: .gregorian)
+                        calendar.timeZone = due.timeZone ?? TimeZone.current
+                        guard let year = due.year, let month = due.month, let day = due.day,
+                              let date = calendar.date(from: due) else { skipped += 1; continue }
+                        row["due"] = due.hour == nil
+                            ? String(format: "%04d-%02d-%02d", year, month, day)
+                            : iso.string(from: date)
+                        row["zone"] = calendar.timeZone.identifier
+                    } else if let date = item.alarms?.compactMap({ $0.absoluteDate }).min() {
+                        row["due"] = iso.string(from: date)
+                    }
+                    rows.append(row)
+                }
+                call.resolve(["name": list.title ?? "Nexus Eingang", "items": rows, "skipped": skipped])
             }
         }
     }
