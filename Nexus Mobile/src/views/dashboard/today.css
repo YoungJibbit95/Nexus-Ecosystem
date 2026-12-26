@@ -76,3 +76,22 @@
 .nx-pulse-date span { display: block; min-width: 0; overflow-wrap: anywhere; }
 .nx-pulse-date span span { padding-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nx-pulse-date time { margin-right: 4px; font-variant-numeric: tabular-nums; }
+
+.nx-today .nx-date { align-items: center; flex-wrap: nowrap; gap: 4px; margin: 0 0 10px; }
+.nx-today-actions, .nx-today-title { display: flex; gap: 4px; align-items: center; }
+.nx-today-title, .nx-today-title h1, .nx-today-title .nx-workspace-button span { min-width: 0; }
+.nx-today-title h1 { margin: 0; }
+.nx-today .nx-date .nx-workspace-button { padding: 0; border-radius: 0; background: none; width: 100%; color: var(--nx-ink); }
+.nx-today .nx-date .nx-workspace-button strong { display: flex; align-items: center; gap: 5px; font-size: 1.75rem; font-weight: 735; letter-spacing: -.045em; }
+.nx-today .nx-date .nx-workspace-button small { display: block; font-size: max(.9rem,13px); font-weight: 500; color: var(--nx-muted); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-today .nx-today-actions button { padding: 0; border: 0; background: transparent; color: var(--nx-ink); }
+.nx-today .nx-today-actions .nx-create { color: var(--nx-page); }
+.nx-today .nx-then button { padding-inline: 4px; background: none; color: var(--nx-accent); }
+.nx-today .nx-next { margin: 8px 2px 12px; }
+.nx-today .nx-focus { padding: 14px 16px; }
+.nx-today .nx-focus .nx-kicker { margin-bottom: 5px; }
+.nx-today .nx-focus .nx-mobile-product-row button { margin-top: 2px; }
+.nx-today .nx-widget-heading { margin-top: 6px; margin-bottom: 2px; }
+.nx-today .nx-alerts summary, .nx-today .nx-widgets section > button { font-size: max(.98rem,14px); }
+.nx-today .nx-widgets time { font-size: max(.88rem,13px); }
+.nx-today .nx-alerts details:not([open]) summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

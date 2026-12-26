@@ -6,18 +6,25 @@ import {
   type ReminderTemplateId, type ReminderFilter,
 } from '@nexus/core/reminders/templates'
 import { createReminderTimeEdit, resolveReminderTimeEdit } from '@nexus/core/time/reminderTimeEdit'
-import { MobileViewHeader, MobileSheet } from '../components/mobile/MobileViewContract'
+import { MobileSheet } from '../components/mobile/MobileViewContract'
 import { NexusMarkdown } from '../components/NexusMarkdown'
 import { useApp, type Reminder } from '../store/appStore'
 import { openProductTarget, useProductNavigationTarget } from '../app/useProductNavigation'
 import { NavigationNotice, type Navigate } from './product/MobileProductParts'
 import { openMobileContext } from './product/MobileContext'
-import { useOrganizer, useOrganizerClock, useSavedChoice, useShortcuts } from './planning/organizer'
+import { useOrganizer, useOrganizerClock, useSavedChoice, useShortcuts, ViewPicker } from './planning/organizer'
 import { DeliverySettings } from './reminders/DeliverySettings'
+import { deadlineMessage } from './tasks/taskDeadline'
 import { filterLabels, groupReminders, indexReminders, reminderBuckets, repeatLabels } from './reminders/reminderModel'
 
 const quickTimes = [[15,'+15m'],[60,'+1 h'],[180,'+3 h'],[1440,'+24 h'],[10080,'+7 T.']] as const
 const labels = { standup:'Tägliche Besprechung', followup:'Nachfassen', break:'Pause', review:'Wochenrückblick' }
+const examples = {
+  standup:'Fortschritt, offene Fragen und nächste Schritte besprechen.',
+  followup:'Rückmeldung prüfen und den nächsten Schritt planen.',
+  break:'Kurz aufstehen, Wasser trinken und durchatmen.',
+  review:'Offene Aufgaben und Notizen durchgehen.',
+}
 const time = (instant: string) => new Date(instant).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})
 type ReminderEditorProps = {
   reminder?: Reminder
@@ -31,8 +38,8 @@ type ReminderEditorProps = {
 function ReminderModal({reminder, template, onClose, onSave, setView, frozen}: ReminderEditorProps) {
   const {addRem, updateReminder, tasks, notes} = useApp()
   const [seed] = useState(() => template ? createReminderFromTemplate(template,new Date()) : null)
-  const [title,setTitle] = useState(reminder?.title || seed?.title || '')
-  const [msg,setMsg] = useState(reminder?.msg || seed?.msg || '')
+  const [title,setTitle] = useState(reminder?.title ?? (template ? labels[template] : ''))
+  const [msg,setMsg] = useState(reminder?.msg ?? (template ? examples[template] : ''))
   const [repeat,setRepeat] = useState(reminder?.repeat || seed?.repeat || 'none')
   const [linkedTaskId,setLinkedTaskId] = useState(reminder?.linkedTaskId || '')
   const [linkedNoteId,setLinkedNoteId] = useState(reminder?.linkedNoteId || '')
@@ -71,18 +78,18 @@ function ReminderModal({reminder, template, onClose, onSave, setView, frozen}: R
     footer={<div className="nx-organizer">
       {discard ? <div className="stack"><strong>Ungespeicherte Eingaben verwerfen?</strong><div className="foot"><button onClick={() => setDiscard(false)}>Zurück</button><button className="danger" onClick={onClose}>Verwerfen</button></div></div> :
         <div className="foot"><button className="primary" aria-label={reminder ? 'Änderungen speichern' : 'Erinnerung erstellen'} disabled={frozen || !title.trim() || !resolution.ok} onClick={save}>
-          {reminder ? 'Save Changes' : 'Create Reminder'}
+          {reminder ? 'Änderungen speichern' : 'Erinnerung erstellen'}
         </button></div>}
     </div>}>
     <div className="nx-organizer stack" onChange={() => setDirty(true)}>
-      <label>Titel<input data-initial-focus required value={title} onChange={event => setTitle(event.target.value)} placeholder="Reminder title…"/></label>
+      <label>Titel<input data-initial-focus required value={title} onChange={event => setTitle(event.target.value)} aria-label="Erinnerungstitel" placeholder="Titel der Erinnerung"/></label>
       <label>Datum und Uhrzeit<input type="datetime-local" required value={local} onChange={event => {setLocal(event.target.value); setOccurrence('')}}/></label>
       <small>Zeit in {edit.timeZone}{reminder?.snoozeUntil && ' · Verschoben bis ' + new Date(reminder.snoozeUntil).toLocaleString('de-DE')}</small>
-      {resolution.choices.length > 1 && <label>Uhrzeit bei Zeitumstellung<select aria-label="Repeated time occurrence" value={resolution.selectedOccurrence} onChange={event => setOccurrence(event.target.value)}>
+      {resolution.choices.length > 1 && <label>Uhrzeit bei Zeitumstellung<select aria-label="Zeit bei der Umstellung" value={resolution.selectedOccurrence} onChange={event => setOccurrence(event.target.value)}>
         <option value="">Zeitpunkt wählen</option>
         {resolution.choices.map((choice,index) => <option key={choice.instant} value={choice.instant}>{index ? 'Später' : 'Früher'} ({choice.offsetLabel})</option>)}
       </select></label>}
-      {resolution.ok === false && <p role="alert">{resolution.message}</p>}
+      {resolution.ok === false && <p role="alert">{deadlineMessage(resolution)}</p>}
       <div className="row wrap">{quickTimes.map(([minutes,label]) => <button key={minutes} onClick={() => setQuick(minutes)}>{label}</button>)}</div>
       <label>Wiederholen<select value={repeat} onChange={event => setRepeat(event.target.value as Reminder['repeat'])}>
         {Object.entries(repeatLabels).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
@@ -149,7 +156,7 @@ function ReminderCard({r,now,onEdit,setView,frozen,onFeedback}: ReminderCardProp
   return <article>
     <div className="row">
       {r.done ? <span className="accent" style={{width:44,display:'grid',placeItems:'center'}}><CheckCircle2 size={22}/></span> :
-        <button className="icon bare check" aria-label="Complete occurrence" title={'Erledigen · ' + r.title} disabled={locked} onClick={() => void run(() => doneRem(r.id))}><Circle size={23}/></button>}
+        <button className="icon bare check" aria-label="Erinnerung erledigen" title={'Erledigen · ' + r.title} disabled={locked} onClick={() => void run(() => doneRem(r.id))}><Circle size={23}/></button>}
       <button className="identity fill" onClick={onEdit} disabled={locked}>
         <span className={r.done ? 'checked' : undefined}>{r.title}</span>
         {r.msg && <span className="sub clip">{r.msg}</span>}
@@ -170,11 +177,11 @@ function ReminderCard({r,now,onEdit,setView,frozen,onFeedback}: ReminderCardProp
       {r.linkedNoteId && <button disabled={locked} onClick={() => openMobileContext({kind:'note',id:r.linkedNoteId!},setView)}>Notiz öffnen</button>}
       {!confirm ? <button className="danger" disabled={locked} onClick={() => setConfirm(true)}><Trash2 size={17}/>Löschen</button> :
         <div className="foot"><button onClick={() => setConfirm(false)}>Abbrechen</button><button className="danger" disabled={locked} onClick={() => delRem(r.id)}>Jetzt löschen</button></div>}
-    </div>}
-    {series && !r.done && <details className="series-actions">
+      {series && !r.done && <details className="series-actions">
       <summary>Serie verwalten</summary>
-      <button disabled={locked} className="danger" aria-label="Serie beenden" onClick={() => void run(() => executeReminderCommand('mobile',{kind:'stop',id:r.id}))}>Stop series</button>
-    </details>}
+      <button disabled={locked} className="danger" onClick={() => void run(() => executeReminderCommand('mobile',{kind:'stop',id:r.id}))}>Serie beenden</button>
+      </details>}
+    </div>}
   </article>
 }
 
@@ -243,19 +250,18 @@ function ReminderList({setView}: {setView?: Navigate}) {
     finally {setBusy(false); setTool(null)}
   }
   return <div className="nx-organizer screen custom-scrollbar">
-    <MobileViewHeader title="Erinnerungen" subtitle={buckets.upcoming.length + ' geplant · ' + buckets.overdue.length + ' überfällig'} right={<>
-      <button className="icon" aria-label="Erinnerungsmenü" onClick={() => {setConfirm(false); setTool('options')}}><Ellipsis size={21}/></button>
+    <header className="organizer-bar">
+      <ViewPicker title="Erinnerungen" detail={filterLabels[filter] + ' · ' + rows.length}>
+        <select aria-label="Erinnerungen filtern" value={filter} onChange={event => choose(event.target.value as ReminderFilter)}>
+          {REMINDER_FILTERS.map(id => <option key={id} value={id}>{filterLabels[id]} ({buckets[id].length})</option>)}
+        </select>
+      </ViewPicker>
+      <button className="icon" aria-label="Erinnerungen durchsuchen" aria-expanded={searchOpen} onClick={() => {setQuery(''); setSearchOpen(!searchOpen); if (!searchOpen) requestAnimationFrame(() => search.current?.focus())}}><Search size={20}/></button>
+      <button className="icon" aria-label="Erinnerungsmenü" onClick={() => {setConfirm(false); setTool('options')}}><Ellipsis size={22}/></button>
       <button className="icon primary" aria-label="Neue Erinnerung" disabled={locked} onClick={() => create()}><Plus size={22}/></button>
-    </>}/>
+    </header>
     <NavigationNotice message={navigationMessage}/>
     {message && <div role="status" className="row wrap">{message}<button onClick={() => setMessage('')}>OK</button></div>}
-    <div className="toolbar">
-      <select aria-label="Erinnerungen filtern" value={filter} onChange={event => choose(event.target.value as ReminderFilter)}>
-        {REMINDER_FILTERS.map(id => <option key={id} value={id}>{filterLabels[id]} ({buckets[id].length})</option>)}
-      </select>
-      <button className="icon" aria-label="Erinnerungen durchsuchen" aria-expanded={searchOpen} onClick={() => {setQuery(''); setSearchOpen(!searchOpen); if (!searchOpen) requestAnimationFrame(() => search.current?.focus())}}><Search size={19}/></button>
-      <button className="icon" aria-label="Zustellung und Ruhezeiten" onClick={() => setTool('delivery')}><Settings2 size={20}/></button>
-    </div>
     {searchOpen && <div className="toolbar"><input ref={search} type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label="Erinnerungen durchsuchen" placeholder="Titel, Nachricht oder Notiz"/></div>}
     {!query && filter === 'upcoming' && buckets.overdue.length > 0 && <button className="row spread more" onClick={() => choose('overdue')}>
       <AlarmClock className="danger" size={18}/>{buckets.overdue.length} überfällig<ChevronRight size={18}/>
@@ -279,6 +285,7 @@ function ReminderList({setView}: {setView?: Navigate}) {
       <div className="nx-organizer stack">
         {tool === 'delivery' && <DeliverySettings frozen={locked}/>}
         {tool === 'options' && <>
+          <button onClick={() => setTool('delivery')}><Settings2 size={20}/>Zustellung und Ruhezeiten</button>
           <h3>Vorlagen</h3>
           <div className="pair">{REMINDER_TEMPLATES.map(template => <button key={template.id} disabled={locked} onClick={() => create(template.id)}>{labels[template.id]}</button>)}</div>
           {buckets.overdue.length > 0 && <>

@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
 import { Bell, CalendarClock, CheckCircle2, CheckSquare, Circle, CircleDashed, Clock3, Ellipsis, Filter, Flag, ListChecks, LockKeyhole, Plus, Search, Square, Trash2 } from 'lucide-react'
 import { taskRevision, type TaskRecord } from '@nexus/core/planning/domain'
-import { MobileSheet, MobileStickyBar, MobileViewHeader } from '../components/mobile/MobileViewContract'
+import { MobileSheet, MobileStickyBar } from '../components/mobile/MobileViewContract'
 import { useProductNavigationTarget } from '../app/useProductNavigation'
 import { planningCommands, planningStore } from '../store/planningStore'
 import { useApp, type Task } from '../store/appStore'
 import { useProductOverview } from './product/useProductOverview'
 import { NavigationNotice, planTask, ProductStatus, type Navigate } from './product/MobileProductParts'
-import { useOrganizer, useSavedChoice, useShortcuts } from './planning/organizer'
+import { useOrganizer, useSavedChoice, useShortcuts, ViewPicker } from './planning/organizer'
 import { modeLabels, modes, priorities, statuses, taskFilter, templates, type Mode } from './tasks/taskModel'
 import { TaskEditor } from './tasks/TaskEditor'
 import { formatDeadline } from './tasks/taskDeadline'
@@ -100,7 +100,7 @@ function Tasks({navigate}: {navigate?: Navigate}) {
     const shortcut = modes[Number(key) - 1]
     if (shortcut) chooseMode(shortcut)
     if (key === 'b') toggleBatch()
-    if (key === 'h') setShowDone(!showDone)
+    if (key === 'h') { setShowDone(!showDone); setLane('all') }
     if (key === 'n') create()
     if (key === 't') create('today')
     if (key === 'e') create('focus')
@@ -137,20 +137,19 @@ function Tasks({navigate}: {navigate?: Navigate}) {
     finally { setBusy(false) }
   }
   return <div className="nx-organizer screen custom-scrollbar">
-    <MobileViewHeader title="Aufgaben" subtitle={tasks.length - done + ' offen · ' + done + ' erledigt'} right={<>
-      <button className="icon" aria-label="Aufgabenmenü" onClick={() => setTool('options')}><Ellipsis size={21}/></button>
+    <header className="organizer-bar">
+      <ViewPicker title="Aufgaben" detail={mode === 'board' ? (tasks.length - done) + ' offen' : modeLabels[mode]}>
+        <select aria-label="Ansicht" value={mode} onChange={event => chooseMode(event.target.value as Mode)}>
+          {modes.map(value => <option value={value} key={value}>{modeLabels[value]}</option>)}
+        </select>
+      </ViewPicker>
+      <button className="icon" aria-label="Aufgaben durchsuchen" aria-expanded={searchOpen} onClick={() => {setSearchOpen(!searchOpen); setQuery(''); if (!searchOpen) requestAnimationFrame(() => search.current?.focus())}}><Search size={20}/></button>
+      <button className="icon" aria-label="Aufgaben filtern" aria-pressed={hasFilters} onClick={() => setTool('filters')}><Filter size={19}/></button>
+      <button className="icon" aria-label="Aufgabenmenü" onClick={() => setTool('options')}><Ellipsis size={22}/></button>
       <button className="icon primary" aria-label="Neue Aufgabe" disabled={locked} onClick={() => create()}><Plus size={22}/></button>
-    </>}/>
+    </header>
     <NavigationNotice message={navigationMessage || error}/>
     <ProductStatus state={overview}/>
-    {tasks.length > 0 && <div className="progress" aria-hidden><div style={{width:100 * done / tasks.length + '%'}}/></div>}
-    <div className="toolbar">
-      <select aria-label="Ansicht" value={mode} onChange={event => chooseMode(event.target.value as Mode)}>
-        {modes.map(value => <option value={value} key={value}>{modeLabels[value]}</option>)}
-      </select>
-      <button className="icon" aria-label="Aufgaben durchsuchen" aria-expanded={searchOpen} onClick={() => {setSearchOpen(!searchOpen); setQuery(''); if (!searchOpen) requestAnimationFrame(() => search.current?.focus())}}><Search size={19}/></button>
-      <button className="icon" aria-label="Aufgaben filtern" aria-pressed={hasFilters} onClick={() => setTool('filters')}><Filter size={18}/></button>
-    </div>
     {searchOpen && <div className="toolbar"><input ref={search} type="search" aria-label="Aufgaben durchsuchen" value={query} onChange={event => setQuery(event.target.value)} placeholder="Titel, Beschreibung oder Tag"/></div>}
     <div className="segment" role="group" aria-label="Aufgabenstatus">
       {lanes.filter(id => id !== 'done' || mode === 'board' && showDone).map(id => <button key={id} aria-pressed={lane === id} onClick={() => {setLane(id); setLimit(35)}}>
@@ -158,16 +157,12 @@ function Tasks({navigate}: {navigate?: Navigate}) {
       </button>)}
     </div>
     <div className="group">
-      {visible.length > 0 && <header className="row spread">
-        <h3>{lane === 'all' ? 'Übersicht' : labels[lane]}</h3>
-        <button className="bare accent" onClick={toggleBatch} disabled={locked}><ListChecks size={18}/>{selecting ? 'Abbrechen' : 'Auswählen'}</button>
-      </header>}
       {!visible.length ? <div className="empty">
         <CheckSquare size={34}/>
         <h3>{!tasks.length ? 'Noch keine Aufgaben' : 'Keine Aufgaben in dieser Ansicht'}</h3>
         {tasks.length > 0 && <button onClick={reset}>Alle anzeigen</button>}
         <button className="primary" onClick={() => create()} disabled={locked}><Plus size={18}/>Aufgabe erstellen</button>
-      </div> : <div className="paper list">
+      </div> : <div className="paper list task-list">
         {visible.slice(0,limit).map(task => {
           const finished = task.status === 'done'
           const facts = reasons.get(task.id)
@@ -208,7 +203,8 @@ function Tasks({navigate}: {navigate?: Navigate}) {
     <MobileSheet open={!!tool} title={tool === 'filters' ? 'Aufgaben filtern' : tool === 'batch' ? selection.length + ' ausgewählt' : 'Aufgabenmenü'} onClose={() => {setTool(null); setConfirmDelete(false)}}>
       <div className="nx-organizer stack">
         {tool === 'options' && <>
-          <button onClick={toggleBatch}><ListChecks size={18}/>{selecting ? 'Auswahl beenden' : 'Mehrere auswählen'}</button>
+          <button disabled={!tasks.length || locked} onClick={toggleBatch}><ListChecks size={18}/>{selecting ? 'Auswahl beenden' : 'Mehrere auswählen'}</button>
+          {tasks.length > 0 && <div><small>{done} von {tasks.length} Aufgaben erledigt</small><div className="progress" aria-hidden><div style={{width:100 * done / tasks.length + '%'}}/></div></div>}
           <h3>Vorlagen</h3>
           {Object.entries(templates).map(([id,item]) => <button className="identity" key={id} disabled={locked} onClick={() => create(id as keyof typeof templates)}>{item.title}<span className="sub">{item.desc}</span></button>)}
         </>}

@@ -68,11 +68,11 @@ async function seed(variant='current') {
   if(variant==='long')useApp.setState({tasks:[task('t',{title:'Konzept mit ausführlichen Anforderungen, Entscheidungspunkten und einem SehrLangenZusammenhängendenProjektnamenOhneTrennzeichen ausarbeiten',deadline:at(-60),entityLinks:[noteRef,nodeRef]})] as any})
   await planningStore.restorePlanning(planning); await persistenceRegistry.flush()
 }
-async function openTask(id='t') { openProductTarget({kind:'task',id},navigate); await wait(()=>active()?.querySelector<HTMLInputElement>('input[placeholder="Task title…"]')?.value===useApp.getState().tasks.find(task=>task.id===id)?.title,'exact Task modal') }
+async function openTask(id='t') { openProductTarget({kind:'task',id},navigate); await wait(()=>active()?.querySelector<HTMLInputElement>('input[aria-label="Aufgabentitel"]')?.value===useApp.getState().tasks.find(task=>task.id===id)?.title,'exact Task modal') }
 async function closeTask() { escape(); await wait(()=>active() && !active().querySelector('[role="dialog"]'),'close Task') }
 async function usage() { const details=active().querySelector<HTMLDetailsElement>('[data-context-usage]')!; assert(details,'Context usage disclosure'); if(!details.open)details.querySelector<HTMLElement>('summary')!.click();await pause() }
 async function openFile(title: string) {
-  await go('files');change(active().querySelector<HTMLInputElement>('input[placeholder="Search…"]')!,title);await pause()
+  await go('files');change(active().querySelector<HTMLInputElement>('input[aria-label="Dateien durchsuchen"]')!,title);await pause()
   const label=[...active().querySelectorAll<HTMLElement>('div')].find(element=>element.children.length===0&&element.textContent===title)
   assert(label,`Library contains exact source: ${title}`);flushSync(()=>label!.dispatchEvent(new MouseEvent('dblclick',{bubbles:true})))
 }
@@ -89,7 +89,7 @@ async function interactions() {
   assert(active().querySelector('[data-product-item="task:t"]')?.textContent?.includes('Überfällig'),'Flux explains urgent Task')
   assert(active().querySelector('[data-product-item="task:blocked"]')?.textContent?.includes('Blockiert'),'Missing dependency remains blocked')
   assert(active().querySelector('[data-product-item="task:unresolved"]')?.textContent?.includes('Klärung nötig'),'Unresolved deadline is explicit')
-  const opener=named('Aufgabe öffnen: Konzept ausarbeiten');opener.focus();opener.click();await wait(()=>view==='tasks'&&active()?.querySelector('[role="dialog"]'),'Flux exact Task');await wait(()=>document.activeElement==active()?.querySelector('input[placeholder="Task title…"]'),'Task keyboard focus')
+  const opener=named('Aufgabe öffnen: Konzept ausarbeiten');opener.focus();opener.click();await wait(()=>view==='tasks'&&active()?.querySelector('[role="dialog"]'),'Flux exact Task');await wait(()=>document.activeElement==active()?.querySelector('input[aria-label="Aufgabentitel"]'),'Task keyboard focus')
   named('Kontext öffnen: Projektkontext').click();await wait(()=>view==='notes'&&useApp.getState().activeNoteId==='n','Task to exact Note');await wait(()=>document.activeElement===named('Notiztitel'),'Note destination focus')
   assert(orientationClocks()===0,'Hidden orientation views own no minute clock on Notes')
   await usage();named('Aufgabe öffnen: Konzept ausarbeiten').click();await wait(()=>view==='tasks'&&active()?.querySelector('[role="dialog"]'),'Note backlink to Task')
@@ -107,9 +107,9 @@ async function interactions() {
   await wait(()=>active().textContent?.includes('Dauerhaft gespeichert'),'manual acknowledged save')
   assert(planningStore.capturePlanning().blocks.some(block=>block.taskId==='t'&&block.provenance==='manual'),'Manual planning works without advice')
   openProductTarget({kind:'agenda',day:zonedDate(now,zone)},navigate);await wait(()=>active()?.querySelector('.nx-planning-panel') && !active().querySelector<HTMLDetailsElement>('.nx-planning-manual')?.open,'read navigation closes old intent')
-  await go('flux');named('Erinnerung öffnen: Material prüfen').click();await wait(()=>view==='reminders'&&active()?.querySelector<HTMLInputElement>('input[placeholder="Reminder title…"]')?.value==='Material prüfen','exact Reminder');escape();await pause()
+  await go('flux');named('Erinnerung öffnen: Material prüfen').click();await wait(()=>view==='reminders'&&active()?.querySelector<HTMLInputElement>('input[aria-label="Erinnerungstitel"]')?.value==='Material prüfen','exact Reminder');escape();await pause()
   await openFile('Konzept ausarbeiten');await wait(()=>view==='tasks'&&active()?.querySelector('[role="dialog"]'),'Files exact Task');await closeTask()
-  await openFile('Material prüfen');await wait(()=>view==='reminders'&&active()?.querySelector<HTMLInputElement>('input[placeholder="Reminder title…"]')?.value==='Material prüfen','Files exact Reminder');escape();await pause()
+  await openFile('Material prüfen');await wait(()=>view==='reminders'&&active()?.querySelector<HTMLInputElement>('input[aria-label="Erinnerungstitel"]')?.value==='Material prüfen','Files exact Reminder');escape();await pause()
   await openFile('Projekt c1');await wait(()=>view==='canvas'&&useCanvas.getState().activeCanvasId==='c1'&&named('Kontext: Projekt c1'),'Files whole Canvas')
   await go('files');const pending=requestEntityNavigation('mobile',noteRef)!;await pause();assert(entityNavigationState('mobile',pending,false)==='pending','Hidden Notes cannot consume pending intent')
   await go('notes');await wait(()=>useApp.getState().activeNoteId==='n','consume Note once');useApp.getState().setNote('draft');await go('files');await go('notes');assert(useApp.getState().activeNoteId==='draft','Consumed context intent never replays')

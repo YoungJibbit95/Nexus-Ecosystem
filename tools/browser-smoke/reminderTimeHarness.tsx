@@ -31,8 +31,10 @@ async function render(client: 'main' | 'mobile', original?: string) {
   const Modal = client === 'main' ? MainReminderModal : MobileReminderModal
   flushSync(() => root.render(<Modal key={`${client}-${Math.random()}`} reminder={reminder} onClose={() => { closed = true }} />))
   await settle()
-  if (!original) await input(document.querySelector<HTMLInputElement>('input[placeholder="Reminder title…"]')!, 'Synthetic new reminder')
-  return { save: async () => { button(original ? 'Save Changes' : 'Create Reminder').click(); await settle() }, saved: () => saved, closed: () => closed }
+  const mobile = client === 'mobile' && new URLSearchParams(location.search).get('phase') !== 'before'
+  if (!original) await input(document.querySelector<HTMLInputElement>(mobile ? 'input[aria-label="Erinnerungstitel"]' : 'input[placeholder="Reminder title…"]')!, 'Synthetic new reminder')
+  const submit = mobile ? original ? 'Änderungen speichern' : 'Erinnerung erstellen' : original ? 'Save Changes' : 'Create Reminder'
+  return { save: async () => { button(submit).click(); await settle() }, saved: () => saved, closed: () => closed }
 }
 
 async function run() {
@@ -74,7 +76,7 @@ async function run() {
     await input(field(), ambiguousLocal)
     await changed.save()
     assert(!changed.saved(), `${client}: changed fold requires a choice`)
-    const choices = document.querySelector<HTMLSelectElement>('select[aria-label="Repeated time occurrence"]')!
+    const choices = document.querySelector<HTMLSelectElement>(client === 'mobile' ? 'select[aria-label="Zeit bei der Umstellung"]' : 'select[aria-label="Repeated time occurrence"]')!
     assert(choices && choices.options.length === 3, `${client}: both fold occurrences are exposed`)
     const later = choices.options[2].value
     await input(choices, later)

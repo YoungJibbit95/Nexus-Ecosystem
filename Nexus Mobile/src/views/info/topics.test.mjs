@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { topics, matchesHelp } from './topics.ts'
+import { chapters, initialProgress, readProgress, toggleExercise, visit } from './guide.ts'
 import { buildCodeArchive, codeDownloadName } from '../codeArchive.ts'
 
 test('Help topics are unique and support mixed-case, unordered search across fields', () => {
@@ -13,6 +14,28 @@ test('Help topics are unique and support mixed-case, unordered search across fie
   assert.equal(matchesHelp('Plan 2026', ['Plan für morgen']), false)
   const calendar = topics.find(topic => topic.id === 'calendar')
   assert.ok(matchesHelp('ics  Monat', [calendar.hint, ...calendar.steps]))
+})
+
+test('a tour can skip chapters, resume and mark exercises without workspace data', () => {
+  assert.equal(new Set(chapters.map(item => item.id)).size, chapters.length)
+  let state = visit(initialProgress(), 'notes')
+  state = toggleExercise(state, 'notes')
+  state = visit(visit(state, 'tasks'), 'notes')
+  assert.deepEqual(state.seen, ['welcome', 'notes', 'tasks'])
+  assert.deepEqual(readProgress(JSON.stringify(state)), state)
+  assert.deepEqual(toggleExercise(state, 'notes').tried, [])
+  assert.deepEqual(readProgress('not json'), initialProgress())
+  assert.deepEqual(readProgress('{"current":"old","tried":["old","notes","notes"]}'), {
+    ...initialProgress(), tried: ['notes'],
+  })
+})
+
+test('help finds the new mobile entry points by their action and destination', () => {
+  for (const [id, text] of [['start', 'Spotlight Lupe'], ['dots', 'Dotmail Auftrag'], ['apple', 'Kalender Apple'],
+    ['files', 'runtime.json exportieren'], ['notes', 'Rückverweise'], ['settings', 'Design Einstellungen']]) {
+    const item = topics.find(topic => topic.id === id)
+    assert.ok(matchesHelp(text, [item.title, item.hint, ...item.steps]), id)
+  }
 })
 
 test('Archive export preserves folder structure and code content while sanitizing download names', () => {

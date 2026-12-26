@@ -1,3 +1,4 @@
+import { App as CapacitorApp } from '@capacitor/app'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
 import { scopedKey, workspace } from '../app/mobileWorkspace'
 import { mutateMobileWorkspaceSources } from '../app/workspaceHandoff'
@@ -85,6 +86,10 @@ export async function refreshInbox() {
 export function startInbox() {
   if (!appleAvailable) return
   const visible = () => { if (!document.hidden && snapshot.name) void refreshInbox() }
-  document.addEventListener('visibilitychange', visible)
+  // Capacitor forwards native activation even when WKWebView keeps the
+  // document visible. Fall back to the DOM on older shells.
+  void CapacitorApp.addListener('appStateChange', state => {
+    if (state.isActive && snapshot.name) void refreshInbox()
+  }).catch(() => document.addEventListener('visibilitychange', visible))
   visible()
 }

@@ -1,45 +1,20 @@
 # Nexus Mobile — Capacitor Setup
 
-## Prerequisites
-- Node.js 18+
-- Android Studio (for Android)
-- Xcode 15+ (for iOS, macOS only)
-- JDK 17 (for Android)
+## Build environment
 
-## First-time Setup
+Use Node.js 24 and npm from the Nexus Mobile directory. Keep the existing Android and iOS projects. They contain native code and permissions for the app.
 
 ```bash
-# Install dependencies
-npm install
-
-# Install Capacitor CLI globally (optional)
-npm install -g @capacitor/cli
-
-# Build the web app
-npm run build
-
-# Add Android platform
-npx cap add android
-
-# Add iOS platform (macOS only)
-npx cap add ios
-
-# Sync the built files into native projects
-npx cap sync
+npm ci --prefix ../packages/nexus-core
+npm ci
+npm run test:security-ui
+npm run dev:web
 ```
 
-## Development
-
-```bash
-# Start Vite dev server
-npm run dev
-
-# Live reload on Android (connect device or start emulator first)
-npx cap run android --livereload --external
-
-# Live reload on iOS
-npx cap run ios --livereload --external
-```
+- Android uses JDK 21, the Android SDK with platform 35, and the Gradle wrapper in `android`. Set `ANDROID_HOME` and `JAVA_HOME` for your machine. Run `npm run cap:build:android` and then `gradlew.bat :app:assembleDebug` from the Android directory on Windows.
+- iOS uses macOS with Xcode and CocoaPods. Run `npm run cap:build:ios` and open `ios/App/App.xcworkspace`. The [iOS workflow](../.github/workflows/mobile-ios.yml) checks the unsigned simulator build. Distribution needs signing.
+- Test Apple Calendar, Reminders, notifications and foreground updates on an actual device. Use a private test account. Start with both exports and the inbox disabled. Enable each separately, verify its destination and check a second launch for duplicates. Revoke access to verify the error and recovery paths.
+- The web build exercises layouts and local workflows. Apple integration requires the iOS app.
 
 ## Optional Nexus Cloud
 
@@ -75,7 +50,7 @@ npx cap open ios
 - `src/App.tsx` — Responsive layout (mobile vs desktop)
 
 ## Notes
-- Monaco Editor is replaced with a textarea on mobile for performance
+- Code is a read-only archive with export support.
 - Bottom navigation shows 4 primary views + a "More" drawer
 - Safe area insets handled automatically for notch/home bar
 - Haptic feedback available via `@capacitor/haptics`

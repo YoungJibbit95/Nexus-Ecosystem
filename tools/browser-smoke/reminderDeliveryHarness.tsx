@@ -79,7 +79,7 @@ async function run() {
   assert(document.body.textContent?.includes('(UTC)'),'Main card exposes UTC cadence')
   render('mobile');await settle()
   assert(document.body.textContent?.includes('(UTC)'),'Mobile card exposes UTC cadence')
-  document.querySelector<HTMLButtonElement>('button[aria-label="Complete occurrence"]')!.click()
+  document.querySelector<HTMLButtonElement>('button[aria-label="Erinnerung erledigen"]')!.click()
   await until(()=>mobileStore.getState().reminders[0].datetime!==future,'Mobile repeat completion')
   await mobileReminderController.runtime.drain()
   assert(mobileStore.getState().reminders[0].done===false,'Mobile card completes occurrence and keeps series open')
@@ -89,7 +89,10 @@ async function run() {
   const anchor=mobileReminderController.runtime.getLedger().occurrences[0].anchor
   assert(anchor===future,'Mobile snooze preserves original series anchor')
   assert(Boolean(mobileStore.getState().reminders[0].snoozeUntil),'Mobile snooze is persisted in actual store')
-  const stop=Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(item=>item.textContent==='Stop series')!
+  document.querySelector<HTMLButtonElement>('button[aria-label^="Aktionen für "]')!.click()
+  await settle()
+  document.querySelector<HTMLElement>('.series-actions summary')!.click()
+  const stop=Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(item=>item.textContent==='Serie beenden')!
   stop.click();await until(()=>mobileStore.getState().reminders[0].done,'Mobile stop series')
   await mobileReminderController.runtime.drain()
   assert(nativeRequests.size===0,'Stop series reconciles native cancellation')

@@ -1,9 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { scopedKey } from '../../app/mobileWorkspace'
 import { draftRegistry } from '@nexus/core/storage/draftRegistry'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
 import { useSyncExternalStore } from 'react'
 import { useActiveViewCommandScope } from '../../app/ViewCommandScope'
 import './planner.css'
+
+/** The native picker owns the whole heading, including the chevron. */
+export function ViewPicker({ title, detail, children, section }: {
+  title: string; detail?: string; children: ReactNode; section?: boolean
+}) {
+  const Heading = section ? 'h3' : 'h1'
+  return <div className="view-picker">
+    <Heading>{title}<ChevronDown size={16} aria-hidden="true"/></Heading>
+    {detail && <small>{detail}</small>}
+    {children}
+  </div>
+}
 
 export function useOrganizer() {
   const active = useActiveViewCommandScope()
@@ -36,7 +50,7 @@ export function useShortcuts(active: boolean, handle: (key: string) => void) {
   useEffect(() => {
     if (!active) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.altKey || workspaceOperation.isActive()) return
+      if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || workspaceOperation.isActive() || document.querySelector('dialog[open],[aria-modal=true]')) return
       if ((event.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable=true],[role=dialog]')) return
       const key = event.key.toLowerCase()
       if (event.ctrlKey || event.metaKey) {
@@ -50,7 +64,8 @@ export function useShortcuts(active: boolean, handle: (key: string) => void) {
   }, [active])
 }
 
-export function useSavedChoice<T extends string>(key: string, choices: readonly T[], fallback: T) {
+export function useSavedChoice<T extends string>(name: string, choices: readonly T[], fallback: T) {
+  const key = scopedKey(name)
   const [value, setValue] = useState<T>(() => {
     try {
       const saved = localStorage.getItem(key) as T

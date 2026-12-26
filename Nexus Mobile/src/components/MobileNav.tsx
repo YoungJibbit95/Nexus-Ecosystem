@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Check, Ellipsis, Pin, Terminal } from 'lucide-react'
+import { Check, Ellipsis, Pin, Terminal, Search, Sparkles, Layers, Plus } from 'lucide-react'
 import { MobileSheet } from './mobile/MobileViewContract'
 import { destinations, orderedViews, isAvailable } from './mobile/destinations'
 import { haptic } from '../lib/haptics'
@@ -50,8 +50,15 @@ export function MobileNav({ view, onChange, safeBottom, availableViews, top = fa
         aria-current={!primary.includes(view) ? 'page' : undefined} onClick={() => setMore(true)}>
         <Ellipsis size={22}/><span>Mehr</span>
       </button>
+      <button className="nx-dock-spotlight" type="button" aria-label="Suchen" title="Spotlight" aria-haspopup="dialog"
+        onClick={() => window.dispatchEvent(new Event('nx-open-spotlight'))}><Search size={22}/></button>
     </nav>
     <MobileSheet open={more} onClose={close} title={edit ? 'Favoriten' : 'Alle Bereiche'}>
+      {!edit && <div className="nx-quick-tools">
+        {([['workspace', Layers, 'Workspace'], ['dots', Sparkles, 'Dots'], ['create', Plus, 'Erstellen']] as const).map(([id, Icon, label]) =>
+          <button type="button" key={id} onClick={() => { close(); window.dispatchEvent(new Event('nx-open-' + id)) }}>
+            <Icon size={18}/>{label}</button>)}
+      </div>}
       <div className="nx-destinations">
         {edit && <p>Wähle bis zu drei Bereiche für die Leiste. Heute bleibt immer sichtbar.</p>}
         {visible.filter(id => !edit || id !== 'dashboard').map(id => {

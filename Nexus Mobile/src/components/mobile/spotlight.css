@@ -1,0 +1,28 @@
+.nx-sheet:has(.nx-spotlight) { max-height: min(660px, calc(var(--nx-mobile-vh,100dvh) - env(safe-area-inset-top,0px) - 6px)); }
+.nx-sheet:has(.nx-spotlight) .nx-sheet-title {
+  position: absolute; right: 8px; top: 6px; padding: 0; z-index: 3; border: 0;
+}
+.nx-sheet:has(.nx-spotlight) .nx-sheet-title h2 {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.nx-sheet:has(.nx-spotlight) .nx-mobile-sheet-content { display: flex; flex-direction: column; overflow: hidden; }
+.nx-spotlight { display: flex; flex-direction: column; padding: 0 12px 6px; min-height: 0; }
+.nx-spotlight .nx-search-bar { flex: none; margin-right: 46px; gap: 6px; padding: 6px 0; background: transparent; }
+.nx-spotlight .nx-search-bar input { padding: 0 2px; min-width: 0; font-weight: 510; }
+.nx-spotlight .nx-search-bar input:focus-visible { outline: none; }
+.nx-spotlight .nx-search-bar:focus-within { border-bottom-color: var(--nx-accent); }
+.nx-spotlight .nx-search-bar .nx-touch-icon { color: var(--nx-muted); }
+.nx-spotlight input::-webkit-search-cancel-button { display: none; }
+.nx-spotlight p { color: var(--nx-muted); margin: 8px 4px; font-size: max(.88rem,13px); }
+.nx-prefixes { display: flex; flex: none; overflow-x: auto; gap: 6px; scrollbar-width: none; padding: 4px 0 0; }
+.nx-prefixes button { color: var(--nx-accent); min-height: 44px; padding: 0 12px; font-size: max(.93rem,14px); font-weight: 570; border: 0; border-radius: 12px; background: var(--nx-soft); }
+.nx-spot-results { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+.nx-spot-results > div { display: flex; align-items: center; padding-inline: 5px; border-radius: 12px; }
+.nx-spot-results > div[data-current=true] { background: var(--nx-soft); }
+.nx-spot-results .nx-result { min-width: 0; flex: 1; padding-block: 8px; gap: 12px; font-size: max(1rem,15px); line-height: 1.28; }
+.nx-spot-results .nx-result span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-spot-results .nx-result small { overflow: hidden; text-overflow: ellipsis; font-size: max(.84rem,12px); }
+.nx-spot-results .nx-touch-icon { color: var(--nx-muted); }
+.nx-spot-results [aria-pressed=true] { color: var(--nx-accent); background: var(--nx-soft); }
+.nx-spot-results [aria-pressed=true] svg { fill: currentColor; }
+@media (max-height: 350px) { .nx-spotlight .nx-prefixes { display: none; } }

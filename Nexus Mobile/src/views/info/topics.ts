@@ -1,7 +1,7 @@
 import type { View } from '../../components/Sidebar'
 
 export type Topic = {
-  id: View | 'start' | 'workspaces' | 'apple' | 'terminal' | 'keyboard' | 'examples'
+  id: View | 'start' | 'workspaces' | 'apple' | 'terminal' | 'keyboard' | 'examples' | 'dots' | 'storage'
   title: string
   hint: string
   terms?: string
@@ -11,11 +11,12 @@ export type Topic = {
 
 export const topics: Topic[] = [
   {
-    id: 'start', title: 'Suchen und schnell erfassen', hint: 'Suchleiste, Plus und Navigation', terms: 'Befehl Spotlight Schnellsuche Mehr Favoriten Toolbar',
+    id: 'start', title: 'Spotlight & Schnellzugriff', hint: 'Suchen, anlegen und Favoriten wählen', terms: 'Lupe Befehl Spotlight Schnellsuche Mehr Favoriten Toolbar',
     steps: [
-      'Tippe oben auf die Lupe. Ohne Suchbegriff siehst du die verfügbaren Bereiche. Gib einen Titel, ein Wort oder einen Tag ein und tippe auf einen Treffer, um ihn zu öffnen.',
-      'Mit dem Plus oben legst du zum Beispiel eine Notiz oder einen Termin an. Prüfe den Entwurf vor dem Speichern.',
-      'Öffne „Mehr“ und wähle „Leiste anpassen“. Neben „Heute“ ist Platz für bis zu drei Bereiche. Wähle deine Favoriten und tippe auf „Fertig“.',
+      'Tippe auf die Lupe in der Navigationsleiste. Spotlight sucht im aktuellen Workspace. Gib einen Titel, ein Wort oder einen Tag ein und tippe auf einen Treffer, um ihn zu öffnen.',
+      'Mit „task: Unterkunft suchen“ bereitest du eine Aufgabe vor. „note: Packliste“ beginnt eine Notiz und „goto: Agenda“ sucht den Bereich. Häufige Befehle kannst du mit der Stecknadel anheften.',
+      'Über die Befehle in Spotlight kannst du auch etwas anlegen. Das Plus unter „Heute“ oder „Mehr“ öffnet die Schnellerfassung für Aufgaben, Termine, Notizen und Erinnerungen.',
+      'Öffne „Mehr“ und wähle „Leiste anpassen“. Wähle deine Favoriten und tippe auf „Fertig“.',
     ],
   },
   {
@@ -28,11 +29,32 @@ export const topics: Topic[] = [
   {
     id: 'workspaces', title: 'Workspaces wechseln', hint: 'Arbeit und Privates trennen', terms: 'Bereich Arbeitsplatz Konto Projekte lokal Speicher',
     steps: [
-      'Öffne das Menü oben links. Lege für ein separates Projekt einen lokalen Workspace an oder wähle einen vorhandenen aus.',
+      'Tippe auf den Titel „Heute“ oder öffne „Mehr“. Wähle deinen Workspace aus oder lege für ein anderes Projekt einen neuen an.',
       'Jeder Workspace hat eigene Inhalte. Wenn etwas fehlt, prüfe zuerst den aktiven Workspace und dann die Filter im jeweiligen Bereich.',
       'Für eine andere Sortierung innerhalb eines Workspace kannst du unter „Dateien“ Sammlungen verwenden.',
     ],
     view: 'files',
+  },
+  {
+    id: 'storage', title: 'Konto & lokale Daten', hint: 'Zugriff und Sicherungen auf dem Gerät', view: 'files',
+    terms: 'Konto Login Account Datenschutz speichern Synchronisation Backup Tarif Kopie übertragen',
+    steps: [
+      'Dein Konto bestimmt, welche Bereiche du öffnen kannst. Eine Anmeldung auf einem zweiten Gerät überträgt deine lokalen Projekte nicht automatisch.',
+      'Für eine Kopie deiner Inhalte wählst du in „Dateien“ die beiden Pfeile und „runtime.json exportieren“. Ein Export unter „Einstellungen“ enthält nur Einstellungen oder dein Design.',
+      'Prüfe vor dem Teilen, welche Texte und Dateien enthalten sind. Das Öffnen externer Links oder Bilder kann eine Internetverbindung herstellen.',
+    ],
+  },
+  {
+    id: 'dots', title: 'ChatGPT Dots & Dotmail', hint: 'Auftrag vorbereiten und Antwort übernehmen', terms: 'Sparkles Sterne KI Mail E-Mail Auftrag GPT Dot OpenAI teilen iPhone Anruf Eingang Apple Reminders Nexus Planning Import',
+    steps: [
+      'Tippe unter „Heute“ auf die Sterne. Du findest ChatGPT Dots auch unter „Mehr“ und in Spotlight.',
+      'Beschreibe deinen Auftrag. Wähle die benötigten Inhalte aus und entscheide, ob auch Texte, Unteraufgaben und Kartentitel enthalten sein sollen. Tippe auf „Vorschau prüfen“, bevor du kopierst oder teilst.',
+      'Für einen Mailentwurf hinterlegst du deine Dotmail-Adresse in „Einstellungen“ unter „ChatGPT Dots“ oder in der Vorschau. Prüfe den Empfänger und sende selbst aus dem mit ChatGPT verbundenen Konto.',
+      'Aktiviere „Nexus-Plan anfordern“, wenn dein Dot mehrere Einträge vorbereiten soll. Unter „Plan“ kannst du die JSON-Antwort einfügen oder eine .nexus-plan.json öffnen. Prüfe die Vorschau, bevor du die Einträge übernimmst.',
+      'Auf dem iPhone kannst du in den Dots-Einstellungen einen Eingang verbinden. Bitte deinen Dot mit dem Plugin Apple Reminders, in der angezeigten Liste einen Eintrag anzulegen. Verschiebe ihn bei Bedarf selbst in diese Liste.',
+      'Beim Öffnen übernimmt Nexus neue, offene Einträge einmalig. Schreibe „Notiz: Idee“ oder „Aufgabe: Bericht“ in den Titel. Ein Eintrag mit Uhrzeit wird ohne Präfix zur Erinnerung.',
+      'Füge die Antwort unter „Antwort“ ein. Du kannst sie bearbeiten, als Notiz speichern oder als Aufgabe vorbereiten.',
+    ],
   },
   {
     id: 'calendar', title: 'Zeit einplanen', hint: 'Agenda, Termine, Zeitzone und ICS', view: 'calendar', terms: 'Kalender Tag Woche Monat Fristen iCal Import',
@@ -63,7 +85,7 @@ export const topics: Topic[] = [
     steps: [
       'Öffne eine Notiz und tippe auf einen Absatz zum Bearbeiten. Über „Formatieren“ wählst du Textauszeichnungen. „Magic“ fügt strukturierte Elemente wie Listen oder Zeitleisten ein.',
       'Mit [[Titel]] verweist du auf eine andere Notiz. Verwende eindeutige Titel, damit das Ziel klar bleibt.',
-      '„Inhalt und Verknüpfungen“ zeigt die Struktur und Verweise. Über eine verknüpfte Aufgabe kannst du zur Planung wechseln.',
+      '„Inhalt und Verknüpfungen“ zeigt Gliederung, Notizlinks und Rückverweise. Tippe auf eine verbundene Aufgabe, Erinnerung oder Canvas-Karte, um sie zu öffnen.',
     ],
   },
   {
@@ -86,7 +108,7 @@ export const topics: Topic[] = [
     steps: [
       '„Dateien“ bündelt Notizen, Aufgaben, Erinnerungen, Code und Canvases. Mit Sammlungen ordnest du zusammengehörige Inhalte im aktiven Workspace.',
       'Exportiere vor einem Wechsel oder Import eine aktuelle Sicherung des Workspace. Bewahre die Datei an einem geschützten Ort auf.',
-      'Für den Austausch mit Main verwendest du die Runtime-Datei. Kontrolliere beim Import den Ziel-Workspace, die Vorschau und mögliche Warnungen vor der Bestätigung.',
+      'Tippe auf die beiden Pfeile und wähle „runtime.json exportieren“ oder „runtime.json teilen“. Beim Import kannst du vor der Bestätigung einzelne Bereiche zum Zusammenführen wählen. „Alles ersetzen“ überschreibt die vorhandenen Inhalte.',
       'Runtime V2 enthält auch die Planung. Prüfe bei älteren Formaten besonders, welche Planungsdaten fehlen.',
     ],
   },
@@ -116,14 +138,15 @@ export const topics: Topic[] = [
   {
     id: 'settings', title: 'Darstellung anpassen', hint: 'Hell, dunkel und Bewegung', view: 'settings', terms: 'Kontrast Animation Theme Design Strom sparen',
     steps: [
-      'Wechsle über das Menü oben links zwischen hell und dunkel. Weitere Optionen findest du in den Einstellungen.',
+      'Schalte in den Einstellungen den Dunkelmodus ein oder aus. Unter „Farben & Schrift“ wählst du die Schriftgröße und die Akzentfarbe. Unter „Designvorlagen“ sicherst du deine Kombination.',
+      'Über „Import & Export“ kannst du die Grundeinstellungen oder das Design mit Editor-Optionen übertragen. Sichere Workspace-Inhalte separat über „Dateien“.',
       'Wenn du weniger Bewegung bevorzugst, aktiviere die entsprechende Bedienungshilfe auf deinem Gerät. Nexus reduziert dann Übergänge.',
     ],
   },
   {
     id: 'terminal', title: 'Terminal verwenden', hint: 'Befehle für Nexus', terms: 'Befehle Konsole Shell help stats views search',
     steps: [
-      'Öffne oben links das Menü und wähle „Terminal“. Es steuert Funktionen in Nexus. Systembefehle deines Geräts lassen sich hier nicht ausführen.',
+      'Öffne „Mehr“ und wähle „Terminal“. Es steuert Funktionen in Nexus. Systembefehle deines Geräts lassen sich hier nicht ausführen.',
       'Gib help für die Befehlsliste oder views für die Bereiche ein. Mit stats siehst du einen Überblick. exit schließt das Terminal.',
     ],
   },
@@ -131,6 +154,8 @@ export const topics: Topic[] = [
     id: 'keyboard', title: 'Mit Tastatur arbeiten', hint: 'Kürzel für Canvas und Dialoge', terms: 'Shortcut Escape Esc Ctrl Strg Command Cmd',
     steps: [
       'Mit einer externen Tastatur springst du über Tab und Umschalt + Tab zwischen Steuerelementen. Escape schließt einen offenen Dialog.',
+      'In Spotlight wählst du einen Treffer mit den Pfeiltasten aus. Die Eingabetaste führt die markierte Aktion aus.',
+      'Drücke in der Hilfe /, um zu suchen. In den Notizen öffnet Strg + P die Schnellauswahl und Strg + S speichert. Strg + B und Strg + I formatieren die Auswahl.',
       'Auf der Canvas-Fläche passt Strg + 0 alle sichtbaren Karten ein. Strg + M öffnet die Vorlagen. Strg + Z macht den letzten Schritt rückgängig und Strg + Umschalt + Z wiederholt ihn. Auf Apple-Tastaturen kannst du dafür die Befehlstaste verwenden.',
     ],
   },
@@ -148,7 +173,7 @@ export const topics: Topic[] = [
 ]
 
 export function matchesHelp(query: string, fields: string[]) {
-  const clean = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase()
+  const clean = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/ß/g, 'ss')
   const text = clean(fields.join(' '))
   return clean(query).trim().split(/\s+/).every(word => text.includes(word))
 }

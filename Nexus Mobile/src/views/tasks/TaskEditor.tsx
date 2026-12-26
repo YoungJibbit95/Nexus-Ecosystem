@@ -116,7 +116,7 @@ export function TaskEditor({task,prefill,template,onClose,onSaved,navigate,initi
     </div>}>
     <div className="nx-organizer stack">
       <form className="stack" id="nx-task-editor" onChange={() => setDirty(true)} onSubmit={event => {event.preventDefault(); save()}}>
-        <label>Titel<input data-initial-focus aria-label="Aufgabentitel" placeholder="Task title…" required value={title} onChange={event => setTitle(event.target.value)} /></label>
+        <label>Titel<input data-initial-focus aria-label="Aufgabentitel" placeholder="Titel der Aufgabe" required value={title} onChange={event => setTitle(event.target.value)} /></label>
         <div className="pair">
           <label>Status<select value={status} onChange={event => setStatus(event.target.value as Task['status'])}>
             {Object.entries(statuses).filter(([id]) => id !== 'done' || task?.status === 'done').map(([id,label]) => <option key={id} value={id}>{label}</option>)}

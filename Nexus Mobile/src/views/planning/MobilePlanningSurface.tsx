@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Ellipsis, Filter, Plus, Search, Upload } from 'lucide-react'
+import { Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Ellipsis, Filter, Plus, Search, Upload } from 'lucide-react'
 import { PlanningPanel } from '@nexus/core/planning/PlanningPanel'
 import { PlanningIcsPanel } from '@nexus/core/planning/PlanningIcsPanel'
 import { taskRevision, zonedDate, type TaskRecord } from '@nexus/core/planning/domain'
@@ -11,9 +11,9 @@ import { openApplicationCapture } from '@nexus/core/application/captureNavigatio
 import { useApp } from '../../store/appStore'
 import { planningCommands, usePlanning, usePlanningError } from '../../store/planningStore'
 import { openProductTarget, useProductNavigationTarget } from '../../app/useProductNavigation'
-import { MobileSheet, MobileViewHeader } from '../../components/mobile/MobileViewContract'
+import { MobileSheet } from '../../components/mobile/MobileViewContract'
 import { NavigationNotice, type Navigate } from '../product/MobileProductParts'
-import { useOrganizer, useOrganizerClock } from './organizer'
+import { useOrganizer, useOrganizerClock, ViewPicker } from './organizer'
 import {
   collectDates, dateLabel, defaultFilter, kindLabel, onDay, periodLabel, periods, shift, visibleDates,
   type CalendarEntry, type CalendarFilter, type Period,
@@ -45,7 +45,9 @@ export function MobilePlanningSurface({ setView }: { setView?: Navigate }) {
   const [intent, setIntent] = useState<Intent>({ mode: 'event' })
   const [message, setMessage] = useState('')
   const [taskSearch, setTaskSearch] = useState('')
-  const [showOpen, setShowOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const search = useRef<HTMLInputElement>(null)
+  const [taskScope, setShowOpen] = useState<boolean | null>(null)
   const [limit, setLimit] = useState(20)
   const [stopIds, setStopIds] = useState<string[]>([])
   const [retry, setRetry] = useState<PlanningCommand | null>(null)
@@ -102,6 +104,7 @@ export function MobilePlanningSurface({ setView }: { setView?: Navigate }) {
   const filtered = filter.done || filter.priority !== 'all' || filter.kind !== 'all' || Boolean(filter.query)
   const dateMap = useMemo(() => dates.map(value => ({ value, items: onDay(entries, value) })), [entries, dates])
   const heading = dateLabel(day, period === 'day' ? { weekday:'short',day:'numeric',month:'short',year:'numeric' } : { month:'long',year:'numeric' })
+  const showOpen = taskScope ?? (day === today && projection?.tasks.length === 0)
   const time = (instant: string) => planningInstantToLocal(instant, zone).slice(11,16)
   const tasksForDay = useMemo(() => {
     const visible = showOpen ? records.filter(task => task.status !== 'done') : projection?.tasks.map(row => row.task) || []
@@ -129,39 +132,41 @@ export function MobilePlanningSurface({ setView }: { setView?: Navigate }) {
     if (item.block && !item.done) edit({ mode: 'schedule', taskId: item.block.taskId, blockId: item.id, localStart: planningInstantToLocal(item.block.start, zone) })
   }
   return <div ref={scrollRef} tabIndex={-1} className="nx-organizer screen nx-mobile-agenda-view custom-scrollbar">
-    <MobileViewHeader title="Kalender" subtitle={zone} right={<>
-      <button className="icon" aria-label="Kalenderoptionen" onClick={() => setTool('options')}><Ellipsis size={21}/></button>
+    <div className="calendar-tools">
+    <header className="organizer-bar">
+      <h1 className="fill"><button className="bare date-picker" onClick={() => setTool('date')} aria-label={'Datum wählen, ' + heading}>
+        <span>{heading}{zone !== deviceZone && <small>{zone}</small>}</span><ChevronDown size={16}/>
+      </button></h1>
+      <button className="icon" aria-label="Einträge filtern" aria-pressed={filtered} onClick={() => setTool('filter')}><Filter size={19}/></button>
+      <button className="icon" aria-label="Kalenderoptionen" onClick={() => setTool('options')}><Ellipsis size={22}/></button>
       <button className="icon primary" aria-label="Planen oder hinzufügen" disabled={frozen || !ready} onClick={() => edit({ mode:'event' })}><Plus size={22}/></button>
-    </>} />
-    <NavigationNotice message={navigationMessage || storageError || ''}/>
-    {loadError ? <p role="alert">Planung konnte nicht geladen werden. <button onClick={initialize}>Erneut laden</button></p> : !ready && <p role="status">Planung wird geladen …</p>}
-    {message && <div role="status" className="row wrap">{message}{retry && <button disabled={busy || frozen} onClick={() => void executeCompletion(retry)}>Stopp erneut versuchen</button>}<button onClick={() => { setMessage(''); setRetry(null) }}>OK</button></div>}
-    <div className="toolbar">
+    </header>
+    <div className="period">
+      <button className="icon bare" aria-label="Vorheriger Zeitraum" onClick={() => changeDay(shift(day, -1, period))}><ChevronLeft size={22}/></button>
       <div className="segment fill" role="group" aria-label="Kalenderansicht">
         {periods.map(value => <button key={value} aria-pressed={period === value} onClick={() => setPeriod(value)}>{periodLabel[value]}</button>)}
       </div>
-      <button className="icon" aria-label="Einträge filtern" aria-pressed={filtered} onClick={() => setTool('filter')}><Filter size={18}/></button>
-    </div>
-    <div className="period">
-      <button className="icon bare" aria-label="Vorheriger Zeitraum" onClick={() => changeDay(shift(day, -1, period))}><ChevronLeft size={22}/></button>
-      <button className="bare" onClick={() => setTool('date')} aria-label={'Datum wählen, ' + heading}><CalendarDays size={17}/>{heading}</button>
       <button className="icon bare" aria-label="Nächster Zeitraum" onClick={() => changeDay(shift(day, 1, period))}><ChevronRight size={22}/></button>
     </div>
+    </div>
+    <NavigationNotice message={navigationMessage || storageError || ''}/>
+    {loadError ? <p role="alert">Planung konnte nicht geladen werden. <button onClick={initialize}>Erneut laden</button></p> : !ready && <p role="status">Planung wird geladen …</p>}
+    {message && <div role="status" className="row wrap">{message}{retry && <button disabled={busy || frozen} onClick={() => void executeCompletion(retry)}>Stopp erneut versuchen</button>}<button onClick={() => { setMessage(''); setRetry(null) }}>OK</button></div>}
     {period !== 'day' && <div className="date-strip">
-      {['Mo','Di','Mi','Do','Fr','Sa','So'].map(name => <small key={name}>{name}</small>)}
-      {dateMap.map(({ value, items }) => <button key={value} aria-label={longDate(value) + ', ' + items.length + ' Einträge'}
+      {dateMap.map(({ value, items }, index) => <button key={value} aria-label={longDate(value) + ', ' + items.length + (items.length === 1 ? ' Eintrag' : ' Einträge')}
         aria-current={value === today ? 'date' : undefined} aria-pressed={value === day} data-outside={period === 'month' && value.slice(0,7) !== day.slice(0,7)}
         onClick={() => changeDay(value)}>
+        {index < 7 && <small>{['Mo','Di','Mi','Do','Fr','Sa','So'][index]}</small>}
         {Number(value.slice(-2))}
         <span aria-hidden>{[...new Set(items.map(item => item.kind))].map(kind => <i key={kind} data-kind={kind}/>)}</span>
       </button>)}
     </div>}
     <section className="group">
-      <header className="row spread">
-        <h3 aria-live="polite">{longDate(day)}</h3>
-        {day !== today && <button onClick={() => changeDay(today)}>Heute</button>}
-      </header>
-      {filtered && <button onClick={() => setFilter(defaultFilter)}>Filter zurücksetzen</button>}
+      {(period !== 'day' || day !== today || filtered) && <header className="row spread wrap">
+        {period !== 'day' && <h3 aria-live="polite">{longDate(day)}</h3>}
+        {filtered && <button className="bare accent" onClick={() => setFilter(defaultFilter)}>Filter zurücksetzen</button>}
+        {day !== today && <button className="bare accent" onClick={() => changeDay(today)}>Heute</button>}
+      </header>}
       {ready && !selected.length && <div className="paper row spread">
         <span className="hint">{filtered ? 'Keine passenden Einträge' : 'Keine Einträge an diesem Tag'}</span>
         <button disabled={frozen} onClick={() => edit({mode:'event'})}>Planen</button>
@@ -194,14 +199,25 @@ export function MobilePlanningSurface({ setView }: { setView?: Navigate }) {
       </article>)}</div>
     </section>}
     {period === 'agenda' && <section className="group">
-      <header className="row spread"><h3>Aufgaben</h3><button className="bare" onClick={() => edit({mode:'task'})} disabled={frozen || !ready}><Plus size={17}/> Aufgabe</button></header>
-      <div className="segment" role="group" aria-label="Aufgabenzeitraum">
-        <button aria-pressed={!showOpen} onClick={() => setShowOpen(false)}>Tag & überfällig</button>
-        <button aria-pressed={showOpen} onClick={() => setShowOpen(true)}>Alle offenen</button>
-      </div>
-      <div className="toolbar"><Search size={18}/><input type="search" aria-label="Aufgaben durchsuchen" placeholder="Aufgaben durchsuchen" value={taskSearch} onChange={event => setTaskSearch(event.target.value)} /></div>
+      <header className="organizer-bar">
+        <ViewPicker section title="Aufgaben" detail={showOpen ? 'Alle offenen' : 'Fällig und überfällig'}>
+          <select aria-label="Aufgabenzeitraum" value={showOpen ? 'all' : 'day'} onChange={event => {setShowOpen(event.target.value === 'all'); setLimit(20)}}>
+            <option value="day">Am gewählten Tag fällig oder überfällig</option>
+            <option value="all">Alle offenen Aufgaben</option>
+          </select>
+        </ViewPicker>
+        <button className="icon" aria-label="Aufgaben durchsuchen" aria-expanded={searchOpen} onClick={() => {
+          setSearchOpen(!searchOpen); setTaskSearch('')
+          if (!searchOpen) requestAnimationFrame(() => search.current?.focus())
+        }}><Search size={19}/></button>
+        <button className="icon" aria-label="Aufgabe erstellen" onClick={() => edit({mode:'task'})} disabled={frozen || !ready}><Plus size={21}/></button>
+      </header>
+      {searchOpen && <div className="toolbar"><input ref={search} type="search" aria-label="Aufgaben durchsuchen" placeholder="Aufgaben durchsuchen" value={taskSearch} onChange={event => setTaskSearch(event.target.value)} /></div>}
       <div className="paper list">
-        {ready && !tasksForDay.length && <p className="hint" style={{padding:12}}>Keine passenden offenen Aufgaben.</p>}
+        {ready && !tasksForDay.length && <div className="row spread wrap">
+          <span className="hint">{taskSearch ? 'Keine passenden Aufgaben.' : showOpen ? 'Keine offenen Aufgaben.' : 'Für diesen Tag ist nichts fällig.'}</span>
+          {!showOpen && records.some(record => record.status !== 'done') && <button className="bare accent" onClick={() => setShowOpen(true)}>Alle offenen</button>}
+        </div>}
         {tasksForDay.slice(0,limit).map(task => {
           const meta = facts.get(task.id)
           const links = reminders.filter(reminder => !reminder.done && reminder.linkedTaskId === task.id)

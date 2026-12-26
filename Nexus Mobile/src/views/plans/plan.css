@@ -1,0 +1,13 @@
+.nd-plan {min-width: 0; overflow-wrap: anywhere}
+.nx-dots .nd-plan input[hidden] {display: none}
+.nd-plan h3 {margin: 14px 0 0; font-size: max(1.13rem,17px)}
+.nd-plan summary span {min-width: 0}
+.nd-plan summary small {display: block; color: var(--nx-ink); font-weight: 450; font-size: max(.92rem,14px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
+.nd-plan details[open] summary small {display: none}
+.nd-plan article {padding: 10px 0}
+.nd-plan article + article {border-top: 1px solid var(--nx-line)}
+.nd-plan article p {margin: 4px 0; font-size: max(.92rem,14px)}
+.nd-plan pre {margin: 6px 0; padding: 8px; border-radius: 9px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow-y: auto; font: inherit; background: var(--nx-soft)}
+.nd-plan-warnings {padding: 12px; border-radius: 12px; background: var(--nx-soft)}
+.nd-plan-warnings ul {list-style: disc; margin: 4px 0 0; padding-left: 18px; font-size: max(.94rem,14px)}
+.nd-plan-warnings li + li {margin-top: 6px}
