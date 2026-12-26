@@ -1,0 +1,79 @@
+.nx-account-start {
+  --nx-ink: #edf2ff;
+  --nx-muted: #a7b3cd;
+  --nx-soft: #111b31;
+  --nx-line: #34425e;
+  --nx-accent: #8db9ff;
+  --account-bg: #0c1424;
+  --account-panel: #17233a;
+  box-sizing: border-box;
+  height: 100dvh;
+  overflow: auto;
+  display: grid;
+  align-items: safe center;
+  justify-items: center;
+  padding: max(24px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  background: var(--account-bg);
+  color: var(--nx-ink);
+  color-scheme: dark;
+}
+.nx-account-start[data-mode='light'] {
+  --nx-ink: #17233a;
+  --nx-muted: #435472;
+  --nx-soft: #f2f6fd;
+  --nx-line: #8899b8;
+  --nx-accent: #1d51a3;
+  --account-bg: #eaf0fa;
+  --account-panel: #fff;
+  color-scheme: light;
+}
+.nx-account-card {
+  width: min(100%, 410px);
+  padding: clamp(18px, 6vw, 32px);
+  border: 1px solid var(--nx-line);
+  border-radius: 22px;
+  background: var(--account-panel);
+}
+.nx-account-card h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 5vw, 2rem);
+  line-height: 1.15;
+  letter-spacing: -.025em;
+}
+.nx-account-card > p,
+.nx-account-notice {
+  margin: 9px 0 0;
+  color: var(--nx-muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.nx-account-name { margin-bottom: 0; }
+.nx-account-form { display: grid; gap: 14px; margin-block: 18px 4px; }
+.nx-account-form label { display: grid; gap: 5px; font-size: .94rem; }
+.nx-account-form input {
+  min-width: 0;
+  min-height: 46px;
+  padding: 8px 11px;
+  border: 1px solid var(--nx-line);
+  border-radius: 10px;
+  background: var(--nx-soft);
+  color: var(--nx-ink);
+  font: inherit;
+  font-size: max(16px, 1rem);
+}
+.nx-account-primary,
+.nx-account-local {
+  min-height: 46px;
+  width: 100%;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.nx-account-primary { background: #2456a6; color: #fff; }
+.nx-account-local { margin-top: 8px; background: transparent; color: var(--nx-ink); }
+.nx-account-primary:disabled,
+.nx-account-local:disabled { opacity: .58; cursor: default; }
+.nx-account-form :focus-visible,
+.nx-account-local:focus-visible { outline: 2px solid var(--nx-accent); outline-offset: 3px; }

@@ -116,6 +116,7 @@ const fetchCachedResource = async <T>(client: any, input: {
   try {
     const response = await requestJsonWithPolicy<any>(input.endpoint, {
       method: 'GET',
+      fetchImpl: client.fetchImpl,
       headers: buildReadHeaders(client, input.appId as any, cached?.etag || null),
       timeoutMs: client.requestTimeoutMs,
       maxRetries: client.readRetryMax,

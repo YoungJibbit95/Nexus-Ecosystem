@@ -27,6 +27,7 @@ export const reportCapabilities = async (client: any, report: Partial<NexusCapab
   try {
     const response = await requestJsonWithPolicy<any>(`${client.baseUrl}/api/v2/clients/capabilities`, {
       method: 'POST',
+      fetchImpl: client.fetchImpl,
       headers: buildWriteHeaders(client, appId),
       body: JSON.stringify(payload),
       timeoutMs: client.requestTimeoutMs,

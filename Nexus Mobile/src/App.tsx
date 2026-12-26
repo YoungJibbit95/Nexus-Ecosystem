@@ -8,6 +8,7 @@ import type { View } from './components/Sidebar'
 import { BootSequenceScreen } from './components/BootSequenceScreen'
 import { MobileNav } from './components/MobileNav'
 import { MobileCommandBar } from './components/mobile/MobileCommandBar'
+import { MobileAccountScreen } from './components/mobile/MobileAccountScreen'
 import { NexusTerminal } from './components/NexusTerminal'
 import { buildBackground } from './lib/visualUtils'
 import { useDisplayPolicy } from './lib/useDisplayPolicy'
@@ -38,9 +39,9 @@ import {
   createNexusRuntime,
   type NexusLiveBundle,
   type NexusRuntime,
-  type NexusUserTier,
   type NexusViewAccessResult,
 } from '@nexus/api'
+import { normalizeUserTier } from '@nexus/api/control/utils'
 import {
   VIEW_IDS,
   MOBILE_HEAVY_PRELOAD_VIEWS,
@@ -51,8 +52,8 @@ import {
 import { MobileViewHost } from './app/mobileViewHost'
 import { MobileShellLayout } from './app/MobileShellLayout'
 import { runStartupPrivacyMigrations } from './app/privacyMigrations.js'
+import { MOBILE_DEVICE_LABEL, useMobileAccount } from './app/mobileAccount'
 import {
-  CONTROL_API_BASE_URL,
   MOBILE_BOOT_BLOCK_BUDGET_LOW_POWER_MS,
   MOBILE_BOOT_BLOCK_BUDGET_MS,
   MOBILE_SAFE_STARTUP_VIEWS,
@@ -61,10 +62,7 @@ import {
   isLowPowerDevice,
   isOfflineBootstrapResourceError,
   mergeUniqueViews,
-  readLastKnownMobileStartupViews,
-  resolveControlApiBaseUrl,
   withTimeoutResult,
-  writeLastKnownMobileStartupViews,
 } from './app/mobileAppConfig'
 
 runStartupPrivacyMigrations()
@@ -83,19 +81,6 @@ const withDevDiagnosticsView = (views: View[]): View[] => {
 }
 type CoreView = Extract<keyof typeof NEXUS_VIEW_META, View>
 
-const resolveMobileAuthUserTier = (
-  requestedTier: string | undefined,
-): NexusUserTier | undefined => {
-  const raw = String(requestedTier || '').trim().toLowerCase()
-  if (!raw) return undefined
-  if (raw === 'free') return 'free'
-  if (raw === 'lifetime_pro' || raw === 'lifetime-pro' || raw === 'pro_lifetime') {
-    return 'lifetime_pro'
-  }
-  if (raw === 'lifetime') return 'lifetime'
-  return 'pro'
-}
-
 const describePublicBootFailure = (reason: string | null) => {
   const normalized = String(reason || '').toUpperCase()
   if (normalized.includes('HTTP_401') || normalized.includes('HTTP_403')) {
@@ -112,6 +97,9 @@ const describePublicBootstrapResource = (resource: string) => {
 }
 
 export default function App() {
+  const { session, localStart, deviceId, baseUrl, fetchImpl, expireSession } = useMobileAccount()
+  const showSignIn = !session && !localStart
+  const cloudSession = session?.deviceApprovalPending ? null : session
   const reminderOverlay = useReminderApplication()
   useEffect(startAppleExport, [])
   const [view, setView] = useState<View>('dashboard')
@@ -242,12 +230,10 @@ export default function App() {
   }, [t.qol?.sidebarAutoHide, (t as any).sidebarStyle])
 
   const viewAccessContext = useMemo(() => resolveNexusControlUserContext({
-    userId: (import.meta as any).env?.VITE_NEXUS_USER_ID as string | undefined,
-    username: (import.meta as any).env?.VITE_NEXUS_USERNAME as string | undefined,
-    userTier: resolveMobileAuthUserTier(
-      (import.meta as any).env?.VITE_NEXUS_USER_TIER as string | undefined,
-    ),
-  }), [])
+    userId: cloudSession?.user.id,
+    username: cloudSession?.user.username,
+    userTier: normalizeUserTier(cloudSession?.user.paymentTier) ?? 'free',
+  }), [cloudSession])
 
   const emitViewFilterDebugEvents = useCallback((events: Array<{ viewId: string; reason: string }> | undefined) => {
     if (!Array.isArray(events) || events.length === 0) return
@@ -370,7 +356,7 @@ export default function App() {
       .filter((candidate) => VIEW_IDS.includes(candidate))
 
     return withDevDiagnosticsView(
-      nextViews.length > 0 ? nextViews : MOBILE_SAFE_STARTUP_VIEWS,
+      nextViews.length > 0 ? mergeUniqueViews(nextViews, ['dashboard', 'settings']) : MOBILE_SAFE_STARTUP_VIEWS,
     )
   }, [emitViewFilterDebugEvents])
 
@@ -457,28 +443,23 @@ export default function App() {
   )
 
   useEffect(() => {
-    const controlBaseUrl = resolveControlApiBaseUrl() || CONTROL_API_BASE_URL
-    const controlIngestKey =
-      ((import.meta as any).env?.VITE_NEXUS_CLOUD_INGEST_KEY ||
-        (import.meta as any).env?.VITE_NEXUS_CONTROL_INGEST_KEY) as string | undefined
-    const safeStartupViews = withDevDiagnosticsView(
-      mergeUniqueViews(
-        MOBILE_SAFE_STARTUP_VIEWS.filter((candidate) => VIEW_IDS.includes(candidate)),
-        readLastKnownMobileStartupViews(),
-      ),
-    )
-    const hardenedSafeStartupViews =
-      safeStartupViews.length > 0
-        ? safeStartupViews
-        : withDevDiagnosticsView(['dashboard', 'notes', 'tasks', 'settings', 'files'])
+    if (showSignIn) return
+    const hardenedSafeStartupViews = withDevDiagnosticsView(MOBILE_SAFE_STARTUP_VIEWS)
+    applyLiveBundle(null)
+    guardRequestSeq.current += 1
+    setViewGuardState({ checking: false, blockedView: null, requiredTier: null, reason: null })
+    let active = true
 
     const runtime = createNexusRuntime({
       appId: 'mobile',
-      appVersion: '5.0.0',
+      appVersion: '6.0.0',
       control: {
-        enabled: Boolean(controlBaseUrl),
-        baseUrl: controlBaseUrl,
-        ingestKey: controlIngestKey,
+        enabled: Boolean(cloudSession),
+        baseUrl,
+        token: cloudSession?.token,
+        deviceId,
+        deviceLabel: MOBILE_DEVICE_LABEL,
+        fetchImpl,
         sampleRate: 0.35,
         flushIntervalMs: 12_000,
         releasePollIntervalMs: 30_000,
@@ -496,11 +477,11 @@ export default function App() {
         reportToBus: false,
       },
       liveSync: {
-        enabled: Boolean(controlBaseUrl),
+        enabled: Boolean(cloudSession),
         channel: 'production',
         immediate: false,
         onUpdate: (event) => {
-          applyLiveBundle(event.bundle)
+          if (active) applyLiveBundle(event.bundle)
         },
       },
     })
@@ -535,7 +516,6 @@ export default function App() {
       },
     })
     validatedAccessRef.current = {}
-    let active = true
     const bootBudgetMs = lowPowerMode
       ? MOBILE_BOOT_BLOCK_BUDGET_LOW_POWER_MS
       : MOBILE_BOOT_BLOCK_BUDGET_MS
@@ -563,6 +543,7 @@ export default function App() {
 
     void (async () => {
       try {
+        if (!cloudSession) return
         setBootStep(24, 'Lade Nexus Cloud-Status...')
         const [catalogResult, layoutResult, releaseResult] = await Promise.all([
           runtime.control.fetchCatalog({
@@ -585,6 +566,7 @@ export default function App() {
           }),
         ])
 
+        if (!active) return
         const failedResources = [
           ['catalog', catalogResult.errorCode, catalogResult.item],
           ['layout', layoutResult.errorCode, layoutResult.item],
@@ -598,9 +580,13 @@ export default function App() {
           }))
 
         if (failedResources.length > 0) {
+          if (failedResources.some(entry => entry.errorCode === 'HTTP_401')) {
+            expireSession()
+            return
+          }
           const offlineOnly = failedResources.every((entry) => isOfflineBootstrapResourceError(entry.errorCode))
           const recoverableOnly = failedResources.every((entry) =>
-            isRecoverableBootstrapResourceError(entry.errorCode),
+            entry.errorCode === 'HTTP_403' || isRecoverableBootstrapResourceError(entry.errorCode),
           )
           const shouldUseSafeFallback = recoverableOnly && hardenedSafeStartupViews.length > 0
           runtime.connection.publish(
@@ -653,8 +639,6 @@ export default function App() {
         if (startupViews.length === 0) {
           throw new Error('CONTROL_API_BOOTSTRAP_FAILED (NO_STARTUP_VIEWS)')
         }
-        writeLastKnownMobileStartupViews(startupViews)
-
         const prioritizedStartupViews = orderMobilePreloadViews(startupViews)
         setAvailableViews(startupViews)
         setView((prev) => (startupViews.includes(prev) ? prev : startupViews[0]))
@@ -694,11 +678,12 @@ export default function App() {
       active = false
       clearTimeout(forceBootReadyTimer)
       stopLagProbe()
+      runtime.control.setToken('')
       runtime.stop()
       runtimeRef.current = null
       validatedAccessRef.current = {}
     }
-  }, [applyLiveBundle, lowPowerMode, resolveBundleViews, storeWarmupAccess, trackLagPressure, viewAccessContext])
+  }, [applyLiveBundle, baseUrl, cloudSession, deviceId, expireSession, fetchImpl, lowPowerMode, resolveBundleViews, showSignIn, storeWarmupAccess, trackLagPressure, viewAccessContext])
 
   useEffect(() => {
     const safeFont = sanitizeGlobalFont(
@@ -867,11 +852,16 @@ export default function App() {
   }, [mob.isMobile, scheduleWarmupStatsPersist, view])
 
   const authorizeView = useCallback(async (next: View) => {
+    if (next === 'settings') return true
     const runtime = runtimeRef.current
     if (!runtime || !availableViews.includes(next) || (next === 'diagnostics' && !(import.meta as any).env?.DEV)) return false
     try {
       const access = await runtime.control.validateViewAccess(next, viewAccessContext)
       if (runtime !== runtimeRef.current) return false
+      if (access.reason === 'VIEW_VALIDATION_HTTP_401_FAIL_CLOSED') {
+        expireSession()
+        return false
+      }
       validatedAccessRef.current = { ...validatedAccessRef.current, [next]: access }
       if (!access.allowed) setViewGuardState({
         checking: false, blockedView: next,
@@ -884,7 +874,7 @@ export default function App() {
       })
       return false
     }
-  }, [availableViews, viewAccessContext])
+  }, [availableViews, expireSession, viewAccessContext])
 
   const requestViewChange = useCallback(async (nextRaw: unknown) => {
     const next = String(nextRaw || '').toLowerCase() as View
@@ -894,7 +884,7 @@ export default function App() {
     const requestId = ++guardRequestSeq.current
 
     const runtime = runtimeRef.current
-    if (!runtime) {
+    if (next === 'settings' || (!runtime && MOBILE_SAFE_STARTUP_VIEWS.includes(next))) {
       setView(next)
       setMountedViews((prev) => (prev.includes(next) ? prev : [...prev, next]))
       void preloadViewChunk(next)
@@ -906,6 +896,7 @@ export default function App() {
       })
       return
     }
+    if (!runtime) return
 
     const cachedAccess = validatedAccessRef.current[next]
     if (cachedAccess) {
@@ -949,6 +940,10 @@ export default function App() {
       return
     }
     if (requestId !== guardRequestSeq.current || runtime !== runtimeRef.current) return
+    if (access.reason === 'VIEW_VALIDATION_HTTP_401_FAIL_CLOSED') {
+      expireSession()
+      return
+    }
     validatedAccessRef.current = {
       ...validatedAccessRef.current,
       [next]: access,
@@ -972,7 +967,7 @@ export default function App() {
       requiredTier: access.requiredTier || 'paid',
       reason: access.reason || 'PAYWALL_BLOCKED',
     })
-  }, [availableViews, preloadViewChunk, view, viewAccessContext])
+  }, [availableViews, expireSession, preloadViewChunk, view, viewAccessContext])
 
   useEffect(() => {
     if (!bootReady || motionSafetyLowPower || lagPressure !== 'low' || document.hidden) return
@@ -1054,6 +1049,8 @@ export default function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [availableViews, isCoreView, requestViewChange, view])
+
+  if (showSignIn) return <MobileAccountScreen />
 
   if (!bootReady) {
     return (

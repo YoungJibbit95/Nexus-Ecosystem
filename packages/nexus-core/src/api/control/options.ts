@@ -19,6 +19,7 @@ export interface NexusControlOptions {
   ingestKey?: string
   deviceId?: string
   deviceLabel?: string
+  fetchImpl?: (url: string, init: RequestInit) => Promise<Response>
   flushIntervalMs?: number
   maxQueueSize?: number
   maxQueueBytes?: number

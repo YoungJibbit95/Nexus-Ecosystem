@@ -50,6 +50,7 @@ export class NexusControlClient {
   private ingestKey: string
   private deviceId: string
   private deviceLabel: string
+  private fetchImpl: NexusControlClientOptions['fetchImpl']
   private flushIntervalMs: number
   private maxQueueSize: number
   private maxQueueBytes: number
@@ -89,6 +90,7 @@ export class NexusControlClient {
     this.ingestKey = options.ingestKey ?? ''
     this.deviceId = String(options.deviceId ?? '').trim().slice(0, 120)
     this.deviceLabel = String(options.deviceLabel ?? '').trim().slice(0, 80)
+    this.fetchImpl = options.fetchImpl
     this.flushIntervalMs = clamp(Math.floor(options.flushIntervalMs ?? 5_000), 1_000, 60_000)
     this.maxQueueSize = clamp(Math.floor(options.maxQueueSize ?? 500), 50, 5_000)
     this.maxQueueBytes = clamp(Math.floor(options.maxQueueBytes ?? 1_200_000), 64_000, 10_000_000)
@@ -166,6 +168,7 @@ export class NexusControlClient {
     try {
       const response = await requestJsonWithPolicy<any>(`${this.baseUrl}/api/v1/config/apps/${this.appId}`, {
         method: 'GET',
+        fetchImpl: this.fetchImpl,
         headers: buildReadHeaders(this, this.appId),
         timeoutMs: this.requestTimeoutMs,
         maxRetries: this.readRetryMax,

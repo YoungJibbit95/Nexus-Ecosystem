@@ -138,7 +138,12 @@ export const shouldSample = (sampleRate: number) => {
   return Math.random() <= sampleRate
 }
 
-export const abortableFetch = async (url: string, init: RequestInit, timeoutMs: number) => {
+export const abortableFetch = async (
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  fetchImpl: (url: string, init: RequestInit) => Promise<Response> = fetch,
+) => {
   const abort = typeof AbortController !== 'undefined' ? new AbortController() : null
   const timer = abort
     ? setTimeout(() => {
@@ -147,7 +152,7 @@ export const abortableFetch = async (url: string, init: RequestInit, timeoutMs: 
     : null
 
   try {
-    return await fetch(url, {
+    return await fetchImpl(url, {
       ...init,
       signal: abort?.signal,
     })
@@ -208,6 +213,7 @@ export interface NexusRequestResult<T = unknown> {
 
 export interface NexusRequestPolicyInput {
   method?: string
+  fetchImpl?: (url: string, init: RequestInit) => Promise<Response>
   headers?: Record<string, string>
   body?: string
   timeoutMs: number
@@ -292,7 +298,7 @@ const requestJsonInternal = async <T = any>(url: string, input: NexusRequestPoli
         method,
         headers: input.headers,
         body: input.body,
-      }, input.timeoutMs)
+      }, input.timeoutMs, input.fetchImpl)
 
       if (!response.ok && shouldRetryStatus(method, response.status) && attempt < maxRetries) {
         const delayMs = computeRetryDelayMs(attempt, retryBaseMs, retryMaxMs)

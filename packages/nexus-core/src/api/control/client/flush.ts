@@ -39,7 +39,7 @@ export const flushBatchWithRetry = async (client: any, payload: any, headers: Re
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
-    }, client.requestTimeoutMs)
+    }, client.requestTimeoutMs, client.fetchImpl)
 
     if (response.ok) {
       return { ok: true, reason: 'ok' }

@@ -4,6 +4,7 @@ import { WorkspaceMutationGuard } from '@nexus/core/storage/WorkspaceMutationGua
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import { MobileAccountProvider } from './app/mobileAccount'
 import { recoverWorkspaceHandoff } from './app/workspaceHandoff'
 import './index.css'
 
@@ -11,7 +12,7 @@ const root = ReactDOM.createRoot(document.getElementById('root')!)
 recoverWorkspaceHandoff().then(recovered => root.render(
   <React.StrictMode>
     {recovered && <div role="status">Eine unterbrochene Übernahme wurde auf den vorherigen Stand zurückgesetzt.</div>}
-    <App />
+    <MobileAccountProvider><App /></MobileAccountProvider>
     <WorkspaceMutationGuard />
     <PersistenceNotice />
   </React.StrictMode>
