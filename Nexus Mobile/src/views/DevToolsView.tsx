@@ -179,18 +179,26 @@ function buildElemCSS(e: ElemProps): string {
   return `.element {\n${Object.entries(s).filter(([,v])=>v!==undefined).map(([k,v])=>`  ${k.replace(/([A-Z])/g,'-$1').toLowerCase().replace('webkit-','-webkit-')}: ${v};`).join('\n')}\n}`
 }
 
-function Ctrl({ label, value, min, max, step=1, unit='', onChange }: any) {
-  const t = useTheme()
-  const pct = Math.max(0,Math.min(100,((value-min)/(max-min))*100))
+function Ctrl({ label, value, min, max, step = 1, unit = '', onChange }: {
+  label: string
+  value: number
+  min: number
+  max: number
+  step?: number
+  unit?: string
+  onChange: (value: number) => void
+}) {
+  const formatted = value.toLocaleString('de-DE') + unit
   return (
-    <div style={{ marginBottom:9 }}>
-      <div style={{ display:'flex', justifyContent:'space-between', marginBottom:3 }}>
-        <span style={{ fontSize:10, opacity:0.6 }}>{label}</span>
-        <span style={{ fontSize:10, fontWeight:700, color:t.accent, fontFamily:'monospace' }}>{value%1!==0?value.toFixed(1):value}{unit}</span>
-      </div>
-      <input type="range" aria-label={label} min={min} max={max} step={step} value={value} onChange={e=>onChange(Number(e.target.value))}
-        style={{ width:'100%', height:3, borderRadius:2, background:`linear-gradient(to right,${t.accent} ${pct}%,rgba(255,255,255,0.12) ${pct}%)` }}/>
-    </div>
+    <label style={{ display: 'block', marginBottom: 6 }}>
+      <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 'max(.88rem, 13px)' }}>
+        <span>{label}</span>
+        <b style={{ color: 'var(--nx-accent)', fontVariantNumeric: 'tabular-nums' }}>{formatted}</b>
+      </span>
+      <input type="range" aria-label={label} aria-valuetext={formatted}
+        min={min} max={max} step={step} value={value}
+        onChange={event => onChange(event.target.valueAsNumber)} style={{ width: '100%' }} />
+    </label>
   )
 }
 
