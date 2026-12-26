@@ -148,3 +148,6 @@
 .nx-workspaces .nx-result[aria-current=true] { color: var(--nx-accent); opacity: 1; }
 .nx-workspaces .nx-new-canvas { margin-top: 6px; }
 .nx-workspaces p { font-size: .9rem; margin-top: 10px; }
+
+.high-contrast .nx-app-shell { --nx-muted: var(--nx-ink); --nx-line: color-mix(in srgb, var(--nx-ink) 70%, transparent); }
+.nx-app-shell[data-nx-motion-reduced="1"] * { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }

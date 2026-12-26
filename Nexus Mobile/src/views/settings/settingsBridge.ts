@@ -1,5 +1,6 @@
 import {
   createDefaultSettings,
+  SETTINGS_SCHEMA_NAME,
   exportSettingsToJson,
   parseSettingsImportPayload,
   type NexusSettings,
@@ -112,7 +113,7 @@ export const applySettingsToTheme = (
     theme.setGlassmorphism({
       frostedGlass: settings.appearance.glassIntensity !== "off",
       glassDepth: GLASS_DEPTH_BY_INTENSITY[settings.appearance.glassIntensity],
-      tintOpacity: settings.appearance.glassIntensity === "off" ? 0.01 : undefined,
+      tintOpacity: settings.appearance.glassIntensity === "off" ? 0.01 : 0.04,
     });
     theme.setGlobalFont(FONT_BY_SCALE[settings.appearance.fontScale]);
     theme.setQOL({
@@ -159,7 +160,7 @@ export const applySettingsToTheme = (
   if (scope === "all" || scope === "accessibility") {
     theme.setQOL({
       highContrast: settings.accessibility.highContrast,
-      fontSize: settings.accessibility.largerText ? 17 : 14,
+      fontSize: settings.accessibility.largerText ? 17 : scope === "all" ? FONT_SIZE_BY_SCALE[settings.appearance.fontScale] : 14,
     });
     theme.setGlassmorphism({
       tintOpacity: settings.accessibility.reducedTransparency ? 0.01 : 0.04,
@@ -168,11 +169,30 @@ export const applySettingsToTheme = (
   }
 };
 
+// The shared migration accepts arbitrary input and fills absent sections with
+// defaults. A file picker can also deliver unrelated JSON (e.g. a workspace).
+export function isSettingsSnapshot(payload: unknown): boolean {
+  const record = (value: unknown): value is Record<string, unknown> =>
+    !!value && typeof value === "object" && !Array.isArray(value);
+  if (!record(payload) || ("schema" in payload && payload.schema !== SETTINGS_SCHEMA_NAME)) return false;
+  const data = record(payload.settings) ? payload.settings : payload;
+  if (typeof data.accent === "string" || record(data.glassmorphism) || record(data.qol) || record(data.toolbar)) return true;
+  const defaults = createDefaultSettings("mobile");
+  return (["appearance", "layout", "motion", "accessibility"] as const).some(section => {
+    const values = data[section];
+    return record(values) && Object.keys(defaults[section]).some(key =>
+      typeof values[key] === typeof defaults[section][key]);
+  });
+}
+
 export const importSettingsSnapshotIntoTheme = (
   theme: Theme,
   payload: unknown,
   platform: SettingsPlatform,
 ) => {
+  if (!isSettingsSnapshot(payload)) {
+    return { ok: false as const, errors: [{ path: "JSON", message: "Keine Nexus-Einstellungen gefunden." }] };
+  }
   const parsed = parseSettingsImportPayload(payload, platform);
   if (parsed.ok) applySettingsToTheme(theme, parsed.settings, "all");
   return parsed;

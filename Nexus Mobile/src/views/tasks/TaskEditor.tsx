@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { createReminderTimeEdit, resolveReminderTimeEdit } from '@nexus/core/time/reminderTimeEdit'
 import { Bell, ChevronRight, Plus, Trash2, X } from 'lucide-react'
 import type { EntityRef } from '@nexus/core/planning/entityLinks'
 import { MobileSheet } from '../../components/mobile/MobileViewContract'
@@ -8,7 +9,8 @@ import { useApp, type Task } from '../../store/appStore'
 import { useCanvas } from '../../store/canvasStore'
 import { MobileTaskContext } from '../product/MobileContext'
 import type { Navigate } from '../product/MobileProductParts'
-import { deadlineChange, localDeadline, normalizeTags, priorities, statuses, templates, type ScheduledTask } from './taskModel'
+import { normalizeTags, priorities, statuses, templates, type ScheduledTask } from './taskModel'
+import { deadlineChange, deadlineMessage, reminderInstant } from './taskDeadline'
 
 type Props = {
   task?: ScheduledTask
@@ -26,7 +28,12 @@ export function TaskEditor({task,template,onClose,onSaved,navigate,initialStatus
   const [desc, setDesc] = useState(task?.desc ?? initial?.desc ?? '')
   const [status, setStatus] = useState(task?.status || initial?.status || initialStatus || 'todo')
   const [priority, setPriority] = useState(task?.priority || initial?.priority || 'mid')
-  const [deadline, setDeadline] = useState(localDeadline(task?.deadline))
+  const [edit] = useState(() => createReminderTimeEdit(task?.deadline || ''))
+  const [deadline, setDeadline] = useState(edit.initialLocal.slice(0,10) || (task?.deadline?.length === 10 ? task.deadline : ''))
+  const [timed, setTimed] = useState(Boolean(edit.initialLocal))
+  const [time, setTime] = useState(edit.initialLocal.slice(11))
+  const [occurrence, setOccurrence] = useState('')
+  const [addReminder, setAddReminder] = useState(false)
   const [duration, setDuration] = useState(String(task?.durationMinutes ?? (template === 'focus' ? templates.focus.durationMinutes : '')))
   const [notes, setNotes] = useState(task?.notes ?? '')
   const [tags, setTags] = useState((task?.tags || initial?.tags || []).join(', '))
@@ -47,10 +54,20 @@ export function TaskEditor({task,template,onClose,onSaved,navigate,initialStatus
   const noteList = useApp(state => state.notes)
   const canvases = useCanvas(state => state.canvases)
   const linked = task ? reminders.filter(item => item.linkedTaskId === task.id) : []
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  const zone = !timed && deadline === task?.deadline && task.deadlineTimeZone || edit.timeZone
+  const point = useMemo(() => {
+    if (timed) return resolveReminderTimeEdit(edit, deadline + 'T' + time, occurrence)
+    if (!deadline) return null
+    // A date-only deadline lasts the entire day. Only the optional reminder is at 09:00.
+    return resolveReminderTimeEdit(createReminderTimeEdit('', zone), deadline + 'T09:00')
+  }, [edit,deadline,time,occurrence,timed,zone])
+  const change = deadlineChange(task,deadline,zone,timed ? point : null)
+  const reminderAllowed = !point || point.ok
+  const canSave = !frozen && !!title.trim() && change !== null && (!addReminder || reminderAllowed)
+  const reminderLabel = !deadline ? 'In einer Stunde' : timed ? 'Zur Fälligkeit' : 'Am Fristtag um 09:00 Uhr · ' + zone
   const candidates = tasks.filter(item => item.id !== task?.id && item.title.toLocaleLowerCase().includes(dependencySearch.trim().toLocaleLowerCase()))
   function save() {
-    if (frozen || !title.trim()) return
+    if (!canSave) return
     const store = useApp.getState()
     const entityLinks: EntityRef[] = []
     if (linkedNoteId) entityLinks.push({kind:'note',id:linkedNoteId})
@@ -63,13 +80,15 @@ export function TaskEditor({task,template,onClose,onSaved,navigate,initialStatus
       blocked, blockedReason:blocked ? reason.trim() : undefined, dependsOnTaskIds:depends,
       subtasks:nextSubtask.trim() ? [...subtasks, {id:genId(),title:nextSubtask.trim(),done:false}] : subtasks,
       durationMinutes:duration ? Number(duration) : undefined,
-      ...deadlineChange(task,deadline,zone),
+      ...change,
       ...(!task ? { linkedNoteId:linkedNoteId || undefined, linkedCanvasNodeId:entityLinks.find(ref => ref.kind === 'canvas-node')?.id, entityLinks } : {}),
     }
     if (task) store.updateTask(task.id, patch)
     else {
       store.addTask(title.trim(), status, desc, priority)
-      store.updateTask(useApp.getState().tasks[0].id, patch)
+      const created = useApp.getState().tasks[0]
+      store.updateTask(created.id, patch)
+      if (addReminder) followUp({ ...created, ...patch })
     }
     onSaved(status)
   }
@@ -79,18 +98,18 @@ export function TaskEditor({task,template,onClose,onSaved,navigate,initialStatus
     setNextSubtask('')
     setDirty(true)
   }
-  function followUp() {
-    if (!task || frozen) return
-    const at = deadline ? new Date(deadline + 'T09:00') : new Date(Date.now() + 3600000)
-    useApp.getState().addRem({ title:task.title, msg:task.desc || 'Aufgabe prüfen', linkedTaskId:task.id, linkedNoteId:task.linkedNoteId, repeat:'none', datetime:at.toISOString() })
-    setMessage('Erinnerung angelegt für ' + at.toLocaleString('de-DE'))
+  function followUp(source: Task) {
+    const instant = reminderInstant(point)
+    if (frozen || !instant) return
+    useApp.getState().addRem({ title:source.title, msg:source.desc || 'Aufgabe prüfen', linkedTaskId:source.id, linkedNoteId:source.linkedNoteId, repeat:'none', datetime:instant })
+    setMessage('Erinnerung angelegt für ' + new Date(instant).toLocaleString('de-DE'))
   }
   return <MobileSheet open title={task ? 'Aufgabe bearbeiten' : 'Neue Aufgabe'} onClose={() => dirty ? setDiscard(true) : onClose()}
     footer={<div className="nx-organizer">
       {discard ? <div className="stack"><strong>Ungespeicherte Eingaben verwerfen?</strong><div className="foot"><button onClick={() => setDiscard(false)}>Zurück</button><button className="danger" onClick={onClose}>Verwerfen</button></div></div> :
       <div className="foot">
         {task && <button className="danger" aria-label="Aufgabe löschen" style={{flex:'0 0 44px'}} disabled={frozen} onClick={() => setConfirmDelete(!confirmDelete)}><Trash2 size={19}/></button>}
-        <button className="primary" form="nx-task-editor" disabled={frozen || !title.trim()}>{task ? 'Speichern' : 'Aufgabe erstellen'}</button>
+        <button className="primary" form="nx-task-editor" disabled={!canSave}>{task ? 'Speichern' : 'Aufgabe erstellen'}</button>
       </div>}
       {confirmDelete && !discard && <div className="stack"><p>Aufgabe und Teilaufgaben löschen? Verknüpfte Inhalte bleiben erhalten.</p><div className="foot"><button onClick={() => setConfirmDelete(false)}>Abbrechen</button><button className="danger" disabled={frozen} onClick={() => {if (task) useApp.getState().delTask(task.id); onClose()}}>Löschen</button></div></div>}
     </div>}>
@@ -104,10 +123,29 @@ export function TaskEditor({task,template,onClose,onSaved,navigate,initialStatus
           <label>Priorität<select value={priority} onChange={event => setPriority(event.target.value as Task['priority'])}>
             {Object.entries(priorities).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
           </select></label>
-          <label>Frist<input type="date" min="0001-01-01" max="9999-12-31" value={deadline} onChange={event => setDeadline(event.target.value)}/></label>
           <label>Dauer in Minuten<input type="number" min={1} max={10080} step={1} inputMode="numeric" placeholder="Offen" value={duration} onChange={event => setDuration(event.target.value)}/></label>
+          <label>Frist<input type="date" min="0001-01-01" max="9999-12-31" value={deadline} onChange={event => {
+            setDeadline(event.target.value)
+            setOccurrence('')
+            if (!event.target.value) { setTimed(false); setTime('') }
+          }}/></label>
         </div>
-        {deadline && <small>{task?.deadline?.includes('T') && deadline === localDeadline(task.deadline) ? 'Frist mit Uhrzeit · ' + new Date(task.deadline).toLocaleString('de-DE') : 'Bis Tagesende · ' + (task?.deadline === deadline && task.deadlineTimeZone || zone)}</small>}
+        {deadline && <>
+          <div className="pair">
+            <label><input type="checkbox" checked={timed} onChange={event => {setTimed(event.target.checked); setOccurrence('')}}/>Mit Uhrzeit</label>
+            {timed && <label>Fällig um<input type="time" required step={60} value={time} onChange={event => {setTime(event.target.value); setOccurrence('')}}/></label>}
+          </div>
+          {timed && point.choices.length > 1 && <label>Zeit bei der Umstellung
+            <select value={point.selectedOccurrence} onChange={event => setOccurrence(event.target.value)}>
+              <option value="">Zeitpunkt wählen</option>
+              {point.choices.map((choice,index) => <option key={choice.instant} value={choice.instant}>{index ? 'Später' : 'Früher'} ({choice.offsetLabel})</option>)}
+            </select>
+          </label>}
+          <small>{timed ? 'Ortszeit' : 'Bis Tagesende'} · {zone}</small>
+          {timed && point.ok === false && <p role="alert">{deadlineMessage(point)}</p>}
+          {!timed && !reminderAllowed && <p role="alert">An diesem Tag lässt sich um 09:00 Uhr keine eindeutige Erinnerung anlegen.</p>}
+        </>}
+        {!task && <label><input type="checkbox" checked={addReminder} onChange={event => setAddReminder(event.target.checked)}/>Erinnerung anlegen · {reminderLabel}</label>}
         <label>Beschreibung<textarea value={desc} onChange={event => setDesc(event.target.value)} placeholder="Was ist zu tun?"/></label>
         <details><summary>Teilaufgaben · {subtasks.filter(item => item.done).length}/{subtasks.length}</summary>
           {subtasks.map(item => <div key={item.id} className="row">
@@ -144,8 +182,8 @@ export function TaskEditor({task,template,onClose,onSaved,navigate,initialStatus
       </form>
       {task && <>
         <details><summary>Erinnerungen · {linked.length}</summary>
-          <p className="hint">Neue Erinnerung mit dem gespeicherten Titel und der Beschreibung, {deadline ? 'am Fristtag um 09:00 Uhr' : 'in einer Stunde'}.</p>
-          <button className="more" disabled={frozen} onClick={followUp}><Bell size={17}/>Erinnerung anlegen</button>
+          <p className="hint">{reminderLabel} · Mit gespeichertem Titel und Beschreibung</p>
+          <button className="more" disabled={frozen || !reminderAllowed} onClick={() => followUp(task)}><Bell size={17}/>Erinnerung anlegen</button>
           {message && <p role="status">{message}</p>}
           {linked.map(item => <button key={item.id} className="bare more spread" onClick={() => openProductTarget({kind:'reminder',id:item.id},navigate)}>{item.title}<ChevronRight size={17}/></button>)}
         </details>

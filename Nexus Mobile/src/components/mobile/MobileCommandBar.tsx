@@ -1,3 +1,6 @@
+import { usePlanning } from '../../store/planningStore'
+import { zonedDate } from '@nexus/core/planning/domain'
+import { openTaskEditor } from '../../views/tasks/taskNavigation'
 import { WorkspacePicker } from '../../app/WorkspacePicker'
 import { workspace, localWorkspace } from '../../app/mobileWorkspace'
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react'
@@ -24,6 +27,7 @@ function WorkspaceSearch({ navigate, available }: { navigate: Navigate; availabl
   const notes = useApp(s => s.notes), tasks = useApp(s => s.tasks)
   const reminders = useApp(s => s.reminders), codes = useApp(s => s.codes)
   const canvases = useCanvas(s => s.canvases)
+  const { events } = usePlanning()
   const hits = useMemo(() => {
     const results: Hit[] = []
     const add = (hit: Hit, text?: string) => {
@@ -33,15 +37,22 @@ function WorkspaceSearch({ navigate, available }: { navigate: Navigate; availabl
     for (const id of orderedViews) add({ title: destinations[id].label, view: id, detail: destinations[id].hint, run: () => navigate(id) }, id + ' ' + destinations[id].hint)
     if (!term) return results
     for (const n of notes) add({ title: n.title || 'Ohne Titel', view: 'notes', run: () => openMobileContext({ kind: 'note', id: n.id }, navigate) }, (n.tags || []).join(' ') + ' ' + n.content)
-    for (const task of tasks) add({ title: task.title, view: 'tasks', run: () => openProductTarget({ kind: 'task', id: task.id }, navigate) }, task.desc + ' ' + (task.tags || []).join(' '))
-    for (const r of reminders) add({ title: r.title, view: 'reminders', run: () => openProductTarget({ kind: 'reminder', id: r.id }, navigate) }, r.msg)
+    for (const task of tasks) add({ title: task.title, view: 'tasks', run: () => openProductTarget({ kind: 'task', id: task.id }, navigate) }, task.desc + ' ' + (task.notes || '') + ' ' + (task.tags || []).join(' '))
+    for (const r of reminders) add({ title: r.title, view: 'reminders', run: () => openProductTarget({ kind: 'reminder', id: r.id }, navigate) }, [r.msg, r.notes].join(' '))
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+    for (const event of events) {
+      if (!event.title.toLocaleLowerCase().includes(term)) continue
+      const day = zonedDate(event.start, zone)
+      add({ title: event.title, view: 'calendar', detail: 'Agenda · ' + day.split('-').reverse().join('.'),
+        run: () => openProductTarget({ kind: 'agenda', day }, navigate) })
+    }
     for (const c of canvases) {
       add({ title: c.name, view: 'canvas', run: () => openMobileContext({ kind: 'canvas', id: c.id }, navigate) })
       for (const node of c.nodes) add({ title: node.title || 'Knoten', view: 'canvas', detail: c.name, run: () => openMobileContext({ kind: 'canvas-node', canvasId: c.id, id: node.id }, navigate) }, node.content)
     }
     for (const file of codes) add({ title: file.name, view: 'code', run: () => { useApp.getState().openCode(file.id); navigate('code') } })
     return results
-  }, [term, notes, tasks, reminders, codes, canvases, available, navigate])
+  }, [term, notes, tasks, reminders, codes, canvases, events, available, navigate])
 
   return <div className="nx-command-list">
     <label className="nx-search-bar"><Search size={19}/><input data-initial-focus type="search" value={query} aria-label="Workspace durchsuchen"
@@ -82,12 +93,13 @@ export function MobileCommandBar({ available, view, navigate, searchOpen, setSea
       {searchOpen ? <WorkspaceSearch available={available} navigate={go}/> : panel === 'new' ?
         <div className="nx-destinations">
           {createItems.map(([kind, id, label]) => {
-            if (!isAvailable(id, available) || (kind === 'task' && !available.includes('calendar'))) return null
+            if (!isAvailable(id, available)) return null
             const Icon = destinations[id].icon
             return <button key={kind} onClick={() => {
               if (workspaceOperation.isActive()) return
               close()
-              openApplicationCapture('mobile', kind, navigate)
+              if (kind === 'task') openTaskEditor(navigate)
+              else openApplicationCapture('mobile', kind, navigate)
             }}><Icon size={21}/>{label}</button>
           })}
           {available.includes('canvas') && <NewCanvas go={go}/>}

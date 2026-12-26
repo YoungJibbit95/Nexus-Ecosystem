@@ -40,10 +40,10 @@ export function InspectorRow({
   children: React.ReactNode;
 }) {
   return (
-    <div style={{ marginBottom: 10 }}>
-      <div style={{ fontSize: 10, opacity: 0.55, marginBottom: 4 }}>{label}</div>
+    <label style={{ display: "block", marginBottom: 10 }}>
+      <span style={{ display: "block", fontSize: 14, marginBottom: 4 }}>{label}</span>
       {children}
-    </div>
+    </label>
   );
 }
 
@@ -58,13 +58,21 @@ export function NumberInput({
   max: number;
   onChange: (next: number) => void;
 }) {
+  const [draft, setDraft] = React.useState<string>();
+  const commit = () => {
+    if (draft) onChange(Math.min(max, Math.max(min, Number(draft))));
+    setDraft(undefined);
+  };
   return (
     <input
       type="number"
-      value={Math.round(value)}
+      inputMode="numeric"
+      onBlur={commit}
+      onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
+      value={draft ?? Math.round(value)}
       min={min}
       max={max}
-      onChange={(event) => onChange(Number(event.target.value))}
+      onChange={event => setDraft(event.target.value)}
       style={{
         width: "100%",
         borderRadius: 7,

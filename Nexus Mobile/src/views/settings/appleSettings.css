@@ -1,0 +1,16 @@
+.nx-apple-settings { font-size: 15px; line-height: 1.45; color: var(--nx-ink); overflow-wrap: anywhere }
+.nx-apple-settings p { margin: 8px 0; color: var(--nx-muted) }
+.nx-apple-settings h3 { margin: 22px 0 0; font-size: 16px }
+.nx-apple-target { margin: 14px 0; padding: 8px 14px 14px; background: var(--nx-surface); border: 1px solid var(--nx-line); border-radius: 18px }
+.nx-apple-target button { min-height: 46px; background: none; font-size: 15px; color: var(--nx-accent); font-weight: 600; width: 100%; border: 0 }
+.nx-apple-target .nx-apple-toggle { display: flex; gap: 9px; align-items: center; padding: 0; text-align: left; color: var(--nx-ink) }
+.nx-apple-toggle svg { color: var(--nx-accent); flex-shrink: 0 }
+.nx-apple-toggle i { padding: 3px; margin-left: auto; width: 46px; height: 28px; background: var(--nx-muted); border-radius: 20px; flex: none }
+.nx-apple-toggle i::after { content: ''; display: block; width: 22px; height: 22px; background: var(--nx-page); border-radius: 50% }
+.nx-apple-toggle[aria-checked=true] i { background: var(--nx-accent) }
+.nx-apple-toggle[aria-checked=true] i::after { margin-left: auto }
+.nx-apple-target small { color: var(--nx-accent); font-size: 13px }
+.nx-apple-confirm { border-top: 1px solid var(--nx-line); padding-top: 6px }
+.nx-apple-confirm label { display: flex; gap: 10px; align-items: center; min-height: 48px; margin-bottom: 12px }
+.nx-apple-confirm input { width: 21px; height: 21px; accent-color: var(--nx-brand); flex-shrink: 0 }
+.nx-apple-confirm .nx-apple-primary { background: var(--nx-accent); color: var(--nx-page); border-radius: 12px }

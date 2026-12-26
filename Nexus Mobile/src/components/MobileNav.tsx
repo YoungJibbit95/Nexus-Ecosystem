@@ -21,6 +21,11 @@ export function MobileNav({ view, onChange, safeBottom, availableViews, top = fa
   const [more, setMore] = useState(false)
   const [edit, setEdit] = useState(false)
   const [pins, setPins] = useState(readPins)
+  useEffect(() => {
+    const open = () => { setMore(true); setEdit(true) }
+    window.addEventListener('nx-open-mobile-pins', open)
+    return () => window.removeEventListener('nx-open-mobile-pins', open)
+  }, [])
   const visible = orderedViews.filter(id => isAvailable(id, availableViews))
   const primary = visible.filter(id => id === 'dashboard' || pins.includes(id))
   const close = () => { setMore(false); setEdit(false) }

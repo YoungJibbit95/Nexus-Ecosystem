@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react'
-import { Copy, Check, RefreshCw, Play, Code2, Calculator, Monitor, Tablet, Smartphone, Download, Trash2, Edit3, MoreVertical, Layout, Sliders, Save } from 'lucide-react'
+import { Copy, Check, RefreshCw, Play, Code2, Calculator, FolderOpen, Monitor, Tablet, Smartphone, Download, Trash2, Edit3, MoreVertical, Layout, Sliders, Save } from 'lucide-react'
 import {
   DEFAULT_DEVTOOLS_WEB_FILES,
   extractDevToolsCodeBundles,
@@ -11,7 +11,9 @@ import {
   type DevToolsFsFile,
 } from '@nexus/core/devtools'
 import { Glass } from '../components/Glass'
-import { MobileSheet } from '../components/mobile/MobileViewContract'
+import './devtools/mobile.css'
+import { writeClipboardTextSafely } from '@nexus/core/canvas/markdownSafety'
+import { MobileSheet, MobileViewHeader } from '../components/mobile/MobileViewContract'
 import { useTheme } from '../store/themeStore'
 import { hexToRgb } from '../lib/utils'
 import { useMobile } from '../lib/useMobile'
@@ -24,65 +26,22 @@ import { DevToolsCalculatorSection } from './devtools/DevToolsCalculatorSection'
 function useCopy() {
   const [k, setK] = useState<string|null>(null)
 
-  const fallbackCopy = (text: string) => {
-    try {
-      const ta = document.createElement('textarea')
-      ta.value = text
-      ta.setAttribute('readonly', 'true')
-      ta.style.position = 'fixed'
-      ta.style.top = '-9999px'
-      document.body.appendChild(ta)
-      ta.select()
-      const ok = document.execCommand('copy')
-      document.body.removeChild(ta)
-      return ok
-    } catch {
-      return false
+  const copy = async (text: string, key: string) => {
+    if (await writeClipboardTextSafely(text)) {
+      setK(key)
+      setTimeout(() => setK(null), 1600)
     }
   }
-
-  const markCopied = (key: string) => {
-    setK(key)
-    setTimeout(() => setK(null), 1600)
-  }
-
-  const copy = (text: string, key: string) => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(text)
-        .then(() => markCopied(key))
-        .catch(() => {
-          if (fallbackCopy(text)) markCopied(key)
-        })
-      return
-    }
-    if (fallbackCopy(text)) markCopied(key)
-  }
-
   return { copy, copied: k }
 }
 
 // ── Code editor textarea ────────────────────────────────────────────────────
-function CodePane({ value, onChange, lang }: { value: string; onChange: (v:string)=>void; lang: string }) {
-  const t = useTheme()
-  const rgb = hexToRgb(t.accent)
-  const colors: Record<string,string> = { html: '#f97316', css: '#a78bfa', js: '#fbbf24', ts: '#60a5fa' }
-  const handleTab = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key !== 'Tab') return
-    e.preventDefault()
-    const el = e.currentTarget, s = el.selectionStart
-    const v = el.value.slice(0,s) + '  ' + el.value.slice(el.selectionEnd)
-    onChange(v)
-    setTimeout(() => { el.selectionStart = el.selectionEnd = s + 2 }, 0)
-  }
-  return (
-    <div style={{ flex:1, position:'relative', overflow:'hidden', display:'flex', flexDirection:'column', minHeight:0 }}>
-      <div style={{ position:'absolute', top:8, right:10, zIndex:10, padding:'2px 8px', borderRadius:6, background:`rgba(${rgb},0.15)`, border:`1px solid rgba(${rgb},0.2)`, fontSize:9, fontWeight:800, color:colors[lang]||t.accent, letterSpacing:0.5, textTransform:'uppercase', pointerEvents:'none' }}>{lang}</div>
-      <textarea
-        value={value} onChange={e=>onChange(e.target.value)} onKeyDown={handleTab} spellCheck={false}
-        style={{ flex:1, width:'100%', padding:'12px 16px', paddingRight:60, background:'rgba(0,0,0,0.3)', border:'none', outline:'none', resize:'none', fontSize:12.5, fontFamily:"'Fira Code','JetBrains Mono',monospace", lineHeight:1.7, color: colors[lang]==='#f97316'?'#fdba74':colors[lang]==='#a78bfa'?'#c4b5fd':'#fde68a', tabSize:2, caretColor:t.accent }}
-      />
-    </div>
-  )
+function CodePane({ file, onChange }: { file: DevToolsFsFile; onChange: (v:string)=>void }) {
+  return <div className="nd-code">
+    <strong>{file.name}</strong>
+    <textarea key={file.id} value={file.content} onChange={event => onChange(event.target.value)} aria-label={'Quelltext ' + file.name}
+      spellCheck={false} autoCorrect="off" autoCapitalize="off" autoComplete="off" />
+  </div>
 }
 
 // ── File tree ───────────────────────────────────────────────────────────────
@@ -100,10 +59,10 @@ function FileTree({ files, activeId, onSelect, onNew, onDelete, onRename, isMobi
   return (
     <div style={{ display:'flex', flexDirection:'column', height:'100%', overflow:'hidden' }}>
       <div style={{ padding:'10px 10px 6px', display:'flex', alignItems:'center', justifyContent:'space-between', flexShrink:0 }}>
-        <span style={{ fontSize:10, fontWeight:800, opacity:0.4, textTransform:'uppercase', letterSpacing:1 }}>Explorer</span>
+        <span style={{ fontSize:13, fontWeight:600 }}>Neu</span>
         <div style={{ display:'flex', gap:2 }}>
           {(['html','css','js'] as const).map(type => (
-            <button key={type} onClick={()=>onNew(type)} title={`New .${type}`}
+            <button key={type} onClick={()=>onNew(type)} aria-label={type.toUpperCase() + " anlegen"}
               style={{ padding:'3px 6px', borderRadius:5, border:`1px solid ${EXT_COLORS[type]}33`, background:`${EXT_COLORS[type]}11`, cursor:'pointer', fontSize:9, fontWeight:800, color:EXT_COLORS[type] }}>
               +{type}
             </button>
@@ -117,36 +76,37 @@ function FileTree({ files, activeId, onSelect, onNew, onDelete, onRename, isMobi
           return (
             <div key={file.id} style={{ position:'relative' }}>
               {renaming === file.id ? (
-                <input autoFocus defaultValue={file.name}
+                <input autoFocus defaultValue={file.name} aria-label="Dateiname"
                   onBlur={e => { onRename(file.id, e.target.value); setRenaming(null) }}
                   onKeyDown={e => { if(e.key==='Enter'){onRename(file.id,(e.target as any).value);setRenaming(null)} if(e.key==='Escape')setRenaming(null) }}
                   style={{ width:'100%', padding:'5px 8px', borderRadius:7, background:'rgba(255,255,255,0.1)', border:`1px solid ${t.accent}`, outline:'none', fontSize:12, color:'inherit' }}/>
               ) : (
-                <div onClick={() => onSelect(file.id)}
+                <div
                   className="nx-surface-row"
                   data-active={isActive ? 'true' : 'false'}
                   style={{ display:'flex', alignItems:'center', gap:8, padding:'6px 8px', borderRadius:8, cursor:'pointer', background:isActive?`rgba(${rgb},0.12)`:'transparent', border:isActive?`1px solid rgba(${rgb},0.2)`:'1px solid transparent', marginBottom:2, ['--nx-row-hover-bg' as any]:'rgba(255,255,255,0.05)' }}>
-                  <span style={{ fontSize:9, fontWeight:800, color:extColor, width:20, flexShrink:0, textTransform:'uppercase' }}>{file.type}</span>
-                  <span style={{ flex:1, fontSize:12, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', opacity:isActive?1:0.7 }}>{file.name}</span>
+                  <button className="nd-file" aria-pressed={isActive} onClick={() => onSelect(file.id)}>
+                    <small style={{color:extColor}}>{file.type}</small><span>{file.name}</span>
+                  </button>
                   {isMobile ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       <button
-                        onClick={e=>{e.stopPropagation();setRenaming(file.id)}}
+                        aria-label={file.name + " umbenennen"} onClick={() => setRenaming(file.id)}
                         className="nx-interactive nx-bounce-target nx-icon-fade"
                         style={{ background:'none', border:'none', ['--nx-idle-opacity' as any]:0.28, padding:'1px 3px', color:'inherit', display:'flex', alignItems:'center', borderRadius:4 }}
                       >
-                        <Edit3 size={11}/>
+                        <Edit3 size={18}/>
                       </button>
                       <button
-                        onClick={e=>{e.stopPropagation();onDelete(file.id)}}
+                        disabled={files.length === 1} aria-label={file.name + " löschen"} onClick={() => onDelete(file.id)}
                         className="nx-interactive nx-bounce-target nx-icon-fade"
                         style={{ background:'none', border:'none', ['--nx-idle-opacity' as any]:0.28, padding:'1px 3px', color:'#ff453a', display:'flex', alignItems:'center', borderRadius:4 }}
                       >
-                        <Trash2 size={11}/>
+                        <Trash2 size={18}/>
                       </button>
                     </div>
                   ) : (
-                    <button onClick={e=>{e.stopPropagation();setMenu(menu===file.id?null:file.id)}}
+                    <button aria-label={"Optionen für " + file.name} onClick={e=>{e.stopPropagation();setMenu(menu===file.id?null:file.id)}}
                       className="nx-interactive nx-bounce-target nx-icon-fade"
                       style={{ background:'none', border:'none', ['--nx-idle-opacity' as any]:0.28, padding:'1px 3px', color:'inherit', display:'flex', alignItems:'center', borderRadius:4 }}>
                       <MoreVertical size={11}/>
@@ -228,7 +188,7 @@ function Ctrl({ label, value, min, max, step=1, unit='', onChange }: any) {
         <span style={{ fontSize:10, opacity:0.6 }}>{label}</span>
         <span style={{ fontSize:10, fontWeight:700, color:t.accent, fontFamily:'monospace' }}>{value%1!==0?value.toFixed(1):value}{unit}</span>
       </div>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={e=>onChange(Number(e.target.value))}
+      <input type="range" aria-label={label} min={min} max={max} step={step} value={value} onChange={e=>onChange(Number(e.target.value))}
         style={{ width:'100%', height:3, borderRadius:2, background:`linear-gradient(to right,${t.accent} ${pct}%,rgba(255,255,255,0.12) ${pct}%)` }}/>
     </div>
   )
@@ -239,9 +199,9 @@ function ColorCtrl({ label, value, onChange }: any) {
     <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:9 }}>
       <span style={{ fontSize:10, opacity:0.6 }}>{label}</span>
       <div style={{ display:'flex', gap:5, alignItems:'center' }}>
-        <input type="color" value={value.startsWith('#')?value:'#007AFF'} onChange={e=>onChange(e.target.value)}
+        <input type="color" aria-label={label} value={/^#[0-9a-f]{6}$/i.test(value)?value:'#007AFF'} onChange={e=>onChange(e.target.value)}
           style={{ width:24, height:22, borderRadius:5, border:'1px solid rgba(255,255,255,0.15)', padding:2, cursor:'pointer' }}/>
-        <input value={value} onChange={e=>onChange(e.target.value)}
+        <input aria-label={label + ' CSS'} value={value} onChange={e=>onChange(e.target.value)}
           style={{ width:78, padding:'2px 6px', borderRadius:5, background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.1)', outline:'none', fontSize:9, color:'inherit', fontFamily:'monospace' }}/>
       </div>
     </div>
@@ -256,7 +216,7 @@ function SelCtrl({ label, value, options, onChange }: any) {
       {label && <div style={{ fontSize:10, opacity:0.55, marginBottom:4 }}>{label}</div>}
       <div style={{ display:'flex', flexWrap:'wrap', gap:3 }}>
         {options.map((o:string)=>(
-          <button key={o} onClick={()=>onChange(o)} style={{ padding:'3px 8px', borderRadius:5, border:`1px solid ${value===o?t.accent:'rgba(255,255,255,0.1)'}`, background:value===o?`rgba(${rgb},0.15)`:'transparent', cursor:'pointer', fontSize:9, fontWeight:700, color:value===o?t.accent:'inherit', textTransform:'capitalize', transition:'all 0.1s' }}>{o}</button>
+          <button key={o} aria-pressed={value === o} onClick={()=>onChange(o)} style={{ padding:'3px 8px', borderRadius:5, border:`1px solid ${value===o?t.accent:'rgba(255,255,255,0.1)'}`, background:value===o?`rgba(${rgb},0.15)`:'transparent', cursor:'pointer', fontSize:9, fontWeight:700, color:value===o?t.accent:'inherit', textTransform:'capitalize', transition:'all 0.1s' }}>{o}</button>
         ))}
       </div>
     </div>
@@ -264,14 +224,14 @@ function SelCtrl({ label, value, options, onChange }: any) {
 }
 
 const ELEM_TABS = [
-  { id:'size',    label:'📐 Size' },
-  { id:'spacing', label:'↔ Spacing' },
-  { id:'border',  label:'⬜ Border' },
-  { id:'bg',      label:'🎨 Background' },
-  { id:'shadow',  label:'🌑 Shadow' },
-  { id:'glow',    label:'✨ Glow' },
-  { id:'blur',    label:'🌫 Blur' },
-  { id:'text',    label:'🔤 Text' },
+  { id: 'size', label: 'Größe' },
+  { id: 'spacing', label: 'Abstände' },
+  { id: 'border', label: 'Rahmen' },
+  { id: 'bg', label: 'Hintergrund' },
+  { id: 'shadow', label: 'Schatten' },
+  { id: 'glow', label: 'Leuchten' },
+  { id: 'blur', label: 'Unschärfe' },
+  { id: 'text', label: 'Text' },
 ]
 
 function ElementDesigner() {
@@ -298,19 +258,12 @@ function ElementDesigner() {
   }, [e])
 
   return (
-    <div style={{ display:'flex', gap:14, height:'100%', overflow:'hidden' }}>
-      {/* Controls */}
-      <div style={{ width:260, flexShrink:0, display:'flex', flexDirection:'column', overflow:'hidden' }}>
-        {/* Tab strip */}
-        <div style={{ display:'flex', flexWrap:'wrap', gap:3, marginBottom:10, flexShrink:0 }}>
-          {ELEM_TABS.map(tb=>(
-            <button key={tb.id} onClick={()=>setTab(tb.id)} style={{ padding:'4px 9px', borderRadius:7, border:`1px solid ${tab===tb.id?t.accent:'rgba(255,255,255,0.1)'}`, background:tab===tb.id?`rgba(${rgb},0.15)`:'rgba(255,255,255,0.04)', cursor:'pointer', fontSize:9, fontWeight:700, color:tab===tb.id?t.accent:'inherit', transition:'all 0.1s' }}>
-              {tb.label}
-            </button>
-          ))}
-        </div>
-
-        <div style={{ flex:1, overflowY:'auto', paddingRight:4 }}>
+    <div className="nd-designer">
+      <div>
+        <select value={tab} onChange={event => setTab(event.target.value)} aria-label="Eigenschaft">
+          {ELEM_TABS.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
+        </select>
+        <div>
           {tab==='size' && <>
             <Ctrl label="Width" value={e.width} min={20} max={800} onChange={(v:number)=>u({width:v})} unit={e.widthUnit}/>
             <SelCtrl label="Width Unit" value={e.widthUnit} options={['px','%','vw','rem']} onChange={(v:string)=>u({widthUnit:v})}/>
@@ -362,7 +315,7 @@ function ElementDesigner() {
             <SelCtrl label="Text Align" value={e.textAlign} options={['left','center','right','justify']} onChange={(v:string)=>u({textAlign:v})}/>
             <div style={{ marginBottom:9 }}>
               <div style={{ fontSize:10, opacity:0.55, marginBottom:4 }}>Preview Text</div>
-              <input value={e.text} onChange={ev=>u({text:ev.target.value})}
+              <input aria-label="Vorschautext" value={e.text} onChange={ev=>u({text:ev.target.value})}
                 style={{ width:'100%', padding:'5px 8px', borderRadius:7, background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.1)', outline:'none', fontSize:11, color:'inherit' }}/>
             </div>
           </>}
@@ -379,11 +332,11 @@ function ElementDesigner() {
               <RefreshCw size={9}/> Reset
             </button>
           </div>
-          <div style={buildElemStyle(e)}>{e.display==='flex'||e.display==='grid'?e.text:e.text}</div>
+          <div style={{...buildElemStyle(e),flexShrink:0}}>{e.text}</div>
         </Glass>
 
         {/* Code output */}
-        <div style={{ flexShrink:0, height:160 }}>
+        <div style={{ flexShrink:0, height:190 }}>
           <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:6 }}>
             <div style={{ display:'flex', background:'rgba(255,255,255,0.06)', borderRadius:8, overflow:'hidden' }}>
               {(['css','tailwind'] as const).map(ct=>(
@@ -414,7 +367,10 @@ function WebBuilder() {
   const { artifacts, saveArtifact, removeArtifact } = useDevToolsArtifactLibrary()
   const iframeRef = useRef<HTMLIFrameElement>(null)
 
-  const [files, setFiles]         = useState<DevToolsFsFile[]>(DEFAULT_DEVTOOLS_WEB_FILES)
+  // The shared preview already inlines the starter script.
+  const [files, setFiles] = useState<DevToolsFsFile[]>(() => DEFAULT_DEVTOOLS_WEB_FILES.map(file =>
+    file.id === 'index' ? { ...file, content: file.content.replace('<script src="app.js"></script>', '') } : file))
+  const [saveError, setSaveError] = useState('')
   const [activeId, setActiveId]   = useState('style')
   const [vp, setVp]               = useState<'desktop'|'tablet'|'mobile'>('desktop')
   const [autoRun, setAutoRun]     = useState(true)
@@ -425,9 +381,6 @@ function WebBuilder() {
   const [saveLabel, setSaveLabel] = useState('')
   const [mobileSheet, setMobileSheet] = useState<'none' | 'explorer' | 'library' | 'preview'>('none')
   const [mobileControlsSheetOpen, setMobileControlsSheetOpen] = useState(false)
-  const [mobileDesignerStep, setMobileDesignerStep] = useState<'controls' | 'preview'>('controls')
-  const [pendingMobileRun, setPendingMobileRun] = useState(false)
-  const runTimer = useRef<any>(null)
 
   const activeFile = files.find(f=>f.id===activeId) || files[0]
   const vpWidth = vp==='desktop'?'100%':vp==='tablet'?'768px':'375px'
@@ -445,7 +398,7 @@ function WebBuilder() {
   }
 
   const deleteFile = (id: string) => {
-    if(files.length===1)return
+    if (files.length === 1 || !window.confirm('Datei „' + files.find(file => file.id === id)?.name + '“ löschen?')) return
     setFiles(fs=>fs.filter(f=>f.id!==id))
     if(activeId===id) setActiveId(files.find(f=>f.id!==id)?.id||'')
   }
@@ -464,31 +417,27 @@ function WebBuilder() {
 
   useEffect(() => {
     const h = (e: MessageEvent) => {
-      if(e.data?.type==='__c__') setCOut(e.data.logs.map((l:any)=>(l.t==='err'?'❌ ':l.t==='warn'?'⚠️ ':'')+l.m))
+      if (!iframeRef.current || e.source !== iframeRef.current.contentWindow || e.data?.type !== '__c__' || !Array.isArray(e.data.logs)) return
+      setCOut(e.data.logs.slice(-100).map((line: { t?: string; m?: string }) =>
+        (line?.t === 'err' ? '❌ ' : line?.t === 'warn' ? '⚠️ ' : '') + (typeof line?.m === 'string' ? line.m : '')))
     }
     window.addEventListener('message',h)
     return ()=>window.removeEventListener('message',h)
   },[])
 
-  const run = useCallback(()=>{
-    if(!iframeRef.current){
-      if (mob.isMobile) {
-        setMobileSheet('preview')
-        setPendingMobileRun(true)
-      }
-      return
+  const run = useCallback(() => {
+    if (mob.isMobile && !iframeRef.current) {
+      setMobileSheet('preview')
+    } else if (iframeRef.current) {
+      setCOut([])
+      iframeRef.current.srcdoc = buildSrc()
     }
-    setCOut([])
-    iframeRef.current.srcdoc = buildSrc()
-  },[buildSrc, mob.isMobile])
+  }, [buildSrc, mob.isMobile])
 
+  // Only an explicit action opens the mobile preview. Typing must never steal focus.
   useEffect(() => {
-    if (!pendingMobileRun) return
-    if (!iframeRef.current) return
-    setPendingMobileRun(false)
-    setCOut([])
-    iframeRef.current.srcdoc = buildSrc()
-  }, [buildSrc, pendingMobileRun])
+    if (mob.isMobile && mobileSheet === 'preview') run()
+  }, [mob.isMobile, mobileSheet, run])
 
   const applyVisualBuilderToCode = useCallback((payload: { html: string; css: string }) => {
     let nextActiveId = ''
@@ -510,8 +459,8 @@ function WebBuilder() {
     })
     if (nextActiveId) setActiveId(nextActiveId)
     setSubTab('code')
-    requestAnimationFrame(() => run())
-  }, [run])
+    if (!mob.isMobile) requestAnimationFrame(() => run())
+  }, [mob.isMobile, run])
 
   const inferFileType = useCallback((language: string): DevToolsFsFile['type'] => {
     const normalized = language.toLowerCase()
@@ -594,7 +543,15 @@ function WebBuilder() {
 
   const saveCurrentArtifact = useCallback(() => {
     const draft = buildArtifactDraft(saveKind, saveLabel)
-    const artifact = saveArtifact(draft)
+    let artifact: DevToolsArtifact
+    try {
+      artifact = saveArtifact(draft)
+    } catch {
+      setSaveError('Speichern fehlgeschlagen. Prüfe den freien Speicherplatz und die Größe des Projekts.')
+      return
+    }
+    setSaveError('')
+    setMobileControlsSheetOpen(false)
     setSaveLabel('')
     setLeftPane('library')
     if (mob.isMobile) setMobileSheet('library')
@@ -609,7 +566,7 @@ function WebBuilder() {
       setVp(payload.viewport)
       setAutoRun(payload.autoRun)
       setSubTab(payload.subTab)
-      requestAnimationFrame(() => run())
+      if (!mob.isMobile) requestAnimationFrame(() => run())
       return
     }
     if (payload.type === 'preset') {
@@ -654,9 +611,9 @@ function WebBuilder() {
       })
       if (nextActiveId) setActiveId(nextActiveId)
       setSubTab('code')
-      requestAnimationFrame(() => run())
+      if (!mob.isMobile) requestAnimationFrame(() => run())
     }
-  }, [inferFileType, run])
+  }, [inferFileType, mob.isMobile, run])
 
   const copyArtifactPayload = useCallback((artifact: DevToolsArtifact) => {
     copy(JSON.stringify(artifact.payload, null, 2), `artifact-${artifact.id}`)
@@ -671,12 +628,11 @@ function WebBuilder() {
     URL.revokeObjectURL(a.href)
   }, [])
 
-  useEffect(()=>{
-    if(!autoRun)return
-    clearTimeout(runTimer.current)
-    runTimer.current = setTimeout(run,700)
-    return ()=>clearTimeout(runTimer.current)
-  },[files,autoRun,run])
+  useEffect(() => {
+    if (mob.isMobile || !autoRun) return
+    const timer = window.setTimeout(run, 700)
+    return () => clearTimeout(timer)
+  }, [autoRun, mob.isMobile, run])
 
   const downloadProject = () => {
     const a=document.createElement('a')
@@ -689,8 +645,8 @@ function WebBuilder() {
     <FileTree
       files={files}
       activeId={activeId}
-      onSelect={setActiveId}
-      onNew={newFile}
+      onSelect={id => { setActiveId(id); setSubTab('code'); setMobileSheet('none') }}
+      onNew={type => { newFile(type); setSubTab('code'); setMobileSheet('none') }}
       onDelete={deleteFile}
       onRename={renameFile}
       isMobile={mob.isMobile}
@@ -698,16 +654,19 @@ function WebBuilder() {
   ) : (
     <DevToolsArtifactLibraryPanel
       artifacts={artifacts}
-      onLoad={loadArtifact}
+      onLoad={artifact => { loadArtifact(artifact); setMobileSheet('none') }}
       onCopy={copyArtifactPayload}
       onDownload={downloadArtifactJson}
-      onDelete={removeArtifact}
+      onDelete={id => {
+        if (!window.confirm('Diesen Bibliothekseintrag löschen?')) return
+        try { removeArtifact(id) } catch { setSaveError('Löschen fehlgeschlagen.') }
+      }}
     />
   )
 
   const previewSurface = (
-    <div style={{ flex:1, overflow:'hidden', display:'flex', alignItems:'center', justifyContent:'center', background:'rgba(0,0,0,0.18)', padding:vp!=='desktop'?10:0 }}>
-      <div style={{ width:vpWidth, height:'100%', maxHeight:'100%', transition:'width 0.3s ease', boxShadow:vp!=='desktop'?'0 8px 40px rgba(0,0,0,0.6)':undefined, borderRadius:vp!=='desktop'?12:0, overflow:'hidden', border:'1px solid rgba(255,255,255,0.08)', background:'radial-gradient(circle at 18% 0%, rgba(56, 87, 140, 0.28), rgba(3, 6, 18, 0.95) 60%)' }}>
+    <div style={{ flex:1, overflow:'auto', display:'flex', alignItems:'center', background:'rgba(0,0,0,0.18)', padding:vp!=='desktop'?10:0 }}>
+      <div style={{ width:vpWidth, marginInline:'auto', flexShrink:0, height:'100%', maxHeight:'100%', transition:'width 0.3s ease', boxShadow:vp!=='desktop'?'0 8px 40px rgba(0,0,0,0.6)':undefined, borderRadius:vp!=='desktop'?12:0, overflow:'hidden', border:'1px solid rgba(255,255,255,0.08)', background:'radial-gradient(circle at 18% 0%, rgba(56, 87, 140, 0.28), rgba(3, 6, 18, 0.95) 60%)' }}>
         <iframe ref={iframeRef} style={{ width:'100%', height:'100%', border:'none', background:'transparent', display:'block', colorScheme:'dark' }} sandbox="allow-scripts" title="Preview"/>
       </div>
     </div>
@@ -715,6 +674,18 @@ function WebBuilder() {
 
   return (
     <div style={{ display:'flex', flexDirection:'column', height:'100%', overflow:'hidden' }}>
+      {mob.isMobile ? (
+        <div className="nd-tools">
+          <select value={subTab} aria-label="Werkzeug" onChange={event => setSubTab(event.target.value as DevToolsBuilderSubTab)}>
+            <option value="code">Code</option>
+            <option value="designer">Designer</option>
+            <option value="visual">Visual</option>
+          </select>
+          <button aria-label="Dateien und Bibliothek" onClick={() => { setLeftPane('files'); setMobileSheet('explorer') }}><FolderOpen size={20}/></button>
+          <button aria-label="Projektoptionen" onClick={() => { setSaveError(''); setMobileControlsSheetOpen(true) }}><Sliders size={19}/></button>
+          <button aria-label="Code ausführen" onClick={run}><Play size={18} fill="currentColor"/></button>
+        </div>
+      ) : (
       <div style={{ display:'flex', alignItems:'center', gap:8, padding:'7px 10px', borderBottom:'1px solid rgba(255,255,255,0.07)', flexShrink:0, background:'rgba(0,0,0,0.1)', flexWrap: 'wrap' }}>
         <div style={{ display:'flex', background:'rgba(255,255,255,0.06)', borderRadius:9, overflow:'hidden' }}>
           <button onClick={()=>setSubTab('code')} style={{ padding:'5px 12px', background:subTab==='code'?t.accent:'transparent', border:'none', cursor:'pointer', fontSize:11, fontWeight:700, color:subTab==='code'?'#fff':'inherit', opacity:subTab==='code'?1:0.55, display:'flex', alignItems:'center', gap:5 }}>
@@ -728,42 +699,9 @@ function WebBuilder() {
           </button>
         </div>
 
-        {subTab === 'code' && mob.isMobile ? (
-          <div style={{ display:'flex', gap:6 }}>
-            <button onClick={() => { setLeftPane('files'); setMobileSheet('explorer') }} style={{ padding:'5px 9px', borderRadius:8, border:'1px solid rgba(255,255,255,0.12)', background: mobileSheet === 'explorer' ? `rgba(${rgb},0.16)` : 'rgba(255,255,255,0.04)', color: mobileSheet === 'explorer' ? t.accent : 'inherit', cursor:'pointer', fontSize:10, fontWeight:700 }}>Explorer</button>
-            <button onClick={() => { setLeftPane('library'); setMobileSheet('library') }} style={{ padding:'5px 9px', borderRadius:8, border:'1px solid rgba(255,255,255,0.12)', background: mobileSheet === 'library' ? `rgba(${rgb},0.16)` : 'rgba(255,255,255,0.04)', color: mobileSheet === 'library' ? t.accent : 'inherit', cursor:'pointer', fontSize:10, fontWeight:700 }}>Library</button>
-            <button onClick={() => setMobileSheet((current) => current === 'preview' ? 'none' : 'preview')} style={{ padding:'5px 9px', borderRadius:8, border:'1px solid rgba(255,255,255,0.12)', background: mobileSheet === 'preview' ? `rgba(${rgb},0.16)` : 'rgba(255,255,255,0.04)', color: mobileSheet === 'preview' ? t.accent : 'inherit', cursor:'pointer', fontSize:10, fontWeight:700 }}>Preview</button>
-          </div>
-        ) : null}
-
-        {subTab === 'designer' && mob.isMobile ? (
-          <div style={{ display:'flex', background:'rgba(255,255,255,0.06)', borderRadius:8, overflow:'hidden' }}>
-            <button onClick={() => setMobileDesignerStep('controls')} style={{ padding:'5px 10px', background:mobileDesignerStep==='controls'?`rgba(${rgb},0.2)`:'transparent', border:'none', cursor:'pointer', color:mobileDesignerStep==='controls'?t.accent:'inherit', fontSize:10, fontWeight:700 }}>
-              Controls
-            </button>
-            <button onClick={() => setMobileDesignerStep('preview')} style={{ padding:'5px 10px', background:mobileDesignerStep==='preview'?`rgba(${rgb},0.2)`:'transparent', border:'none', cursor:'pointer', color:mobileDesignerStep==='preview'?t.accent:'inherit', fontSize:10, fontWeight:700 }}>
-              Preview
-            </button>
-          </div>
-        ) : null}
-
-        {mob.isMobile ? (
-          <div className="nx-mobile-row-scroll" style={{ marginLeft: 'auto', gap: 6 }}>
-            <button
-              onClick={() => setMobileControlsSheetOpen(true)}
-              style={{ display:'flex', alignItems:'center', gap:5, padding:'5px 9px', borderRadius:8, background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.12)', cursor:'pointer', fontSize:10, fontWeight:700, color:'inherit' }}
-            >
-              <Sliders size={12}/> Options
-            </button>
-            <button onClick={run} style={{ display:'flex', alignItems:'center', gap:5, padding:'5px 11px', borderRadius:8, background:t.accent, border:'none', cursor:'pointer', fontSize:10.5, fontWeight:700, color:'#fff', boxShadow:`0 2px 12px rgba(${rgb},0.4)` }}>
-              <Play size={11} fill="currentColor"/> Run
-            </button>
-          </div>
-        ) : (
-          <>
             <div style={{ display:'flex', background:'rgba(255,255,255,0.06)', borderRadius:8, overflow:'hidden' }}>
               {([['desktop',Monitor],['tablet',Tablet],['mobile',Smartphone]] as const).map(([v,Icon])=>(
-                <button key={v} onClick={()=>setVp(v as any)} style={{ padding:'5px 8px', background:vp===v?`rgba(${rgb},0.2)`:'transparent', border:'none', cursor:'pointer', color:vp===v?t.accent:'inherit', opacity:vp===v?1:0.45, display:'flex', alignItems:'center' }}>
+                <button key={v} aria-pressed={vp === v} aria-label={v} onClick={()=>setVp(v)} style={{ padding:'5px 8px', background:vp===v?`rgba(${rgb},0.2)`:'transparent', border:'none', cursor:'pointer', color:vp===v?t.accent:'inherit', opacity:vp===v?1:0.45, display:'flex', alignItems:'center' }}>
                   <Icon size={13}/>
                 </button>
               ))}
@@ -806,17 +744,13 @@ function WebBuilder() {
             <button onClick={run} style={{ display:'flex', alignItems:'center', gap:5, padding:'5px 13px', borderRadius:8, background:t.accent, border:'none', cursor:'pointer', fontSize:11, fontWeight:700, color:'#fff', boxShadow:`0 2px 12px rgba(${rgb},0.4)` }}>
               <Play size={11} fill="currentColor"/> Run
             </button>
-          </>
-        )}
-      </div>
+      </div>)}
 
       <div style={{ flex:1, display:'flex', flexDirection: mob.isMobile ? 'column' : 'row', overflow:'hidden', minHeight:0 }}>
         {subTab === 'code' ? (
           mob.isMobile ? (
             <div style={{ flex:1, display:'flex', flexDirection:'column', minHeight:0 }}>
-              <div style={{ flex:1, minHeight:0 }}>
-                {activeFile && <CodePane value={activeFile.content} onChange={v=>updateFile(activeFile.id,v)} lang={activeFile.type}/>}
-              </div>
+              {activeFile && <CodePane file={activeFile} onChange={v=>updateFile(activeFile.id,v)} />}
               {consoleOut.length > 0 ? (
                 <div style={{ flexShrink:0, maxHeight:90, overflowY:'auto', borderTop:'1px solid rgba(255,255,255,0.07)', background:'rgba(0,0,0,0.28)', padding:'5px 10px' }}>
                   {consoleOut.slice(0, 4).map((line,i)=><div key={i} style={{ fontSize:11, fontFamily:'monospace', lineHeight:1.6, color:line.startsWith('❌')?'#ff453a':line.startsWith('⚠️')?'#ffd60a':'inherit', opacity:0.85 }}>{line}</div>)}
@@ -840,7 +774,7 @@ function WebBuilder() {
               </div>
 
               <div style={{ flex:'0 0 45%', minHeight:0, display:'flex', flexDirection:'column', overflow:'hidden', borderRight:'1px solid rgba(255,255,255,0.07)' }}>
-                {activeFile && <CodePane value={activeFile.content} onChange={v=>updateFile(activeFile.id,v)} lang={activeFile.type}/>}
+                {activeFile && <CodePane file={activeFile} onChange={v=>updateFile(activeFile.id,v)} />}
               </div>
 
               <div style={{ flex:1, display:'flex', flexDirection:'column', overflow:'hidden', minHeight:0 }}>
@@ -853,30 +787,14 @@ function WebBuilder() {
               </div>
             </>
           )
-        ) : subTab === 'designer' ? (
-          mob.isMobile ? (
-            <div style={{ flex:1, minHeight:0, overflow:'hidden', display:'flex', flexDirection:'column' }}>
-              {mobileDesignerStep === 'controls' ? (
-                <div style={{ flex:1, minHeight:0, overflow:'auto', padding:'12px 10px' }}>
-                  <ElementDesigner/>
-                </div>
-              ) : (
-                previewSurface
-              )}
-            </div>
-          ) : (
-            <>
-              <div style={{ width:'55%', flexShrink:0, padding:'12px 14px', overflow:'auto', borderRight:'1px solid rgba(255,255,255,0.07)' }}>
-                <ElementDesigner/>
-              </div>
-              {previewSurface}
-            </>
-          )
-        ) : (
-          <div style={{ flex:1, minHeight:0, overflow:'hidden', padding:12 }}>
-            <VisualBuilder onApplyToCode={applyVisualBuilderToCode} />
-          </div>
-        )}
+        ) : null}
+        <div hidden={subTab !== 'designer'} style={{ width:mob.isMobile ? '100%' : '55%', minHeight:0, overflow:'auto', padding:'12px 10px' }}>
+          <ElementDesigner/>
+        </div>
+        {subTab === 'designer' && !mob.isMobile && previewSurface}
+        <div hidden={subTab !== 'visual'} style={{ flex:1, minHeight:0, overflow:'hidden', padding:mob.isMobile ? 0 : 12 }}>
+          <VisualBuilder onApplyToCode={applyVisualBuilderToCode} />
+        </div>
       </div>
 
       <MobileSheet
@@ -884,31 +802,32 @@ function WebBuilder() {
         onClose={() => setMobileSheet('none')}
         title={
           mobileSheet === 'preview'
-            ? 'Preview & Console'
+            ? 'Vorschau und Konsole'
             : leftPane === 'files'
-              ? 'Explorer'
-              : `Library (${artifacts.length})`
+              ? 'Dateien'
+              : `Bibliothek (${artifacts.length})`
         }
-        mode="bottom"
+        mode={mobileSheet === 'preview' ? 'fullscreen' : 'bottom'}
       >
         {mobileSheet === 'preview' ? (
-          <div style={{ height: '70vh', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
             {previewSurface}
             <div style={{ flexShrink:0, maxHeight:120, overflowY:'auto', borderTop:'1px solid rgba(255,255,255,0.07)', background:'rgba(0,0,0,0.28)', padding:'6px 10px' }}>
-              {consoleOut.length ? consoleOut.map((line,i)=><div key={i} style={{ fontSize:11, fontFamily:'monospace', lineHeight:1.6, color:line.startsWith('❌')?'#ff453a':line.startsWith('⚠️')?'#ffd60a':'inherit', opacity:0.85 }}>{line}</div>) : <div style={{ fontSize:11, opacity:0.55 }}>Run project to see logs.</div>}
+              {consoleOut.length ? consoleOut.map((line,i)=><div key={i} style={{ fontSize:11, fontFamily:'monospace', lineHeight:1.6, color:line.startsWith('❌')?'#ff453a':line.startsWith('⚠️')?'#ffd60a':'inherit', opacity:0.85 }}>{line}</div>) : <div style={{ fontSize:11, opacity:0.55 }}>Keine Konsolenausgabe.</div>}
             </div>
           </div>
         ) : (
-          <div style={{ height: '70vh', display:'flex', flexDirection:'column' }}>
+          <div style={{ height: '65dvh', display:'flex', flexDirection:'column' }}>
             <div style={{ display:'flex', padding:'8px 8px 0', gap:4 }}>
               <button onClick={() => setLeftPane('files')} style={{ flex:1, padding:'6px 8px', borderRadius:8, border:`1px solid ${leftPane==='files'?`rgba(${rgb},0.24)`:'rgba(255,255,255,0.1)'}`, background:leftPane==='files'?`rgba(${rgb},0.12)`:'rgba(255,255,255,0.03)', color:leftPane==='files'?t.accent:'inherit', fontSize:11, fontWeight:700, cursor:'pointer' }}>
-                Files
+                Dateien
               </button>
               <button onClick={() => setLeftPane('library')} style={{ flex:1, padding:'6px 8px', borderRadius:8, border:`1px solid ${leftPane==='library'?`rgba(${rgb},0.24)`:'rgba(255,255,255,0.1)'}`, background:leftPane==='library'?`rgba(${rgb},0.12)`:'rgba(255,255,255,0.03)', color:leftPane==='library'?t.accent:'inherit', fontSize:11, fontWeight:700, cursor:'pointer' }}>
-                Library ({artifacts.length})
+                Bibliothek ({artifacts.length})
               </button>
             </div>
             <div style={{ flex:1, minHeight:0 }}>
+              {saveError && <p role="alert">{saveError}</p>}
               {paneContent}
             </div>
           </div>
@@ -918,21 +837,18 @@ function WebBuilder() {
       <MobileSheet
         open={mob.isMobile && mobileControlsSheetOpen}
         onClose={() => setMobileControlsSheetOpen(false)}
-        title="Builder Options"
+        title="Projektoptionen"
         mode="bottom"
       >
         <div style={{ padding: '10px 10px 14px', display: 'grid', gap: 10 }}>
           <div style={{ display:'flex', background:'rgba(255,255,255,0.06)', borderRadius:8, overflow:'hidden' }}>
             {([['desktop',Monitor],['tablet',Tablet],['mobile',Smartphone]] as const).map(([v,Icon])=>(
-              <button key={v} onClick={()=>setVp(v as any)} style={{ flex:1, padding:'8px 8px', background:vp===v?`rgba(${rgb},0.2)`:'transparent', border:'none', cursor:'pointer', color:vp===v?t.accent:'inherit', opacity:vp===v?1:0.6, display:'flex', alignItems:'center', justifyContent:'center', gap:6, fontSize:11, fontWeight:700 }}>
+              <button key={v} aria-pressed={vp === v} aria-label={v} onClick={()=>setVp(v)} style={{ flex:1, padding:'8px 8px', background:vp===v?`rgba(${rgb},0.2)`:'transparent', border:'none', cursor:'pointer', color:vp===v?t.accent:'inherit', opacity:vp===v?1:0.6, display:'flex', alignItems:'center', justifyContent:'center', gap:6, fontSize:11, fontWeight:700 }}>
                 <Icon size={13}/> {String(v)}
               </button>
             ))}
           </div>
-          <label style={{ display:'flex', alignItems:'center', gap:8, fontSize:12, opacity:0.85, cursor:'pointer' }}>
-            <input type="checkbox" checked={autoRun} onChange={e=>setAutoRun(e.target.checked)} style={{ cursor:'pointer' }}/> Auto-run preview
-          </label>
-          <select
+          <select aria-label="In der Bibliothek speichern als"
             value={saveKind}
             onChange={(event) => setSaveKind(event.target.value as DevToolsArtifactKind)}
             style={{ width: '100%', padding:'8px 10px', borderRadius:9, background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.1)', color:'inherit', fontSize:12, fontWeight:700 }}
@@ -946,21 +862,22 @@ function WebBuilder() {
           <input
             value={saveLabel}
             onChange={(event) => setSaveLabel(event.target.value)}
-            placeholder="Optional artifact name"
+            aria-label="Name" placeholder="Optionaler Name"
             style={{ width:'100%', padding:'8px 10px', borderRadius:9, background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.1)', color:'inherit', fontSize:12 }}
           />
+          {saveError && <p role="alert">{saveError}</p>}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <button
-              onClick={() => { saveCurrentArtifact(); setMobileControlsSheetOpen(false) }}
+              onClick={saveCurrentArtifact}
               style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:6, padding:'9px 10px', borderRadius:9, background:`rgba(${rgb},0.18)`, border:`1px solid rgba(${rgb},0.28)`, cursor:'pointer', fontSize:12, fontWeight:700, color:t.accent }}
             >
-              <Save size={12}/> Save
+              <Save size={15}/> Speichern
             </button>
             <button
               onClick={() => { downloadProject(); setMobileControlsSheetOpen(false) }}
               style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:6, padding:'9px 10px', borderRadius:9, background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.1)', cursor:'pointer', fontSize:12, fontWeight:700, color:'inherit' }}
             >
-              <Download size={12}/> Export
+              <Download size={15}/> Export
             </button>
           </div>
         </div>
@@ -971,38 +888,15 @@ function WebBuilder() {
 
 // ── Main ───────────────────────────────────────────────────────────────────
 export function DevToolsView() {
-  const t = useTheme()
-  const mob = useMobile()
-  const compactEdge = Math.min(mob.screenW, mob.screenH)
-  const isTinyMobile = mob.isMobile && compactEdge <= 430
-  const isTightMobile = mob.isMobile && mob.screenH <= 900
-  const isLandscapeMobile = mob.isMobile && mob.isLandscape
-  const isCompactMobile = mob.isMobile && (isTinyMobile || isTightMobile || isLandscapeMobile)
-  const [tab, setTab]     = useState<'builder'|'calc'>('builder')
+  const { isMobile } = useMobile()
+  const [tab, setTab] = useState<'builder'|'calc'>('builder')
 
-  return (
-    <div className="nx-mobile-view-screen" style={{ display:'flex',flexDirection:'column',height:'100%',overflow:'hidden' }}>
-      {/* Header */}
-      <div className="nx-mobile-row-scroll" style={{ gap:8,padding:isCompactMobile ? '4px 8px' : '6px 10px',borderBottom:'1px solid rgba(255,255,255,0.07)',flexShrink:0,background:'rgba(0,0,0,0.1)' }}>
-        <div>
-          <div style={{ fontSize:isCompactMobile ? 12 : 13,fontWeight:900,background:`linear-gradient(135deg,${t.accent},${t.accent2})`,WebkitBackgroundClip:'text',WebkitTextFillColor:'transparent' }}>🛠️ DevTools</div>
-          {!isCompactMobile ? (
-            <div style={{ fontSize:9,opacity:0.35,marginTop:1,textTransform:'uppercase',letterSpacing:1 }}>Builder · Calculator</div>
-          ) : null}
-        </div>
-        <div className="nx-mobile-row-scroll" style={{ background:'rgba(255,255,255,0.06)',borderRadius:9,overflow:'hidden',marginLeft:'auto', gap: 0 }}>
-          <button onClick={()=>setTab('builder')} style={{ padding:isCompactMobile ? '4px 8px' : '5px 10px',background:tab==='builder'?t.accent:'transparent',border:'none',cursor:'pointer',fontSize:isCompactMobile ? 10 : 11,fontWeight:700,color:tab==='builder'?'#fff':'inherit',opacity:tab==='builder'?1:0.55,display:'flex',alignItems:'center',gap:5 }}>
-            <Code2 size={12}/> Builder
-          </button>
-          <button onClick={()=>setTab('calc')} style={{ padding:isCompactMobile ? '4px 8px' : '5px 10px',background:tab==='calc'?t.accent:'transparent',border:'none',cursor:'pointer',fontSize:isCompactMobile ? 10 : 11,fontWeight:700,color:tab==='calc'?'#fff':'inherit',opacity:tab==='calc'?1:0.55,display:'flex',alignItems:'center',gap:5 }}>
-            <Calculator size={12}/> Calculator
-          </button>
-        </div>
-      </div>
-
-      <div style={{ flex:1,overflow:'hidden',display:'flex',flexDirection:'column',minHeight:0 }}>
-        {tab==='builder' ? <WebBuilder /> : <DevToolsCalculatorSection compact={mob.isMobile} />}
-      </div>
-    </div>
-  )
+  return <section className="nd-view" data-mobile={isMobile}>
+    <MobileViewHeader title="DevTools" right={<div className="nd-tabs" role="group" aria-label="Modus">
+      <button aria-pressed={tab === 'builder'} onClick={() => setTab('builder')}><Code2 size={18}/>Builder</button>
+      <button aria-pressed={tab === 'calc'} onClick={() => setTab('calc')}><Calculator size={18}/>Rechner</button>
+    </div>} />
+    <div className="nd-panel" hidden={tab !== 'builder'}><WebBuilder /></div>
+    <div className="nd-panel" hidden={tab !== 'calc'}><DevToolsCalculatorSection /></div>
+  </section>
 }

@@ -73,7 +73,7 @@ const MOBILE_PRELOAD_PRIORITY: View[] = [
   'devtools',
   'diagnostics',
 ]
-const MOBILE_HEAVY_PRELOAD_VIEWS = new Set<View>(['code', 'canvas', 'devtools'])
+export const MOBILE_HEAVY_PRELOAD_VIEWS = new Set<View>(['code', 'canvas', 'devtools'])
 const MOBILE_PRELOAD_PROMISES = new WeakMap<
   () => Promise<unknown>,
   Promise<unknown>

@@ -29,17 +29,6 @@ export function taskFilter(tasks: Task[], facts: Map<string,AttentionReason[]>, 
   })
   return mode === 'focus' ? result.sort((a,b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity)) : result
 }
-export function localDeadline(instant?: string) {
-  if (!instant) return ''
-  if (instant.length === 10) return instant
-  const date = new Date(instant)
-  if (Number.isNaN(+date)) return ''
-  return new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0,10)
-}
-export function deadlineChange(original: ScheduledTask | undefined, day: string, zone: string) {
-  if (day === localDeadline(original?.deadline) && (original?.deadline?.length !== 10 || original.deadlineTimeZone)) return {}
-  return { deadline:day || undefined, deadlineTimeZone:day ? zone : undefined }
-}
 export function normalizeTags(value: string) {
   return Array.from(new Set(value.split(',').map(tag => tag.trim().replace(/^#/, '')).filter(Boolean)))
 }

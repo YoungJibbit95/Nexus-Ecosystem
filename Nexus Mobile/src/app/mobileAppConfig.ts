@@ -26,29 +26,6 @@ export const MOBILE_LAST_KNOWN_VIEWS_STORAGE_KEY =
   "nx-mobile-last-known-startup-views-v1";
 export const MOBILE_BOOT_BLOCK_BUDGET_MS = 6_500;
 export const MOBILE_BOOT_BLOCK_BUDGET_LOW_POWER_MS = 8_500;
-export const MOBILE_BOOT_PRIORITY_VIEWS: View[] = [
-  "dashboard",
-  "notes",
-  "tasks",
-  "settings",
-  "reminders",
-  "files",
-];
-export const MOBILE_HEAVY_PRELOAD_VIEWS = new Set<View>([
-  "code",
-  "canvas",
-  "devtools",
-]);
-export const MOBILE_PERSISTENT_VIEW_CACHE: View[] = [
-  "dashboard",
-  "notes",
-  "tasks",
-  "settings",
-  "files",
-  "canvas",
-  "code",
-];
-
 export const isOfflineBootstrapResourceError = (errorCodeRaw: unknown) =>
   isOfflineControlErrorCode(String(errorCodeRaw || "INVALID_PAYLOAD"));
 
@@ -121,25 +98,6 @@ export const isLowPowerDevice = () => {
   const cores = Number(navigator.hardwareConcurrency || 8);
   const memory = Number((navigator as any).deviceMemory || 8);
   return Boolean(reducedMotion) || cores <= 4 || memory <= 4;
-};
-
-export const isLikelyIOSRuntime = () => {
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent || "";
-  const isiOSDevice = /iPad|iPhone|iPod/.test(ua);
-  const iPadDesktopMode =
-    navigator.platform === "MacIntel" && Number(navigator.maxTouchPoints || 0) > 1;
-  return isiOSDevice || iPadDesktopMode;
-};
-
-export const shouldPrewarmHeavyMobileViews = (opts: {
-  lowPowerMode: boolean;
-}) => {
-  // iOS WebKit is prone to early pressure when multiple heavy chunks/surfaces
-  // are prewarmed before first interactive paint.
-  if (opts.lowPowerMode) return false;
-  if (isLikelyIOSRuntime()) return false;
-  return true;
 };
 
 export const withTimeoutResult = async <T,>(

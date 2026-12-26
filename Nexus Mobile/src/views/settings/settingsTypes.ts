@@ -1,19 +1,22 @@
-import type { Theme } from "../../store/themeStore";
+import type { Theme } from '../../store/themeStore'
 
-export type ModuleId =
-  | "appearance"
-  | "panel"
-  | "layout"
-  | "motion"
-  | "editor"
-  | "workspace";
-
-export type RendererMode = Theme["glassmorphism"]["panelRenderer"];
-export type GlowRendererMode = Theme["glassmorphism"]["glowRenderer"];
+export type ModuleId = 'apple' | 'appearance' | 'layout' | 'motion' | 'editor' | 'presets' | 'transfer' | 'workspace'
 
 export type ExperiencePreset = {
-  id: "focus" | "balanced" | "cinematic";
-  title: string;
-  desc: string;
-  apply: (theme: Theme) => void;
-};
+  id: 'focus' | 'balanced' | 'cinematic'
+  title: string
+  desc: string
+  apply: (theme: Theme) => void
+}
+
+export type Confirmation = {
+  title: string
+  message: string
+  action: string
+  run: () => void
+}
+
+export type PanelActions = {
+  notify: (message: string) => void
+  confirm: (request: Confirmation) => void
+}

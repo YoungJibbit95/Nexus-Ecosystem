@@ -10,6 +10,8 @@ import { NavigationNotice, planTask, ProductStatus, type Navigate } from './prod
 import { useOrganizer, useSavedChoice, useShortcuts } from './planning/organizer'
 import { modeLabels, modes, priorities, statuses, taskFilter, templates, type Mode } from './tasks/taskModel'
 import { TaskEditor } from './tasks/TaskEditor'
+import { formatDeadline } from './tasks/taskDeadline'
+import { useTaskEditorRequest } from './tasks/taskNavigation'
 
 type Tool = 'options' | 'batch' | 'filters' | null
 type Editing = { id?: string; template?: keyof typeof templates }
@@ -90,6 +92,10 @@ function Tasks({navigate}: {navigate?: Navigate}) {
     setTool(null)
     setEditing({template})
   }
+  useTaskEditorRequest(active && !locked, () => {
+    // Keep an existing draft if it was left open during cross-view navigation.
+    if (!editing) create()
+  })
   useShortcuts(active && !locked && !editing && !tool, key => {
     const shortcut = modes[Number(key) - 1]
     if (shortcut) chooseMode(shortcut)
@@ -166,7 +172,7 @@ function Tasks({navigate}: {navigate?: Navigate}) {
           const finished = task.status === 'done'
           const facts = reasons.get(task.id)
           const Icon = selecting ? picked.has(task.id) ? CheckSquare : Square : finished ? CheckCircle2 : task.status === 'doing' ? CircleDashed : Circle
-          const deadline = task.deadline && (task.deadline.length === 10 ? task.deadline.split('-').reverse().join('.') : new Date(task.deadline).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}))
+          const deadline = formatDeadline(task)
           return <article key={task.id}>
             <div className="row">
               <button className={'icon bare ' + (finished || picked.has(task.id) || task.status === 'doing' ? 'accent' : 'check')} disabled={locked}
