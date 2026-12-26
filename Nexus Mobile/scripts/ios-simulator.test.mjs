@@ -84,6 +84,8 @@ test('headless run still syncs, installs and launches with fresh dependencies', 
   assert.ok(!calls.some(call => call.program === 'open' || call.args.includes('ci')))
   assert.ok(calls.some(call => call.args.includes('cap:build:ios')))
   assert.equal(calls.at(-1).args[1], 'launch')
+  assert.deepEqual(calls.filter(call => call.args[0] === 'simctl' && call.args[1] !== 'list')
+    .map(call => call.timeout), [600_000, 600_000, 600_000])
 })
 
 test('preflight failures never start npm or boot, download or change devices', () => {
