@@ -7,6 +7,7 @@ import { useApp } from '../../store/appStore'
 import { NexusCodeBlock, NexusInlineCode } from './NotesMagicKit'
 import { asRange, documentBlocks, toggleMarkdownTask, type NoteBlock } from './documentBlocks'
 import { changeColumn, reminderInstant } from './noteEditing'
+import { magicLabel } from './magicCatalog'
 import {
   moveDocumentBlock, readMagicFence, replaceSource, sourceRange,
 } from '../../../../Nexus Main/src/views/notes/notesDocumentSource'
@@ -147,7 +148,7 @@ export const choices: Record<string, string[]> = {
   'Wiederholung': ['none', 'daily', 'weekly', 'monthly'], 'Typ': ['info', 'success', 'warning', 'error', 'tip'],
 }
 
-function BlockFields({ language, value, onChange }: { language: string; value: string; onChange: (next: string) => void }) {
+export function BlockFields({ language, value, onChange }: { language: string; value: string; onChange: (next: string) => void }) {
   const lines = value.split('\n')
   const columns = rows[language] || headers[language]
   if (!columns) return <label>Inhalt<textarea aria-label="Abschnitt bearbeiten" value={value}
@@ -160,7 +161,7 @@ function BlockFields({ language, value, onChange }: { language: string; value: s
         const set = (next: string) => onChange(lines.map((current, index) => index === i ? changeColumn(row, j, next) : current).join('\n'))
         return <label key={label}>{label}
           {choices[label] ? <select value={part.trim()} onChange={event => set(event.target.value)}>
-            {Array.from(new Set([part.trim(), ...choices[label]])).map(choice => <option key={choice} value={choice}>{choice || '–'}</option>)}
+            {Array.from(new Set([part.trim(), ...choices[label]])).map(choice => <option key={choice} value={choice}>{magicLabel(choice) || '–'}</option>)}
           </select> : <input value={part} inputMode={['Prozent', 'Spalten'].includes(label) ? 'numeric' : undefined}
             onChange={event => set(event.target.value)} />}
         </label>

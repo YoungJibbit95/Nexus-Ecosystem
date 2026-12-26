@@ -34,6 +34,7 @@ test('a tour can skip chapters, resume and mark exercises without workspace data
 
 test('help finds the new mobile entry points by their action and destination', () => {
   for (const [id, text] of [['start', 'Spotlight Lupe'], ['dots', 'Dotmail Auftrag'], ['apple', 'Kalender Apple'],
+    ['calendar', 'Woche Stunde'], ['notes', 'Magic Kanban'], ['files', 'Ordner Sammlungen'],
     ['files', 'runtime.json exportieren'], ['notes', 'Rückverweise'], ['settings', 'Design Einstellungen']]) {
     const item = topics.find(topic => topic.id === id)
     assert.ok(matchesHelp(text, [item.title, item.hint, ...item.steps]), id)

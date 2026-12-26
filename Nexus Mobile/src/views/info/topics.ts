@@ -59,7 +59,8 @@ export const topics: Topic[] = [
   {
     id: 'calendar', title: 'Zeit einplanen', hint: 'Agenda, Termine, Zeitzone und ICS', view: 'calendar', terms: 'Kalender Tag Woche Monat Fristen iCal Import',
     steps: [
-      'Wähle in der Agenda den Tag, die Woche oder den Monat. Tippe auf das Plus im Kalender, um einen Termin oder einen Arbeitsblock zu planen.',
+      'Im Monat siehst du an den Punkten, welche Tage belegt sind. Tippe auf ein Datum, um die Einträge darunter zu sehen. Die Woche zeigt dir die belegten Zeiten im Vergleich.',
+      'Wechsle zu „Tag“ und tippe auf eine freie Stunde, um einen Termin vorzubereiten. Mit dem Plus kannst du auch einen Arbeitsblock planen.',
       'Eine Fälligkeit gibt das Ziel für den Abschluss an. Ein Arbeitsblock reserviert Zeit für die Aufgabe. Trage die Dauer ein, wenn sie noch offen ist.',
       'Öffne über die drei Punkte die Kalenderoptionen. Unter „ICS importieren & Archiv“ kannst du eine Kalenderdatei prüfen. Beachte die Warnungen zu Serien und Zeitzonen. Bei unvollständiger Abdeckung kann eine Lücke trotzdem belegt sein.',
     ],
@@ -84,9 +85,10 @@ export const topics: Topic[] = [
   {
     id: 'notes', title: 'Notizen schreiben', hint: 'Absätze, Markdown und Verweise', view: 'notes', terms: 'Notes Tags Dokument Backlinks Wikilinks Emoji Magic',
     steps: [
-      'Öffne eine Notiz und tippe auf einen Absatz zum Bearbeiten. Über „Formatieren“ wählst du Textauszeichnungen. „Magic“ fügt strukturierte Elemente wie Listen oder Zeitleisten ein.',
+      'Öffne die Seitenleiste über das Notizbuch. Hefte häufig genutzte Notizen mit der Stecknadel oben an. Über die Regler kannst du nach Tags filtern und die Liste sortieren.',
+      'Mit „Aa“ formatierst du Text. Tippe auf „Magic“ und suche etwa nach „Kanban“. Passe die Felder an und prüfe die Vorschau vor dem Einfügen.',
       'Mit [[Titel]] verweist du auf eine andere Notiz. Verwende eindeutige Titel, damit das Ziel klar bleibt.',
-      '„Inhalt und Verknüpfungen“ zeigt Gliederung, Notizlinks und Rückverweise. Tippe auf eine verbundene Aufgabe, Erinnerung oder Canvas-Karte, um sie zu öffnen.',
+      'Tippe unten auf „Inhalt“. Die Gliederung führt zu den Überschriften, „Notizlinks“ zeigt Links und Rückverweise. Unter „Kontext“ findest du verbundene Aufgaben, Erinnerungen und Canvas-Karten.',
     ],
   },
   {
@@ -107,7 +109,8 @@ export const topics: Topic[] = [
   {
     id: 'files', title: 'Dateien und Datenaustausch', hint: 'Sammlungen, Import und Export', view: 'files', terms: 'Handoff Runtime JSON Sicherung Backup Wiederherstellen',
     steps: [
-      '„Dateien“ bündelt Notizen, Aufgaben, Erinnerungen, Code und Canvases. Mit Sammlungen ordnest du zusammengehörige Inhalte im aktiven Workspace.',
+      'Wähle unter „Alle“ einen Typ wie Notizen oder Aufgaben. Über „Ordner“ und „Sammlungen“ erreichst du deine Ablagen.',
+      'Tippe neben dem Eintrag auf die drei Punkte. Du kannst ihn in einen Ordner verschieben oder mehreren Sammlungen zuordnen.',
       'Exportiere vor einem Wechsel oder Import eine aktuelle Sicherung des Workspace. Bewahre die Datei an einem geschützten Ort auf.',
       'Tippe auf die beiden Pfeile und wähle „runtime.json exportieren“ oder „runtime.json teilen“. Beim Import kannst du vor der Bestätigung einzelne Bereiche zum Zusammenführen wählen. „Alles ersetzen“ überschreibt die vorhandenen Inhalte.',
       'Runtime V2 enthält auch die Planung. Prüfe bei älteren Formaten besonders, welche Planungsdaten fehlen.',

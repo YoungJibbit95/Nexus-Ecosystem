@@ -1,38 +1,300 @@
-.nx-organizer .date-strip {display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); margin-block: 5px 7px; text-align: center}
-.nx-organizer .date-strip button small {font-weight: 500; line-height: 1.2}
-.nx-organizer .date-strip [aria-pressed=true] small {color: inherit}
-.nx-organizer .date-strip > button {min-width: 0; min-height: 44px; flex-direction: column; padding: 3px 0; gap: 2px; background: transparent; text-align: center; font-variant-numeric: tabular-nums; font-size: max(1rem,15px)}
-.nx-organizer .date-strip [aria-current=date] {border-color: var(--nx-accent)}
-.nx-organizer .date-strip [aria-pressed=true] {background: color-mix(in srgb,var(--nx-accent) 25%,var(--nx-surface))}
-.nx-organizer .date-strip [data-outside=true] {color: var(--nx-muted)}
-.nx-organizer .date-strip span {display: flex; gap: 3px; height: 5px}
-.nx-organizer .date-strip i {width: 5px; height: 5px; border-radius: 50%; background: var(--nx-accent)}
-.nx-organizer .date-strip i[data-kind=reminder] {background: #eb9f40}
-.nx-organizer .date-strip i[data-kind=task] {background: #aa85ef}
-.nx-organizer .date-strip i[data-kind=block] {background: #38bc90}
-.nx-organizer .period {display:grid; grid-template-columns: 44px minmax(0,1fr) 44px; align-items:center; gap: 3px}
-.nx-organizer .organizer-bar button.date-picker {font: inherit; letter-spacing: inherit; padding-left: 4px}
-.nx-organizer .date-picker small {display: block; font-weight: 450; letter-spacing: 0}
-.nx-organizer .timeline time {flex: 0 0 3.9rem; font-size:max(.89rem,13px); font-variant-numeric: tabular-nums; text-align: center; color: var(--nx-muted)}
-.nx-organizer .timeline time b {display:block; color: var(--nx-ink); font-size:max(1rem,15px); font-weight:650}
-.nx-organizer .timeline .marker {align-self: stretch; width: 3px; border-radius: 4px; background:var(--nx-accent); margin-block: 6px}
-.nx-organizer .timeline [data-kind=reminder] .marker {background:#eb9f40}
-.nx-organizer .timeline [data-kind=task] .marker {background:#aa85ef}
-.nx-organizer .timeline [data-kind=block] .marker {background:#38bc90}
-.nx-organizer .timeline strong {font-size: max(1rem,16px); font-weight: 620}
-.nx-organizer .clock {display: flex; flex-wrap: wrap; align-items:center; gap: 5px; margin: 6px 4px; font-size:max(.86rem,13px); color:var(--nx-muted)}
-.nx-organizer .planner-note {border-left: 3px solid var(--nx-accent); padding: 8px 12px; font-size:.88rem; margin-block: 8px}
-.nx-organizer .date-strip + .group {margin-top: 6px}
-.nx-organizer .group > .organizer-bar {margin-inline: 0}
-.nx-organizer .paper.list > .row:not(article) {padding: 8px}
-@media (min-width: 780px) {
-  .nx-organizer .calendar-tools {display: grid; grid-template-columns: minmax(0,1fr) minmax(320px,1fr); align-items: center; gap: 12px}
-  .nx-organizer .calendar-tools .organizer-bar {margin-bottom: 0}
+/* Keep the small calendar chrome fixed; only the content below it scrolls. */
+.nx-organizer.screen.nx-mobile-agenda-view {
+  --cal-muted: var(--nx-muted);
+  --cal-divider: color-mix(in srgb, var(--nx-line) 82%, transparent);
+  --cal-now: color-mix(in srgb, #f4454e 75%, var(--nx-ink));
+  display: flex;
+  flex-direction: column;
+  max-width: 70rem;
+  padding: 0 clamp(6px, 2.8vw, 22px);
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
 }
-@media (min-width: 320px) and (max-width: 355px) {
-  .nx-organizer .period {gap: 0}
-  .nx-organizer .period .segment button {padding-inline: 0}
+.nx-mobile-agenda-view [data-kind=event] { --cal-color: var(--nx-accent); }
+.nx-mobile-agenda-view [data-kind=task] { --cal-color: #ad83ef; }
+.nx-mobile-agenda-view [data-kind=reminder] { --cal-color: #ef9e3a; }
+.nx-mobile-agenda-view [data-kind=block] { --cal-color: #2abb91; }
+.nx-mobile-agenda-view .calendar-tools { flex: none; padding-block: 0 4px; }
+.nx-mobile-agenda-view .calendar-tools .organizer-bar { margin: 0; gap: 1px; }
+.nx-mobile-agenda-view .organizer-bar button.date-picker {
+  padding-left: 4px;
+  max-width: 100%;
+  gap: 3px;
+  font: inherit;
+  font-size: clamp(18px, 1.41rem, 24px);
+  letter-spacing: -.035em;
 }
-@media (min-width: 356px) and (max-width: 375px) {
-  .nx-organizer .date-strip {margin-inline: -2px}
+.nx-mobile-agenda-view .date-picker small { display: block; font-size: max(.8rem, 12px); letter-spacing: normal; font-weight: 500; }
+.nx-mobile-agenda-view .cal-short { display: none; }
+.nx-mobile-agenda-view .calendar-tools .cal-today { padding-inline: 5px; font-size: max(.94rem, 15px); color: var(--nx-accent); }
+.nx-mobile-agenda-view .period { display: grid; align-items: center; grid-template-columns: 44px minmax(0,1fr) 44px; }
+.nx-mobile-agenda-view .period > button { color: var(--nx-accent); }
+.nx-mobile-agenda-view .period .segment {
+  position: relative; isolation: isolate;
+  padding: 0 3px;
+  background: transparent;
+}
+.nx-mobile-agenda-view .period .segment::before {
+  content: "";
+  position: absolute;
+  inset: 4px 0;
+  background: var(--nx-soft);
+  border-radius: 12px;
+  pointer-events: none;
+}
+.nx-mobile-agenda-view .period .segment > button {
+  position: relative;
+  isolation: isolate;
+  padding: 4px 0;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
+  box-shadow: none;
+  font-size: max(.9rem, 14px);
+  color: var(--nx-muted);
+}
+.nx-mobile-agenda-view .period .segment > button[aria-pressed=true] { color: var(--nx-ink); }
+.nx-mobile-agenda-view .period .segment > button[aria-pressed=true]::before {
+  content: "";
+  position: absolute;
+  inset: 7px 0;
+  z-index: -1;
+  background: var(--nx-surface);
+  border-radius: 9px;
+  box-shadow: 0 1px 5px #0002, inset 0 0 0 1px var(--cal-divider);
+}
+.nx-mobile-agenda-view .cal-body,
+.nx-mobile-agenda-view .cal-time-scroll,
+.nx-mobile-agenda-view .cal-preview {
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.nx-mobile-agenda-view .cal-body { flex: 1; }
+.nx-mobile-agenda-view .cal-reset { margin-block: 3px; width: 100%; color: var(--nx-accent); }
+.nx-mobile-agenda-view .cal-preview { padding-bottom: 20px; }
+.nx-mobile-agenda-view .cal-grid {
+  display: flex;
+  --track-height: clamp(120px, 18dvh, 194px);
+  touch-action: pan-y pinch-zoom;
+  border-bottom: 1px solid var(--nx-line);
+  padding-block: 0 5px;
+}
+.nx-mobile-agenda-view .cal-days {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0,1fr));
+  text-align: center;
+}
+.nx-mobile-agenda-view .cal-days > span {
+  color: var(--cal-muted);
+  font-size: max(.81rem, 12px);
+  font-weight: 580;
+  line-height: 20px;
+}
+.nx-mobile-agenda-view .cal-days > button {
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 2px 0;
+  border: 0;
+  color: var(--nx-ink);
+  background: transparent;
+}
+.nx-mobile-agenda-view .cal-grid[data-period=month] .cal-days > button {
+  min-height: clamp(45px, 8dvh, 88px);
+  border-radius: 0;
+  border-top: 1px solid var(--cal-divider);
+}
+.nx-mobile-agenda-view .cal-number {
+  display: grid;
+  place-items: center;
+  font-weight: 490;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: max(1.05rem, 16px);
+}
+.nx-mobile-agenda-view [data-period=month] .cal-number {
+  width: clamp(34px, 4.7dvh, 42px);
+  height: clamp(34px, 4.7dvh, 42px);
+  font-size: max(1.16rem, 18px);
+}
+.nx-mobile-agenda-view .cal-days > :is(:nth-child(7n), :nth-child(7n + 6)) { color: var(--cal-muted); }
+.nx-mobile-agenda-view .cal-days > button[data-outside=true] .cal-number { color: var(--cal-muted); opacity: .7; }
+.nx-mobile-agenda-view .cal-days > button[aria-current=date] .cal-number { color: var(--cal-now); font-weight: 680; box-shadow: inset 0 0 0 1.5px currentColor; }
+.nx-mobile-agenda-view .cal-days > button[aria-pressed=true] .cal-number {
+  color: var(--nx-page);
+  background: var(--nx-ink);
+  font-weight: 680;
+  box-shadow: none;
+}
+.nx-mobile-agenda-view .cal-days > button[aria-pressed=true][aria-current=date] .cal-number { background: var(--cal-now); color: var(--nx-page); }
+.nx-mobile-agenda-view .cal-dots { height: 5px; display: flex; gap: 3px; }
+.nx-mobile-agenda-view .cal-dots i { background: var(--cal-color); border-radius: 50%; width: 5px; height: 5px; }
+.nx-mobile-agenda-view .cal-track {
+  position: relative;
+  width: 100%;
+  height: var(--track-height);
+  margin: 8px 0 4px;
+  background: repeating-linear-gradient(to bottom, var(--nx-line) 0 1px, transparent 1px 25%);
+  border-block-end: 1px solid var(--nx-line);
+  border-inline-start: 1px solid var(--cal-divider);
+}
+.nx-mobile-agenda-view .cal-days > button:last-child .cal-track { border-inline-end: 1px solid var(--cal-divider); }
+.nx-mobile-agenda-view .cal-days [aria-pressed=true] .cal-track { background-color: var(--nx-soft); }
+.nx-mobile-agenda-view .cal-track i { position: absolute; min-height: 4px; width: 35%; left: 7%; border-radius: 3px; background: var(--cal-color); }
+.nx-mobile-agenda-view .cal-track [data-kind=block] { left: 45%; width: 29%; }
+.nx-mobile-agenda-view .cal-track [data-kind=task] { left: 61%; width: 21%; }
+.nx-mobile-agenda-view .cal-track [data-kind=reminder] { left: 77%; width: 20%; }
+.nx-mobile-agenda-view .cal-track .cal-allday-line { width: 2px; left: 2px; inset-block: 0; background: var(--nx-muted); }
+.nx-mobile-agenda-view .cal-scale {
+  width: 26px; flex: none; align-self: flex-end; position: relative;
+  height: var(--track-height); margin-bottom: 6px; color: var(--cal-muted);
+  font-size: max(.8rem, 12px);
+}
+.nx-mobile-agenda-view .cal-scale > span { position: absolute; white-space: nowrap; transform: translateY(-50%); left: 2px; }
+.nx-mobile-agenda-view :is(.cal-selection, .cal-day) > header,
+.nx-mobile-agenda-view .cal-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-inline: 4px;
+  min-height: 44px;
+}
+.nx-mobile-agenda-view :is(.cal-day, .cal-selection) > header h3 { font-size: max(1.06rem, 16px); letter-spacing: -.02em; }
+.nx-mobile-agenda-view :is(.cal-selection, .cal-day) > header button,
+.nx-mobile-agenda-view .cal-empty button { color: var(--nx-accent); gap: 1px; flex: none; }
+.nx-mobile-agenda-view .cal-empty { color: var(--nx-muted); }
+.nx-mobile-agenda-view .cal-list > article { display: flex; position: relative; align-items: center; }
+.nx-mobile-agenda-view .cal-list > article + article { border-top: 1px solid var(--cal-divider); }
+.nx-mobile-agenda-view .cal-list .cal-item {
+  display: flex; flex: 1; min-width: 0; width: 100%;
+  padding: 9px 0; border: 0; gap: 10px;
+  text-align: left; justify-content: flex-start; background: transparent;
+}
+.nx-mobile-agenda-view .cal-list .cal-item:not(:has(+ button)) { padding-right: 20px; }
+.nx-mobile-agenda-view .cal-disclosure { position: absolute; right: 3px; pointer-events: none; color: var(--nx-muted); }
+.nx-mobile-agenda-view .cal-item time {
+  text-align: right; flex: 0 0 max(4.7rem, 61px); padding-right: 3px; white-space: nowrap;
+  color: var(--cal-muted); font-weight: 430; font-size: max(.9rem, 13px);
+}
+.nx-mobile-agenda-view .cal-item time b { font-weight: 590; display: block; color: var(--nx-ink); font-size: max(.96rem, 14px); }
+.nx-mobile-agenda-view .cal-item time.cal-whole b { font-size: max(.82rem, 12px); }
+.nx-mobile-agenda-view .cal-item span { min-width: 0; border-left: 3px solid var(--cal-color); padding-inline: 10px 0; }
+.nx-mobile-agenda-view .cal-item strong { font-weight: 610; font-size: max(1rem, 16px); letter-spacing: -.015em; }
+.nx-mobile-agenda-view .cal-item small { font-weight: 440; display: block; margin-top: 1px; }
+.nx-mobile-agenda-view .cal-list .icon { color: var(--nx-accent); }
+.nx-mobile-agenda-view .clock { color: var(--cal-muted); margin: 8px 4px; font-size: max(.84rem, 13px); }
+.nx-mobile-agenda-view .planner-note { border-left: 3px solid var(--nx-accent); padding: 8px 12px; font-size: .88rem; margin-block: 8px; }
+.nx-mobile-agenda-view .group > .organizer-bar { margin-inline: 0; }
+.nx-mobile-agenda-view .paper.list > .row:not(article) { padding: 8px; }
+.nx-mobile-agenda-view .cal-week-list > button {
+  display: flex; align-items: center; width: 100%; border: 0; border-radius: 0;
+  padding: 9px 4px; border-top: 1px solid var(--nx-line); background: transparent;
+  text-align: left; color: var(--cal-muted); gap: 5px;
+}
+.nx-mobile-agenda-view .cal-week-list button span:first-child { flex: 1; min-width: 0; }
+.nx-mobile-agenda-view .cal-week-list strong { font-weight: 580; color: var(--nx-ink); }
+.nx-mobile-agenda-view .cal-week-list small {
+  display: block; padding-left: 7px; border-left: 3px solid var(--cal-color); font-weight: 450; margin-top: 5px;
+}
+.nx-mobile-agenda-view .cal-detail h3 { border-inline-start: 4px solid var(--cal-color); padding-left: 10px; font-size: max(1.2rem, 18px); }
+
+/* Actual elapsed hours; the scroll view remains under the day header. */
+.nx-mobile-agenda-view[data-period=day] .cal-body,
+.nx-mobile-agenda-view .cal-day { display: flex; flex-direction: column; }
+.nx-mobile-agenda-view .cal-day { flex: 1; min-height: 150px; }
+.nx-mobile-agenda-view .cal-day header { border-top: 1px solid var(--nx-line); }
+.nx-mobile-agenda-view .cal-all-day {
+  flex: none; gap: 7px; padding: 2px 3px; background: transparent; font-size: max(.92rem, 14px);
+}
+.nx-mobile-agenda-view .cal-all-day span {
+  flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  border-left: 3px solid var(--cal-color); padding-left: 8px; text-align: left;
+}
+.nx-mobile-agenda-view .cal-all-day small { font-size: max(.79rem, 12px); }
+.nx-mobile-agenda-view .cal-time-scroll { flex: 1; padding: 20px 2px 60px; touch-action: pan-y pinch-zoom; border-top: 1px solid var(--nx-line); }
+.nx-mobile-agenda-view .cal-time-board { --gutter: 3.95rem; position: relative; margin-bottom: 48px; }
+.nx-mobile-agenda-view .cal-time-board .cal-hour {
+  position: absolute; width: 100%; inset-inline: 0; display: block; min-height: 44px;
+  padding: 0; background: transparent; border-radius: 0; border: 0;
+  color: var(--cal-muted); font-weight: 450; font-size: max(.86rem, 13px);
+}
+.nx-mobile-agenda-view .cal-hour:active { background: var(--nx-soft); }
+.nx-mobile-agenda-view .cal-hour::before {
+  content: ""; position: absolute; inset: 0 0 0 var(--gutter);
+  background: linear-gradient(var(--nx-line) 0 1px, transparent 1px 50%, var(--cal-divider) 50% calc(50% + .5px), transparent calc(50% + .5px));
+}
+.nx-mobile-agenda-view .cal-hour > span {
+  position: absolute; left: 0; width: calc(var(--gutter) - 9px); top: 0; transform: translateY(-50%); text-align: right;
+}
+.nx-mobile-agenda-view .cal-lanes { position: absolute; top: 0; left: var(--gutter); right: 0; z-index: 1; }
+.nx-mobile-agenda-view .cal-lanes .cal-slot {
+  position: absolute; flex-direction: column; justify-content: flex-start; align-items: flex-start; gap: 2px;
+  overflow: hidden; border: 0; border-left: 3px solid var(--cal-color); border-radius: 7px;
+  padding: 4px 7px; text-align: left; line-height: 1.18;
+  background: color-mix(in srgb, var(--cal-color) 20%, var(--nx-surface));
+}
+.nx-mobile-agenda-view .cal-slot strong,
+.nx-mobile-agenda-view .cal-slot span {
+  display:block; flex: none; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.nx-mobile-agenda-view .cal-slot strong { font-size: max(.95rem, 14px); font-weight: 640; }
+.nx-mobile-agenda-view .cal-slot span { font-size: max(.84rem, 13px); font-weight: 480; }
+.nx-mobile-agenda-view .cal-lanes .cal-overlap { width: 100%; --cal-color: var(--nx-accent); }
+.nx-mobile-agenda-view .cal-now {
+  position: absolute; display: flex; align-items: center; inset-inline: 0;
+  pointer-events: none; color: var(--cal-now); transform: translateY(-50%);
+}
+.nx-mobile-agenda-view .cal-now::after { content: ""; height: 1px; background: currentColor; flex: 1; }
+.nx-mobile-agenda-view .cal-now time {
+  padding: 2px 4px; background: var(--cal-now); color: var(--nx-page);
+  font-size: max(.84rem, 12px); border-radius: 10px; font-weight: 680;
+}
+.nx-mobile-agenda-view .cal-now time::after {
+  content: ""; position: absolute; left: calc(var(--gutter) - 3px); top: calc(50% - 3px);
+  width: 6px; height: 6px; border-radius: 50%; background: var(--cal-now);
+}
+@media (max-width: 375px) {
+  .nx-mobile-agenda-view .cal-short { display: inline; }
+  .nx-mobile-agenda-view .cal-long { display: none; }
+  .nx-mobile-agenda-view .period .segment > button { font-size: max(.85rem, 13px); }
+}
+@media (max-width: 355px) {
+  .nx-organizer.screen.nx-mobile-agenda-view { padding-inline: 5px; }
+  .nx-mobile-agenda-view .calendar-tools .cal-today { padding-inline: 0; }
+  .nx-mobile-agenda-view .cal-scale { width: 0; }
+  .nx-mobile-agenda-view .cal-scale span { left: 0; padding-right: 1px; background: var(--nx-page); z-index: 1; pointer-events: none; }
+  .nx-mobile-agenda-view .cal-track { border-inline-start: 0; }
+  .nx-mobile-agenda-view .cal-days > button:first-of-type .cal-track { width: calc(100% - 16px); margin-left: 16px; }
+}
+@media (min-width: 760px) {
+  .nx-mobile-agenda-view .calendar-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(305px, .94fr); align-items: center; gap: 10px; }
+  .nx-mobile-agenda-view:is([data-period=week],[data-period=month]) .cal-layout {
+    display: grid; grid-template-columns: 1.06fr minmax(0, 1fr); height: 100%; gap: 18px;
+  }
+  .nx-mobile-agenda-view:is([data-period=week],[data-period=month]) .cal-grid {
+    overflow-y: auto; overscroll-behavior: contain; min-height: 0; border: none; align-items: flex-start;
+  }
+  .nx-mobile-agenda-view .cal-grid[data-period=week] .cal-scale { align-self: flex-start; margin-top: 75px; }
+  .nx-mobile-agenda-view .cal-grid[data-period=week] { --track-height: clamp(120px, 42dvh, 480px); }
+  .nx-mobile-agenda-view .cal-grid[data-period=month] .cal-days > button { min-height: clamp(46px, 10dvh, 96px); }
+}
+@media (min-width: 760px) and (max-width: 820px) {
+  .nx-mobile-agenda-view .cal-short { display: inline; }
+  .nx-mobile-agenda-view .cal-long { display: none; }
+}
+@media (min-width: 540px) and (max-height: 470px) {
+  .nx-mobile-agenda-view .cal-day { min-height: 125px; }
+  .nx-mobile-agenda-view .calendar-tools { padding-block: 0; }
+  .nx-mobile-agenda-view .cal-grid[data-period=month] .cal-days > button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nx-app-shell:not([data-nx-motion-reduced="1"]) .nx-mobile-agenda-view .cal-number {
+    transition: color 130ms ease-out, background-color 140ms ease-out;
+  }
 }
