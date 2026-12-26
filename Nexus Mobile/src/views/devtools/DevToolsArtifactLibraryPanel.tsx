@@ -136,6 +136,8 @@ function ArtifactRow({
             </div>
           </div>
           <button
+            aria-expanded={menuOpen}
+            aria-label={"Optionen für " + artifact.title}
             onClick={() => setMenuOpen((prev) => !prev)}
             className="nx-interactive nx-bounce-target"
             style={{
@@ -149,7 +151,7 @@ function ArtifactRow({
               borderRadius: 5,
             }}
           >
-            More
+            Mehr
           </button>
         </div>
         {menuOpen ? (
@@ -174,7 +176,7 @@ function ArtifactRow({
                 color: "inherit",
               }}
             >
-              <FolderOpen size={11} /> Load
+              <FolderOpen size={11} /> Laden
             </button>
             <div style={{ display: "flex", gap: 4 }}>
               <button
@@ -199,7 +201,7 @@ function ArtifactRow({
                   color: "inherit",
                 }}
               >
-                <Copy size={11} /> Copy
+                <Copy size={11} /> Kopieren
               </button>
               <button
                 onClick={() => {
@@ -247,7 +249,7 @@ function ArtifactRow({
                 color: "#ff7b72",
               }}
             >
-              <Trash2 size={11} /> Delete
+              <Trash2 size={11} /> Löschen
             </button>
           </div>
         ) : (
@@ -270,7 +272,7 @@ function ArtifactRow({
               color: "inherit",
             }}
           >
-            <FolderOpen size={11} /> Open Artifact
+            <FolderOpen size={11} /> Öffnen
           </button>
         )}
       </div>
@@ -293,56 +295,12 @@ export function DevToolsArtifactLibraryPanel({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <div
-        style={{
-          padding: "10px 10px 6px",
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-          borderBottom: "1px solid rgba(255,255,255,0.07)",
-        }}
-      >
-        <span
-          style={{
-            fontSize: 10,
-            fontWeight: 800,
-            opacity: 0.4,
-            textTransform: "uppercase",
-            letterSpacing: 1,
-          }}
-        >
-          Saved Artifacts
-        </span>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-          {(["all", "recipe", "snippet", "component", "preset", "prototype"] as const).map(
-            (option) => (
-              <button
-                key={option}
-                onClick={() => setFilter(option)}
-                style={{
-                  padding: "3px 7px",
-                  borderRadius: 6,
-                  border:
-                    filter === option
-                      ? "1px solid rgba(255,255,255,0.25)"
-                      : "1px solid rgba(255,255,255,0.1)",
-                  background:
-                    filter === option
-                      ? "rgba(255,255,255,0.12)"
-                      : "rgba(255,255,255,0.04)",
-                  cursor: "pointer",
-                  fontSize: 9,
-                  fontWeight: 700,
-                  color: "inherit",
-                  textTransform: "capitalize",
-                }}
-              >
-                {option}
-              </button>
-            ),
-          )}
-        </div>
-      </div>
+      <select style={{ margin: "8px 8px 0" }} value={filter} aria-label="Bibliothek filtern"
+        onChange={event => setFilter(event.target.value as typeof filter)}>
+        {(["all", "recipe", "snippet", "component", "preset", "prototype"] as const).map(option =>
+          <option key={option} value={option}>{option === "all" ? "Alle Typen" : option}</option>
+        )}
+      </select>
       <div style={{ flex: 1, overflowY: "auto", padding: "7px 6px" }}>
         {filtered.length === 0 ? (
           <div

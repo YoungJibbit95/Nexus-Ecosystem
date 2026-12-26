@@ -1,6 +1,8 @@
+import { loadMobileFont } from './app/mobileFonts'
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { useTheme, GLOBAL_FONTS } from './store/themeStore'
+import { startAppleExport } from './lib/appleExport'
 import { useReminderApplication } from './lib/mobileReminderService'
 import { Sidebar, View } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
@@ -20,7 +22,6 @@ import { configureRenderRuntime } from './render/renderRuntime'
 import {
   applyAccessibilityFlags,
   buildAdaptiveViewWarmupPlan,
-  applyGlobalFont,
   applyPanelDensity,
   applySafeAreaInsets,
   applyTypographyScale,
@@ -44,6 +45,7 @@ import {
 } from '@nexus/api'
 import {
   VIEW_IDS,
+  MOBILE_HEAVY_PRELOAD_VIEWS,
   orderMobilePreloadViews,
   preloadMobileViewChunk,
   preloadMobileViews,
@@ -55,9 +57,6 @@ import {
   CONTROL_API_BASE_URL,
   MOBILE_BOOT_BLOCK_BUDGET_LOW_POWER_MS,
   MOBILE_BOOT_BLOCK_BUDGET_MS,
-  MOBILE_BOOT_PRIORITY_VIEWS,
-  MOBILE_HEAVY_PRELOAD_VIEWS,
-  MOBILE_PERSISTENT_VIEW_CACHE,
   MOBILE_SAFE_STARTUP_VIEWS,
   describeBootstrapFailureKind,
   isRecoverableBootstrapResourceError,
@@ -66,7 +65,6 @@ import {
   mergeUniqueViews,
   readLastKnownMobileStartupViews,
   resolveControlApiBaseUrl,
-  shouldPrewarmHeavyMobileViews,
   withTimeoutResult,
   writeLastKnownMobileStartupViews,
 } from './app/mobileAppConfig'
@@ -110,6 +108,7 @@ const describePublicBootstrapResource = (resource: string) => {
 
 export default function App() {
   const reminderOverlay = useReminderApplication()
+  useEffect(startAppleExport, [])
   const [view, setView] = useState<View>('dashboard')
   const [availableViews, setAvailableViews] = useState<View[]>(
     withDevDiagnosticsView(MOBILE_SAFE_STARTUP_VIEWS),
@@ -139,6 +138,11 @@ export default function App() {
   })
   const [sidebarAutoPeek, setSidebarAutoPeek] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  useEffect(() => {
+    const open = () => setPaletteOpen(true)
+    window.addEventListener('nx-open-spotlight', open)
+    return () => window.removeEventListener('nx-open-spotlight', open)
+  }, [])
   const t = useTheme()
   const mob = useMobile()
   const isTinyMobile = mob.isMobile && Math.min(mob.screenW, mob.screenH) <= 430
@@ -386,7 +390,7 @@ export default function App() {
     Object.entries(resultByView || {}).forEach(([viewId, access]) => {
       const key = String(viewId || '') as View
       if (!VIEW_IDS.includes(key)) return
-      next[key] = access
+      next[key] ??= access
     })
     validatedAccessRef.current = next
   }, [])
@@ -641,81 +645,24 @@ export default function App() {
         writeLastKnownMobileStartupViews(startupViews)
 
         const prioritizedStartupViews = orderMobilePreloadViews(startupViews)
-        const priorityPrewarmViews = MOBILE_BOOT_PRIORITY_VIEWS.filter((candidate) =>
-          startupViews.includes(candidate),
-        )
-        const allowHeavyBootWarmup = shouldPrewarmHeavyMobileViews({ lowPowerMode })
-        const heavyPrewarmViews =
-          allowHeavyBootWarmup
-            ? Array.from(MOBILE_HEAVY_PRELOAD_VIEWS).filter((candidate) =>
-                startupViews.includes(candidate),
-              )
-            : []
-        const persistentCacheViews = MOBILE_PERSISTENT_VIEW_CACHE.filter((candidate) =>
-          startupViews.includes(candidate),
-        ).filter((candidate) => (
-          allowHeavyBootWarmup ? true : !MOBILE_HEAVY_PRELOAD_VIEWS.has(candidate)
-        ))
         setAvailableViews(startupViews)
         setView((prev) => (startupViews.includes(prev) ? prev : startupViews[0]))
-        setMountedViews(
-          mergeUniqueViews(
-            [startupViews[0]],
-            persistentCacheViews,
-          ),
-        )
+        // Keep visited drafts when the catalog refreshes. Opening every hidden
+        // editor at startup also starts their subscriptions, timers and parsing.
+        setMountedViews(previous => previous.filter(id => startupViews.includes(id)))
         setViewGuardState({
           checking: false,
           blockedView: null,
           requiredTier: null,
           reason: null,
         })
-        setBootStep(80, 'Views werden vorgewarmt...')
-        const startupPreloadPromise = preloadMobileViews(startupViews, {
-          eagerLimit: lowPowerMode ? 2 : 3,
-          includeDeferred: false,
-        })
-        const heavyPreloadPromise = heavyPrewarmViews.length > 0
-          ? preloadMobileViews(heavyPrewarmViews, {
-              eagerLimit: Math.max(1, heavyPrewarmViews.length),
-              includeDeferred: false,
-              allowHeavy: true,
-            })
-          : Promise.resolve()
-        const priorityWarmupPromise = Promise.allSettled(
-          priorityPrewarmViews.map((candidate) =>
-            preloadViewChunk(candidate, lowPowerMode ? 260 : 150),
-          ),
-        )
-        const accessWarmupPromise = runtime.control
-          .warmupViewAccess(prioritizedStartupViews, {
-            ...viewAccessContext,
-            forceRefresh: false,
-            concurrency: lowPowerMode ? 4 : 8,
-          })
-        const warmupBudgetMs = Math.max(1_000, bootBudgetMs - 700)
-        const warmupResult = await withTimeoutResult(
-          Promise.allSettled([
-            startupPreloadPromise,
-            priorityWarmupPromise,
-            accessWarmupPromise,
-            heavyPreloadPromise,
-          ]),
-          warmupBudgetMs,
-        )
-        if ('value' in warmupResult) {
-          const settledAccess = warmupResult.value[2]
-          if (settledAccess?.status === 'fulfilled') {
-            storeWarmupAccess(settledAccess.value.resultByView)
-          }
-        } else {
-          void accessWarmupPromise
-            .then((warmup) => {
-              if (!active) return
-              storeWarmupAccess(warmup.resultByView)
-            })
-            .catch(() => {})
-        }
+        // Each navigation validates access independently. A slow prefetch must
+        // neither delay the first paint nor replace a newer access decision.
+        void runtime.control.warmupViewAccess(prioritizedStartupViews, {
+          ...viewAccessContext, forceRefresh: false, concurrency: lowPowerMode ? 2 : 4,
+        }).then(warmup => {
+          if (active) storeWarmupAccess(warmup.resultByView)
+        }).catch(() => {})
         setBootStep(100, 'Startsequenz abgeschlossen')
       } catch (error) {
         const reason = error instanceof Error && error.message
@@ -753,7 +700,12 @@ export default function App() {
       t.setGlobalFont(safeFont)
     }
 
-    applyGlobalFont(safeFont || 'system-ui, sans-serif')
+    loadMobileFont(safeFont)
+    // Keep monospace editors and document font preferences independent.
+    const family = !safeFont || safeFont === 'system-ui'
+      ? '-apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif'
+      : safeFont
+    document.documentElement.style.setProperty('--nx-font', family)
   }, [t.globalFont, t.setGlobalFont])
 
   useEffect(() => {
@@ -986,18 +938,10 @@ export default function App() {
   }, [availableViews, preloadViewChunk, view, viewAccessContext])
 
   useEffect(() => {
-    if (!bootReady) return
-    const warmupMaxItems =
-      lagPressure === 'critical'
-        ? 1
-        : lagPressure === 'elevated'
-          ? lowPowerMode
-            ? 1
-            : 2
-          : lowPowerMode
-            ? 2
-            : 4
-    const coreAvailableViews = availableViews.filter((candidate) => isCoreView(candidate))
+    if (!bootReady || lowPowerMode || lagPressure !== 'low' || document.hidden) return
+    const warmupMaxItems = 1
+    const coreAvailableViews = availableViews.filter(candidate =>
+      isCoreView(candidate) && !MOBILE_HEAVY_PRELOAD_VIEWS.has(candidate))
     const coreMountedViews = mountedViews.filter((candidate) => isCoreView(candidate))
     const coreRecentViews = recentViewsRef.current.filter((candidate) => isCoreView(candidate))
     const currentCoreView = isCoreView(view) ? view : 'dashboard'
@@ -1011,21 +955,13 @@ export default function App() {
     }) as View[]
     if (queue.length === 0) return
 
-    const warmupPerViewBudgetMs =
-      lagPressure === 'critical'
-        ? 90
-        : lagPressure === 'elevated'
-          ? 130
-          : lowPowerMode
-            ? 240
-            : 140
-
+    const warmupPerViewBudgetMs = 140
     let cancelled = false
     const warmup = () => {
       if (cancelled) return
       void (async () => {
         for (const candidate of queue) {
-          if (cancelled || candidate === view) break
+          if (cancelled || document.hidden || candidate === view || MOBILE_HEAVY_PRELOAD_VIEWS.has(candidate)) break
           await preloadViewChunk(candidate, warmupPerViewBudgetMs)
         }
       })()

@@ -1,75 +1,47 @@
-import React from "react";
 import {
-  Wand2,
-  LayoutGrid,
-  SlidersHorizontal,
-  Sparkles,
-  Type,
-  TerminalSquare,
-} from "lucide-react";
-import { applyMotionProfile, type MotionProfile } from "../../lib/motionEngine";
-import { ExperiencePreset, ModuleId } from "./settingsTypes";
+  ArrowLeftRight, CalendarDays, LayoutGrid, Palette, PenLine, Sparkles, SwatchBook, Wrench,
+  type LucideIcon,
+} from 'lucide-react'
+import { applyMotionProfile, type MotionProfile } from '../../lib/motionEngine'
+import type { ExperiencePreset, ModuleId } from './settingsTypes'
 
 export const MODULES: {
-  id: ModuleId;
-  icon: React.ReactNode;
-  title: string;
-  desc: string;
+  id: ModuleId
+  group: string
+  icon: LucideIcon
+  title: string
+  terms: string
 }[] = [
-  {
-    id: "appearance",
-    icon: <Wand2 size={14} />,
-    title: "Appearance",
-    desc: "Presets, Themes, Lesbarkeit",
-  },
-  {
-    id: "panel",
-    icon: <Sparkles size={14} />,
-    title: "Panel Background",
-    desc: "Stabiler Panel-Look + Engine-Tuning",
-  },
-  {
-    id: "layout",
-    icon: <LayoutGrid size={14} />,
-    title: "Layout",
-    desc: "Sidebar, Dichte, Workflow-Zonen",
-  },
-  {
-    id: "motion",
-    icon: <SlidersHorizontal size={14} />,
-    title: "Motion Engine",
-    desc: "Apple-like Motion Profiles",
-  },
-  {
-    id: "editor",
-    icon: <Type size={14} />,
-    title: "Editor",
-    desc: "Code & Notes Live-Verhalten",
-  },
-  {
-    id: "workspace",
-    icon: <TerminalSquare size={14} />,
-    title: "Workspace",
-    desc: "Spotlight, Terminal, Reset",
-  },
-];
+  { id: 'apple', group: 'Verbindungen', icon: CalendarDays, title: 'Apple Kalender & Erinnerungen',
+    terms: 'icloud ios sync synchronisieren zugriff berechtigung eventkit termine aufgaben reminders' },
+  { id: 'appearance', group: 'Personalisieren', icon: Palette, title: 'Farben & Schrift',
+    terms: 'design erscheinungsbild anzeigen darstellung akzentfarbe hell dunkel kontrast schriftart schriftgröße barrierefreiheit' },
+  { id: 'layout', group: 'Personalisieren', icon: LayoutGrid, title: 'Layout & Hintergrund',
+    terms: 'navigation leiste favoriten toolbar dichte abstand glas weichzeichnen unschärfe radius rahmen seitenleiste schatten desktop' },
+  { id: 'motion', group: 'Personalisieren', icon: Sparkles, title: 'Bewegung & Effekte',
+    terms: 'animationen geschwindigkeit reduzieren übergänge profil energie sparen' },
+  { id: 'editor', group: 'Personalisieren', icon: PenLine, title: 'Notizen & Editor',
+    terms: 'code automatisch speichern autosave intervall zeilenumbruch zeilennummern zeilenhöhe schriftgröße tabulator' },
+  { id: 'presets', group: 'Personalisieren', icon: SwatchBook, title: 'Designvorlagen',
+    terms: 'presets speichern laden löschen theme farben bibliothek fokus ausgewogen kino' },
+  { id: 'transfer', group: 'Daten & Hilfe', icon: ArrowLeftRight, title: 'Import & Export',
+    terms: 'sicherung datei json theme design einstellungen übertragen teilen' },
+  { id: 'workspace', group: 'Daten & Hilfe', icon: Wrench, title: 'Hilfe & Zurücksetzen',
+    terms: 'einführung starten tour onboarding walkthrough dashboard widgets heute spotlight suche verlauf terminal layout farben bewegung löschen reset workspace' },
+]
 
 export const MOTION_PROFILES: { id: MotionProfile; label: string; desc: string }[] = [
-  { id: "minimal", label: "Minimal", desc: "Nahezu statisch, maximale Ruhe" },
-  { id: "balanced", label: "Balanced", desc: "Schnell und modern für Alltag" },
-  { id: "expressive", label: "Expressive", desc: "Mehr Tiefe, mehr Reaktion" },
-  {
-    id: "cinematic",
-    label: "Cinematic",
-    desc: "Maximaler Eye-Candy bei genug Leistung",
-  },
-];
+  { id: 'minimal', label: 'Minimal', desc: 'Kaum Bewegung' },
+  { id: 'balanced', label: 'Ausgewogen', desc: 'Kurze, dezente Übergänge' },
+  { id: 'expressive', label: 'Lebendig', desc: 'Deutliche Reaktionen auf Berührungen' },
+  { id: 'cinematic', label: 'Kino', desc: 'Aufwendige Animationen mit mehr Tiefe' },
+]
 
 export const EXPERIENCE_PRESETS: ExperiencePreset[] = [
   {
     id: "focus",
-    title: "Focus",
-    desc: "Weniger Effekt, maximale Klarheit",
+    title: "Fokus",
+    desc: "Dunkler Modus und weniger Bewegung",
     apply: (t) => {
       t.setMode("dark");
       t.setQOL({
@@ -96,8 +68,8 @@ export const EXPERIENCE_PRESETS: ExperiencePreset[] = [
   },
   {
     id: "balanced",
-    title: "Balanced",
-    desc: "Empfohlen: guter Mix aus Style und Performance",
+    title: "Ausgewogen",
+    desc: "Sanfte Übergänge und mittlere Abstände",
     apply: (t) => {
       t.setQOL({
         reducedMotion: false,
@@ -124,8 +96,8 @@ export const EXPERIENCE_PRESETS: ExperiencePreset[] = [
   },
   {
     id: "cinematic",
-    title: "Cinematic",
-    desc: "Starke visuelle Tiefe und Glow",
+    title: "Kino",
+    desc: "Mehr Abstand, Leuchteffekte und Animationen",
     apply: (t) => {
       t.setQOL({
         reducedMotion: false,

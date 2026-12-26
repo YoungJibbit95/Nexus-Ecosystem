@@ -1,3 +1,4 @@
+import { openTaskEditor } from '../tasks/taskNavigation'
 import React, { useEffect, useRef } from 'react'
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation'
 import { requestPlanningNavigation } from '@nexus/core/planning/planningNavigation'
@@ -26,7 +27,17 @@ export function ProductStatus({ state }: { state: ReturnType<typeof useProductOv
     {state.storageError && <div role="alert"><p>Änderungen sind noch nicht sicher gespeichert. Bitte Nexus geöffnet lassen.</p><button type="button" disabled={saving || state.operation.kind !== 'idle'} onClick={async () => { setSaving(true); try { await persistenceRegistry.flush() } catch { /* Existing owner retains the failed queue. */ } finally { setSaving(false) } }}>{saving ? 'Speichern …' : 'Speichern erneut versuchen'}</button></div>}</>
 }
 export function CaptureActions({ navigate, disabled }: { navigate: Navigate; disabled: boolean }) {
-  return <details className="nx-mobile-product-capture"><summary>Erfassen</summary><div className="nx-mobile-product-actions">{([['task','Neue Aufgabe'],['note','Neue Notiz'],['reminder','Neue Erinnerung'],['event','Neuer Termin']] as const).map(([kind,label]) => <button key={kind} type="button" disabled={disabled || !navigate} onClick={() => { if (!workspaceOperation.isActive()) openApplicationCapture('mobile', kind, navigate) }}>{label}</button>)}</div></details>
+  return <details className="nx-mobile-product-capture">
+    <summary>Erfassen</summary>
+    <div className="nx-mobile-product-actions">
+      {([['task', 'Neue Aufgabe'], ['note', 'Neue Notiz'], ['reminder', 'Neue Erinnerung'], ['event', 'Neuer Termin']] as const)
+        .map(([kind, label]) => <button key={kind} type="button" disabled={disabled || !navigate} onClick={() => {
+          if (!navigate || workspaceOperation.isActive()) return
+          if (kind === 'task') openTaskEditor(navigate)
+          else openApplicationCapture('mobile', kind, navigate)
+        }}>{label}</button>)}
+    </div>
+  </details>
 }
 export function planTask(taskId: string, navigate: Navigate) {
   if (!navigate || workspaceOperation.isActive()) return

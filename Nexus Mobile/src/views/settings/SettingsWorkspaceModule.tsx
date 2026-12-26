@@ -1,269 +1,68 @@
-import React from "react";
-import {
-  Command,
-  Download,
-  LayoutGrid,
-  RotateCcw,
-  Sparkles,
-  TerminalSquare,
-  Upload,
-} from "lucide-react";
-import { ModuleCard, Row } from "./SettingsPrimitives";
+import React from 'react'
+import { safeStorageRemove, type SettingsResetScope } from '@nexus/core/settings'
+import { CircleHelp, LayoutGrid, RotateCcw, Search, Terminal, Trash2 } from 'lucide-react'
+import { scopedKey } from '../../app/mobileWorkspace'
+import { useApp } from '../../store/appStore'
+import { useTerminal } from '../../store/terminalStore'
+import { useTheme } from '../../store/themeStore'
+import { resetThemeSettingsSection } from './settingsBridge'
+import { Action, Group } from './SettingsPrimitives'
+import type { PanelActions } from './settingsTypes'
 
-const actionButtonStyle = (accent?: string): React.CSSProperties => ({
-  borderRadius: 11,
-  border: accent ? `1px solid ${accent}55` : "1px solid rgba(255,255,255,0.12)",
-  background: accent ? `${accent}18` : "rgba(255,255,255,0.04)",
-  color: accent || "inherit",
-  padding: "10px 11px",
-  cursor: "pointer",
-  fontSize: 12,
-  fontWeight: 700,
-  display: "flex",
-  alignItems: "center",
-  gap: 7,
-});
+const sections: [SettingsResetScope, string][] = [
+  ['appearance', 'Erscheinungsbild'],
+  ['layout', 'Layout'],
+  ['motion', 'Bewegung'],
+  ['accessibility', 'Bedienungshilfen'],
+  ['all', 'Alle Grundeinstellungen'],
+]
 
-type SettingsWorkspaceModuleProps = {
-  onOpenWalkthrough?: () => void;
-  clearSpotlight: () => void;
-  clearTerminalWorkspace: () => void;
-  resetDashboardLayout: () => void;
-  onExportSettings: () => void;
-  onImportSettings: (file: File) => void;
-  onResetAppearanceSettings: () => void;
-  onResetLayoutSettings: () => void;
-  onResetMotionSettings: () => void;
-  onResetAllSettings: () => void;
-};
+export function SettingsWorkspaceModule({ onOpenWalkthrough, notify, confirm }: PanelActions & { onOpenWalkthrough?: () => void }) {
+  function resetDashboardLayout() {
+    useApp.getState().resetDashboardWidgets()
+    notify('Widgets zurückgesetzt')
+  }
+  function clearSpotlight() {
+    const pins = safeStorageRemove(scopedKey('nx-spotlight-pins-v1'))
+    const recents = safeStorageRemove(scopedKey('nx-spotlight-recents-v1'))
+    window.dispatchEvent(new CustomEvent('nx-spotlight-storage-updated'))
+    notify(pins && recents ? 'Spotlight-Daten gelöscht' : 'Spotlight-Daten konnten nicht vollständig gelöscht werden.')
+  }
+  function clearTerminal() {
+    useTerminal.getState().clearHistory()
+    useTerminal.setState({ lastCommand: '' })
+    notify('Terminalverlauf gelöscht')
+  }
 
-export function SettingsWorkspaceModule({
-  onOpenWalkthrough,
-  clearSpotlight,
-  clearTerminalWorkspace,
-  resetDashboardLayout,
-  onExportSettings,
-  onImportSettings,
-  onResetAppearanceSettings,
-  onResetLayoutSettings,
-  onResetMotionSettings,
-  onResetAllSettings,
-}: SettingsWorkspaceModuleProps) {
-  const runWithConfirm = (message: string, action: () => void) => {
-    if (!window.confirm(message)) return;
-    action();
-  };
-
-  return (
-    <>
-      <ModuleCard
-        title="Onboarding"
-        desc="Hilft beim Wiedereinstieg, ohne Daten zu verändern."
-      >
-        <div
-          style={{
-            marginBottom: 8,
-            fontSize: 11,
-            opacity: 0.7,
-            lineHeight: 1.45,
-          }}
-        >
-          Sicher: Öffnet nur den Guide, kein Reset.
-        </div>
-        <button
-          onClick={() => onOpenWalkthrough?.()}
-          style={{
-            borderRadius: 11,
-            border: "1px solid rgba(255,255,255,0.12)",
-            background: "rgba(255,255,255,0.04)",
-            padding: "10px 11px",
-            cursor: "pointer",
-            color: "inherit",
-            fontSize: 12,
-            fontWeight: 700,
-            display: "flex",
-            alignItems: "center",
-            gap: 7,
-          }}
-        >
-          <Sparkles size={13} /> Walkthrough erneut öffnen
-        </button>
-      </ModuleCard>
-
-      <ModuleCard
-        title="Settings Daten"
-        desc="Kanonischer Export und validierter Import fuer Design, Layout und Performance."
-      >
-        <Row>
-          <button onClick={onExportSettings} style={actionButtonStyle()}>
-            <Download size={13} /> Settings exportieren
-          </button>
-          <label style={actionButtonStyle()}>
-            <Upload size={13} /> Settings importieren
-            <input
-              type="file"
-              accept="application/json,.json"
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) onImportSettings(file);
-                event.currentTarget.value = "";
-              }}
-            />
-          </label>
-        </Row>
-      </ModuleCard>
-
-      <ModuleCard
-        title="Settings Reset"
-        desc="Gezielte Resets ohne Workspace-Daten oder Backups anzufassen."
-      >
-        <div style={{ display: "grid", gap: 8 }}>
-          <button onClick={() => runWithConfirm("Appearance wirklich zuruecksetzen?", onResetAppearanceSettings)} style={actionButtonStyle()}>
-            <RotateCcw size={13} /> Appearance zuruecksetzen
-          </button>
-          <button onClick={() => runWithConfirm("Layout wirklich zuruecksetzen?", onResetLayoutSettings)} style={actionButtonStyle()}>
-            <LayoutGrid size={13} /> Layout zuruecksetzen
-          </button>
-          <button onClick={() => runWithConfirm("Motion wirklich zuruecksetzen?", onResetMotionSettings)} style={actionButtonStyle()}>
-            <RotateCcw size={13} /> Motion zuruecksetzen
-          </button>
-          <button onClick={() => runWithConfirm("Alle Settings wirklich zuruecksetzen?", onResetAllSettings)} style={actionButtonStyle("#ff453a")}>
-            <RotateCcw size={13} /> Alle Settings zuruecksetzen
-          </button>
-        </div>
-      </ModuleCard>
-      <ModuleCard
-        title="Support"
-        desc="Direkte Wartung von Spotlight- und Command-Daten."
-      >
-        <div
-          style={{
-            marginBottom: 8,
-            fontSize: 11,
-            opacity: 0.7,
-            lineHeight: 1.45,
-          }}
-        >
-          Teilweise reset-relevant: Pins/Recents betreffen nur Spotlight-Historie.
-        </div>
-        <Row>
-          <button
-            onClick={() => {
-              window.dispatchEvent(
-                new CustomEvent("nx-open-spotlight", {
-                  detail: { query: "" },
-                }),
-              );
-            }}
-            style={{
-              borderRadius: 11,
-              border: "1px solid rgba(255,255,255,0.12)",
-              background: "rgba(255,255,255,0.04)",
-              padding: "10px 11px",
-              cursor: "pointer",
-              color: "inherit",
-              fontSize: 12,
-              fontWeight: 700,
-              display: "flex",
-              alignItems: "center",
-              gap: 7,
-            }}
-          >
-            <Command size={13} /> Spotlight öffnen
-          </button>
-          <button
-            onClick={() =>
-              runWithConfirm(
-                "Spotlight-Pins und Recents wirklich löschen?",
-                clearSpotlight,
-              )
-            }
-            style={{
-              borderRadius: 11,
-              border: "1px solid rgba(255,255,255,0.12)",
-              background: "rgba(255,255,255,0.04)",
-              padding: "10px 11px",
-              cursor: "pointer",
-              color: "inherit",
-              fontSize: 12,
-              fontWeight: 700,
-              display: "flex",
-              alignItems: "center",
-              gap: 7,
-            }}
-          >
-            <RotateCcw size={13} /> Spotlight Cache löschen
-          </button>
-        </Row>
-      </ModuleCard>
-
-      <ModuleCard
-        title="Maintenance"
-        desc="Recovery-Aktionen mit klarer Auswirkung auf Workspace-Daten."
-      >
-        <div
-          style={{
-            marginBottom: 8,
-            borderRadius: 10,
-            border: "1px solid rgba(255,159,10,0.34)",
-            background: "rgba(255,159,10,0.08)",
-            padding: "8px 10px",
-            fontSize: 11,
-            lineHeight: 1.45,
-          }}
-        >
-          Achtung: Diese Aktionen setzen gespeicherte Arbeitszustände zurück.
-        </div>
-        <div style={{ display: "grid", gap: 8 }}>
-          <button
-            onClick={() =>
-              runWithConfirm(
-                "Terminal-Verlauf, Makros sowie Undo/Redo wirklich zurücksetzen?",
-                clearTerminalWorkspace,
-              )
-            }
-            style={{
-              borderRadius: 11,
-              border: "1px solid rgba(255,255,255,0.12)",
-              background: "rgba(255,255,255,0.04)",
-              padding: "10px 11px",
-              cursor: "pointer",
-              color: "inherit",
-              fontSize: 12,
-              fontWeight: 700,
-              display: "flex",
-              alignItems: "center",
-              gap: 7,
-            }}
-          >
-            <TerminalSquare size={13} /> Terminal Verlauf & Makros zurücksetzen
-          </button>
-          <button
-            onClick={() =>
-              runWithConfirm(
-                "Dashboard-Layout wirklich auf Default zurücksetzen?",
-                resetDashboardLayout,
-              )
-            }
-            style={{
-              borderRadius: 11,
-              border: "1px solid rgba(255,255,255,0.12)",
-              background: "rgba(255,255,255,0.04)",
-              padding: "10px 11px",
-              cursor: "pointer",
-              color: "inherit",
-              fontSize: 12,
-              fontWeight: 700,
-              display: "flex",
-              alignItems: "center",
-              gap: 7,
-            }}
-          >
-            <LayoutGrid size={13} /> Dashboard Layout zurücksetzen
-          </button>
-        </div>
-      </ModuleCard>
-    </>
-  );
+  return <>
+    <Group title="Erste Schritte">
+      {onOpenWalkthrough && <Action label="Einführung starten" icon={CircleHelp} onClick={onOpenWalkthrough} next />}
+      <Action label="Workspace durchsuchen" icon={Search} next
+        onClick={() => window.dispatchEvent(new CustomEvent('nx-open-spotlight', { detail: { query: '' } }))} />
+    </Group>
+    <Group title="Dieser Workspace">
+      <Action label="Widgets zurücksetzen" icon={LayoutGrid} onClick={() => confirm({
+        title: 'Widgets zurücksetzen?', message: 'Auf „Heute“ erscheint wieder die ursprüngliche Auswahl und Reihenfolge der Widgets.',
+        action: 'Zurücksetzen', run: resetDashboardLayout,
+      })} />
+      <Action label="Spotlight-Daten löschen" icon={Trash2} onClick={() => confirm({
+        title: 'Spotlight-Daten löschen?', message: 'Gespeicherte Spotlight-Pins und zuletzt verwendete Befehle werden entfernt.',
+        action: 'Löschen', run: clearSpotlight,
+      })} />
+      <Action label="Terminalverlauf löschen" icon={Terminal} onClick={() => confirm({
+        title: 'Terminalverlauf löschen?', message: 'Der letzte Befehl und der gesamte bisherige Terminalverlauf werden entfernt.',
+        action: 'Löschen', run: clearTerminal,
+      })} />
+    </Group>
+    <Group title="Grundeinstellungen zurücksetzen" note="Eigene Vorlagen, Notizen und andere Inhalte bleiben erhalten.">
+      {sections.map(([scope, label]) => <Action key={scope} label={label} icon={RotateCcw} danger={scope === 'all'}
+        onClick={() => confirm({
+          title: label + ' zurücksetzen?',
+          message: scope === 'all' ? 'Erscheinungsbild, Layout, Bewegung und Bedienungshilfen werden auf die Standardwerte gesetzt.'
+            : 'Die Grundeinstellungen für „' + label + '“ werden auf die Standardwerte gesetzt.',
+          action: 'Zurücksetzen',
+          run: () => { resetThemeSettingsSection(useTheme.getState(), scope, 'mobile'); notify(label + ' zurückgesetzt') },
+        })} />)}
+    </Group>
+  </>
 }

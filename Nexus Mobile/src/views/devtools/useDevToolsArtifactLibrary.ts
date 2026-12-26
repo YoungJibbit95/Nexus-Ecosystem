@@ -6,7 +6,9 @@ import {
   type DevToolsArtifactDraft,
 } from "@nexus/core/devtools";
 
-const STORAGE_KEY = "nexus.devtools.artifacts.v1";
+import { scopedKey } from "../../app/mobileWorkspace";
+
+const STORAGE_KEY = scopedKey("nexus.devtools.artifacts.v1");
 
 const isArtifact = (value: unknown): value is DevToolsArtifact => {
   if (!value || typeof value !== "object") return false;
@@ -46,8 +48,8 @@ export function useDevToolsArtifactLibrary() {
   );
 
   const persist = useCallback((next: DevToolsArtifact[]) => {
-    setArtifacts(next);
     writeArtifacts(next);
+    setArtifacts(next);
     return next;
   }, []);
 

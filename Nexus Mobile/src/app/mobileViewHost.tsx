@@ -72,6 +72,7 @@ const withViewBoundary = (
 const renderActiveView = (
   viewId: View,
   onRequestViewChange: (viewId: View | string) => void,
+  availableViews: View[],
 ): React.ReactNode => {
   switch (viewId) {
     case "calendar":
@@ -129,9 +130,9 @@ const renderActiveView = (
         />,
       );
     case "settings":
-      return withViewBoundary("settings", <SettingsView />);
+      return withViewBoundary("settings", <SettingsView onOpenWalkthrough={() => onRequestViewChange("info")} />);
     case "info":
-      return withViewBoundary("info", <InfoView />);
+      return withViewBoundary("info", <InfoView setView={onRequestViewChange} available={availableViews} />);
     case "devtools":
       return withViewBoundary("devtools", <DevToolsView />);
     case "diagnostics":
@@ -267,7 +268,7 @@ export function MobileViewHost({
                     position: "relative",
                   }}
                 >
-                  <ViewCommandScope value={viewId === view}>{renderActiveView(viewId, onRequestViewChange)}</ViewCommandScope>
+                  <ViewCommandScope value={viewId === view}>{renderActiveView(viewId, onRequestViewChange, availableViews)}</ViewCommandScope>
                 </div>
               </div>
             </NexusMobileViewShell>

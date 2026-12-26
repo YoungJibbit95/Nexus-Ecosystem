@@ -1,3 +1,4 @@
+import { loadMobileFont } from '../app/mobileFonts'
 import React, { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   AlarmClock, ArrowDownLeft, ArrowUpRight, Bold, BookOpen, Check, CheckSquare2, ChevronRight, Code2, Columns2,
@@ -311,6 +312,7 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
   }
 
   const fontSize = Math.max(16, t.notes.fontSize)
+  useEffect(() => loadMobileFont(t.notes.fontFamily), [t.notes.fontFamily])
   const editorStyle = { fontFamily: t.notes.fontFamily === 'system-ui' ? 'system-ui' : '"' + t.notes.fontFamily + '", ui-monospace, monospace',
     fontSize, lineHeight: t.notes.lineHeight, tabSize: t.editor.tabSize }
   const library = sheet === 'library' || sheet === 'quick' || sheet === 'link'

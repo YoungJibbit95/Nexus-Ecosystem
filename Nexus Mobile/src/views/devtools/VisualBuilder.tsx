@@ -11,7 +11,9 @@ import {
   Type,
   Wand2,
 } from 'lucide-react'
-import { Glass } from '../../components/Glass'
+import { MobileSheet } from '../../components/mobile/MobileViewContract'
+import { writeClipboardTextSafely } from '@nexus/core/canvas/markdownSafety'
+import { useMobile } from '../../lib/useMobile'
 import { useTheme } from '../../store/themeStore'
 import { hexToRgb } from '../../lib/utils'
 import {
@@ -236,7 +238,19 @@ function toMarkup(elements: BuilderElement[]): BuilderPayload {
     css: css.join('\n'),
   }
 }
+function ToolPanel({ mobile, title, open, onClose, width, children }: {
+  mobile: boolean; title: string; open: boolean; onClose: () => void; width: number; children: React.ReactNode
+}) {
+  if (mobile) return <MobileSheet open={open} title={title} onClose={onClose}><div className="nd-visual-pane">{children}</div></MobileSheet>
+  return <div style={{ width, flexShrink: 0, padding: 12, overflowY: 'auto' }}>
+    <h3>{title}</h3>{children}
+  </div>
+}
+
 export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
+  const { isMobile, screenW, screenH } = useMobile()
+  const scale = isMobile ? Math.min(1, screenW / 480, screenH / 570) : 1
+  const [panel, setPanel] = useState<'palette' | 'inspector' | null>(null)
   const t = useTheme()
   const rgb = hexToRgb(t.accent)
   const [elements, setElements] = useState<BuilderElement[]>(() => [
@@ -250,6 +264,7 @@ export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
   const canvasRef = useRef<HTMLDivElement>(null)
   const dragMeta = useRef<{
     id: string
+    pointerId: number
     offsetX: number
     offsetY: number
   } | null>(null)
@@ -277,6 +292,7 @@ export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
     const id = makeId(type)
     setElements((prev) => [...prev, elementBase(type, id, prev.length, t.accent, t.accent2)])
     setSelectedId(id)
+    setPanel(null)
   }, [t.accent, t.accent2])
   const removeSelected = useCallback(() => {
     if (!selectedId) return
@@ -294,8 +310,10 @@ export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
     }
     setElements((prev) => [...prev, duplicate])
     setSelectedId(duplicate.id)
+    setPanel(null)
   }, [selected])
   const autoLayout = useCallback(() => {
+    setPanel(null)
     const gap = 34
     const columns = 3
     let x = 80
@@ -320,13 +338,13 @@ export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
   }, [])
   const applyToCode = useCallback(() => {
     const payload = toMarkup(elements)
+    setPanel(null)
     onApplyToCode(payload)
     syncCopiedState('code')
   }, [elements, onApplyToCode, syncCopiedState])
   const copyCss = useCallback(async () => {
     const payload = toMarkup(elements)
-    await navigator.clipboard.writeText(payload.css)
-    syncCopiedState('css')
+    if (await writeClipboardTextSafely(payload.css)) syncCopiedState('css')
   }, [elements, syncCopiedState])
   const flushDrag = useCallback(() => {
     frameRef.current = 0
@@ -339,47 +357,42 @@ export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
       ),
     )
   }, [])
-  const onMouseDownElement = useCallback((event: React.MouseEvent, id: string) => {
-    if (event.button !== 0) return
-    const target = event.target as HTMLElement
-    if (target.closest('[data-builder-ignore-drag="true"]')) return
-    const canvas = canvasRef.current
-    const current = elementsRef.current.find((item) => item.id === id)
-    if (!canvas || !current) return
-    const rect = canvas.getBoundingClientRect()
+  const beginDrag = (event: React.PointerEvent<HTMLDivElement>, element: BuilderElement) => {
+    if (event.button !== 0 || !event.isPrimary || !canvasRef.current) return
+    // A first touch selects the element, allowing the rest of the board to scroll.
+    if (event.pointerType === 'touch' && element.id !== selectedId) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    const rect = canvasRef.current.getBoundingClientRect()
     dragMeta.current = {
-      id,
-      offsetX: event.clientX - rect.left - current.x,
-      offsetY: event.clientY - rect.top - current.y,
+      id: element.id, pointerId: event.pointerId,
+      offsetX: (event.clientX - rect.left) / scale - element.x, offsetY: (event.clientY - rect.top) / scale - element.y,
     }
-    setSelectedId(id)
-    const onMove = (moveEvent: MouseEvent) => {
-      const meta = dragMeta.current
-      const canvasNode = canvasRef.current
-      if (!meta || !canvasNode) return
-      const view = canvasNode.getBoundingClientRect()
-      const source = elementsRef.current.find((item) => item.id === meta.id)
-      if (!source) return
-      const maxX = Math.max(0, BUILDER_CANVAS_WIDTH - source.width)
-      const maxY = Math.max(0, BUILDER_CANVAS_HEIGHT - source.height)
-      const nextX = snap(clamp(moveEvent.clientX - view.left - meta.offsetX, 0, maxX))
-      const nextY = snap(clamp(moveEvent.clientY - view.top - meta.offsetY, 0, maxY))
-      pendingRef.current = { id: meta.id, x: nextX, y: nextY }
-      if (!frameRef.current) frameRef.current = requestAnimationFrame(flushDrag)
+    setSelectedId(element.id)
+  }
+  const moveDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const meta = dragMeta.current
+    const canvas = canvasRef.current
+    if (!meta || meta.pointerId !== event.pointerId || !canvas) return
+    const source = elementsRef.current.find(item => item.id === meta.id)
+    if (!source) return
+    const rect = canvas.getBoundingClientRect()
+    pendingRef.current = {
+      id: meta.id,
+      x: clamp(snap((event.clientX - rect.left) / scale - meta.offsetX), 0, BUILDER_CANVAS_WIDTH - source.width),
+      y: clamp(snap((event.clientY - rect.top) / scale - meta.offsetY), 0, BUILDER_CANVAS_HEIGHT - source.height),
     }
-    const onUp = () => {
-      dragMeta.current = null
-      if (frameRef.current) {
-        cancelAnimationFrame(frameRef.current)
-        frameRef.current = 0
-      }
-      flushDrag()
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
-    }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
-  }, [flushDrag])
+    if (!frameRef.current) frameRef.current = requestAnimationFrame(flushDrag)
+  }
+  const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragMeta.current?.pointerId !== event.pointerId) return
+    dragMeta.current = null
+    if (frameRef.current) cancelAnimationFrame(frameRef.current)
+    flushDrag()
+  }
+  useEffect(() => {
+    if (!selectedId || panel || !isMobile) return
+    canvasRef.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [selectedId, panel, isMobile])
   useEffect(() => () => {
     if (frameRef.current) cancelAnimationFrame(frameRef.current)
   }, [])
@@ -392,20 +405,17 @@ export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
     { type: 'image', label: 'Image', icon: ImageIcon },
   ]
   return (
-    <div style={{ display: 'flex', gap: 12, height: '100%', overflow: 'hidden' }}>
-      <Glass
-        style={{
-          width: 210,
-          flexShrink: 0,
-          padding: 12,
-          overflowY: 'auto',
-          background: 'rgba(0,0,0,0.14)',
-          border: '1px solid rgba(255,255,255,0.08)',
-        }}
-      >
-        <div style={{ fontSize: 10, letterSpacing: 0.9, textTransform: 'uppercase', opacity: 0.45, marginBottom: 8 }}>
-          No-Code Palette
-        </div>
+    <div className="nd-visual" data-mobile={isMobile}>
+      {isMobile && <div className="nd-visual-bar">
+        <button onClick={() => setPanel('palette')}>Palette</button>
+        <select aria-label="Element auswählen" value={selectedId ?? ''} onChange={event => setSelectedId(event.target.value || null)}>
+          <option value="">Element</option>
+          {elements.map((item, index) => <option value={item.id} key={item.id}>{index + 1} · {item.label || item.type}</option>)}
+        </select>
+        <button disabled={!selected} onClick={() => setPanel('inspector')}>Details</button>
+      </div>}
+      <ToolPanel width={210} mobile={isMobile} title="Palette" open={panel === 'palette'} onClose={() => setPanel(null)}>
+        {isMobile && <p>Tippe auf ein Element, um es zu verschieben. Wähle „Details“ für Größe, Text und Farbe.</p>}
         <div style={{ display: 'grid', gap: 6 }}>
           {palette.map((item) => {
             const Icon = item.icon
@@ -531,10 +541,11 @@ export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
             {copiedState === 'css' ? 'CSS Copied' : 'Copy CSS'}
           </button>
         </div>
-      </Glass>
-      <Glass
+      </ToolPanel>
+      <div
         style={{
           flex: 1,
+          minHeight: 0,
           minWidth: 0,
           padding: 10,
           overflow: 'auto',
@@ -542,10 +553,13 @@ export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
           border: '1px solid rgba(255,255,255,0.08)',
         }}
       >
+        <div style={{ width: BUILDER_CANVAS_WIDTH * scale, height: BUILDER_CANVAS_HEIGHT * scale, overflow: 'hidden' }}>
         <div
           ref={canvasRef}
           style={{
             position: 'relative',
+            transformOrigin: 'top left',
+            transform: 'scale(' + scale + ')',
             width: BUILDER_CANVAS_WIDTH,
             height: BUILDER_CANVAS_HEIGHT,
             borderRadius: 14,
@@ -555,7 +569,7 @@ export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
             backgroundSize: 'auto, 24px 24px, 24px 24px, auto',
             overflow: 'hidden',
           }}
-          onMouseDown={(event) => {
+          onClick={(event) => {
             if (event.target === event.currentTarget) setSelectedId(null)
           }}
         >
@@ -564,9 +578,19 @@ export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
             return (
               <div
                 key={element.id}
-                onMouseDown={(event) => onMouseDownElement(event, element.id)}
+                role="button" aria-label={element.label || element.type} aria-pressed={active} tabIndex={0}
+                onPointerDown={event => beginDrag(event, element)}
+                onPointerMove={moveDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag} onPointerUp={endDrag}
+                onClick={() => setSelectedId(element.id)}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    setSelectedId(element.id)
+                  }
+                }}
                 style={{
                   position: 'absolute',
+                  touchAction: active ? 'none' : 'auto',
                   left: element.x,
                   top: element.y,
                   width: element.width,
@@ -615,23 +639,12 @@ export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
             )
           })}
         </div>
-      </Glass>
-      <Glass
-        style={{
-          width: 255,
-          flexShrink: 0,
-          padding: 12,
-          overflowY: 'auto',
-          background: 'rgba(0,0,0,0.16)',
-          border: '1px solid rgba(255,255,255,0.08)',
-        }}
-      >
-        <div style={{ fontSize: 10, letterSpacing: 0.9, textTransform: 'uppercase', opacity: 0.45, marginBottom: 8 }}>
-          Inspector
         </div>
+      </div>
+      <ToolPanel width={255} mobile={isMobile} title="Details" open={panel === 'inspector'} onClose={() => setPanel(null)}>
         {!selected ? (
           <div style={{ fontSize: 12, opacity: 0.6, lineHeight: 1.6 }}>
-            Waehle ein Element auf dem Canvas aus. Du kannst es direkt ziehen und hier exakt per Zahlen oder Slider anpassen.
+            Wähle ein Element auf dem Canvas aus. Du kannst es direkt ziehen und hier exakt per Zahlen oder Slider anpassen.
           </div>
         ) : (
           <>
@@ -651,10 +664,10 @@ export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
               />
             </InspectorRow>
             <InspectorRow label="Position X">
-              <NumberInput value={selected.x} min={0} max={BUILDER_CANVAS_WIDTH} onChange={(next) => patchSelected({ x: snap(next) })} />
+              <NumberInput value={selected.x} min={0} max={BUILDER_CANVAS_WIDTH - selected.width} onChange={(next) => patchSelected({ x: Math.min(snap(next), BUILDER_CANVAS_WIDTH - selected.width) })} />
             </InspectorRow>
             <InspectorRow label="Position Y">
-              <NumberInput value={selected.y} min={0} max={BUILDER_CANVAS_HEIGHT} onChange={(next) => patchSelected({ y: snap(next) })} />
+              <NumberInput value={selected.y} min={0} max={BUILDER_CANVAS_HEIGHT - selected.height} onChange={(next) => patchSelected({ y: Math.min(snap(next), BUILDER_CANVAS_HEIGHT - selected.height) })} />
             </InspectorRow>
             <InspectorRow label="Width">
               <NumberInput value={selected.width} min={48} max={1200} onChange={(next) => patchSelected({ width: snap(next) })} />
@@ -674,7 +687,7 @@ export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
             <InspectorRow label="Font Weight">
               <NumberInput value={selected.weight} min={100} max={900} onChange={(next) => patchSelected({ weight: clamp(Math.round(next / 100) * 100, 100, 900) })} />
             </InspectorRow>
-            <InspectorRow label="Text Align">
+            <div role="group" aria-label="Textausrichtung">
               <div style={{ display: 'flex', gap: 4 }}>
                 {(['left', 'center', 'right'] as const).map((option) => (
                   <button
@@ -697,7 +710,7 @@ export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
                   </button>
                 ))}
               </div>
-            </InspectorRow>
+            </div>
             <InspectorRow label="Background">
               <input
                 value={selected.bg}
@@ -748,7 +761,7 @@ export function VisualBuilder({ onApplyToCode }: VisualBuilderProps) {
             </InspectorRow>
           </>
         )}
-      </Glass>
+      </ToolPanel>
     </div>
   )
 }

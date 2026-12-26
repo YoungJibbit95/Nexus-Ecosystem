@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { Check, Copy } from "lucide-react";
-import { useTheme } from "../../store/themeStore";
-import { hexToRgb } from "../../lib/utils";
+import { writeClipboardTextSafely } from "@nexus/core/canvas/markdownSafety";
 
 type CalculatorInput = {
   l: string;
@@ -110,218 +109,57 @@ const CALC_CATS: CalculatorCategory[] = [
   },
 ];
 
-function useCopy() {
-  const [copied, setCopied] = useState<string | null>(null);
-  const copy = (text: string, key: string) => {
-    navigator.clipboard.writeText(text);
-    setCopied(key);
-    window.setTimeout(() => setCopied(null), 1600);
-  };
-  return { copied, copy };
-}
-
 function CalcItem({ item }: { item: CalculatorItem }) {
-  const t = useTheme();
-  const rgb = hexToRgb(t.accent);
-  const { copy, copied } = useCopy();
-  const [vals, setVals] = useState<[number, string]>([
-    item.inputs?.[0]?.v ?? 16,
-    item.inputs?.[0]?.color ?? "#007AFF",
-  ]);
-  const [val2, setVal2] = useState<number>(item.inputs?.[1]?.v ?? 100);
-  let result = "-";
-  try {
-    result = item.fn(vals[0], vals[1], val2);
-  } catch {
-    result = "-";
-  }
-  return (
-    <div
-      style={{
-        padding: "11px 13px",
-        borderRadius: 11,
-        background: "rgba(255,255,255,0.03)",
-        border: "1px solid rgba(255,255,255,0.07)",
-      }}
-    >
-      <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 2 }}>{item.name}</div>
-      {item.inputs?.map((input, index) => (
-        <div key={index} style={{ marginBottom: 6 }}>
-          <div style={{ fontSize: 9, opacity: 0.45, marginBottom: 2 }}>{input.l}</div>
-          {input.color !== undefined ? (
-            <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
-              <input
-                type="color"
-                value={vals[1]}
-                onChange={(event) => setVals((prev) => [prev[0], event.target.value])}
-                style={{
-                  width: 24,
-                  height: 22,
-                  borderRadius: 4,
-                  border: "1px solid rgba(255,255,255,0.15)",
-                  padding: 2,
-                  cursor: "pointer",
-                }}
-              />
-              <input
-                value={vals[1]}
-                onChange={(event) => {
-                  if (/^#[0-9a-fA-F]{0,6}$/.test(event.target.value)) {
-                    setVals((prev) => [prev[0], event.target.value]);
-                  }
-                }}
-                style={{
-                  flex: 1,
-                  padding: "3px 7px",
-                  borderRadius: 5,
-                  background: "rgba(255,255,255,0.07)",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  outline: "none",
-                  fontSize: 10,
-                  color: "inherit",
-                  fontFamily: "monospace",
-                }}
-              />
-            </div>
-          ) : (
-            <input
-              type="number"
-              value={index === 0 ? vals[0] : val2}
-              step={input.step ?? 1}
-              min={input.min}
-              max={input.max}
-              onChange={(event) => {
-                const next = parseFloat(event.target.value);
-                if (index === 0) setVals((prev) => [next, prev[1]]);
-                else setVal2(next);
-              }}
-              style={{
-                width: "100%",
-                padding: "4px 8px",
-                borderRadius: 6,
-                background: "rgba(255,255,255,0.07)",
-                border: "1px solid rgba(255,255,255,0.1)",
-                outline: "none",
-                fontSize: 11,
-                color: "inherit",
-                fontFamily: "monospace",
-              }}
-            />
-          )}
+  const [values, setValues] = useState(() => item.inputs.map(input => input.color ?? String(input.v)));
+  const [status, report] = useState("");
+  const change = (index: number, value: string) => {
+    report("");
+    setValues(current => current.map((field, at) => at === index ? value : field));
+  };
+  const valid = item.inputs.map((input, index) => {
+    const text = values[index];
+    if (input.color) return /^#[a-f0-9]{6}$/i.test(text);
+    const number = Number(text);
+    return !!text && Number.isFinite(number) && number >= input.min && number <= input.max;
+  });
+  const color = values[item.inputs.findIndex(input => input.color)] || "";
+  const result = valid.every(Boolean) ? item.fn(Number(values[0]), color, Number(values[1])) : "";
+
+  return <article className="nd-calc">
+    <strong>{item.name}</strong>
+    {item.inputs.map((input, index) => (
+      <div key={input.l}>
+        <small>{input.l}</small>
+        <div>
+          {input.color && <input type="color" aria-label={item.name + " Farbauswahl"}
+            value={valid[index] ? values[index] : input.color} onChange={event => change(index, event.target.value)}/>}
+          <input type={input.color ? "text" : "number"} aria-label={item.name + " " + input.l}
+            aria-invalid={!valid[index]} autoCapitalize="off" autoCorrect="off"
+            inputMode={input.color ? "text" : "decimal"} value={values[index]} min={input.min} max={input.max}
+            step={input.step || 1} onChange={event => change(index, event.target.value)}/>
         </div>
-      ))}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          marginTop: 8,
-          padding: "6px 9px",
-          borderRadius: 7,
-          background: `rgba(${rgb},0.1)`,
-          border: `1px solid rgba(${rgb},0.2)`,
-        }}
-      >
-        <code
-          style={{
-            fontSize: 11,
-            color: t.accent,
-            fontFamily: "monospace",
-            wordBreak: "break-all",
-          }}
-        >
-          {result}
-        </code>
-        <button
-          onClick={() => copy(result, item.name)}
-          style={{
-            background: "none",
-            border: "none",
-            cursor: "pointer",
-            color: copied === item.name ? t.accent : "inherit",
-            opacity: copied === item.name ? 1 : 0.4,
-            padding: "1px 3px",
-            display: "flex",
-            alignItems: "center",
-          }}
-        >
-          {copied === item.name ? <Check size={10} /> : <Copy size={10} />}
-        </button>
+        {!valid[index] && <small>{input.color ? "Beispiel #007AFF" : "Gültig von " + input.min + " bis " + input.max}</small>}
       </div>
+    ))}
+    <div className="nd-result">
+      <output>{result || "–"}</output>
+      <button disabled={!result} aria-label={item.name + " kopieren"} onClick={async () =>
+        report(await writeClipboardTextSafely(result) ? "Kopiert" : "Bitte kopiere den Wert manuell.")}>
+        {status === "Kopiert" ? <Check size={18}/> : <Copy size={18}/>}
+      </button>
     </div>
-  );
+    {status && <small role="status">{status}</small>}
+  </article>;
 }
 
-export function DevToolsCalculatorSection({ compact = false }: { compact?: boolean }) {
-  const t = useTheme();
-  const rgb = hexToRgb(t.accent);
-  const [calcCat, setCalcCat] = useState(0);
-
-  return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: compact ? "column" : "row",
-        height: "100%",
-        overflow: "hidden",
-      }}
-    >
-      <div
-        style={{
-          width: compact ? "100%" : 130,
-          height: compact ? "auto" : undefined,
-          flexShrink: 0,
-          borderRight: compact ? "none" : "1px solid rgba(255,255,255,0.07)",
-          borderBottom: compact ? "1px solid rgba(255,255,255,0.07)" : "none",
-          padding: compact ? "8px 12px" : "10px 7px",
-          display: "flex",
-          flexDirection: compact ? "row" : "column",
-          flexWrap: compact ? "wrap" : undefined,
-          gap: 3,
-          background: "rgba(0,0,0,0.1)",
-        }}
-      >
-        {CALC_CATS.map((category, index) => (
-          <button
-            key={category.cat}
-            onClick={() => setCalcCat(index)}
-            style={{
-              padding: "7px 9px",
-              borderRadius: 8,
-              border: `1px solid ${calcCat === index ? t.accent : "transparent"}`,
-              background:
-                calcCat === index ? `rgba(${rgb},0.15)` : "transparent",
-              cursor: "pointer",
-              fontSize: 11,
-              fontWeight: 700,
-              color: calcCat === index ? t.accent : "inherit",
-              textAlign: "left",
-              transition: "all 0.1s",
-            }}
-          >
-            {category.cat}
-          </button>
-        ))}
-      </div>
-      <div style={{ flex: 1, overflowY: "auto", padding: "12px 14px" }}>
-        <div
-          style={{
-            fontSize: 10,
-            fontWeight: 800,
-            opacity: 0.35,
-            textTransform: "uppercase",
-            letterSpacing: 1,
-            marginBottom: 10,
-          }}
-        >
-          {CALC_CATS[calcCat].cat}
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-          {CALC_CATS[calcCat].items.map((item) => (
-            <CalcItem key={item.name} item={item} />
-          ))}
-        </div>
-      </div>
+export function DevToolsCalculatorSection() {
+  const [category, select] = useState(0);
+  return <div className="nd-calculators">
+    <select value={category} aria-label="Rechnerkategorie" onChange={event => select(Number(event.target.value))}>
+      {CALC_CATS.map(({ cat }, index) => <option key={cat} value={index}>{cat}</option>)}
+    </select>
+    <div key={category}>
+      {CALC_CATS[category].items.map(item => <CalcItem key={item.name} item={item}/>)}
     </div>
-  );
+  </div>;
 }

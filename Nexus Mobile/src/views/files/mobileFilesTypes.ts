@@ -43,10 +43,10 @@ export type WorkspaceRuntimeState = {
 export type WorkspaceRuntimeSnapshot = RuntimeExchange<WorkspaceRuntimeState>
 
 export const TYPE_META: Record<ItemType, { icon: FC<any>; color: string; label: string }> = {
-  note:     { icon: FileText,    color: '#007AFF', label: 'Note' },
+  note:     { icon: FileText,    color: '#007AFF', label: 'Notiz' },
   code:     { icon: Code2,       color: '#BF5AF2', label: 'Code' },
-  task:     { icon: CheckSquare, color: '#FF9F0A', label: 'Task' },
-  reminder: { icon: Bell,        color: '#FF453A', label: 'Reminder' },
+  task:     { icon: CheckSquare, color: '#FF9F0A', label: 'Aufgabe' },
+  reminder: { icon: Bell,        color: '#FF453A', label: 'Erinnerung' },
   canvas:   { icon: PenSquare,   color: '#30D158', label: 'Canvas' },
 }
 

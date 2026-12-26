@@ -1,874 +1,170 @@
-import React from "react";
-import { applyMotionProfile } from "../../lib/motionEngine";
-import type { BgMode, Theme } from "../../store/themeStore";
-import { MODULES, MOTION_PROFILES, EXPERIENCE_PRESETS } from "./settingsConstants";
-import {
-  FontLibrary,
-  ModuleCard,
-  Row,
-  Segmented,
-  Slider,
-  ThemeLibraryGrid,
-  Toggle,
-} from "./SettingsPrimitives";
-import { SettingsWorkspaceModule } from "./SettingsWorkspaceModule";
-import {
-  GlowRendererMode,
-  ModuleId,
-  RendererMode,
-} from "./settingsTypes";
+import React from 'react'
+import { ArrowLeftRight, Pin } from 'lucide-react'
+import { applyMotionProfile } from '../../lib/motionEngine'
+import { GLOBAL_FONTS, useTheme, type Theme } from '../../store/themeStore'
+import { MOTION_PROFILES } from './settingsConstants'
+import { Action, Choice, Group, Slider, Toggle } from './SettingsPrimitives'
+import type { ModuleId } from './settingsTypes'
 
-type SettingsModulePanelsProps = {
-  module: ModuleId;
-  t: Theme;
-  rgb: string;
-  panelRenderer: RendererMode;
-  glowRenderer: GlowRendererMode;
-  showAdvancedSettings: boolean;
-  showExperimentalSettings: boolean;
-  toast: (text: string) => void;
-  onOpenWalkthrough?: () => void;
-  clearSpotlight: () => void;
-  clearTerminalWorkspace: () => void;
-  resetDashboardLayout: () => void;
-  onExportSettings: () => void;
-  onImportSettings: (file: File) => void;
-  onResetAppearanceSettings: () => void;
-  onResetLayoutSettings: () => void;
-  onResetMotionSettings: () => void;
-  onResetAllSettings: () => void;
-};
+const fonts = Object.fromEntries(GLOBAL_FONTS.map(font =>
+  [font.value, font.value === 'system-ui' ? 'Systemschrift' : font.label]))
+const codeFonts = Object.fromEntries(['monospace', 'Fira Code', 'Menlo', 'Consolas', 'JetBrains Mono', 'Source Code Pro', 'Monaco']
+  .map(font => [font, font]))
 
-export function SettingsModulePanels({
-  module,
-  t,
-  rgb,
-  panelRenderer,
-  glowRenderer,
-  showAdvancedSettings,
-  showExperimentalSettings,
-  toast,
-  onOpenWalkthrough,
-  clearSpotlight,
-  clearTerminalWorkspace,
-  resetDashboardLayout,
-  onExportSettings,
-  onImportSettings,
-  onResetAppearanceSettings,
-  onResetLayoutSettings,
-  onResetMotionSettings,
-  onResetAllSettings,
-}: SettingsModulePanelsProps) {
-  const panelModeHelp: Record<RendererMode, { label: string; desc: string }> = {
-    blur: {
-      label: "Soft Blur",
-      desc: "Empfohlen für Alltag: stabil, klar und schnell.",
-    },
-    "fake-glass": {
-      label: "Fake Glass",
-      desc: "CSS/SVG-Glaslook ohne Shader, gute Balance.",
-    },
-    "glass-shader": {
-      label: "Shader Glass",
-      desc: "Höchste visuelle Tiefe, benötigt mehr Grafikleistung.",
-    },
-  };
-  const activePanelHelp = panelModeHelp[panelRenderer];
+function Appearance({ t }: { t: Theme }) {
+  return <>
+    <Group title="Darstellung">
+      <Toggle label="Dunkelmodus" checked={t.mode === 'dark'} onChange={next => t.setMode(next ? 'dark' : 'light')} />
+      {(['accent', 'accent2'] as const).map(key =>
+        <label key={key} className="ns-row">
+          <span>{key === 'accent' ? 'Akzentfarbe' : 'Zweite Farbe'}<small>{t[key]}</small></span>
+          <input type="color" value={t[key]} onChange={event => t.setColors({ [key]: event.target.value })} />
+        </label>)}
+      <Action icon={ArrowLeftRight} label="Farben tauschen" onClick={() => t.setColors({ accent: t.accent2, accent2: t.accent })} />
+    </Group>
+    <Group title="Lesbarkeit">
+      <Choice label="Schriftart" value={t.globalFont} options={fonts} onChange={t.setGlobalFont} />
+      <Slider label="Schriftgröße" value={t.qol.fontSize} min={12} max={18} unit=" px" onChange={fontSize => t.setQOL({ fontSize })} />
+      <Toggle label="Kontrast erhöhen" checked={t.qol.highContrast} onChange={highContrast => t.setQOL({ highContrast })} />
+      <Toggle label="Akzentkontrast automatisch anpassen" checked={t.qol.autoAccentContrast ?? true}
+        onChange={autoAccentContrast => t.setQOL({ autoAccentContrast })} />
+    </Group>
+  </>
+}
 
-  return (
-    <>
-            {module === "appearance" ? (
-              <>
-                <ModuleCard
-                  title="Quick Presets"
-                  desc="Weniger Micromanagement, mehr klare Ergebnisse"
-                >
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))",
-                      gap: 8,
-                    }}
-                  >
-                    {EXPERIENCE_PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        onClick={() => {
-                          preset.apply(t);
-                          toast(`Preset aktiv: ${preset.title}`);
-                        }}
-                        style={{
-                          textAlign: "left",
-                          color: "inherit",
-                          borderRadius: 12,
-                          border: "1px solid rgba(255,255,255,0.14)",
-                          background:
-                            "linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.03))",
-                          padding: "10px 11px",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <div style={{ fontSize: 13, fontWeight: 800 }}>
-                          {preset.title}
-                        </div>
-                        <div
-                          style={{ fontSize: 11, opacity: 0.62, marginTop: 2 }}
-                        >
-                          {preset.desc}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </ModuleCard>
+function DesktopLayout({ t }: { t: Theme }) {
+  return <details className="ns-advanced">
+    <summary>Desktop & große Bildschirme</summary>
+    <Group title="Seitenleiste" note="Diese Optionen betreffen die Ansicht mit Seitenleiste.">
+      <Choice label="Stil" value={t.sidebarStyle} onChange={t.setSidebarStyle}
+        options={{ default: 'Standard', floating: 'Schwebend', minimal: 'Minimal', rail: 'Schmal', hidden: 'Ausgeblendet' }} />
+      <Choice label="Position" value={t.sidebarPosition} onChange={t.setSidebarPosition} options={{ left: 'Links', right: 'Rechts' }} />
+      <Slider label="Breite" value={t.sidebarWidth} min={64} max={380} step={4} unit=" px" onChange={t.setSidebarWidth} />
+      <Toggle label="Beschriftungen" checked={t.sidebarLabels} onChange={t.setSidebarLabels} />
+      <Toggle label="Automatisch ausblenden" checked={t.qol.sidebarAutoHide} onChange={t.setSidebarAutoHide} />
+      <Slider label="Unschärfe" value={t.blur.sidebarBlur} min={4} max={40} unit=" px" onChange={sidebarBlur => t.setBlur({ sidebarBlur })} />
+    </Group>
+    <Group title="Werkzeugleiste">
+      <Toggle label="Werkzeugleiste anzeigen" checked={t.toolbar.visible} onChange={visible => t.setToolbar({ visible })} />
+      <Choice label="Darstellung" value={t.toolbar.toolbarMode} onChange={toolbarMode => t.setToolbar({ toolbarMode })}
+        options={{ island: 'Insel', 'full-width': 'Ganze Breite', spotlight: 'Spotlight' }} />
+      <Choice label="Position" value={t.toolbar.position} options={{ top: 'Oben', bottom: 'Unten' }}
+        onChange={position => t.setToolbar({ position })} />
+      <Choice label="Form" value={t.toolbar.mode} options={{ pill: 'Abgerundet', 'full-width': 'Durchgehend' }}
+        onChange={mode => t.setToolbar({ mode })} />
+      <Toggle label="Kurzinfos" checked={t.qol.showTooltips} onChange={showTooltips => t.setQOL({ showTooltips })} />
+      <Toggle label="Schnellaktionen" checked={t.qol.quickActions} onChange={quickActions => t.setQOL({ quickActions })} />
+    </Group>
+  </details>
+}
 
-                <ModuleCard
-                  title="Theme Library"
-                  desc="Jedes Theme zeigt Farbe vor dem Anwenden"
-                >
-                  <ThemeLibraryGrid
-                    onApply={(name) => {
-                      t.preset(name);
-                      toast(`Theme aktiv: ${name}`);
-                    }}
-                  />
-                </ModuleCard>
+function Layout({ t }: { t: Theme }) {
+  const glass = t.glassmorphism
+  return <>
+    <Group title="Navigation">
+      <Action icon={Pin} label="Leiste anpassen" hint="Bis zu drei Favoriten auswählen" next
+        onClick={() => window.dispatchEvent(new CustomEvent('nx-open-mobile-pins'))} />
+    </Group>
+    <Group title="Darstellung">
+      <Choice label="Abstände" value={t.qol.panelDensity} options={{ compact: 'Kompakt', comfortable: 'Normal', spacious: 'Großzügig' }}
+        onChange={panelDensity => t.setQOL({ panelDensity })} />
+      <Choice label="Hintergrund" value={t.background.mode} onChange={t.setBackgroundMode}
+        options={{ solid: 'Einfarbig', gradient: 'Verlauf', 'animated-gradient': 'Animierter Verlauf', mesh: 'Farbnetz', aurora: 'Polarlicht', noise: 'Körnung' }} />
+    </Group>
+    <details className="ns-advanced">
+      <summary>Flächen & Glaseffekte</summary>
+      <Group title="Flächen">
+        <Slider label="Eckenradius" value={t.visual.panelRadius} min={0} max={32} unit=" px" onChange={panelRadius => t.setVisual({ panelRadius })} />
+        <Slider label="Schatten" value={t.visual.shadowDepth} min={0} max={1} step={0.05} onChange={shadowDepth => t.setVisual({ shadowDepth })} />
+        <Choice label="Glaseffekt" value={glass.panelRenderer} onChange={panelRenderer => t.setGlassmorphism({ panelRenderer })}
+          options={{ blur: 'Weichzeichner', 'fake-glass': 'Einfache Tönung', 'glass-shader': 'Shader (experimentell)' }} />
+        {glass.panelRenderer === 'blur' && <Slider label="Unschärfe" value={t.blur.panelBlur} min={4} max={40} unit=" px"
+          onChange={panelBlur => t.setBlur({ panelBlur })} />}
+        {glass.panelRenderer === 'fake-glass' && <>
+          <Slider label="Deckkraft des Randes" value={glass.borderOpacity} min={0.05} max={0.6} step={0.01}
+            onChange={borderOpacity => t.setGlassmorphism({ borderOpacity })} />
+          <Slider label="Tönung" value={glass.tintOpacity ?? 0.04} min={0} max={0.3} step={0.01}
+            onChange={tintOpacity => t.setGlassmorphism({ tintOpacity })} />
+        </>}
+        {glass.panelRenderer === 'glass-shader' && <>
+          <Slider label="Glastiefe" value={glass.glassDepth} min={0.2} max={2} step={0.05}
+            onChange={glassDepth => t.setGlassmorphism({ glassDepth })} />
+          <Slider label="Sättigung" value={glass.saturation} min={90} max={260} step={5} unit=" %"
+            onChange={saturation => t.setGlassmorphism({ saturation })} />
+          <Toggle label="Reflexion" checked={glass.reflectionLine} onChange={reflectionLine => t.setGlassmorphism({ reflectionLine })} />
+        </>}
+      </Group>
+    </details>
+    <DesktopLayout t={t} />
+  </>
+}
 
-                <ModuleCard title="Brand Colors & Mode">
-                  <Row>
-                    <div>
-                      <div
-                        style={{ fontSize: 11, opacity: 0.62, marginBottom: 6 }}
-                      >
-                        Accent
-                      </div>
-                      <input
-                        type="color"
-                        value={t.accent}
-                        onChange={(event) =>
-                          t.setColors({ accent: event.target.value })
-                        }
-                        style={{
-                          width: "100%",
-                          height: 42,
-                          borderRadius: 10,
-                          border: "1px solid rgba(255,255,255,0.14)",
-                          background: "transparent",
-                        }}
-                      />
-                    </div>
-                    <div>
-                      <div
-                        style={{ fontSize: 11, opacity: 0.62, marginBottom: 6 }}
-                      >
-                        Accent 2
-                      </div>
-                      <input
-                        type="color"
-                        value={t.accent2}
-                        onChange={(event) =>
-                          t.setColors({ accent2: event.target.value })
-                        }
-                        style={{
-                          width: "100%",
-                          height: 42,
-                          borderRadius: 10,
-                          border: "1px solid rgba(255,255,255,0.14)",
-                          background: "transparent",
-                        }}
-                      />
-                    </div>
-                  </Row>
-                  <div style={{ marginTop: 8 }}>
-                    <Row>
-                      <Segmented
-                        label="Color Mode"
-                        value={t.mode}
-                        options={["dark", "light"]}
-                        onChange={(mode) => t.setMode(mode as "dark" | "light")}
-                      />
-                      <button
-                        onClick={() =>
-                          t.setColors({ accent: t.accent2, accent2: t.accent })
-                        }
-                        style={{
-                          borderRadius: 10,
-                          border: "1px solid rgba(255,255,255,0.12)",
-                          background: "rgba(255,255,255,0.04)",
-                          color: "inherit",
-                          padding: "8px 10px",
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: "pointer",
-                          alignSelf: "end",
-                        }}
-                      >
-                        Accent tauschen
-                      </button>
-                    </Row>
-                  </div>
-                </ModuleCard>
+function Motion({ t }: { t: Theme }) {
+  return <>
+    <Group title="Bedienung" note="Die Systemeinstellung für reduzierte Bewegung hat Vorrang.">
+      <Toggle label="Bewegung reduzieren" checked={t.qol.reducedMotion} onChange={reducedMotion => t.setQOL({ reducedMotion })} />
+    </Group>
+    <Group title="Animationsprofil">
+      {MOTION_PROFILES.map(profile => <Action key={profile.id} label={profile.label} hint={profile.desc}
+        selected={(t.qol.motionProfile ?? 'balanced') === profile.id}
+        onClick={() => applyMotionProfile(t, profile.id)} />)}
+    </Group>
+    <details className="ns-advanced">
+      <summary>Übergänge anpassen</summary>
+      <Group title="Effekte">
+        <Slider label="Tempo" value={t.visual.animationSpeed} min={0.7} max={1.7} step={0.05} unit="×"
+          onChange={animationSpeed => t.setVisual({ animationSpeed })} />
+        <Choice label="Einblenden" value={t.animations.entranceStyle} onChange={entranceStyle => t.setAnimations({ entranceStyle })}
+          options={{ fade: 'Überblenden', slide: 'Schieben', scale: 'Vergrößern', bounce: 'Federn', flip: 'Drehen' }} />
+        <Toggle label="Seitenübergänge" checked={t.animations.pageTransitions} onChange={pageTransitions => t.setAnimations({ pageTransitions })} />
+        <Toggle label="Welleneffekt beim Tippen" checked={t.animations.rippleClick} onChange={rippleClick => t.setAnimations({ rippleClick })} />
+        <Toggle label="Anheben bei Mauszeiger" checked={t.animations.hoverLift} onChange={hoverLift => t.setAnimations({ hoverLift })} />
+      </Group>
+    </details>
+  </>
+}
 
-                <ModuleCard
-                  title="Typography"
-                  desc="Globale Schrift und Grundlesbarkeit der Oberfläche"
-                >
-                  <FontLibrary
-                    value={t.globalFont}
-                    onChange={(font) => t.setGlobalFont(font)}
-                  />
-                  <div style={{ marginTop: 10 }}>
-                    <Slider
-                      label="UI Font Size"
-                      value={t.qol.fontSize}
-                      min={12}
-                      max={18}
-                      step={1}
-                      unit="px"
-                      onChange={(value) => t.setQOL({ fontSize: value })}
-                    />
-                  </div>
-                </ModuleCard>
+function Editor({ t }: { t: Theme }) {
+  const size = Math.max(16, t.notes.fontSize)
+  return <>
+    <Group title="Speichern">
+      <Toggle label="Automatisch speichern" checked={t.editor.autosave} onChange={autosave => t.setEditor({ autosave })} />
+      {t.editor.autosave && <Slider label="Intervall" value={t.editor.autosaveInterval / 1000} min={0.5} max={10}
+        step={0.1} unit=" s" onChange={seconds => t.setEditor({ autosaveInterval: Math.round(seconds * 1000) })} />}
+    </Group>
+    <Group title="Notizen">
+      <p className="ns-example" style={{ fontFamily: t.notes.fontFamily, fontSize: size, lineHeight: t.notes.lineHeight }}>
+        Heute<br/>Eine Idee festhalten.
+      </p>
+      <Choice label="Schriftart" value={t.notes.fontFamily} options={{ ...fonts, ...codeFonts }} onChange={fontFamily => t.setNotes({ fontFamily })} />
+      <Slider label="Schriftgröße" value={size} min={16} max={30} unit=" px" onChange={fontSize => t.setNotes({ fontSize })} />
+      <Slider label="Zeilenhöhe" value={t.notes.lineHeight} min={1} max={3} step={0.1} onChange={lineHeight => t.setNotes({ lineHeight })} />
+    </Group>
+    <Group title="Editor">
+      <Toggle label="Zeilen umbrechen" checked={t.editor.wordWrap} onChange={wordWrap => t.setEditor({ wordWrap })} />
+      <Toggle label="Zeilennummern" hint="In Notizen ohne Zeilenumbruch sichtbar" checked={t.editor.lineNumbers}
+        onChange={lineNumbers => t.setEditor({ lineNumbers })} />
+      <Slider label="Tabulatorbreite" value={t.editor.tabSize} min={2} max={8} onChange={tabSize => t.setEditor({ tabSize })} />
+    </Group>
+    <details className="ns-advanced">
+      <summary>Code-Editor</summary>
+      <Group title="Code">
+        <Choice label="Schriftart" value={t.editor.fontFamily} options={codeFonts} onChange={fontFamily => t.setEditor({ fontFamily })} />
+        <Slider label="Schriftgröße" value={t.editor.fontSize} min={10} max={30} unit=" px" onChange={fontSize => t.setEditor({ fontSize })} />
+        <Toggle label="Minikarte" checked={t.editor.minimap} onChange={minimap => t.setEditor({ minimap })} />
+        <Toggle label="Cursor animieren" checked={t.editor.cursorAnimation} onChange={cursorAnimation => t.setEditor({ cursorAnimation })} />
+      </Group>
+    </details>
+  </>
+}
 
-                <ModuleCard
-                  title="Accessibility & Clarity"
-                  desc="Kontrast und UI-Hilfen für bessere Lesbarkeit"
-                >
-                  <Row>
-                    <Toggle
-                      label="High Contrast UI"
-                      checked={Boolean(t.qol?.highContrast)}
-                      onChange={(next) => t.setQOL({ highContrast: next })}
-                    />
-                    <Toggle
-                      label="Show Tooltips"
-                      checked={Boolean(t.qol?.showTooltips)}
-                      onChange={(next) => t.setQOL({ showTooltips: next })}
-                    />
-                  </Row>
-                  <div style={{ marginTop: 8 }}>
-                    <Toggle
-                      label="Auto Accent Contrast"
-                      checked={Boolean(t.qol?.autoAccentContrast ?? true)}
-                      onChange={(next) => t.setQOL({ autoAccentContrast: next })}
-                    />
-                  </div>
-                </ModuleCard>
-
-                <ModuleCard
-                  title="Workflow Shortcuts"
-                  desc="Schnellzugriffe für Actions, Capture und Navigation"
-                >
-                  <Toggle
-                    label="Quick Actions"
-                    checked={Boolean(t.qol?.quickActions)}
-                    onChange={(next) => t.setQOL({ quickActions: next })}
-                  />
-                </ModuleCard>
-              </>
-            ) : null}
-
-            {module === "panel" ? (
-              <>
-                <ModuleCard
-                  title="Panel Background"
-                  desc="Stabiler Panel-Look für den Alltag. Tieferes Tuning liegt unter Advanced."
-                >
-                  <Segmented
-                    label="Mode"
-                    value={panelRenderer}
-                    options={[
-                      { value: "blur", label: "Soft Blur" },
-                      { value: "fake-glass", label: "Fake Glass" },
-                      { value: "glass-shader", label: "Shader Glass" },
-                    ]}
-                    onChange={(mode) =>
-                      t.setGlassmorphism({
-                        panelRenderer: mode as RendererMode,
-                      })
-                    }
-                  />
-                  <div style={{ marginTop: 8, fontSize: 11, opacity: 0.68 }}>
-                    <strong style={{ opacity: 0.92 }}>{activePanelHelp.label}:</strong>{" "}
-                    {activePanelHelp.desc}
-                  </div>
-                  {!showAdvancedSettings ? (
-                    <div
-                      style={{
-                        marginTop: 9,
-                        borderRadius: 10,
-                        border: "1px solid rgba(255,255,255,0.12)",
-                        background: "rgba(255,255,255,0.04)",
-                        padding: "8px 10px",
-                        fontSize: 11,
-                        opacity: 0.72,
-                        lineHeight: 1.45,
-                      }}
-                    >
-                      Erweiterte Regler für Blur/Fake/Shader sind unter{" "}
-                      <strong>Advanced</strong> verfügbar.
-                    </div>
-                  ) : null}
-                </ModuleCard>
-
-                {showAdvancedSettings && panelRenderer === "blur" ? (
-                  <ModuleCard
-                    title="Soft Blur Controls"
-                    desc="Für ruhige, transparente Panels"
-                  >
-                    <Row>
-                      <Slider
-                        label="Panel Blur"
-                        value={t.blur.panelBlur}
-                        min={4}
-                        max={40}
-                        step={1}
-                        unit="px"
-                        onChange={(value) => t.setBlur({ panelBlur: value })}
-                      />
-                      <Slider
-                        label="Sidebar Blur"
-                        value={t.blur.sidebarBlur}
-                        min={4}
-                        max={40}
-                        step={1}
-                        unit="px"
-                        onChange={(value) => t.setBlur({ sidebarBlur: value })}
-                      />
-                    </Row>
-                  </ModuleCard>
-                ) : null}
-
-                {showAdvancedSettings && panelRenderer === "fake-glass" ? (
-                  <ModuleCard
-                    title="Fake Glass Controls"
-                    desc="CSS-/SVG-Glaslook ohne Shader"
-                  >
-                    <Row>
-                      <Slider
-                        label="Border Opacity"
-                        value={t.glassmorphism.borderOpacity}
-                        min={0.05}
-                        max={0.6}
-                        step={0.01}
-                        onChange={(value) =>
-                          t.setGlassmorphism({ borderOpacity: value })
-                        }
-                      />
-                      <Slider
-                        label="Tint Opacity"
-                        value={t.glassmorphism.tintOpacity}
-                        min={0}
-                        max={0.3}
-                        step={0.01}
-                        onChange={(value) =>
-                          t.setGlassmorphism({ tintOpacity: value })
-                        }
-                      />
-                    </Row>
-                  </ModuleCard>
-                ) : null}
-
-                {showAdvancedSettings &&
-                showExperimentalSettings &&
-                panelRenderer === "glass-shader" ? (
-                  <ModuleCard
-                    title="Shader Glass Controls"
-                    desc="Qualität zuerst. Für schwächere Geräte lieber Soft Blur."
-                  >
-                    <Row>
-                      <Slider
-                        label="Glass Depth"
-                        value={t.glassmorphism.glassDepth ?? 1}
-                        min={0.2}
-                        max={2}
-                        step={0.05}
-                        unit="x"
-                        onChange={(value) =>
-                          t.setGlassmorphism({ glassDepth: value })
-                        }
-                      />
-                      <Slider
-                        label="Saturation"
-                        value={t.glassmorphism.saturation}
-                        min={90}
-                        max={260}
-                        step={5}
-                        unit="%"
-                        onChange={(value) =>
-                          t.setGlassmorphism({ saturation: value })
-                        }
-                      />
-                    </Row>
-                    <div style={{ marginTop: 8 }}>
-                      <Toggle
-                        label="Reflection Line"
-                        checked={Boolean(t.glassmorphism.reflectionLine)}
-                        onChange={(next) =>
-                          t.setGlassmorphism({ reflectionLine: next })
-                        }
-                      />
-                    </div>
-                  </ModuleCard>
-                ) : null}
-                {showAdvancedSettings &&
-                !showExperimentalSettings &&
-                panelRenderer === "glass-shader" ? (
-                  <ModuleCard
-                    title="Shader Glass Controls (Experimental)"
-                    desc="Shader-nahe Feintuning-Regler sind bewusst hinter Experimental geschützt."
-                  >
-                    <div
-                      style={{
-                        borderRadius: 10,
-                        border: "1px solid rgba(255,159,10,0.32)",
-                        background: "rgba(255,159,10,0.08)",
-                        padding: "8px 10px",
-                        fontSize: 11,
-                        lineHeight: 1.45,
-                      }}
-                    >
-                      Aktiviere <strong>Experimental</strong>, um Shader-Regler wie
-                      <strong> Glass Depth</strong> und <strong>Reflection Line</strong>{" "}
-                      bewusst freizuschalten.
-                    </div>
-                  </ModuleCard>
-                ) : null}
-
-                <ModuleCard title="Background">
-                  <Segmented
-                    label="Background Mode"
-                    value={t.background.mode}
-                    options={[
-                      "solid",
-                      "gradient",
-                      "animated-gradient",
-                      "mesh",
-                      "aurora",
-                      "noise",
-                    ]}
-                    onChange={(mode) => t.setBackgroundMode(mode as BgMode)}
-                  />
-                </ModuleCard>
-              </>
-            ) : null}
-
-            {module === "layout" ? (
-              <>
-                <ModuleCard title="Sidebar">
-                  <Row>
-                    <Segmented
-                      label="Style"
-                      value={t.sidebarStyle ?? "default"}
-                      options={[
-                        "default",
-                        "floating",
-                        "minimal",
-                        "rail",
-                        "hidden",
-                      ]}
-                      onChange={(value) =>
-                        t.setSidebarStyle(
-                          value as Theme["sidebarStyle"],
-                        )
-                      }
-                    />
-                    <Segmented
-                      label="Position"
-                      value={t.sidebarPosition ?? "left"}
-                      options={["left", "right"]}
-                      onChange={(value) =>
-                        t.setSidebarPosition(
-                          value as Theme["sidebarPosition"],
-                        )
-                      }
-                    />
-                  </Row>
-                  <div style={{ marginTop: 8 }}>
-                    <Slider
-                      label="Sidebar Width"
-                      value={t.sidebarWidth}
-                      min={64}
-                      max={380}
-                      step={8}
-                      unit="px"
-                      onChange={(value) => t.setSidebarWidth(value)}
-                    />
-                  </div>
-                  <div style={{ marginTop: 8 }}>
-                    <Row>
-                      <Toggle
-                        label="Show Labels"
-                        checked={Boolean(t.sidebarLabels ?? true)}
-                        onChange={(next) => t.setSidebarLabels(next)}
-                      />
-                      <Toggle
-                        label="Sidebar Auto Hide"
-                        checked={Boolean(t.qol?.sidebarAutoHide)}
-                        onChange={(next) => t.setSidebarAutoHide(next)}
-                      />
-                    </Row>
-                  </div>
-                </ModuleCard>
-
-                <ModuleCard
-                  title="Toolbar"
-                  desc="Steuert Mode, Position und Sichtbarkeit der Toolbar."
-                >
-                  <Row>
-                    <Segmented
-                      label="Toolbar Mode"
-                      value={t.toolbar.toolbarMode}
-                      options={[
-                        { value: "island", label: "Island" },
-                        { value: "full-width", label: "Full Width" },
-                        { value: "spotlight", label: "Spotlight" },
-                      ]}
-                      onChange={(value) =>
-                        t.setToolbar({
-                          toolbarMode: value as Theme["toolbar"]["toolbarMode"],
-                        })
-                      }
-                    />
-                    <Segmented
-                      label="Position"
-                      value={t.toolbar.position}
-                      options={["top", "bottom"]}
-                      onChange={(value) =>
-                        t.setToolbar({
-                          position: value as Theme["toolbar"]["position"],
-                        })
-                      }
-                    />
-                  </Row>
-                  <div style={{ marginTop: 8 }}>
-                    <Segmented
-                      label="Style"
-                      value={t.toolbar.mode}
-                      options={[
-                        { value: "pill", label: "Pill" },
-                        { value: "full-width", label: "Flat Rail" },
-                      ]}
-                      onChange={(value) =>
-                        t.setToolbar({
-                          mode: value as Theme["toolbar"]["mode"],
-                        })
-                      }
-                    />
-                  </div>
-                  <div style={{ marginTop: 8 }}>
-                    <Toggle
-                      label="Toolbar Visible"
-                      checked={Boolean(t.toolbar.visible)}
-                      onChange={(next) => t.setToolbar({ visible: next })}
-                    />
-                  </div>
-                  <div
-                    style={{
-                      marginTop: 8,
-                      fontSize: 11,
-                      opacity: 0.68,
-                      lineHeight: 1.45,
-                    }}
-                  >
-                    Toolbar-Höhe und Geometrie-Feintuning bleiben im Release-Freeze fixiert.
-                  </div>
-                </ModuleCard>
-
-                <ModuleCard
-                  title="Density & Radius"
-                  desc="Steuert Panel-Inhalt und Abstände, nicht Toolbar-Geometrie"
-                >
-                  <Segmented
-                    label="Panel Density"
-                    value={t.qol?.panelDensity ?? "comfortable"}
-                    options={["comfortable", "compact", "spacious"]}
-                    onChange={(value) =>
-                      t.setQOL({
-                        panelDensity: value as Theme["qol"]["panelDensity"],
-                      })
-                    }
-                  />
-                  <div style={{ marginTop: 8 }}>
-                    <Row>
-                      <Slider
-                        label="Panel Radius"
-                        value={t.visual.panelRadius}
-                        min={0}
-                        max={32}
-                        step={1}
-                        unit="px"
-                        onChange={(value) =>
-                          t.setVisual({ panelRadius: value })
-                        }
-                      />
-                      <Slider
-                        label="Shadow Depth"
-                        value={t.visual.shadowDepth}
-                        min={0}
-                        max={1}
-                        step={0.05}
-                        onChange={(value) =>
-                          t.setVisual({ shadowDepth: value })
-                        }
-                      />
-                    </Row>
-                  </div>
-                </ModuleCard>
-
-              </>
-            ) : null}
-
-            {module === "motion" ? (
-              <>
-                <ModuleCard
-                  title="Motion Profiles"
-                  desc="Neue Motion Engine ersetzt alten Motion-Tab vollständig"
-                >
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))",
-                      gap: 8,
-                    }}
-                  >
-                    {MOTION_PROFILES.map((profile) => {
-                      const active =
-                        (t.qol?.motionProfile ?? "balanced") === profile.id;
-                      return (
-                        <button
-                          key={profile.id}
-                          onClick={() => {
-                            applyMotionProfile(t, profile.id);
-                            toast(`Motion: ${profile.label}`);
-                          }}
-                          style={{
-                            textAlign: "left",
-                            borderRadius: 12,
-                            border: `1px solid ${active ? `rgba(${rgb},0.34)` : "rgba(255,255,255,0.12)"}`,
-                            background: active
-                              ? `rgba(${rgb},0.14)`
-                              : "rgba(255,255,255,0.04)",
-                            color: active ? t.accent : "inherit",
-                            padding: "10px 11px",
-                            cursor: "pointer",
-                          }}
-                        >
-                          <div style={{ fontSize: 13, fontWeight: 800 }}>
-                            {profile.label}
-                          </div>
-                          <div
-                            style={{
-                              fontSize: 10,
-                              opacity: 0.62,
-                              marginTop: 2,
-                            }}
-                          >
-                            {profile.desc}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </ModuleCard>
-
-                <ModuleCard title="Fine Tuning">
-                  <Row>
-                    <Slider
-                      label="Animation Speed"
-                      value={t.visual.animationSpeed}
-                      min={0.7}
-                      max={1.7}
-                      step={0.05}
-                      unit="x"
-                      onChange={(value) =>
-                        t.setVisual({ animationSpeed: value })
-                      }
-                    />
-                    <Segmented
-                      label="Entry Style"
-                      value={t.animations.entranceStyle ?? "fade"}
-                      options={["fade", "slide", "scale"]}
-                      onChange={(value) =>
-                        t.setAnimations({
-                          entranceStyle:
-                            value as Theme["animations"]["entranceStyle"],
-                        })
-                      }
-                    />
-                  </Row>
-                  <div style={{ marginTop: 8 }}>
-                    <Row>
-                      <Toggle
-                        label="Page Transitions"
-                        checked={Boolean(t.animations.pageTransitions)}
-                        onChange={(next) =>
-                          t.setAnimations({ pageTransitions: next })
-                        }
-                      />
-                      <Toggle
-                        label="Hover Lift"
-                        checked={Boolean(t.animations.hoverLift)}
-                        onChange={(next) =>
-                          t.setAnimations({ hoverLift: next })
-                        }
-                      />
-                    </Row>
-                  </div>
-                  <div style={{ marginTop: 8 }}>
-                    <Row>
-                      <Toggle
-                        label="Ripple Click"
-                        checked={Boolean(t.animations.rippleClick)}
-                        onChange={(next) =>
-                          t.setAnimations({ rippleClick: next })
-                        }
-                      />
-                      <Toggle
-                        label="Reduce Motion"
-                        checked={Boolean(t.qol?.reducedMotion)}
-                        onChange={(next) => t.setQOL({ reducedMotion: next })}
-                      />
-                    </Row>
-                  </div>
-                </ModuleCard>
-              </>
-            ) : null}
-
-            {module === "editor" ? (
-              <>
-                <ModuleCard
-                  title="Code Editor"
-                  desc="Wirkt direkt auf CodeView und Editor-Bereiche in Notes"
-                >
-                  <Row>
-                    <Slider
-                      label="Font Size"
-                      value={t.editor.fontSize}
-                      min={10}
-                      max={22}
-                      step={1}
-                      unit="px"
-                      onChange={(value) => t.setEditor({ fontSize: value })}
-                    />
-                    <Slider
-                      label="Tab Size"
-                      value={t.editor.tabSize}
-                      min={2}
-                      max={8}
-                      step={1}
-                      onChange={(value) => t.setEditor({ tabSize: value })}
-                    />
-                  </Row>
-                  <div style={{ marginTop: 8 }}>
-                    <Segmented
-                      label="Editor Font"
-                      value={t.editor.fontFamily}
-                      options={[
-                        { value: "monospace", label: "monospace", previewFont: "monospace" },
-                        { value: "Fira Code", label: "Fira Code", previewFont: "Fira Code" },
-                        { value: "Menlo", label: "Menlo", previewFont: "Menlo" },
-                        { value: "Consolas", label: "Consolas", previewFont: "Consolas" },
-                        { value: "JetBrains Mono", label: "JetBrains Mono", previewFont: "JetBrains Mono" },
-                      ]}
-                      onChange={(font) => t.setEditor({ fontFamily: font })}
-                    />
-                  </div>
-                  <div style={{ marginTop: 8 }}>
-                    <Row>
-                      <Toggle
-                        label="Word Wrap"
-                        checked={Boolean(t.editor.wordWrap)}
-                        onChange={(next) => t.setEditor({ wordWrap: next })}
-                      />
-                      <Toggle
-                        label="Line Numbers"
-                        checked={Boolean(t.editor.lineNumbers)}
-                        onChange={(next) => t.setEditor({ lineNumbers: next })}
-                      />
-                    </Row>
-                  </div>
-                </ModuleCard>
-
-                <ModuleCard
-                  title="Editor Behavior"
-                  desc="Autosave, Minimap und Cursor-Verhalten"
-                >
-                  <Row>
-                    <Toggle
-                      label="Autosave"
-                      checked={Boolean(t.editor.autosave)}
-                      onChange={(next) => t.setEditor({ autosave: next })}
-                    />
-                    <Toggle
-                      label="Minimap"
-                      checked={Boolean(t.editor.minimap)}
-                      onChange={(next) => t.setEditor({ minimap: next })}
-                    />
-                  </Row>
-                  <div style={{ marginTop: 8 }}>
-                    <Row>
-                      <Toggle
-                        label="Cursor Animation"
-                        checked={Boolean(t.editor.cursorAnimation)}
-                        onChange={(next) =>
-                          t.setEditor({ cursorAnimation: next })
-                        }
-                      />
-                      <Slider
-                        label="Autosave Interval"
-                        value={t.editor.autosaveInterval}
-                        min={500}
-                        max={6000}
-                        step={100}
-                        unit="ms"
-                        onChange={(value) =>
-                          t.setEditor({ autosaveInterval: value })
-                        }
-                      />
-                    </Row>
-                  </div>
-                </ModuleCard>
-
-                <ModuleCard title="Notes">
-                  <Row>
-                    <Slider
-                      label="Notes Font"
-                      value={t.notes.fontSize}
-                      min={10}
-                      max={24}
-                      step={1}
-                      unit="px"
-                      onChange={(value) => t.setNotes({ fontSize: value })}
-                    />
-                    <Slider
-                      label="Line Height"
-                      value={t.notes.lineHeight}
-                      min={1}
-                      max={2.4}
-                      step={0.1}
-                      unit="em"
-                      onChange={(value) => t.setNotes({ lineHeight: value })}
-                    />
-                  </Row>
-                </ModuleCard>
-
-              </>
-            ) : null}
-
-            {module === "workspace" ? (
-              <SettingsWorkspaceModule
-                onOpenWalkthrough={onOpenWalkthrough}
-                clearSpotlight={clearSpotlight}
-                clearTerminalWorkspace={clearTerminalWorkspace}
-                resetDashboardLayout={resetDashboardLayout}
-                onExportSettings={onExportSettings}
-                onImportSettings={onImportSettings}
-                onResetAppearanceSettings={onResetAppearanceSettings}
-                onResetLayoutSettings={onResetLayoutSettings}
-                onResetMotionSettings={onResetMotionSettings}
-                onResetAllSettings={onResetAllSettings}
-              />
-            ) : null}
-    </>
-  );
+export function SettingsModulePanels({ page }: { page: ModuleId }) {
+  const t = useTheme()
+  switch (page) {
+    case 'appearance': return <Appearance t={t}/>
+    case 'layout': return <Layout t={t}/>
+    case 'motion': return <Motion t={t}/>
+    case 'editor': return <Editor t={t}/>
+    default: return null
+  }
 }
