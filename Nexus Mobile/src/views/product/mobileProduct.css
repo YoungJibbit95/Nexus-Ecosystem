@@ -30,3 +30,12 @@
 .nx-mobile-agenda-view .nx-agenda-unscheduled-list { max-height: none; overflow: visible; }
 @media(max-width: 420px) { .nx-mobile-product-now { padding: 12px; } .nx-mobile-product-actions > button { flex: 1 1 110px; } }
 @media(max-height: 500px) { .nx-mobile-context { max-height: 100px; } }
+
+.nx-mobile-product-flux > div { max-width: 720px; margin: 0 auto; padding: 8px 4px; }
+.nx-mobile-product-flux header { align-items: center; }
+.nx-mobile-product-flux h1 { font-size: 1.75rem; letter-spacing: -.04em; }
+.nx-mobile-product-flux :is(input, select) { width: 100%; background: var(--nx-surface); border: 1px solid var(--nx-line); border-radius: 12px; }
+.nx-mobile-product-flux summary { color: var(--nx-accent); font-weight: 600; }
+.nx-mobile-product-flux .nx-mobile-product-row { margin: 8px 0; border-radius: 16px; padding: 16px; background: var(--nx-surface); border: 1px solid var(--nx-line); }
+.nx-mobile-product-flux .nx-mobile-product-reason { color: var(--nx-accent); }
+.nx-mobile-product-flux button { background: var(--nx-soft); border-color: var(--nx-line); }

@@ -14,12 +14,13 @@ export function FluxView({ setView }: { setView?: (view: string) => void } = {})
   const usable = state.ready && !state.error && overview !== null
   const filtered = useMemo(() => overview?.attention.filter(item => (reason === 'all' || item.reasons.includes(reason)) && (kind === 'all' || item.kind === kind) && `${item.title} ${item.detail}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) || [], [overview, reason, kind, query])
   return <MobileProductFrame className="nx-mobile-product-flux"><div data-product-overview="flux" data-today-tasks={usable ? overview.todayTaskCount : undefined}>
-    <header><div><p className="nx-mobile-product-eyebrow">FLUX</p><h2>Was braucht Aufmerksamkeit?</h2><p>Konkrete Gründe. Deine Entscheidung.</p></div><CaptureActions navigate={setView} disabled={!usable || state.operation.kind !== 'idle'} /></header>
+    <header><div><h1>Flux</h1><p>{usable ? filtered.length + " Hinweise" : "Aufmerksamkeit"}</p></div><CaptureActions navigate={setView} disabled={!usable || state.operation.kind !== 'idle'} /></header>
     <ProductStatus state={state} />
-    <label>Hinweise suchen<input type="search" aria-label="Aufmerksamkeit durchsuchen" value={query} onChange={event => setQuery(event.target.value)} /></label>
+    <label><input placeholder="Hinweise suchen" type="search" aria-label="Aufmerksamkeit durchsuchen" value={query} onChange={event => setQuery(event.target.value)} /></label>
     <details><summary>Filtern{reason !== 'all' || kind !== 'all' ? ' · aktiv' : ''}</summary>
       <label>Grund<select aria-label="Aufmerksamkeitsgrund" value={reason} onChange={event => setReason(event.target.value as AttentionReason | 'all')}><option value="all">Alle Gründe</option>{Object.entries(attentionReasonLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label>Inhalt<select aria-label="Aufmerksamkeitstyp" value={kind} onChange={event => setKind(event.target.value)}><option value="all">Alle Inhalte</option><option value="task">Aufgaben</option><option value="reminder">Erinnerungen</option><option value="planning">Planung</option></select></label>
+      <button onClick={() => { setReason("all"); setKind("all"); setQuery("") }}>Filter zurücksetzen</button>
     </details>
     <fieldset disabled={!usable || state.operation.kind !== 'idle'}>{usable && <>
       {filtered.length ? <ul>{filtered.slice(0, limit).map(item => <AttentionRow key={item.key} item={item} navigate={setView} />)}</ul> : overview.attention.length ? <p role="status">Keine passenden Hinweise. Passe Suche oder Filter an.</p> : <p role="status">Keine offenen Hinweise. Du kannst etwas erfassen oder deine Agenda öffnen.</p>}

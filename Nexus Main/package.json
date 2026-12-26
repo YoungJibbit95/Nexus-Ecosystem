@@ -60,7 +60,7 @@
     "postcss": "^8.5.25",
     "tailwindcss": "^4.3.0",
     "typescript": "^7.0.2",
-    "vite": "^8.3.4",
+    "vite": "~8.3.8",
     "wait-on": "^9.0.10"
   },
   "build": {
@@ -153,7 +153,10 @@
     ]
   },
   "overrides": {
-    "axios": "1.20.0",
+    "axios": "1.23.0",
+    "semver@^7": "7.8.6",
+    "semver@^6": "6.3.2",
+    "semver@^5": "5.7.3",
     "picomatch": "4.0.4",
     "minimatch": "11.0.10",
     "brace-expansion": "5.0.12",
