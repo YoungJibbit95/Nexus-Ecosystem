@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import '../../Nexus Mobile/src/index.css'
 import { MobileViewHost } from '../../Nexus Mobile/src/app/mobileViewHost'
+import { buildMotionRuntime } from '../../Nexus Mobile/src/lib/motionEngine'
+import { useDisplayPolicy } from '../../Nexus Mobile/src/lib/useDisplayPolicy'
 import { MobileShellLayout } from '../../Nexus Mobile/src/app/MobileShellLayout'
 import { MobileCommandBar } from '../../Nexus Mobile/src/components/mobile/MobileCommandBar'
 import { MobileNav } from '../../Nexus Mobile/src/components/MobileNav'
@@ -31,6 +33,7 @@ const wait = async (condition: () => unknown, label: string) => { for (let n=0;n
 const assert = (value: unknown, label: string) => { if (!value) throw new Error(label); checks.push(label) }
 const views = ['dashboard','flux','tasks','reminders','calendar','notes','canvas','files'] as any
 let view = 'dashboard', largeText = false
+let pressure: 'low' | 'critical' = 'low'
 const intervals = new Map<number, number>(), nativeInterval = window.setInterval.bind(window), nativeClear = window.clearInterval.bind(window)
 window.setInterval = ((handler: TimerHandler, delay?: number, ...args: any[]) => { const id = nativeInterval(handler,delay,...args); intervals.set(id,delay || 0); return id }) as typeof window.setInterval
 window.clearInterval = id => { intervals.delete(id!); nativeClear(id) }
@@ -41,11 +44,14 @@ const render = () => flushSync(() => root.render(<Frame />))
 function Frame() {
   const theme = useTheme(), mobile = useMobile()
   const [searchOpen, setSearchOpen] = React.useState(false)
-  return <MobileShellLayout theme={theme} lowPowerMode={false} motionCssVars={{}} backgroundStyles={{background:theme.bg}} accentRgb={hexToRgb(theme.accent)} accent2Rgb={hexToRgb(theme.accent2)} fontSize={largeText ? '20px' : '14px'} motionRuntime={{profile:'balanced',reduced:matchMedia('(prefers-reduced-motion: reduce)').matches}}>
+  const display = useDisplayPolicy({ limitedHardware: false, reduceMotion: false, minimal: false, pressure })
+  const motion = buildMotionRuntime(theme, { degradationLevel: display.reduceMotion ? 'static-safe' : 'full' })
+  return <MobileShellLayout theme={theme} effects={display.effects} motionCssVars={{}} backgroundStyles={{background:theme.bg}}
+    accentRgb={hexToRgb(theme.accent)} accent2Rgb={hexToRgb(theme.accent2)} fontSize={largeText ? '20px' : '14px'} motionRuntime={motion}>
     <div className="nx-mobile-frame" style={{flex:1,minHeight:0,display:'flex',flexDirection:'column'}}>
     <MobileCommandBar view={view as any} available={views} navigate={navigate} authorize={async id => views.includes(id)}
       initialQuery="" searchOpen={searchOpen} setSearchOpen={setSearchOpen}/>
-    <main className="nx-mobile-main" style={{flex:1,minHeight:0,overflow:'hidden'}}><MobileViewHost view={view as any} mountedViews={views} availableViews={views} reducedMotion onRequestViewChange={navigate} /></main>
+    <main className="nx-mobile-main" style={{flex:1,minHeight:0,overflow:'hidden'}}><MobileViewHost view={view as any} mountedViews={views} availableViews={views} reducedMotion={display.reduceMotion} onRequestViewChange={navigate} /></main>
     <MobileNav view={view as any} availableViews={views} onChange={navigate} safeBottom={mobile.safeBottom} />
     </div>
   </MobileShellLayout>
@@ -101,6 +107,17 @@ async function openFile(title: string) {
 }
 async function interactions() {
   await go('dashboard')
+  const home = active()
+  const dock = document.querySelector<HTMLElement>('.nx-dock')!
+  const shell = dock.closest<HTMLElement>('.nx-app-shell')!
+  pressure = 'critical'
+  render()
+  assert(shell.dataset.nxMotionReduced === '1' && getComputedStyle(dock).backdropFilter === 'none' &&
+    !shell.querySelector('.nx-ambient'), 'Pressure suspends motion, blur and ambient gradients')
+  pressure = 'low'
+  render()
+  assert(active() === home && shell.dataset.nxEffects === 'full' && shell.querySelector('.nx-ambient'),
+    'Display recovery keeps the active destination mounted')
   const before = source(), widgets = JSON.stringify(useApp.getState().dashboardWidgets)
   const legacyLayout = localStorage.getItem('nx-dashboard-layout-v3')
   assert(active().querySelector('[aria-label="Jetzt"] [data-product-commitment="block:current"]'),'Dashboard one current commitment')

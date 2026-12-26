@@ -1,12 +1,15 @@
 import React from "react";
+import type { Theme } from "../store/themeStore";
+import type { MotionRuntime } from "../lib/motionEngine";
+import type { displayPolicy } from "../lib/displayPolicy";
 import "./mobile.css";
 
 type Props = {
-  theme: any;
-  motionRuntime: any;
+  theme: Theme;
+  motionRuntime: MotionRuntime;
   motionCssVars: React.CSSProperties;
   backgroundStyles: React.CSSProperties;
-  lowPowerMode: boolean;
+  effects: ReturnType<typeof displayPolicy>["effects"];
   accentRgb: string;
   accent2Rgb: string;
   fontSize: string;
@@ -18,21 +21,33 @@ export function MobileShellLayout({
   motionRuntime,
   motionCssVars,
   backgroundStyles,
-  lowPowerMode,
+  effects,
   accentRgb,
   accent2Rgb,
   fontSize,
   children,
 }: Props) {
+  const glass = t.glassmorphism;
+  const full = effects === "full";
+  const frosted = full && glass.panelRenderer === "blur" && glass.frostedGlass && t.blur.panelBlur > 0;
+  const glow = full && t.glow.mode !== "off" ? Math.min(1, Math.max(0, t.glow.intensity)) : 0;
+  const animated = full && !motionRuntime.reduced && (t.background.mode === "animated-gradient" || t.background.animated);
   return (
     <div
       className="nx-app-shell nx-motion-root"
       data-mode={t.mode}
+      data-nx-effects={effects}
+      data-nx-frosted={frosted}
       data-nx-motion-profile={motionRuntime?.profile || "balanced"}
       data-nx-motion-reduced={motionRuntime?.reduced ? "1" : "0"}
       style={{
         ...motionCssVars,
         ["--nx-brand" as string]: t.accent,
+        ["--nx-dock-blur" as string]: Math.min(8, t.blur.panelBlur) + "px",
+        ["--nx-dock-glow" as string]: glow
+          ? `0 0 ${Math.min(12, t.glow.radius)}px rgba(${accentRgb},${0.21 * glow})`
+          : "none",
+        ["--nx-view-ms" as string]: Math.min(210, Math.max(110, motionRuntime.quickMs)) + "ms",
         display: "flex",
         flexDirection: "column",
         width: "var(--nx-mobile-vw, 100vw)",
@@ -45,46 +60,23 @@ export function MobileShellLayout({
         position: "relative",
         color: t.mode === "dark" ? "#fff" : "#0a0a0a",
         ...backgroundStyles,
+        // Keep the theme's colours without repainting a viewport-sized gradient every frame.
+        animation: "none",
+        backgroundSize: "100% 100%",
         fontSize,
       }}
     >
-      <div
-        aria-hidden
-        style={{
-          position: "absolute",
-          inset: 0,
-          pointerEvents: "none",
-          overflow: "hidden",
-          zIndex: 0,
-        }}
-      >
+      {full && (
         <div
+          aria-hidden
+          className="nx-ambient"
+          data-animated={animated}
           style={{
-            position: "absolute",
-            top: "-18%",
-            left: "-12%",
-            width: "46vw",
-            height: "46vw",
-            maxWidth: 480,
-            maxHeight: 480,
-            background: `radial-gradient(circle, rgba(${accentRgb},0.18), transparent 68%)`,
-            filter: lowPowerMode ? "blur(8px)" : "blur(18px)",
+            backgroundImage: `radial-gradient(ellipse at 12% 0%, rgba(${accentRgb},.30), transparent 49%),
+              radial-gradient(ellipse at 95% 100%, rgba(${accent2Rgb},.22), transparent 46%)`,
           }}
         />
-        <div
-          style={{
-            position: "absolute",
-            bottom: "-16%",
-            right: "-10%",
-            width: "48vw",
-            height: "48vw",
-            maxWidth: 520,
-            maxHeight: 520,
-            background: `radial-gradient(circle, rgba(${accent2Rgb},0.16), transparent 68%)`,
-            filter: lowPowerMode ? "blur(10px)" : "blur(20px)",
-          }}
-        />
-      </div>
+      )}
       <div
         style={{
           position: "relative",

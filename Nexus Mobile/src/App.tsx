@@ -1,18 +1,16 @@
 import { MobileWalkthrough } from './components/MobileWalkthrough'
 import { loadMobileFont } from './app/mobileFonts'
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
-import { motion } from 'framer-motion'
 import { useTheme, GLOBAL_FONTS } from './store/themeStore'
 import { startAppleExport } from './lib/appleExport'
 import { useReminderApplication } from './lib/mobileReminderService'
-import { Sidebar, View } from './components/Sidebar'
-import { TitleBar } from './components/TitleBar'
+import type { View } from './components/Sidebar'
 import { BootSequenceScreen } from './components/BootSequenceScreen'
 import { MobileNav } from './components/MobileNav'
 import { MobileCommandBar } from './components/mobile/MobileCommandBar'
 import { NexusTerminal } from './components/NexusTerminal'
-import { NexusToolbar } from './components/NexusToolbar'
 import { buildBackground } from './lib/visualUtils'
+import { useDisplayPolicy } from './lib/useDisplayPolicy'
 import { useMobile } from './lib/useMobile'
 import { hexToRgb } from './lib/utils'
 import { installRuntimeLagProbe } from './lib/runtimeLagProbe'
@@ -70,6 +68,13 @@ import {
 } from './app/mobileAppConfig'
 
 runStartupPrivacyMigrations()
+
+// Only the desktop web layout needs these controls and their animation runtime.
+const desktop = () => import('./app/desktopChrome')
+const Sidebar = React.lazy(() => desktop().then(module => ({ default: module.Sidebar })))
+const TitleBar = React.lazy(() => desktop().then(module => ({ default: module.TitleBar })))
+const NexusToolbar = React.lazy(() => desktop().then(module => ({ default: module.NexusToolbar })))
+const DesktopPage = React.lazy(() => desktop().then(module => ({ default: module.DesktopPage })))
 
 const withDevDiagnosticsView = (views: View[]): View[] => {
   const baseViews = views.filter((candidate) => candidate !== 'diagnostics')
@@ -162,15 +167,21 @@ export default function App() {
   const motionRecoveryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const guardRequestSeq = useRef(0)
   const [lagPressure, setLagPressure] = useState<'low' | 'elevated' | 'critical'>('low')
-  const [autoMotionSafety, setAutoMotionSafety] = useState(false)
   const lowPowerMode = useMemo(() => isLowPowerDevice(), [])
-  const motionSafetyLowPower = lowPowerMode || autoMotionSafety
-  const effectiveReducedMotion = Boolean(t.qol?.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches) || autoMotionSafety
+  const { economy: motionSafetyLowPower, reduceMotion: effectiveReducedMotion, effects } = useDisplayPolicy({
+    limitedHardware: lowPowerMode,
+    minimal: t.qol?.motionProfile === 'minimal',
+    reduceMotion: Boolean(t.qol?.reducedMotion),
+    pressure: lagPressure,
+  })
   const motionRuntime = useMemo(
-    () => buildMotionRuntime(t, { lowPowerMode: motionSafetyLowPower }),
-    [motionSafetyLowPower, t],
+    () => buildMotionRuntime(t, {
+      lowPowerMode: motionSafetyLowPower,
+      degradationLevel: effectiveReducedMotion ? 'static-safe' : motionSafetyLowPower ? 'composed-light' : 'full',
+    }),
+    [effectiveReducedMotion, motionSafetyLowPower, t],
   )
-  useGlobalTypingAnimation(!effectiveReducedMotion)
+  useGlobalTypingAnimation(!mob.isMobile && !effectiveReducedMotion && !motionSafetyLowPower)
   const motionCssVars = useMemo(
     () =>
       ({
@@ -290,20 +301,16 @@ export default function App() {
         : severeCount >= 1 || mediumCount >= 3
           ? 'elevated'
           : 'low'
-    setLagPressure((prev) => (prev === nextPressure ? prev : nextPressure))
-
-    if (nextPressure === 'critical') {
-      setAutoMotionSafety(true)
-      if (motionRecoveryTimerRef.current !== null) {
-        clearTimeout(motionRecoveryTimerRef.current)
-      }
-      motionRecoveryTimerRef.current = globalThis.setTimeout(() => {
-        motionRecoveryTimerRef.current = null
-        lagSamplesRef.current = []
-        setLagPressure('low')
-        setAutoMotionSafety(false)
-      }, 25_000)
-    }
+    if (nextPressure === 'low') return
+    // Keep critical protection until a quiet interval. Elevated pressure must also expire
+    // when the user stops interacting, even if no more lag samples arrive.
+    setLagPressure(previous => previous === 'critical' ? previous : nextPressure)
+    if (motionRecoveryTimerRef.current !== null) clearTimeout(motionRecoveryTimerRef.current)
+    motionRecoveryTimerRef.current = globalThis.setTimeout(() => {
+      motionRecoveryTimerRef.current = null
+      lagSamplesRef.current = []
+      setLagPressure('low')
+    }, nextPressure === 'critical' ? 25_000 : 12_000)
   }, [])
 
   useEffect(() => {
@@ -500,9 +507,11 @@ export default function App() {
     runtime.start()
     runtime.control.setViewValidationDefaults(viewAccessContext)
     runtimeRef.current = runtime
+    const reportLag = (import.meta as any).env?.VITE_NEXUS_LAG_PROBE === '1'
     const stopLagProbe = installRuntimeLagProbe({
-      enabled: (import.meta as any).env?.VITE_NEXUS_LAG_PROBE === '1',
       onEvent: (event) => {
+        trackLagPressure(event.durationMs)
+        if (!reportLag) return
         const metric = Number(event.durationMs.toFixed(2))
         const recordCustomMetric = (runtime.performance as any)?.recordCustomMetric
         if (typeof recordCustomMetric === 'function') {
@@ -523,7 +532,6 @@ export default function App() {
         if (metric >= 120) {
           console.warn('[Nexus Mobile] interaction lag detected', event)
         }
-        trackLagPressure(metric)
       },
     })
     validatedAccessRef.current = {}
@@ -967,7 +975,7 @@ export default function App() {
   }, [availableViews, preloadViewChunk, view, viewAccessContext])
 
   useEffect(() => {
-    if (!bootReady || lowPowerMode || lagPressure !== 'low' || document.hidden) return
+    if (!bootReady || motionSafetyLowPower || lagPressure !== 'low' || document.hidden) return
     const warmupMaxItems = 1
     const coreAvailableViews = availableViews.filter(candidate =>
       isCoreView(candidate) && !MOBILE_HEAVY_PRELOAD_VIEWS.has(candidate))
@@ -1009,7 +1017,7 @@ export default function App() {
       cancelled = true
       clearTimeout(fallbackHandle)
     }
-  }, [availableViews, bootReady, lagPressure, lowPowerMode, mountedViews, preloadViewChunk, view])
+  }, [availableViews, bootReady, lagPressure, motionSafetyLowPower, mountedViews, preloadViewChunk, view])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1105,7 +1113,9 @@ export default function App() {
     )
   }
 
-  const bgStyles = buildBackground(t.background, t.bg, t.mode)
+  const bgStyles = effects === 'full'
+    ? buildBackground(t.background, t.bg, t.mode)
+    : { background: t.bg }
   const sidebarLeft = (t as any).sidebarPosition !== 'right'
   const toolbarBottom = t.toolbar?.position !== 'top'
   const toolbarVisible = t.toolbar?.visible !== false
@@ -1124,9 +1134,8 @@ export default function App() {
       mountedViews={mountedViews}
       availableViews={availableViews}
       reducedMotion={effectiveReducedMotion}
-      onRequestViewChange={(nextView) => {
-        void requestViewChange(nextView)
-      }}
+      pageTransitions={t.animations.pageTransitions && !motionSafetyLowPower}
+      onRequestViewChange={requestViewChange}
     />
   )
 
@@ -1151,7 +1160,7 @@ export default function App() {
         motionRuntime={motionRuntime}
         motionCssVars={motionCssVars}
         backgroundStyles={bgStyles}
-        lowPowerMode={lowPowerMode}
+        effects={effects}
         accentRgb={hexToRgb(t.accent)}
         accent2Rgb={hexToRgb(t.accent2)}
         fontSize="max(0.94rem, var(--nx-font-size, 15px))"
@@ -1214,14 +1223,14 @@ export default function App() {
     )
   }
 
-  // ── TABLET / DESKTOP LAYOUT (unchanged) ─────────────────────────────────
   return (
+    <React.Suspense fallback={<div role="status">Nexus wird geladen …</div>}>
       <MobileShellLayout
         theme={t}
         motionRuntime={motionRuntime}
         motionCssVars={motionCssVars}
         backgroundStyles={bgStyles}
-        lowPowerMode={lowPowerMode}
+        effects={effects}
         accentRgb={hexToRgb(t.accent)}
         accent2Rgb={hexToRgb(t.accent2)}
         fontSize='var(--nx-font-size, 14px)'
@@ -1320,7 +1329,7 @@ export default function App() {
         }}
         >
           {!toolbarBottom && toolbarEl}
-          <motion.div
+          <DesktopPage
             initial={motionRuntime.pageInitial}
             animate={motionRuntime.pageAnimate}
             exit={motionRuntime.pageExit}
@@ -1330,7 +1339,7 @@ export default function App() {
             <div style={{ position: 'relative', height: '100%', minHeight: 0, overflow: 'hidden' }}>
               {viewHostNode}
             </div>
-          </motion.div>
+          </DesktopPage>
           <NexusTerminal authorize={authorizeView} setView={(v: any) => { void requestViewChange(v) }} available={availableViews} openPalette={openPalette} />
           {toolbarBottom && toolbarEl}
         </div>
@@ -1338,6 +1347,7 @@ export default function App() {
       <MobileCommandBar authorize={authorizeView} view={view} available={availableViews} navigate={v => { void requestViewChange(v) }}
         initialQuery={paletteText} searchOpen={paletteOpen} setSearchOpen={setPaletteOpen} />
       <MobileWalkthrough view={view} available={availableViews} setView={v => { void requestViewChange(v) }} />
-    </MobileShellLayout>
+      </MobileShellLayout>
+    </React.Suspense>
   )
 }

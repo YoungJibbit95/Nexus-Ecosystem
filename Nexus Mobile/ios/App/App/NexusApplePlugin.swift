@@ -2,11 +2,60 @@ import Capacitor
 import CryptoKit
 import EventKit
 import Foundation
+import UIKit
 
 final class NexusBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(NexusApplePlugin())
+        bridge?.registerPluginInstance(NexusDisplayPlugin())
+    }
+}
+
+// Local display hints only. These never request EventKit access or start a polling timer.
+@objc(NexusDisplayPlugin)
+public final class NexusDisplayPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "NexusDisplayPlugin"
+    public let jsName = "NexusDisplay"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "current", returnType: CAPPluginReturnPromise)
+    ]
+
+    public override func load() {
+        let changes: [Notification.Name] = [
+            .NSProcessInfoPowerStateDidChange,
+            ProcessInfo.thermalStateDidChangeNotification,
+            UIAccessibility.reduceMotionStatusDidChangeNotification,
+            UIAccessibility.reduceTransparencyStatusDidChangeNotification,
+            UIApplication.didBecomeActiveNotification
+        ]
+        for name in changes {
+            NotificationCenter.default.addObserver(self, selector: #selector(changed(_:)), name: name, object: nil)
+        }
+    }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    @MainActor private func snapshot() -> [String: Any] {
+        let info = ProcessInfo.processInfo
+        let thermal = info.thermalState
+        return [
+            "lowPower": info.isLowPowerModeEnabled,
+            "hot": thermal == .serious || thermal == .critical,
+            "reduceMotion": UIAccessibility.isReduceMotionEnabled,
+            "reduceTransparency": UIAccessibility.isReduceTransparencyEnabled
+        ]
+    }
+
+    @objc public func current(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(self.snapshot()) }
+    }
+
+    @objc private func changed(_ note: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.notifyListeners("displayChange", data: self.snapshot())
+        }
     }
 }
 
@@ -252,7 +301,7 @@ public final class NexusApplePlugin: CAPPlugin, CAPBridgedPlugin {
                 if let identifier = defaults.string(forKey: key),
                    let current = self.store.calendar(withIdentifier: identifier),
                    current.allowedEntityTypes.contains(.reminder) {
-                    call.resolve(["name": current.title ?? "Nexus Eingang"])
+                    call.resolve(["name": current.title])
                     return
                 }
                 guard let destination = self.store.defaultCalendarForNewReminders(),
@@ -326,7 +375,7 @@ public final class NexusApplePlugin: CAPPlugin, CAPBridgedPlugin {
                     }
                     rows.append(row)
                 }
-                call.resolve(["name": list.title ?? "Nexus Eingang", "items": rows, "skipped": skipped])
+                call.resolve(["name": list.title, "items": rows, "skipped": skipped])
             }
         }
     }

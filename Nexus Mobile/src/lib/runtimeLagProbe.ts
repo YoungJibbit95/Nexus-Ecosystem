@@ -48,7 +48,7 @@ export const installRuntimeLagProbe = ({
   }
 
   const emit = (event: LagProbeEvent) => {
-    if (!canEmit()) return
+    if (document.hidden || !canEmit()) return
     onEvent?.(event)
   }
 
@@ -76,9 +76,16 @@ export const installRuntimeLagProbe = ({
     perfObserver.observe({ type: 'longtask', buffered: true })
   }
 
+  let frame: number | null = null
+  const cancelFrame = () => {
+    if (frame !== null) window.cancelAnimationFrame(frame)
+    frame = null
+  }
   const trackInteraction = (interaction: 'click' | 'pointerdown' | 'keydown') => {
+    if (frame !== null || document.hidden) return
     const startedAt = performance.now()
-    requestAnimationFrame(() => {
+    frame = window.requestAnimationFrame(() => {
+      frame = null
       const durationMs = performance.now() - startedAt
       if (durationMs < interactionThresholdMs) return
       emit({
@@ -94,11 +101,14 @@ export const installRuntimeLagProbe = ({
   const onClick = () => trackInteraction('click')
   const onKeyDown = () => trackInteraction('keydown')
 
+  document.addEventListener('visibilitychange', cancelFrame)
   window.addEventListener('pointerdown', onPointerDown, { passive: true })
   window.addEventListener('click', onClick, { passive: true })
   window.addEventListener('keydown', onKeyDown, { passive: true })
 
   return () => {
+    cancelFrame()
+    document.removeEventListener('visibilitychange', cancelFrame)
     window.removeEventListener('pointerdown', onPointerDown)
     window.removeEventListener('click', onClick)
     window.removeEventListener('keydown', onKeyDown)

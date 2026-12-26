@@ -7,8 +7,6 @@ const configDir = path.dirname(fileURLToPath(import.meta.url))
 
 const CHUNK_GROUPS: Record<string, string[]> = {
   'vendor-react': ['react', 'react-dom'],
-  'vendor-motion': ['framer-motion'],
-  'vendor-markdown': ['react-markdown', 'remark-gfm'],
 }
 
 const manualChunks = (id: string) => {

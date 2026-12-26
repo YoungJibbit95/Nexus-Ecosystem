@@ -70,11 +70,30 @@
 .nx-dock button {
   min-height: 50px; flex: 1 1 0; max-width: 128px; flex-direction: column; gap: 3px;
   color: var(--nx-muted); font-weight: 520; font-size: clamp(11px, .8rem, 13px); min-width: 44px; padding: 0;
-  transition: color 140ms, background 140ms;
 }
+/* Keep the global touch rules from animating shadow radii on every tab change. */
+.nx-app-shell .nx-dock button { transition-property: color, background-color !important; transition-duration: 140ms; }
 .nx-dock span { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nx-dock [aria-current], .nx-destinations button:is([aria-current],[aria-pressed=true]) {
   color: var(--nx-accent); background: color-mix(in srgb, var(--nx-brand) 14%, transparent); font-weight: 680;
+}
+.nx-ambient { position: absolute; inset: 0; pointer-events: none; }
+.nx-ambient[data-animated=true] { animation: nx-ambient-in 800ms ease-out; }
+@keyframes nx-ambient-in { from { opacity: 0; } }
+.nx-app-shell[data-nx-frosted=true] .nx-dock {
+  background: color-mix(in srgb, var(--nx-page) 78%, transparent);
+  -webkit-backdrop-filter: blur(var(--nx-dock-blur));
+  backdrop-filter: blur(var(--nx-dock-blur));
+}
+.nx-dock [aria-current] { box-shadow: var(--nx-dock-glow, none); }
+.nx-app-shell:not([data-nx-effects=full]) .nx-mobile-frame { background: var(--nx-page); }
+.nx-app-shell[data-nx-effects=economy] .nx-sheet[open] { animation-duration: 140ms; }
+.nx-app-shell :is(.nx-glow-pulse, .nx-blur-animate, .nx-plasma-bg),
+.nx-app-shell .nx-glass-plasma::before { animation: none; }
+.nx-app-shell .nx-glass-plasma::before { content: none; }
+.nx-app-shell:not([data-nx-effects=full]) :is(.nx-ios-surface, .nx-motion-panel, .nx-toolbar-surface, .nx-dock) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 .nx-dock [aria-current] svg { stroke-width: 2.4; }
 .nx-screen-heading { justify-content: space-between; padding: 4px 14px; gap: 8px; flex-wrap: wrap; min-height: 48px; }
@@ -131,7 +150,7 @@
   .nx-sheet-title { padding-block: 2px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nx-app-shell *, .nx-sheet[open] { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  .nx-app-shell *, .nx-sheet[open] { animation: none !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
 }
 .nx-app-shell[data-nx-motion-reduced="1"] .nx-sheet { animation: none; }
 @media (prefers-contrast: more) { .nx-app-shell { --nx-muted: var(--nx-ink); --nx-line: currentColor; } }
@@ -145,7 +164,7 @@
 .nx-workspaces p { font-size: .9rem; margin-top: 10px; }
 
 .high-contrast .nx-app-shell { --nx-muted: var(--nx-ink); --nx-line: color-mix(in srgb, var(--nx-ink) 70%, transparent); }
-.nx-app-shell[data-nx-motion-reduced="1"] * { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+.nx-app-shell[data-nx-motion-reduced="1"] * { animation: none !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
 
 .nx-dock .nx-dock-spotlight {
   flex: 0 0 46px; min-height: 46px; height: 46px; max-width: 46px; align-self: center;

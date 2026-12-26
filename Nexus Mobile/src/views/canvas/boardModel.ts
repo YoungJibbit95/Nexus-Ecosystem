@@ -9,6 +9,20 @@ export const STATUS_LABELS: Record<ProjectStatus, string> = {
 export const PRIORITY_LABELS = { low: 'Niedrig', mid: 'Mittel', high: 'Hoch', critical: 'Kritisch' }
 export const zoomLimit = (zoom: number) => Math.min(3, Math.max(.15, zoom))
 
+export const OVERSCAN = 112
+
+// Keep a 32 px reserve inside the mounted area. During a pinch, correct for
+// the moving zoom anchor instead of comparing translations in different scales.
+export function refreshWindow(previous: Viewport, next: Viewport, size: Size) {
+  const ratio = next.zoom / previous.zoom
+  if (ratio < .88 || ratio > 1.12) return true
+  const dx = next.panX - previous.panX * ratio
+  const dy = next.panY - previous.panY * ratio
+  const margin = OVERSCAN * ratio - 32
+  return dx > margin || dy > margin ||
+    dx + (ratio - 1) * size.w < -margin || dy + (ratio - 1) * size.h < -margin
+}
+
 export function fitNodes(nodes: CanvasNode[], size: Size, maxZoom = 1.15, overview = false): Viewport {
   if (!nodes.length) return { zoom: 1, panX: 0, panY: 0 }
   let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity

@@ -25,16 +25,8 @@ type Props = {
   mountedViews: View[];
   availableViews: View[];
   reducedMotion: boolean;
+  pageTransitions?: boolean;
   onRequestViewChange: (viewId: View | string) => void;
-};
-
-const isLikelyIOSWebkit = () => {
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent || "";
-  const isiOSDevice = /iPad|iPhone|iPod/.test(ua);
-  const iPadDesktopMode =
-    navigator.platform === "MacIntel" && Number(navigator.maxTouchPoints || 0) > 1;
-  return isiOSDevice || iPadDesktopMode;
 };
 
 const mergeUniqueViews = (...groups: View[][]): View[] => {
@@ -166,23 +158,42 @@ const renderActiveView = (
   }
 };
 
+// Keep the cached destination tree stable on viewport resizes and unrelated navigation.
+// ViewCommandScope still notifies the old and new destinations of focus changes.
+const Destination = React.memo(function Destination({
+  view, navigate, availableViews, requestTour, startTour,
+}: {
+  view: View;
+  navigate: Props["onRequestViewChange"];
+  availableViews: View[];
+  requestTour: (enabled: boolean) => void;
+  startTour: boolean;
+}) {
+  return renderActiveView(view, navigate, availableViews, requestTour, startTour);
+});
+
 export function MobileViewHost({
   view,
   mountedViews,
   availableViews,
   reducedMotion,
+  pageTransitions = true,
   onRequestViewChange,
 }: Props) {
   const [tourRequested, requestTour] = useState(false);
-  const prefersStaticLayering = isLikelyIOSWebkit();
-  const useSingleActiveLayer = prefersStaticLayering && reducedMotion;
-  const allowViewEnterAnimation = !reducedMotion && !useSingleActiveLayer;
-  const renderedViews = useSingleActiveLayer
-    ? [view]
-    : mergeUniqueViews(
-        [view],
-        mountedViews.filter((entry) => availableViews.includes(entry)),
-      );
+  const latestNavigation = React.useRef(onRequestViewChange);
+  React.useLayoutEffect(() => {
+    latestNavigation.current = onRequestViewChange;
+  }, [onRequestViewChange]);
+  const navigate = React.useCallback((next: View | string) => {
+    latestNavigation.current(next);
+  }, []);
+  // A live accessibility or thermal change must not discard an editor's local state.
+  const allowViewEnterAnimation = pageTransitions && !reducedMotion;
+  const renderedViews = mergeUniqueViews(
+    mountedViews.filter((entry) => availableViews.includes(entry)),
+    [view],
+  );
 
   return (
     <div
@@ -202,34 +213,17 @@ export function MobileViewHost({
         <div
           key={viewId}
           className="nx-mobile-view-layer"
-          style={
-            useSingleActiveLayer
-              ? {
-                  position: "relative",
-                  width: "100%",
-                  height: "100%",
-                  minHeight: 0,
-                  display: "flex",
-                  flexDirection: "column",
-                  overflow: "hidden",
-                }
-              : {
-                  position: "absolute",
-                  inset: 0,
-                  width: "100%",
-                  height: "100%",
-                  minHeight: 0,
-                  overflow: "hidden",
-                  pointerEvents: viewId === view ? "auto" : "none",
-                  zIndex: viewId === view ? 2 : 1,
-                  display: viewId === view ? "flex" : "none",
-                  flexDirection: "column",
-                  animation:
-                    viewId === view && allowViewEnterAnimation
-                      ? "nx-view-enter 160ms cubic-bezier(0.22, 1, 0.36, 1)"
-                      : undefined,
-                }
-          }
+          style={{
+            position: "absolute",
+            inset: 0,
+            minHeight: 0,
+            overflow: "hidden",
+            display: viewId === view ? "flex" : "none",
+            flexDirection: "column",
+            animation: viewId === view && allowViewEnterAnimation
+              ? "nx-view-enter var(--nx-view-ms, 160ms) cubic-bezier(0.22, 1, 0.36, 1)"
+              : undefined,
+          }}
         >
           <Suspense
             fallback={
@@ -274,7 +268,15 @@ export function MobileViewHost({
                     position: "relative",
                   }}
                 >
-                  <ViewCommandScope value={viewId === view}>{renderActiveView(viewId, onRequestViewChange, availableViews, requestTour, tourRequested && viewId === view)}</ViewCommandScope>
+                  <ViewCommandScope value={viewId === view}>
+                    <Destination
+                      view={viewId}
+                      navigate={navigate}
+                      availableViews={availableViews}
+                      requestTour={requestTour}
+                      startTour={tourRequested && viewId === view}
+                    />
+                  </ViewCommandScope>
                 </div>
               </div>
             </NexusMobileViewShell>

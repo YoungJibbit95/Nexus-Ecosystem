@@ -92,12 +92,9 @@ export const isLowPowerDevice = () => {
     return false;
   }
 
-  const reducedMotion = window.matchMedia?.(
-    "(prefers-reduced-motion: reduce)",
-  ).matches;
   const cores = Number(navigator.hardwareConcurrency || 8);
   const memory = Number((navigator as any).deviceMemory || 8);
-  return Boolean(reducedMotion) || cores <= 4 || memory <= 4;
+  return cores <= 4 || memory <= 4;
 };
 
 export const withTimeoutResult = async <T,>(
