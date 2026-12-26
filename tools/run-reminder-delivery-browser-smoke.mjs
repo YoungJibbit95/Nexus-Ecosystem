@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { pathToFileURL, fileURLToPath } from 'node:url'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp } from 'node:fs/promises'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 
@@ -10,7 +10,8 @@ const require = createRequire(path.join(client, 'package.json'))
 const { createServer } = await import(pathToFileURL(require.resolve('vite')))
 const { default: react } = await import(pathToFileURL(require.resolve('@vitejs/plugin-react')))
 const phase = 'after'
-const evidence = path.resolve(root, '../Nexus V7 Recovery/implementation/evidence/reminder-delivery')
+const evidence = path.join(root, '../.workspace-maintenance', new Date().toISOString().slice(0, 10), 'mobile', 'reminder-delivery')
+await mkdir(evidence, {recursive: true})
 const profile = await mkdtemp(path.join(evidence, 'synthetic-ui-profile-'))
 const entry = '/@fs/' + path.join(root, 'tools/browser-smoke/reminderDeliveryHarness.tsx').replaceAll('\\', '/')
 const seams = {
@@ -24,7 +25,7 @@ const seams = {
   'lib/useMobile': 'export const useMobile = () => ({ isMobile: true, isLandscape: false, screenW: 390, screenH: 844 })',
 }
 const server = await createServer({
-  root: client, configFile: false, appType: 'custom', logLevel: 'error',
+  root: client, configFile: false, appType: 'custom', logLevel: 'error', cacheDir: path.join(client, 'node_modules/.vite-reminder-delivery'),
   plugins: [{ name: 'reminder-test-seams', enforce: 'pre',
     resolveId(source, importer) {
       if (!importer || !importer.includes('/src/')) return
@@ -58,6 +59,5 @@ try {
   if (code !== 0) throw new Error(`Reminder time UI smoke exited ${code}`)
 } finally {
   await server.close()
-  if (!path.resolve(profile).startsWith(path.resolve(evidence) + path.sep + 'synthetic-ui-profile-')) throw new Error('Unexpected profile cleanup path')
-  await rm(profile, { recursive: true, force: true })
+  // Preserve the isolated synthetic profile alongside the results for diagnosis.
 }

@@ -1,4 +1,6 @@
 import test from 'node:test'
+import { markdownSamples, templateNotes } from './samples.ts'
+import { NEXUS_TEMPLATE_PACKS } from '../../../../Nexus Main/src/app/nexusTemplatePacks.ts'
 import assert from 'node:assert/strict'
 import { topics, matchesHelp } from './topics.ts'
 import { chapters, initialProgress, readProgress, toggleExercise, visit } from './guide.ts'
@@ -47,4 +49,14 @@ test('Archive export preserves folder structure and code content while sanitizin
   assert.deepEqual(data.folders, folders)
   assert.equal(codeDownloadName(files[0].name), '_CON.js')
   assert.equal(codeDownloadName('..'), 'untitled.txt')
+})
+
+test('phone examples use real line breaks and map to the shared template catalog', () => {
+  const keys = new Set(NEXUS_TEMPLATE_PACKS.map(pack => pack.id))
+  assert.equal(markdownSamples.length, 10)
+  assert.ok(markdownSamples[0].syntax.split('\n').length >= 3)
+  for (const [id, sample] of Object.entries(templateNotes)) {
+    assert.ok(keys.has(id), id)
+    assert.ok(sample.code.startsWith('# ' + sample.title + '\n\n'))
+  }
 })

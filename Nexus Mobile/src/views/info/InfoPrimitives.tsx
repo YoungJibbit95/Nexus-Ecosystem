@@ -3,23 +3,23 @@ import { Check, Copy } from 'lucide-react'
 import { writeClipboardTextSafely } from '@nexus/core/canvas/markdownSafety'
 import { NEXUS_TEMPLATE_PACKS, buildNexusTemplatePackMarkdown } from '../../../../Nexus Main/src/app/nexusTemplatePacks'
 import { NOTES_MAGIC_DEFINITIONS_WITH_PLANNING, buildNotesMagicSnippetWithPlanning } from '../../../../Nexus Main/src/views/notes/notesMagicPlanning'
-import { STANDARD_MARKDOWN, MAGIC_USE_CASES, TEMPLATE_NOTES } from '../../../../Nexus Main/src/views/info/examples'
+import { markdownSamples, templateNotes } from './samples'
 
 const Preview = lazy(() => import('./ExamplePreview'))
 type Example = { group: string; title: string; body: string; detail: string; terms?: string }
 
 export const examples: Example[] = [
-  ...STANDARD_MARKDOWN.map(item => ({
+  ...markdownSamples.map(item => ({
     group: 'Markdown', title: item.title, body: item.syntax, detail: item.use,
   })),
   { group: 'Markdown', title: 'Tagesplan', body: '## Heute\n- [ ] Ziel festlegen\n- [ ] Nächsten Schritt planen\n\n## Rückblick\nWas nehme ich für morgen mit?', detail: 'Ein kurzer Plan mit Rückblick.' },
   ...NOTES_MAGIC_DEFINITIONS_WITH_PLANNING.map(item => ({
-    group: 'Magic', title: item.label, detail: MAGIC_USE_CASES[item.id] || item.desc,
+    group: 'Magic', title: item.label, detail: item.desc,
     body: buildNotesMagicSnippetWithPlanning(item.id, Object.fromEntries(item.fields.map(f => [f.key, f.placeholder]))).trim() || item.template.trim(),
     terms: [item.id, ...item.fields.map(field => field.label)].join(' '),
   })),
   ...NEXUS_TEMPLATE_PACKS.map(pack => {
-    const note = TEMPLATE_NOTES[pack.id]
+    const note = templateNotes[pack.id]
     return {
       group: 'Vorlagen', title: note?.title || pack.title, detail: note?.detail || pack.summary,
       body: note?.code || buildNexusTemplatePackMarkdown(pack), terms: [pack.id, pack.title, ...pack.tags].join(' '),
