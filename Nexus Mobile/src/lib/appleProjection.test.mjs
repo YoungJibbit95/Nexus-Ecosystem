@@ -1,3 +1,4 @@
+import { importIncoming } from './appleIncoming.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { projectApple, sendChanges, fingerprint } from './appleProjection.ts'
@@ -78,4 +79,34 @@ test('retries failed items without rewriting successful ones and stops stale bat
   assert.equal(written, 1)
   assert.equal(await sendChanges(items, {}, () => false, async () => { written++ }), undefined)
   assert.equal(written, 1)
+})
+
+const empty = { notes: [], tasks: [], reminders: [] }
+const planning = { revision: 1, receipts: {}, events: [], blocks: [], durations: {} }
+const now = '2030-10-14T11:00:00Z'
+const entry = (char, title, due) => ({ id: char.repeat(64), title, due, text: 'S. 18' })
+
+test('iOS inbox imports as new records once, including after local deletion, without echo to Apple', () => {
+  const rows = [entry('a', 'Notiz: Ideen'), entry('b', 'Aufgabe: Drucken', '2030-10-20'), entry('c', 'Treffen', now)]
+  const { state, planning: saved, added } = importIncoming(empty, planning, rows, now)
+  assert.equal(added, 3)
+  assert.equal(state.tasks[0].deadline, '2030-10-20')
+  assert.equal(state.notes[0].title, 'Ideen')
+  assert.equal(state.notes[0].content, 'S. 18')
+  assert.equal(state.reminders[0].datetime, '2030-10-14T11:00:00.000Z')
+  assert.equal(make('reminders', state).length, 0)
+  assert.equal(make('calendar', state).length, 0)
+  assert.equal(importIncoming(empty, saved, rows, now).added, 0)
+  assert.equal(empty.tasks.length, 0)
+})
+
+test('inbox leaves incomplete reminders for correction and treats imported notes as literal text', () => {
+  const bad = entry('b', 'Erinnerung: Rückruf')
+  const rows = [bad, entry('c', 'Heute'), { ...entry('d', 'Notiz: Text'), text: '<img>' }]
+  const next = importIncoming(empty, planning, rows, now)
+  assert.equal(next.skipped, 1)
+  assert.equal(next.state.tasks[0].title, 'Heute')
+  assert.equal(next.state.reminders.length, 0)
+  assert.notEqual(next.state.notes[0].content, '<img>')
+  assert.equal(importIncoming(next.state, next.planning, [{ ...bad, due: now }], now).added, 1)
 })

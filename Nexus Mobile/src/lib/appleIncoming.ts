@@ -1,0 +1,55 @@
+import type { WorkspaceRuntimeState } from '../views/files/mobileFilesTypes'
+import type { PlanningDocument } from '@nexus/core/planning/domain'
+
+export type Incoming = { id: string; title: string; text: string; due?: string; zone?: string }
+const dayOnly = /^\d{4}-\d{2}-\d{2}$/
+export function incomingId(row: Incoming) {
+  return 'ios-inbox-' + row.id
+}
+
+// This channel has no authority to edit existing records or submit agent
+// commands. Treat external text as plain text, including Markdown and Magic.
+function literal(text: string) {
+  return text.replace(/([\\`*_[\]<>#!~|])/g, '\\$1')
+}
+
+export function importIncoming(state: WorkspaceRuntimeState, planning: PlanningDocument, rows: Incoming[], now: string) {
+  const notes = [...state.notes], tasks = [...state.tasks], reminders = [...state.reminders]
+  const receipts = { ...planning.receipts }
+  const known = new Set([...notes, ...tasks, ...reminders].map(item => item.id))
+  const revision = planning.revision + 1
+  let added = 0, skipped = 0
+  for (const row of rows) {
+    const id = incomingId(row)
+    if (receipts[id] || known.has(id)) continue
+    const match = /^(notiz|note|aufgabe|task|erinnerung|reminder)\s*[:–-]\s*/i.exec(row.title.trim())
+    const title = row.title.trim().slice(match?.[0].length || 0).trim()
+    const prefix = match?.[1].toLowerCase()
+    const note = prefix === 'notiz' || prefix === 'note'
+    const task = prefix === 'aufgabe' || prefix === 'task'
+    const dated = row.due && dayOnly.test(row.due)
+    if (!/^[a-f0-9]{64}$/.test(row.id) || !title || title.length > 250 ||
+        typeof row.text !== 'string' || row.text.length > 16000 ||
+        (row.due && !Number.isFinite(Date.parse(row.due)))) { skipped++; continue }
+    if (note) {
+      notes.unshift({ id, title, content: literal(row.text), dirty: false, tags: [], created: now, updated: now })
+    } else if (!task && row.due && !dated) {
+      reminders.unshift({ id, title, msg: literal(row.text), datetime: new Date(row.due).toISOString(), repeat: 'none', done: false })
+    } else if (prefix === 'erinnerung' || prefix === 'reminder') {
+      // A reminder needs an explicit time. A later correction in Apple can
+      // still be imported because we have not written a receipt.
+      skipped++
+      continue
+    } else {
+      tasks.unshift({ id, title, desc: row.text, status: 'todo', priority: 'mid', tags: [], subtasks: [],
+        ...(row.due ? { deadline: row.due } : {}),
+        ...(dated ? { deadlineTimeZone: row.zone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } : {}),
+        created: now, updated: now })
+    }
+    receipts[id] = { command: 'import-ios-inbox', ids: [id], revision, issues: [] }
+    known.add(id)
+    added++
+  }
+  return { added, skipped, state: { ...state, notes, tasks, reminders },
+    planning: added ? { ...planning, revision, receipts } : planning }
+}

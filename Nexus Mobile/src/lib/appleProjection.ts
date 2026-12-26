@@ -42,7 +42,7 @@ export function projectApple(target: AppleTarget, { workspaceId, tasks, reminder
     blocks.set(block.taskId, list)
   }
   for (const task of tasks) {
-    if (task.id === 'task-welcome-1' || task.id === 'task-welcome-2') continue
+    if (task.id.startsWith('ios-inbox-') || task.id === 'task-welcome-1' || task.id === 'task-welcome-2') continue
     const base = { target, title: task.title, notes: joinNotes(task.desc, task.notes), completed: task.status === 'done' }
     const slots = (blocks.get(task.id) || [])
       .filter(block => block.state === 'active' || base.completed)
@@ -65,7 +65,7 @@ export function projectApple(target: AppleTarget, { workspaceId, tasks, reminder
     }
   }
   for (const reminder of reminders) {
-    if (reminder.id === 'rem-welcome-1') continue
+    if (reminder.id.startsWith('ios-inbox-') || reminder.id === 'rem-welcome-1') continue
     const range = timed(reminder.snoozeUntil || reminder.datetime, 15)
     if (!range) continue
     items.push({ target, key: key('reminder', reminder.id), title: reminder.title,

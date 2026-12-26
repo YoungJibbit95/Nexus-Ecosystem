@@ -1,3 +1,4 @@
+import { DotInbox } from '../settings/DotInbox'
 import React, { useState } from 'react'
 import { scopedKey, workspace } from '../../app/mobileWorkspace'
 import { dotAddress, dotUrl } from './dotHandoff'
@@ -22,6 +23,8 @@ export function DotAddress({ changed }: { changed?: (address: string) => void })
     } catch { status('Speichern fehlgeschlagen. Du kannst den Auftrag weiterhin kopieren.') }
   }
   return <section className="nx-dots">
+    {!changed && <DotInbox/>}
+    {!changed && <h3>Mail und Teilen</h3>}
     <p>Über das Funkensymbol oben stellst du einen Auftrag zusammen. Nur der von dir geprüfte Text wird zum Teilen angeboten.</p>
     <label>Dot-Adresse für „{workspace.name}“
       <input type="email" inputMode="email" autoComplete="off" autoCorrect="off" autoCapitalize="none"
