@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { changeColumn, insertText, noteHistory, reminderInstant, toggleChecklist } from './noteEditing.ts'
 import { asRange, documentBlocks, toggleMarkdownTask } from './documentBlocks.ts'
+import { matchingNotes, noteTitleKey, previewLine } from './noteLibrary.ts'
 import { moveDocumentBlock, readMagicFence, replaceSource } from '../../../../Nexus Main/src/views/notes/notesDocumentSource.ts'
 
 test('typing groups undo to the pre-edit value and branch after redo', () => {
@@ -60,4 +61,22 @@ test('relative reminders resolve once and malformed values cannot silently sched
   assert.equal(reminderInstant('+1h', 0), '1970-01-01T01:00:00.000Z')
   assert.equal(reminderInstant('2026-12-26T14:00:00+01:00'), '2026-12-26T13:00:00.000Z')
   assert.equal(reminderInstant('gestern'), null)
+})
+
+test('library only ranks actual matches in titles, tags or text, including edited drafts', () => {
+  const pinned = { title: 'Reise', tags: ['Planung'], content: 'Flug', pinned: true }
+  const other = { title: 'Café', tags: ['Verträge'], content: 'Termin\nvor Ort' }
+  const notes = [pinned, other]
+  for (const search of ['cafe', 'Vertrage', 'termin vor']) assert.deepEqual(matchingNotes(notes, search), [other])
+  assert.deepEqual(matchingNotes(notes, 'Strand'), [])
+  pinned.content = 'Strand'
+  assert.deepEqual(matchingNotes(notes, 'Strand'), [pinned])
+  assert.deepEqual(matchingNotes(notes, 'Flug'), [])
+  assert.equal(noteTitleKey('  CAFÉ '), noteTitleKey('cafe'))
+})
+
+test('library previews hide repeated titles, formatting and checklist markers', () => {
+  assert.equal(previewLine({ title: 'Reise', content: '# Reise\n- [x] **Ticket**\n- [ ] Hotel' }), 'Ticket · Hotel')
+  assert.equal(previewLine({ title: 'Reise', content: '# Reise' }), '')
+  assert.equal(previewLine({ title: 'Reise', content: '~~~nexus-checklist\nTicket | true\nHotel | false\n~~~' }), 'Ticket · Hotel')
 })

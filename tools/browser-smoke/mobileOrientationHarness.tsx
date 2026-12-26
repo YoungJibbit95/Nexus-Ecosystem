@@ -31,7 +31,7 @@ const root = createRoot(document.getElementById('root')!), checks: string[] = []
 const pause = () => new Promise(resolve => setTimeout(resolve, 50))
 const wait = async (condition: () => unknown, label: string) => { for (let n=0;n<300;n++) { if (condition()) { await pause(); return }; await pause() }; throw new Error(`Timed out: ${label}`) }
 const assert = (value: unknown, label: string) => { if (!value) throw new Error(label); checks.push(label) }
-const views = ['dashboard','flux','tasks','reminders','calendar','notes','canvas','files'] as any
+const views = ['dashboard','flux','tasks','reminders','calendar','notes','canvas','files','info'] as any
 let view = 'dashboard', largeText = false
 let pressure: 'low' | 'critical' = 'low'
 const intervals = new Map<number, number>(), nativeInterval = window.setInterval.bind(window), nativeClear = window.clearInterval.bind(window)
@@ -105,6 +105,63 @@ async function openFile(title: string) {
   assert(button.checkVisibility() && !button.disabled, 'Library contains exact source: ' + title)
   flushSync(() => button.click())
 }
+async function mobileTools() {
+  await seed()
+  const before = source()
+  await go('calendar')
+  const picker = named('Kalenderansicht')
+  click('Monat', picker)
+  const month = named('Monatskalender')
+  assert(month.querySelectorAll('button').length >= 28, 'Month includes every day')
+  const selected = month.querySelector('[aria-pressed=true]')?.getAttribute('aria-label')
+  click('Woche', picker)
+  const week = named('Wochenkalender')
+  assert(week.querySelectorAll('.cal-track').length === 7 &&
+    week.querySelector('[aria-pressed=true]')?.getAttribute('aria-label') === selected, 'Week retains selection and shows seven time tracks')
+  click('Tag', picker)
+  assert(named('Tagesverlauf')?.querySelectorAll('button.cal-hour').length >= 23, 'Day has tappable hours')
+  click('Agenda', picker)
+  assert(!active().querySelector('.cal-track, .cal-hour') && named('Wochenkalender')?.checkVisibility(), 'Agenda returns to a compact date strip')
+
+  await go('files')
+  const sections = named('Dateibereiche')
+  click('Ordner', sections)
+  assert(named('Neuer Ordner')?.checkVisibility(), 'Folders expose the folder action')
+  click('Sammlungen', sections)
+  assert(named('Neue Sammlung')?.checkVisibility(), 'Collections expose the collection action')
+  click('Alle', sections)
+
+  await go('notes')
+  named('Magic einfügen').click()
+  await wait(() => named('Magic durchsuchen'), 'Magic catalog')
+  change(named('Magic durchsuchen') as HTMLInputElement, 'Kanban')
+  const kanban = active().querySelector<HTMLButtonElement>('[data-magic="nexus-kanban"]')
+  assert(kanban?.checkVisibility() && !active().querySelector('[data-magic="nexus-checklist"]'), 'Magic narrows results by block')
+  kanban!.click()
+  await wait(() => named('Alle Blöcke'), 'Magic builder')
+  closeSheet()
+  named('Inhalt und Verknüpfungen').click()
+  await wait(() => named('Inhalt auswählen'), 'Note links')
+  click('Notizlinks', named('Inhalt auswählen'))
+  assert(active().querySelector('dialog[open]')?.textContent?.includes('Rückverweise'), 'Notes exposes incoming links')
+  closeSheet()
+
+  await go('info')
+  change(named('Hilfe durchsuchen') as HTMLInputElement, 'Treffpunkt')
+  const matches = named('Passende Beispiele')
+  const result = matches.querySelector('button')!
+  result.click()
+  await wait(() => named('Beispiel auswählen'), 'Example from search')
+  const snippet = active().querySelector('dialog[open] pre')?.textContent
+  click('Als Notiz vorbereiten')
+  const capture = () => document.querySelector('[data-application-capture] dialog[open]')
+  await wait(capture, 'Example capture')
+  assert(snippet && capture()!.querySelector('textarea')?.value === snippet, 'Help passes the selected example into a draft')
+  click('Abbrechen', capture()!)
+  await wait(() => !capture(), 'Cancel example draft')
+  assert(source() === before, 'Browsing and cancelling leaves all workspace content intact')
+}
+
 async function interactions() {
   await go('dashboard')
   const home = active()
@@ -187,6 +244,7 @@ async function interactions() {
   assert(JSON.stringify(useApp.getState().dashboardWidgets) === widgets &&
     localStorage.getItem('nx-dashboard-layout-v3') === legacyLayout, 'Orientation preserves saved Dashboard widget preferences')
   await seed();await go('flux');const sourceBefore=source();change(named('Aufmerksamkeit durchsuchen') as HTMLInputElement,'no-match-zz');await wait(()=>active().textContent?.includes('Keine passenden Hinweise'),'no matches');assert(source()===sourceBefore,'Flux triage and search never bulk-mutate Tasks or Reminders')
+  await mobileTools()
 }
 async function visual(next: string,variant='current') {
   // Close the previous modal before resetting the fixture, including repeated Task screenshots.

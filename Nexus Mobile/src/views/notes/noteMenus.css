@@ -1,0 +1,193 @@
+/* Library opens from the same edge as its notebook button. */
+.nn-workspace .nx-sheet[data-mode=fullscreen]:has(.nn-library) {
+  margin-left: 0;
+  width: min(100%, 26rem);
+  border-inline-end: 1px solid var(--nx-line);
+}
+.nn-workspace .nx-sheet[data-mode=fullscreen] .nx-mobile-sheet-content:has(.nn-library) { flex: 1; }
+.nn-sheet:has(.nn-library,.nn-builder,.nn-contents) { padding: 0 14px 14px; font-size: max(15px,1rem); }
+.nn-finder, .nn-magic-find, .nn-magic-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--nx-surface);
+  padding-block: 9px;
+}
+.nn-finder, .nn-library-actions, .nn-section-label, .nn-divider, .nn-magic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+.nn-finder .nn-search, .nn-magic-find .nn-search {
+  flex: 1;
+  min-width: 0;
+  background: var(--nx-soft);
+  color: var(--nx-muted);
+  border: none;
+  padding: 0 0 0 12px;
+  margin-bottom: 0;
+  border-radius: 13px;
+}
+.nn-finder .nn-search input, .nn-magic-find .nn-search input { color: var(--nx-ink); padding: 5px 0 !important; }
+.nn-finder > button, .nn-tag-reset, .nn-library-actions button, .nn-no-notes button {
+  background: var(--nx-soft);
+  color: var(--nx-accent);
+}
+.nn-finder > button[aria-expanded=true], .nn-library-actions button:last-child { background: var(--nx-accent); color: var(--nx-page); }
+.nn-library-actions button { flex: 1; gap: 6px; font-size: max(.92rem, 13px); font-weight: 620; }
+.nn-tag-reset { max-width: 100%; }
+.nn-no-notes { margin-top: 22px; text-align: center; color: var(--nx-muted); }
+.nn-divider { padding: 12px 4px 7px; color: var(--nx-muted); font-weight: 520; font-size: max(.86rem,13px); }
+.nn-divider h3 { margin: 0; color: var(--nx-ink); font-size: 1.08em; }
+.nn-results { list-style: none; margin: 0; padding: 0; }
+.nn-result {
+  display: flex;
+  align-items: center;
+  border-radius: 14px;
+  scroll-margin-block: 65px 10px;
+}
+.nn-result + .nn-result:not([data-selected=true]) { border-top: 1px solid var(--nx-line); border-radius: 0; }
+.nn-result[data-selected=true] { background: color-mix(in srgb, var(--nx-accent) 13%, transparent); }
+.nn-result[data-selected=true] + .nn-result:not([data-selected=true]) { border-color: transparent; }
+.nn-library:has(.nn-search input:focus) .nn-result[data-cursor=true] {
+  outline: 2px solid var(--nx-accent);
+  outline-offset: -2px;
+}
+.nn-result > button:first-child {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  text-align: left;
+  padding: 12px 8px;
+  gap: 3px 8px;
+}
+.nn-result > button > :is(span,small) {
+  display: block;
+  grid-column: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: max(.93rem,14px);
+  font-weight: 440;
+  color: var(--nx-muted);
+}
+.nn-result > button > small { font-size: max(.84rem,12px); }
+.nn-result > button > span.nn-result-title { display: flex; align-items: center; gap: 6px; color: var(--nx-ink); font-size: max(1.05rem,16px); }
+.nn-result-title strong { font-weight: 650; letter-spacing: -.018em; text-overflow: ellipsis; overflow: hidden; }
+.nn-result > button:first-child > svg { grid-column: 2; grid-row: 1 / span 3; color: var(--nx-accent); }
+.nn-result > button[aria-current] .nn-result-title { color: var(--nx-accent); }
+.nn-result button[aria-pressed] { color: var(--nx-muted); }
+.nn-workspace .nn-result button[aria-pressed=true] { color: var(--nx-accent); background: transparent; }
+
+/* Table of contents and context navigation. */
+.nn-connect, .nn-segments { display: grid; gap: 4px; margin-block: 10px; }
+.nn-connect { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.nn-connect button { flex-direction: column; font-size: max(.86rem,12px); gap: 5px; padding: 4px 0; font-weight: 560; }
+.nn-connect button > span {
+  width: 42px;
+  height: 40px;
+  display: grid;
+  place-content: center;
+  position: relative;
+  color: var(--nn-tone,var(--nx-accent));
+  border-radius: 14px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.nn-connect button span svg:last-child {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  background: var(--nx-surface);
+  border-radius: 50%;
+  width: 17px;
+  height: 17px;
+  padding: 2px;
+}
+.nn-connect button:nth-child(2), .nn-magic-grid [data-category=Planung] { --nn-tone: color-mix(in srgb,#19ab81 66%,var(--nx-ink)); }
+.nn-connect button:nth-child(3), .nn-magic-grid [data-category=Akzente] { --nn-tone: color-mix(in srgb,#e28a2f 68%,var(--nx-ink)); }
+.nn-connect button:nth-child(4), .nn-magic-grid [data-category=Vorlagen] { --nn-tone: color-mix(in srgb,#a477ec 66%,var(--nx-ink)); }
+.nn-segments {
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  padding: 3px;
+  background: var(--nx-soft);
+  border-radius: 14px;
+  margin-bottom: 12px;
+}
+.nn-segments button { padding: 0 2px; font-size: max(.91rem,13px); }
+.nn-workspace .nn-segments button[aria-pressed=true] { background: var(--nx-surface); color: var(--nx-ink); box-shadow: 0 1px 5px #090a1115; }
+.nn-section-label h3, .nn-magic-head h3 { margin: 0; color: var(--nx-ink); }
+.nn-section-label button { color: var(--nx-accent); }
+.nn-outline button {
+  width: 100%;
+  justify-content: flex-start;
+  align-items: center;
+  padding-block: 9px;
+  text-align: left;
+}
+.nn-outline button small { color: var(--nx-muted); font-size: max(.8rem,12px); font-weight: 650; }
+.nn-outline button[aria-current] { background: var(--nx-soft); color: var(--nx-accent); }
+.nn-contents .nn-action span, .nn-outline span { flex: 1; }
+.nn-contents .nn-action svg { color: var(--nx-accent); }
+.nn-contents .nn-action svg:last-child, .nn-outline svg, .nn-contents .nn-action small { color: var(--nx-muted); }
+.nn-contents .nn-action small { display: block; }
+
+/* Magic catalog, structured fields and live examples. */
+.nn-magic-find { padding-bottom: 5px; }
+.nn-categories {
+  display: flex;
+  gap: 3px;
+  margin-top: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.nn-categories button { flex: none; padding-inline: 12px; border-radius: 22px; font-size: max(.92rem,13px); }
+.nn-magic-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit,minmax(min(136px,100%),1fr)); }
+.nn-magic-grid button {
+  min-height: 91px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 11px;
+  text-align: left;
+  gap: 4px;
+  background: var(--nx-soft);
+  border-radius: 16px;
+}
+.nn-magic-grid span { display: flex; justify-content: space-between; align-items: center; color: var(--nn-tone, var(--nx-accent)); }
+.nn-magic-grid span svg:last-child { color: var(--nx-muted); }
+.nn-magic-grid strong { font-size: max(1.02rem,15px); letter-spacing: -.018em; font-weight: 660; margin-top: 4px; }
+.nn-magic-grid small { font-size: max(.85rem,13px); color: var(--nx-muted); line-height: 1.3; font-weight: 430; }
+.nn-magic-head { padding-block: 4px; border-bottom: 1px solid var(--nx-line); }
+.nn-magic-head h3 { flex: 1; font-size: 1.05em; }
+.nn-magic-head button { color: var(--nx-accent); padding-inline: 2px; }
+.nn-builder .nn-fields { gap: 0; }
+.nn-builder .nn-fields > div:not([hidden], .nn-magic-head, .nn-submit) { display: grid; gap: 10px; min-width: 0; }
+.nn-builder .nn-fields label { min-width: 0; margin-top: 10px; }
+.nn-builder .nn-fields :is(input,textarea,select) { scroll-margin-block: 60px 62px; }
+.nn-builder fieldset { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(120px,100%),1fr)); gap: 8px; margin-bottom: 7px; }
+.nn-builder .nn-fields fieldset label { margin-top: 0; }
+.nn-builder fieldset > button { grid-column: 1/-1; justify-self: end; color: var(--nx-muted); }
+.nn-builder .nn-replace { display: flex; align-items: center; min-height: 44px; }
+.nn-submit { position: sticky; bottom: -1px; background: var(--nx-surface); padding-block: 9px 0; margin-top: 8px; }
+.nn-submit .nn-accent { font-weight: 660; }
+.nn-magic-preview { min-width: 0; padding-block: 10px; overflow-x: auto; }
+.nn-magic-preview button:disabled { opacity: 1; }
+.nn-magic-preview details summary { min-height: 44px; padding-block: 10px; }
+
+@media (max-height: 460px) {
+  .nn-magic-find, .nn-magic-head { position: static; }
+  .nn-magic-grid button { min-height: 76px; }
+  .nn-connect { margin-block: 4px; }
+  .nn-submit { position: static; }
+}
+@media (max-height: 460px) and (min-width: 520px) {
+  .nn-connect button { flex-direction: row; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nx-app-shell:not([data-nx-motion-reduced="1"]) .nn-workspace .nx-sheet[open]:has(.nn-library) { animation: nn-library-in 200ms cubic-bezier(.16,1,.3,1); }
+  .nx-app-shell:not([data-nx-motion-reduced="1"]) .nn-magic-grid button:active { transform: scale(.98); }
+}
+@keyframes nn-library-in { from { transform: translateX(-24px); opacity: .68; } }
