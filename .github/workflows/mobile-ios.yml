@@ -4,10 +4,20 @@ on:
   pull_request:
     paths:
       - "Nexus Mobile/ios/**"
+      - "Nexus Mobile/scripts/ios-simulator*.mjs"
+      - "Nexus Mobile/package*.json"
       - "Nexus Mobile/src/lib/apple*.ts"
       - "Nexus Mobile/capacitor.config.ts"
       - ".github/workflows/mobile-ios.yml"
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS image
+        type: choice
+        options:
+          - macos-26-intel
+          - macos-26
+        default: macos-26-intel
 
 permissions:
   contents: read
@@ -18,7 +28,7 @@ concurrency:
 
 jobs:
   simulator:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner == 'macos-26' && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 20
     defaults:
       run:
@@ -31,15 +41,7 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Install dependencies
-        run: |
-          npm ci --prefix ../packages/nexus-core
-          npm ci
-      - name: Build and synchronize Capacitor
-        run: npm run cap:build:ios
-      - name: Compile for iOS Simulator
-        run: |
-          set -o pipefail
-          xcodebuild -quiet -workspace ios/App/App.xcworkspace -scheme App \
-            -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Test simulator tooling
+        run: npm run test:ios-simulator
+      - name: Build, install and launch on iPhone Simulator
+        run: npm run ios:simulator -- --headless

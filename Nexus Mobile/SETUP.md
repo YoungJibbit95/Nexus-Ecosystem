@@ -1,5 +1,29 @@
 # Nexus Mobile — Capacitor Setup
 
+## Auf dem MacBook im iPhone-Simulator starten
+
+Im vorhandenen Hauptordner `Nexus-Ecosystem` muss neben `Nexus Mobile` auch `packages/nexus-core` vorhanden sein. Nutze das Terminal im Ordner **Nexus Mobile**.
+
+1. Node.js 24 mit npm und CocoaPods installieren. Mit Homebrew eignet sich `brew install cocoapods`. Prüfe `node -v` und `pod --version`.
+2. [Xcode 26 oder neuer für Capacitor 8](https://capacitorjs.com/docs/v8/getting-started/environment-setup) installieren, einmal öffnen und die Ersteinrichtung abschließen. Unter **Xcode → Settings → Locations → Command Line Tools** die vollständige Xcode-Installation auswählen.
+3. Unter **Xcode → Settings → Components** eine [iOS-Simulatorlaufzeit](https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components) installieren. Unter **Window → Devices and Simulators → Simulators** bei Bedarf über **+** ein iPhone anlegen.
+
+Zum Starten oder nach Änderungen genügt im Ordner `Nexus Mobile` dieser Befehl.
+
+```bash
+npm run ios:simulator
+```
+
+Der erste Lauf braucht Internet für die Paketinstallation. Das Skript prüft die Voraussetzungen und wählt unter den verfügbaren iPhones die neueste installierte iOS-Version ab iOS 15. Auf dieser Version bevorzugt es ein bereits gestartetes Gerät. Es lädt weder Xcode noch Laufzeiten herunter.
+
+Fehlende oder veraltete npm-Installationen richtet es je Paket mit `npm ci --include=dev` ein. Danach läuft `npm run cap:build:ios` inklusive Tests und Capacitor-Synchronisierung. Xcode baut das vorhandene `ios/App/App.xcworkspace` im Debug-Modus ohne Signatur. Der Build-Cache liegt im temporären Verzeichnis des Macs. Ein Apple-Entwicklerkonto ist für diesen Simulatorlauf nicht erforderlich.
+
+Der Simulator öffnet Nexus auf dem im Terminal genannten iPhone. Ein erneuter Lauf ersetzt die installierte App und startet sie neu. Das Skript deinstalliert Nexus nicht und setzt das Gerät nicht zurück. Für getrennte Testdaten kannst du vorher ein eigenes Test-iPhone im Simulator starten. Speichere offene Entwürfe vor dem Neustart.
+
+- **Kein iPhone verfügbar** — Prüfe mit `xcrun simctl list devices available` die verfügbaren Geräte und ergänze in Xcode die fehlende Laufzeit oder das iPhone.
+- **Buildfehler** — Öffne nach der Synchronisierung `ios/App/App.xcworkspace` in Xcode, wähle das Scheme **App** und das im Terminal genannte iPhone.
+- **Automatisierung** — `npm run ios:simulator -- --headless` installiert und startet Nexus ohne das Simulatorfenster zu öffnen. `node --test scripts/ios-simulator.test.mjs` prüft die Befehlsfolge mit Testdaten auch außerhalb von macOS.
+
 ## Build environment
 
 Use Node.js 24 and npm from the Nexus Mobile directory. Keep the existing Android and iOS projects. They contain native code and permissions for the app.
