@@ -1,0 +1,302 @@
+import Capacitor
+import CryptoKit
+import EventKit
+import Foundation
+
+final class NexusBridgeViewController: CAPBridgeViewController {
+    override func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        bridge?.registerPluginInstance(NexusApplePlugin())
+    }
+}
+
+private enum Destination: String, Decodable {
+    case calendar, reminders
+
+    var entity: EKEntityType { self == .calendar ? .event : .reminder }
+
+    var hasAccess: Bool {
+        let status = EKEventStore.authorizationStatus(for: entity)
+        if #available(iOS 17.0, *) { return status == .fullAccess }
+        return status == .authorized
+    }
+
+    func accepts(_ item: EKCalendarItem) -> Bool {
+        switch self {
+        case .calendar: return item is EKEvent
+        case .reminders: return item is EKReminder
+        }
+    }
+}
+
+private enum Cadence: String, Decodable {
+    case none, daily, weekly, monthly
+
+    var frequency: EKRecurrenceFrequency? {
+        switch self {
+        case .none: return nil
+        case .daily: return .daily
+        case .weekly: return .weekly
+        case .monthly: return .monthly
+        }
+    }
+}
+
+private struct Export: Decodable {
+    let target: Destination
+    let key: String
+    let title: String
+    let notes: String
+    let start: String?
+    let end: String?
+    let allDay: Bool?
+    let completed: Bool
+    let timeZone: String?
+    let `repeat`: Cadence?
+
+    func instant(_ raw: String?) throws -> Date? {
+        guard let raw = raw else { return nil }
+        // The bridge accepts instants only. Never let a missing offset turn
+        // into a device-local appointment on another phone.
+        let timestamp = #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$"#
+        guard raw.range(of: timestamp, options: .regularExpression) != nil else {
+            throw ExportError.invalid
+        }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = raw.contains(".")
+            ? [.withInternetDateTime, .withFractionalSeconds] : [.withInternetDateTime]
+        guard let value = parser.date(from: raw) else { throw ExportError.invalid }
+        return value
+    }
+
+    func configure(_ item: EKCalendarItem) throws {
+        let frequency = self.repeat?.frequency
+        let fallbackZone = target == .reminders && frequency != nil ? "UTC" : TimeZone.current.identifier
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let zone = TimeZone(identifier: timeZone ?? fallbackZone) else {
+            throw ExportError.invalid
+        }
+        let from = try instant(start)
+        let until = try instant(end)
+        let dayOnly = allDay == true
+        guard from != nil || (frequency == nil && until == nil && !dayOnly) else {
+            throw ExportError.invalid
+        }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        item.title = title
+        item.notes = notes
+        item.timeZone = dayOnly || from == nil ? nil : zone
+        if let event = item as? EKEvent {
+            guard let from = from, let until = until, until > from else { throw ExportError.invalid }
+            event.isAllDay = dayOnly
+            if dayOnly {
+                // All-day calendar entries float with the device. Preserve the civil dates
+                // of both endpoints in the source zone, including the exclusive end.
+                var local = Calendar(identifier: .gregorian)
+                local.timeZone = .current
+                let days: Set<Calendar.Component> = [.year, .month, .day]
+                guard let first = local.date(from: calendar.dateComponents(days, from: from)),
+                      let last = local.date(from: calendar.dateComponents(days, from: until)),
+                      last > first else { throw ExportError.invalid }
+                event.startDate = first
+                event.endDate = last
+            } else {
+                event.startDate = from
+                event.endDate = until
+            }
+        } else if let reminder = item as? EKReminder {
+            if let from = from {
+                var fields: Set<Calendar.Component> = [.year, .month, .day]
+                if !dayOnly { fields.formUnion([.hour, .minute, .second]) }
+                var components = calendar.dateComponents(fields, from: from)
+                components.calendar = calendar
+                components.timeZone = dayOnly ? nil : zone
+                reminder.startDateComponents = components
+                reminder.dueDateComponents = components
+            } else {
+                reminder.dueDateComponents = nil
+                reminder.startDateComponents = nil
+            }
+        } else {
+            throw ExportError.ownership
+        }
+
+        // Replacing a rule/alarm avoids appending another on each export. A stopped
+        // reminder series must not generate a new occurrence when marked complete.
+        let stopped = item is EKReminder && completed
+        if let frequency = frequency, !stopped {
+            item.recurrenceRules = [EKRecurrenceRule(recurrenceWith: frequency, interval: 1, end: nil)]
+        } else {
+            item.recurrenceRules = nil
+        }
+        item.alarms = from != nil && !dayOnly && !completed ? [EKAlarm(relativeOffset: 0)] : nil
+        if let reminder = item as? EKReminder, reminder.isCompleted != completed {
+            reminder.isCompleted = completed
+        }
+    }
+}
+
+private enum ExportError: String, Error {
+    case invalid = "Ungültige Exportdaten oder Zeitangaben."
+    case access = "Der Zugriff auf das gewählte Apple-Ziel fehlt."
+    case destination = "Kein beschreibbares Standardziel verfügbar."
+    case ownership = "Der frühere Export fehlt oder ist nicht mehr eindeutig zugeordnet. Bitte in Apple prüfen."
+    case interrupted = "Der vorherige Export konnte nicht bestätigt werden. Bitte vor einem neuen Export in Apple prüfen."
+}
+
+// Only opaque IDs and the ownership marker are retained locally. A reservation
+// precedes the first EventKit save so an interrupted export cannot create a
+// second item on retry. Device-local identifiers may change after a full sync.
+private struct Binding: Codable {
+    let token: UUID
+    let localID: String?
+    let externalID: String?
+    let calendarID: String
+
+    var marker: URL { URL(string: "nexus-export://owned/" + token.uuidString)! }
+
+    static func location(for export: Export) throws -> URL {
+        guard !export.key.isEmpty else { throw ExportError.invalid }
+        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                               appropriateFor: nil, create: true)
+        let directory = root.appendingPathComponent("NexusApple-v1", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let digest = SHA256.hash(data: Data(export.key.utf8)).map { String(format: "%02x", $0) }.joined()
+        return directory.appendingPathComponent(export.target.rawValue + "-" + digest + ".json")
+    }
+
+    static func load(from url: URL) throws -> Binding? {
+        do { return try JSONDecoder().decode(Self.self, from: Data(contentsOf: url)) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile { return nil }
+    }
+
+    func write(to url: URL) throws {
+        let data = try JSONEncoder().encode(self)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+    }
+
+    func ownedItem(in store: EKEventStore, target: Destination) throws -> EKCalendarItem {
+        guard let localID = localID else { throw ExportError.interrupted }
+        func matches(_ item: EKCalendarItem) -> Bool {
+            target.accepts(item) && item.url == marker && item.calendar?.calendarIdentifier == calendarID
+        }
+        if let item = store.calendarItem(withIdentifier: localID) {
+            guard matches(item) else { throw ExportError.ownership }
+            return item
+        }
+        guard let externalID = externalID, !externalID.isEmpty else { throw ExportError.ownership }
+        let matchesByID = store.calendarItems(withExternalIdentifier: externalID).filter(matches)
+        guard matchesByID.count == 1, let item = matchesByID.first else { throw ExportError.ownership }
+        return item
+    }
+}
+
+@objc(NexusApplePlugin)
+public final class NexusApplePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "NexusApplePlugin"
+    public let jsName = "NexusApple"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "requestAccess", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "upsert", returnType: CAPPluginReturnPromise)
+    ]
+
+    // One writer across bridge reloads. Permission prompts use a separate store
+    // and only the explicitly invoked requestAccess method can display one.
+    private static let writes = DispatchQueue(label: "dev.nexusproject.apple-export")
+    private lazy var permissionStore = EKEventStore()
+    private lazy var store = EKEventStore()
+
+    @objc func requestAccess(_ call: CAPPluginCall) {
+        guard let target = Destination(rawValue: call.getString("target") ?? "") else {
+            call.reject(ExportError.invalid.rawValue)
+            return
+        }
+        DispatchQueue.main.async {
+            if target.hasAccess {
+                call.resolve(["granted": true])
+                return
+            }
+            let reply: @Sendable (Bool, Error?) -> Void = { granted, error in
+                call.resolve(["granted": granted && error == nil && target.hasAccess])
+            }
+            if #available(iOS 17.0, *) {
+                switch target {
+                case .calendar: self.permissionStore.requestFullAccessToEvents(completion: reply)
+                case .reminders: self.permissionStore.requestFullAccessToReminders(completion: reply)
+                }
+            } else {
+                self.permissionStore.requestAccess(to: target.entity, completion: reply)
+            }
+        }
+    }
+
+    @objc func upsert(_ call: CAPPluginCall) {
+        guard let export = try? call.decode(Export.self) else {
+            call.reject(ExportError.invalid.rawValue)
+            return
+        }
+        Self.writes.async {
+            do {
+                guard export.target.hasAccess else { throw ExportError.access }
+                try self.save(export)
+                call.resolve()
+            } catch let error as ExportError {
+                call.reject(error.rawValue)
+            } catch {
+                call.reject("Der Apple-Export konnte nicht bestätigt werden. Bitte Ziel und Speicher prüfen.")
+            }
+        }
+    }
+
+    private func save(_ export: Export) throws {
+        // Discard any failed uncommitted changes before fetching the next item.
+        store.reset()
+        let url = try Binding.location(for: export)
+        let previous = try Binding.load(from: url)
+        let item: EKCalendarItem
+        if let previous = previous {
+            item = try previous.ownedItem(in: store, target: export.target)
+        } else {
+            switch export.target {
+            case .calendar:
+                guard let destination = store.defaultCalendarForNewEvents else { throw ExportError.destination }
+                item = EKEvent(eventStore: store)
+                item.calendar = destination
+            case .reminders:
+                guard let destination = store.defaultCalendarForNewReminders() else { throw ExportError.destination }
+                item = EKReminder(eventStore: store)
+                item.calendar = destination
+            }
+        }
+        guard let calendar = item.calendar, calendar.allowsContentModifications else {
+            throw ExportError.destination
+        }
+        guard !item.hasAttendees else { throw ExportError.ownership }
+        let series = item.hasRecurrenceRules
+        try export.configure(item)
+        let token = previous?.token ?? UUID()
+        let reservation = Binding(token: token, localID: nil, externalID: nil, calendarID: calendar.calendarIdentifier)
+        item.url = reservation.marker
+        if previous == nil { try reservation.write(to: url) }
+        do {
+            if let event = item as? EKEvent {
+                try store.save(event, span: series || event.hasRecurrenceRules ? .futureEvents : .thisEvent, commit: true)
+            } else if let reminder = item as? EKReminder {
+                try store.save(reminder, commit: true)
+            }
+        } catch {
+            // EventKit rejected the first save, so a later retry is safe.
+            if previous == nil { try? FileManager.default.removeItem(at: url) }
+            throw error
+        }
+        let identifier = item.calendarItemIdentifier
+        guard !identifier.isEmpty else {
+            throw ExportError.interrupted
+        }
+        let binding = Binding(token: token, localID: identifier, externalID: item.calendarItemExternalIdentifier,
+                              calendarID: calendar.calendarIdentifier)
+        try binding.write(to: url)
+    }
+}

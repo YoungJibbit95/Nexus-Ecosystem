@@ -20,6 +20,14 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Nexus erstellt auf deinen Wunsch Termine im Standardkalender und benötigt Zugriff, um frühere Nexus-Exporte zu aktualisieren.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Nexus erstellt auf deinen Wunsch Termine im Standardkalender und benötigt Zugriff, um frühere Nexus-Exporte zu aktualisieren.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Nexus überträgt ausgewählte Aufgaben und Erinnerungen in die Standardliste und benötigt Zugriff, um frühere Nexus-Exporte zu aktualisieren.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Nexus überträgt ausgewählte Aufgaben und Erinnerungen in die Standardliste und benötigt Zugriff, um frühere Nexus-Exporte zu aktualisieren.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
