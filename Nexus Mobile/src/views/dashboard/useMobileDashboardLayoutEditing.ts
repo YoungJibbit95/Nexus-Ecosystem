@@ -63,27 +63,19 @@ export function useMobileDashboardLayoutEditing({
     setWidgets(next)
   }, [layoutLocked, ordered, setWidgets])
 
-  const undoLayoutChange = useCallback(() => {
-    if (layoutLocked) return
-    setLayoutHistory((history) => {
-      if (history.length === 0) return history
-      const [previous, ...rest] = history
-      setLayoutFuture((future) => [normalizeDashboardWidgets(ordered), ...future].slice(0, 24))
-      setWidgets(previous)
-      return rest
-    })
-  }, [layoutLocked, ordered, setWidgets])
+  const undoLayoutChange = () => {
+    if (layoutLocked || !layoutHistory.length) return
+    setLayoutFuture([ordered, ...layoutFuture].slice(0, 24))
+    setWidgets(layoutHistory[0])
+    setLayoutHistory(layoutHistory.slice(1))
+  }
 
-  const redoLayoutChange = useCallback(() => {
-    if (layoutLocked) return
-    setLayoutFuture((future) => {
-      if (future.length === 0) return future
-      const [next, ...rest] = future
-      setLayoutHistory((history) => [normalizeDashboardWidgets(ordered), ...history].slice(0, 24))
-      setWidgets(next)
-      return rest
-    })
-  }, [layoutLocked, ordered, setWidgets])
+  const redoLayoutChange = () => {
+    if (layoutLocked || !layoutFuture.length) return
+    setLayoutHistory([ordered, ...layoutHistory].slice(0, 24))
+    setWidgets(layoutFuture[0])
+    setLayoutFuture(layoutFuture.slice(1))
+  }
 
   const toggleWidget = useCallback((id: DashboardWidgetId) => {
     commitLayout((current) =>
@@ -99,7 +91,7 @@ export function useMobileDashboardLayoutEditing({
 
   const move = useCallback((id: DashboardWidgetId, dir: -1 | 1) => {
     commitLayout((current) => {
-      const copy = [...current]
+      const copy = current.map(widget => ({ ...widget }))
       const idx = copy.findIndex((widget) => widget.id === id)
       const nextIdx = idx + dir
       if (idx < 0 || nextIdx < 0 || nextIdx >= copy.length) return current

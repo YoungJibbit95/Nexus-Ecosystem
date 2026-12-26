@@ -87,29 +87,28 @@ export function NexusTerminal({ setView, openPalette }: NexusTerminalProps) {
   return (
     <AnimatePresence>
       <motion.div
-        key="nexus-terminal"
+        key="nexus-terminal" className="nx-terminal"
         initial={{ opacity: 0, y: 20, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 20, scale: 0.98 }}
         transition={{ type: 'spring', stiffness: 420, damping: 32 }}
         style={{
           position: 'fixed',
-          bottom: 24,
-          left: '50%',
-          transform: 'translateX(-50%)',
-          width: 'min(calc(100vw - 48px), 820px)',
+          bottom: 'max(8px, env(safe-area-inset-bottom,0px))',
+          left: 0, right: 0, margin: '0 auto',
+          width: 'min(calc(100vw - 16px), 820px)',
           zIndex: 1000,
         }}
       >
         {/* Terminal shell — fixed height, no growth */}
         <div style={{
-          height: terminalHeight,
+          height: terminalHeight, maxHeight: 'calc(var(--nx-mobile-vh,100dvh) - 30px)',
           transition: 'height 0.25s cubic-bezier(0.4,0,0.2,1)',
           display: 'flex',
           flexDirection: 'column',
           borderRadius: 18,
           overflow: 'hidden',
-          background: t.mode === 'dark' ? 'rgba(8,8,18,0.92)' : 'rgba(240,240,250,0.95)',
+          background: '#10131d',
           backdropFilter: 'blur(28px) saturate(180%)',
           WebkitBackdropFilter: 'blur(28px) saturate(180%)',
           border: `1px solid rgba(255,255,255,0.1)`,
@@ -156,7 +155,7 @@ export function NexusTerminal({ setView, openPalette }: NexusTerminalProps) {
                 CLEAR
               </button>
               <button
-                onClick={() => setIsMinimized(!isMinimized)}
+                aria-label="Terminalgröße ändern" onClick={() => setIsMinimized(!isMinimized)}
                 title={isMinimized ? 'Expand' : 'Minimize'}
                 className="nx-interactive nx-bounce-target"
                 style={{
@@ -170,7 +169,7 @@ export function NexusTerminal({ setView, openPalette }: NexusTerminalProps) {
                 {isMinimized ? <Maximize2 size={13} /> : <Minimize2 size={13} />}
               </button>
               <button
-                onClick={() => setOpen(false)}
+                aria-label="Terminal schließen" onClick={() => setOpen(false)}
                 title="Close (Esc)"
                 className="nx-interactive nx-bounce-target"
                 style={{
@@ -292,13 +291,7 @@ export function NexusTerminal({ setView, openPalette }: NexusTerminalProps) {
                   }}
                 />
                 <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexShrink: 0 }}>
-                  {['↑↓', 'ENTER'].map(k => (
-                    <kbd key={k} style={{
-                      padding: '2px 6px', borderRadius: 5, fontSize: 9, fontWeight: 800,
-                      background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
-                      color: 'rgba(255,255,255,0.3)', letterSpacing: '0.05em',
-                    }}>{k}</kbd>
-                  ))}
+                  <button type="submit" className="nx-touch-icon" aria-label="Befehl ausführen" style={{ color: 'white' }}><ChevronRight size={20}/></button>
                 </div>
               </form>
             </>

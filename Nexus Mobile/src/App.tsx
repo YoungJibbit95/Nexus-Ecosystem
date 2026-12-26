@@ -6,7 +6,7 @@ import { Sidebar, View } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
 import { BootSequenceScreen } from './components/BootSequenceScreen'
 import { MobileNav } from './components/MobileNav'
-import { MobileTabsNav } from './components/MobileTabsNav'
+import { MobileCommandBar } from './components/mobile/MobileCommandBar'
 import { NexusTerminal } from './components/NexusTerminal'
 import { NexusToolbar } from './components/NexusToolbar'
 import { CommandPalette } from './components/CommandPalette'
@@ -67,7 +67,6 @@ import {
   readLastKnownMobileStartupViews,
   resolveControlApiBaseUrl,
   shouldPrewarmHeavyMobileViews,
-  isLikelyIOSRuntime,
   withTimeoutResult,
   writeLastKnownMobileStartupViews,
 } from './app/mobileAppConfig'
@@ -158,12 +157,8 @@ export default function App() {
   const [lagPressure, setLagPressure] = useState<'low' | 'elevated' | 'critical'>('low')
   const [autoMotionSafety, setAutoMotionSafety] = useState(false)
   const lowPowerMode = useMemo(() => isLowPowerDevice(), [])
-  const prefersStaticMobileContent = useMemo(
-    () => isLikelyIOSRuntime() && (lowPowerMode || Boolean(t.qol?.reducedMotion ?? false)),
-    [lowPowerMode, t.qol?.reducedMotion],
-  )
   const motionSafetyLowPower = lowPowerMode || autoMotionSafety
-  const effectiveReducedMotion = Boolean(t.qol?.reducedMotion ?? false) || autoMotionSafety
+  const effectiveReducedMotion = Boolean(t.qol?.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches) || autoMotionSafety
   const motionRuntime = useMemo(
     () => buildMotionRuntime(t, { lowPowerMode: motionSafetyLowPower }),
     [motionSafetyLowPower, t],
@@ -824,6 +819,7 @@ export default function App() {
     }
     const syncViewport = () => {
       const viewport = window.visualViewport
+      if (viewport && viewport.scale > 1.01) return
       const fallbackWidth = Math.max(120, Math.round(window.innerWidth || 390))
       const fallbackHeight = Math.max(120, Math.round(window.innerHeight || 844))
       const viewportWidth = Math.round(
@@ -880,6 +876,7 @@ export default function App() {
         hoverNoneQuery.removeListener(syncTouchMode)
       }
       delete root.dataset.nxTouch
+      for (const key of ['--nx-mobile-vw','--nx-mobile-vh','--nx-mobile-viewport-top']) root.style.removeProperty(key)
     }
   }, [mob.isMobile])
 
@@ -911,6 +908,7 @@ export default function App() {
     if (next === 'diagnostics' && !(import.meta as any).env?.DEV) return
     if (!availableViews.includes(next)) return
     if (next === view) return
+    const requestId = ++guardRequestSeq.current
 
     const runtime = runtimeRef.current
     if (!runtime) {
@@ -950,7 +948,6 @@ export default function App() {
       return
     }
 
-    const requestId = ++guardRequestSeq.current
     const previousView = view
     void preloadViewChunk(next)
     setView(next)
@@ -1051,6 +1048,7 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('dialog[open], [data-application-capture]')) return
       const target = e.target as HTMLElement | null
       const isEditing = Boolean(
         target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable),
@@ -1151,14 +1149,9 @@ export default function App() {
   const sidebarExpanded = !sidebarAutoHideEnabled || sidebarAutoPeek
   const collapsedSidebarWidth = sidebarAutoHideEnabled ? 12 : t.sidebarWidth
   const effectiveSidebarWidth = sidebarHidden ? 0 : (sidebarExpanded ? t.sidebarWidth : collapsedSidebarWidth)
-  const requestedNavigationMode = remoteNavigation || 'bottom-nav'
-  const mobileNavigationMode = requestedNavigationMode === 'tabs' ? 'tabs' : 'bottom-nav'
-  const showMobileBottomNav = mobileNavigationMode === 'bottom-nav'
-  const showMobileTabsNav = mobileNavigationMode === 'tabs'
-  const mobileNavBaseHeight = isTightMobile
-    ? (isTinyMobile ? 32 : 34)
-    : (isTinyMobile ? 34 : 36)
-  const MOBILE_NAV_HEIGHT = showMobileBottomNav ? (mobileNavBaseHeight + mob.safeBottom) : 0
+  const showMobileTabsNav = remoteNavigation === 'tabs'
+  const mobileNav = <MobileNav view={view} availableViews={availableViews} safeBottom={mob.safeBottom}
+    top={showMobileTabsNav} onChange={v => { void requestViewChange(v) }} />
 
   const viewHostNode = (
     <MobileViewHost
@@ -1185,8 +1178,6 @@ export default function App() {
     </div>
   ) : null
 
-  const mobileMeta = NEXUS_VIEW_META[view] || NEXUS_VIEW_META.dashboard
-
   // ── MOBILE LAYOUT ───────────────────────────────────────────────────────
   if (mob.isMobile) {
     return (
@@ -1198,89 +1189,18 @@ export default function App() {
         lowPowerMode={lowPowerMode}
         accentRgb={hexToRgb(t.accent)}
         accent2Rgb={hexToRgb(t.accent2)}
-        fontSize={isTightMobile
-          ? (isTinyMobile ? 'var(--nx-font-size, 12px)' : 'var(--nx-font-size, 13px)')
-          : (isTinyMobile ? 'var(--nx-font-size, 13px)' : 'var(--nx-font-size, 14px)')}
+        fontSize="max(0.94rem, var(--nx-font-size, 15px))"
       >
         {reminderOverlay}
-        <div
-          className='nx-mobile-frame'
-          style={{
-            ['--nx-mobile-nav-height' as any]: `${MOBILE_NAV_HEIGHT}px`,
-            display: 'flex',
-            flexDirection: 'column',
-            height: '100%',
-            minHeight: 0,
-            overscrollBehavior: 'none',
-            WebkitTapHighlightColor: 'transparent',
-            paddingTop: `calc(env(safe-area-inset-top, ${mob.safeTop}px) + ${mob.isNative ? '0px' : 'var(--nx-mobile-viewport-top, 0px)'})`,
-          }}
-        >
-        {/* Mobile header strip */}
-        <div
-          className='nx-motion-surface nx-mobile-header'
-          style={{
-          minHeight: isTightMobile ? (isTinyMobile ? 30 : 32) : (isTinyMobile ? 32 : 34), display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          gap: isTightMobile ? (isTinyMobile ? 4 : 5) : (isTinyMobile ? 5 : 6), padding: isTightMobile ? (isTinyMobile ? '3px 7px' : '4px 8px') : (isTinyMobile ? '4px 8px' : '5px 9px'), flexShrink: 0,
-          background: t.mode === 'dark'
-            ? 'linear-gradient(180deg, rgba(255,255,255,0.14), rgba(8,10,18,0.68))'
-            : 'linear-gradient(180deg, rgba(255,255,255,0.95), rgba(245,248,255,0.72))',
-          backdropFilter: lowPowerMode ? 'none' : 'blur(30px) saturate(220%)',
-          WebkitBackdropFilter: lowPowerMode ? 'none' : 'blur(30px) saturate(220%)',
-          borderBottom: `1px solid ${t.mode === 'dark' ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.9)'}`,
-          boxShadow: t.mode === 'dark'
-            ? 'inset 0 1px 0 rgba(255,255,255,0.24)'
-            : 'inset 0 1px 0 rgba(255,255,255,0.96)',
-        }}
-        >
-          <button
-            className="nx-icon-btn nx-mobile-touch-button nx-mobile-header-button"
-            onClick={() => { void requestViewChange('dashboard') }}
-            aria-label="Zum Dashboard"
-            style={{
-              minWidth: isTightMobile ? (isTinyMobile ? 30 : 32) : (isTinyMobile ? 32 : 34),
-              height: isTightMobile ? (isTinyMobile ? 28 : 30) : (isTinyMobile ? 30 : 32),
-              borderRadius: isTightMobile ? 8 : (isTinyMobile ? 9 : 10),
-              border: 'none',
-              cursor: 'pointer',
-              background: t.mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
-              color: t.mode === 'dark' ? '#fff' : '#111',
-              fontSize: isTightMobile ? (isTinyMobile ? 10 : 11) : (isTinyMobile ? 11 : 12), fontWeight: 900,
-            }}
-          >
-            ✦
-          </button>
-
-          <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
-              <div style={{ fontSize: isTightMobile ? (isTinyMobile ? 10 : 11) : (isTinyMobile ? 11 : 12), fontWeight: 800, lineHeight: 1.2, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
-              {mobileMeta.title}
-            </div>
-            {!isLandscapeMobile && !isTightMobile ? (
-              <div style={{ fontSize: isTinyMobile ? 8 : 9, opacity: 0.62, marginTop: 1, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
-                {mobileMeta.subtitle}
-              </div>
-            ) : null}
-          </div>
-
-          <button
-            className="nx-icon-btn nx-mobile-touch-button nx-mobile-header-button"
-            onClick={() => { void requestViewChange('settings') }}
-            aria-label="Zu den Einstellungen"
-            style={{
-              minWidth: isTightMobile ? (isTinyMobile ? 30 : 32) : (isTinyMobile ? 32 : 34),
-              height: isTightMobile ? (isTinyMobile ? 28 : 30) : (isTinyMobile ? 30 : 32),
-              borderRadius: isTightMobile ? 8 : (isTinyMobile ? 9 : 10),
-              border: 'none',
-              cursor: 'pointer',
-              background: `linear-gradient(135deg, rgba(${hexToRgb(t.accent)},0.22), rgba(${hexToRgb(t.accent2)},0.15))`,
-              color: t.accent,
-              boxShadow: `0 0 0 1px rgba(${hexToRgb(t.accent)},0.25) inset`,
-            }}
-          >
-            ⚙︎
-          </button>
-        </div>
-
+        <div className="nx-mobile-frame" style={{
+          ['--nx-mobile-nav-height' as any]: '0px',
+          display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0,
+          overscrollBehavior: 'none',
+          paddingTop: 'env(safe-area-inset-top, 0px)',
+          position: 'relative', top: 'var(--nx-mobile-viewport-top, 0px)',
+        }}>
+        <MobileCommandBar view={view} available={availableViews} navigate={v => { void requestViewChange(v) }}
+          searchOpen={paletteOpen} setSearchOpen={setPaletteOpen} />
         {(viewGuardState.checking || viewGuardState.blockedView) ? (
           <div style={{ padding: '8px 12px 0', flexShrink: 0, zIndex: 4 }}>
             {viewGuardState.checking ? (
@@ -1317,68 +1237,12 @@ export default function App() {
           </div>
         ) : null}
 
-        {showMobileTabsNav ? (
-          <MobileTabsNav
-            view={view}
-            availableViews={availableViews}
-            onChange={(v) => { void requestViewChange(v) }}
-          />
-        ) : null}
-
-        {/* Main content */}
-        <div
-          className='nx-mobile-main'
-          style={{
-            flex: 1,
-            minHeight: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            paddingBottom: showMobileBottomNav ? MOBILE_NAV_HEIGHT : 0,
-            WebkitOverflowScrolling: 'touch',
-            overscrollBehaviorY: 'contain',
-            touchAction: 'pan-y pinch-zoom',
-          }}
-        >
-          {prefersStaticMobileContent ? (
-            <div
-              className='nx-mobile-main-stage nx-mobile-main-stage--static'
-              style={{
-                height: '100%',
-                minHeight: 0,
-                overflow: 'hidden',
-                position: 'relative',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              {viewHostNode}
-            </div>
-          ) : (
-            <motion.div
-              className='nx-mobile-main-stage nx-mobile-main-stage--motion'
-              initial={motionRuntime.pageInitial}
-              animate={motionRuntime.pageAnimate}
-              exit={motionRuntime.pageExit}
-              transition={motionRuntime.pageTransition}
-              style={{ height: '100%', minHeight: 0, overflow: 'hidden', position: 'relative' }}
-            >
-              {viewHostNode}
-            </motion.div>
-          )}
-        </div>
-
-        {/* Mobile bottom navigation */}
-        {showMobileBottomNav ? (
-          <MobileNav
-            view={view}
-            availableViews={availableViews}
-            onChange={(v: any) => { void requestViewChange(v) }}
-            safeBottom={mob.safeBottom}
-          />
-        ) : null}
-
-        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} setView={(v: any) => { void requestViewChange(v) }} />
+        {showMobileTabsNav && mobileNav}
+        <main className="nx-mobile-main" style={{ minHeight: 0, flex: 1, overflow: 'hidden' }}>
+          {viewHostNode}
+        </main>
+        {!showMobileTabsNav && mobileNav}
+        <NexusTerminal setView={v => { void requestViewChange(v) }} openPalette={() => setPaletteOpen(true)} />
         </div>
       </MobileShellLayout>
     )

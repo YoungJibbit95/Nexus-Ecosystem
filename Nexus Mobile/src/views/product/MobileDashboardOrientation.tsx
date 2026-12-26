@@ -1,19 +1,40 @@
 import React from 'react'
+import { CalendarDays, ChevronRight, Zap } from 'lucide-react'
 import { openProductTarget } from '../../app/useProductNavigation'
 import { AttentionRow, CaptureActions, CommitmentRow, MobileProductFrame, ProductStatus, type Navigate } from './MobileProductParts'
 import type { useProductOverview } from './useProductOverview'
 
 export function MobileDashboardOrientation({ state, navigate }: { state: ReturnType<typeof useProductOverview>; navigate: Navigate }) {
-  const { overview } = state, usable = state.ready && !state.error && overview !== null
-  const shownSuggestion = overview?.current.length ? null : overview?.suggestion
-  const attention = overview?.attention.filter(item => item.key !== shownSuggestion?.key && item.reasons.some(reason => reason !== 'unplanned')) || []
+  const { overview } = state
+  const usable = state.ready && !state.error && overview !== null
+  const suggestion = overview?.current.length ? null : overview?.suggestion
+  const alerts = overview?.attention.filter(item => item.key !== suggestion?.key && item.reasons.some(reason => reason !== 'unplanned')) || []
+  const date = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })
   return <MobileProductFrame><div data-product-overview="dashboard" data-today-tasks={usable ? overview.todayTaskCount : undefined}>
-    <header><div><p className="nx-mobile-product-eyebrow">DEIN NÄCHSTER SCHRITT</p><h2>Was jetzt zählt.</h2></div><CaptureActions navigate={navigate} disabled={!usable || state.operation.kind !== 'idle'} /></header>
-    <ProductStatus state={state} /><fieldset disabled={!usable || state.operation.kind !== 'idle'}>{usable && <>
-      <section className="nx-mobile-product-now" aria-label="Jetzt"><p className="nx-mobile-product-eyebrow">JETZT</p>{overview.current.length ? <>{overview.overlappingNow && <p>Zeitkonflikt: Mehrere Pläne laufen gleichzeitig. Bitte in der Agenda prüfen.</p>}<ul><CommitmentRow item={overview.current[0]} zone={overview.timeZone} navigate={navigate} /></ul>{overview.current.length > 1 && <p>{overview.current.length - 1} weitere laufende Planzeiten in der Agenda.</p>}</> : shownSuggestion ? <><p>Lokaler Vorschlag aus deinen offenen Aufgaben.</p><ul><AttentionRow item={shownSuggestion} navigate={navigate} /></ul></> : <><h3>Raum für deinen nächsten Schritt.</h3><p>Gerade ist nichts geplant. Wähle bewusst deine nächste Aufgabe.</p></>}
-        <button type="button" onClick={() => openProductTarget({ kind: 'agenda', day: overview.day }, navigate)} disabled={!navigate}>Heutige Agenda</button>
+    <header className="nx-date"><div><p>{date}</p><h1>Heute</h1></div>
+      <button disabled={!usable || state.operation.kind !== 'idle'} onClick={() => overview && openProductTarget({ kind: 'agenda', day: overview.day }, navigate)}>
+        <CalendarDays size={18}/>Agenda</button>
+    </header>
+    <ProductStatus state={state}/>
+    <fieldset disabled={!usable || state.operation.kind !== 'idle'}>{usable && <>
+      <section className="nx-focus" aria-label="Jetzt">
+        <p className="nx-kicker">{suggestion ? 'Vorschlag für jetzt' : 'Jetzt'}</p>
+        {overview.current.length ? <>
+          {overview.overlappingNow && <p>Mehrere Planzeiten überschneiden sich.</p>}
+          <ul><CommitmentRow item={overview.current[0]} zone={overview.timeZone} navigate={navigate}/></ul>
+          {overview.current.length > 1 && <p>{overview.current.length - 1} weitere laufende Planzeiten in der Agenda.</p>}
+        </> : suggestion ? <ul><AttentionRow item={suggestion} navigate={navigate}/></ul> :
+          <><h2>Dein Tag ist noch frei.</h2><button onClick={() => navigate?.('calendar')}>Zeit einplanen</button></>}
       </section>
-      <section className="nx-mobile-product-secondary" aria-label="Als Nächstes"><p className="nx-mobile-product-eyebrow">ALS NÄCHSTES</p>{overview.next.length ? <ul><CommitmentRow item={overview.next[0]} zone={overview.timeZone} navigate={navigate} /></ul> : <p>Keine weiteren Planzeiten eingetragen.</p>}</section>
-      <section className="nx-mobile-product-secondary" aria-label="Aufmerksamkeit"><h3>{attention.length ? `${attention.length} Hinweise im Blick behalten` : 'Keine weiteren Hinweise'}</h3>{attention[0] && <ul><AttentionRow item={attention[0]} navigate={navigate} /></ul>}<button type="button" disabled={!navigate} onClick={() => navigate?.('flux')}>Aufmerksamkeit in Flux</button></section>
-    </>}</fieldset></div></MobileProductFrame>
+      <section className="nx-next" aria-label="Als Nächstes">
+        <div className="nx-then"><h2>Als Nächstes</h2><CaptureActions navigate={navigate} disabled={!usable || state.operation.kind !== "idle"}/></div>
+        {overview.next.length ? <ul><CommitmentRow item={overview.next[0]} zone={overview.timeZone} navigate={navigate}/></ul> :
+          <p>Keine weiteren Planzeiten eingetragen.</p>}
+      </section>
+      <section className="nx-alerts" aria-label="Aufmerksamkeit">
+        <button onClick={() => navigate?.('flux')}><Zap size={19}/><span>Aufmerksamkeit in Flux</span><strong>{alerts.length}</strong><ChevronRight size={17}/></button>
+        {!!alerts.length && <details><summary>{alerts[0].title}</summary><ul><AttentionRow item={alerts[0]} navigate={navigate}/></ul></details>}
+      </section>
+    </>}</fieldset>
+  </div></MobileProductFrame>
 }

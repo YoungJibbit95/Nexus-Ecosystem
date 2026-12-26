@@ -1,7 +1,8 @@
+import { Capacitor } from '@capacitor/core'
 import { useState, useEffect } from 'react'
 
 export interface MobileState {
-  isMobile: boolean       // < 768px
+  isMobile: boolean       // touch layout, also used in landscape and on tablets
   isTablet: boolean       // 768–1024px
   isDesktop: boolean      // > 1024px
   isNative: boolean       // running in Capacitor
@@ -20,7 +21,7 @@ function getSafeArea(side: 'top'|'right'|'bottom'|'left'): number {
 
 function readViewportSize() {
   if (typeof window === 'undefined') return { width: 390, height: 844 }
-  const viewport = window.visualViewport
+  const viewport = window.visualViewport && window.visualViewport.scale <= 1.01 ? window.visualViewport : null
   const fallbackWidth = Math.max(120, Math.round(window.innerWidth || 390))
   const fallbackHeight = Math.max(120, Math.round(window.innerHeight || 844))
   const viewportWidth = Number(viewport?.width)
@@ -42,10 +43,10 @@ export function useMobile(): MobileState {
   const [state, setState] = useState<MobileState>(() => {
     const { width: w, height: h } = readViewportSize()
     return {
-      isMobile: w < 768,
+      isMobile: w < 768 || Capacitor.isNativePlatform() || window.matchMedia('(pointer: coarse)').matches,
       isTablet: w >= 768 && w < 1024,
       isDesktop: w >= 1024,
-      isNative: !!(window as any).Capacitor?.isNative,
+      isNative: Capacitor.isNativePlatform(),
       safeTop: 0, safeBottom: 0,
       screenW: w, screenH: h,
       isLandscape: w > h,
@@ -56,9 +57,9 @@ export function useMobile(): MobileState {
     let rafId: number | null = null
     const update = () => {
       const { width: w, height: h } = readViewportSize()
-      const isNative = !!(window as any).Capacitor?.isNative
+      const isNative = Capacitor.isNativePlatform()
       setState({
-        isMobile: w < 768,
+        isMobile: w < 768 || Capacitor.isNativePlatform() || window.matchMedia('(pointer: coarse)').matches,
         isTablet: w >= 768 && w < 1024,
         isDesktop: w >= 1024,
         isNative,
@@ -75,7 +76,7 @@ export function useMobile(): MobileState {
         update()
       })
     }
-    const viewport = window.visualViewport
+    const viewport = window.visualViewport && window.visualViewport.scale <= 1.01 ? window.visualViewport : null
     window.addEventListener('resize', queueUpdate, { passive: true })
     window.addEventListener('orientationchange', queueUpdate)
     viewport?.addEventListener('resize', queueUpdate)

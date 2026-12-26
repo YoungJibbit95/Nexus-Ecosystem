@@ -1,4 +1,5 @@
 import React from "react";
+import "./mobile.css";
 
 type Props = {
   theme: any;
@@ -26,10 +27,12 @@ export function MobileShellLayout({
   return (
     <div
       className="nx-app-shell nx-motion-root"
+      data-mode={t.mode}
       data-nx-motion-profile={motionRuntime?.profile || "balanced"}
       data-nx-motion-reduced={motionRuntime?.reduced ? "1" : "0"}
       style={{
         ...motionCssVars,
+        ["--nx-brand" as string]: t.accent,
         display: "flex",
         flexDirection: "column",
         width: "var(--nx-mobile-vw, 100vw)",

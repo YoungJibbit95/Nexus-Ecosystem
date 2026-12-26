@@ -285,21 +285,21 @@ export const createInitialAppData = (now: TimestampFactory): InitialAppData => {
   const tasks: Task[] = [
     {
       id: 'task-welcome-1',
-      title: 'Workspace-Ordner in FilesView auswählen',
-      desc: 'Damit Export/Import im selben Projektordner funktioniert.',
+      title: 'Erste Aufgabe einplanen',
+      desc: 'Wähle in der Agenda eine freie Zeit für deine Aufgabe.',
       status: 'todo',
       priority: 'high',
       tags: ['workspace', 'setup'],
       subtasks: [
-        { id: 'task-welcome-1-sub-1', title: 'Ordner wählen', done: false },
-        { id: 'task-welcome-1-sub-2', title: 'Workspace laden', done: false },
+        { id: 'task-welcome-1-sub-1', title: 'Agenda öffnen', done: false },
+        { id: 'task-welcome-1-sub-2', title: 'Zeit auswählen', done: false },
       ],
       created: stamp,
       updated: stamp,
     },
     {
       id: 'task-welcome-2',
-      title: 'Canvas Magic Template testen',
+      title: 'Ideen auf dem Canvas sammeln',
       desc: 'Meeting Hub oder Delivery Map erzeugen und anpassen.',
       status: 'doing',
       priority: 'mid',

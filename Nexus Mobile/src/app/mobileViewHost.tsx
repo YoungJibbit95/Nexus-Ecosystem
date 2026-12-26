@@ -1,10 +1,7 @@
 import React, { Suspense } from "react";
-import type { NexusResolvedViewCommand } from "@nexus/core";
 import type { View } from "../components/Sidebar";
 import { ViewErrorBoundary } from "../components/ViewErrorBoundary";
-import { routeShellCapture } from '@nexus/core/application/captureNavigation';
-import { ApplicationCaptureSurface } from '@nexus/core/application/ApplicationCaptureSurface';
-import { applicationCommands } from './applicationCommands';
+import { MobileCapture } from './MobileCapture';
 import { ViewCommandScope } from './ViewCommandScope';
 import { NexusMobileViewShell } from "./NexusMobileViewShell";
 import {
@@ -193,7 +190,7 @@ export function MobileViewHost({
         overflow: "hidden",
       }}
     >
-      <ApplicationCaptureSurface client="mobile" owner={applicationCommands} navigate={onRequestViewChange} />
+      <MobileCapture navigate={onRequestViewChange} />
       {renderedViews.map((viewId) => (
         <div
           key={viewId}
@@ -222,7 +219,7 @@ export function MobileViewHost({
                   flexDirection: "column",
                   animation:
                     viewId === view && allowViewEnterAnimation
-                      ? "nx-view-enter calc(var(--nx-motion-regular, 210ms) + 70ms) cubic-bezier(0.22, 1, 0.36, 1) both"
+                      ? "nx-view-enter 160ms cubic-bezier(0.22, 1, 0.36, 1)"
                       : undefined,
                 }
           }
@@ -241,18 +238,15 @@ export function MobileViewHost({
                     fontWeight: 600,
                   }}
                 >
-                  Loading view...
+                  Wird geladen …
                 </div>
               ) : null
             }
           >
             <NexusMobileViewShell
               viewId={viewId}
-              availableViews={availableViews}
               active={viewId === view}
               reducedMotion={reducedMotion}
-              onRequestViewChange={onRequestViewChange}
-              onExecuteCommand={(command: NexusResolvedViewCommand) => routeShellCapture('mobile', command.commandId, onRequestViewChange)}
             >
               <div
                 className="nx-mobile-view-content"
