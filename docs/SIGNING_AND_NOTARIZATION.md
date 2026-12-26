@@ -1,5 +1,9 @@
 # Signing and Notarization Runbook
 
+## Windows Early Access für Main 6.0.1 und Code 1.0.1
+
+Die [Ausnahme für manuelle Downloads](WINDOWS_EARLY_ACCESS_1_2.md) gilt für genau zwei festgelegte Windows-x64-Installer. Die separate Freigabe zur öffentlichen Auslieferung bleibt erforderlich. Für weitere Pakete, die Launcher-Verteilung, stabile Versionen und automatische Updates gelten die regulären Signaturregeln.
+
 ## Windows Early Access vom 13. Dezember 2026
 
 Die gesondert genehmigte [manuelle Vorabversion](WINDOWS_EARLY_ACCESS.md) von Main 6.0.0 und Code 1.0.0 ist für genau die zwei dort angegebenen unsignierten Windows-x64-Installer freigegeben. Prüfsummen und Manifest benötigen die genehmigte P-256-Signatur. Diese Ausnahme gehört ausschließlich zum manuellen Early-Access-Kanal. Für reguläre Releases und automatische Updates gelten weiterhin die folgenden Anforderungen.
