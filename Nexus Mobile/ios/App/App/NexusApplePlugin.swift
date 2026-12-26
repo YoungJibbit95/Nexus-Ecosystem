@@ -256,7 +256,7 @@ public final class NexusApplePlugin: CAPPlugin, CAPBridgedPlugin {
                     return
                 }
                 guard let destination = self.store.defaultCalendarForNewReminders(),
-                      let source = destination.source else { throw ExportError.destination }
+                      let source = destination.source as EKSource? else { throw ExportError.destination }
                 let list = EKCalendar(for: .reminder, eventStore: self.store)
                 list.source = source
                 let base = "Nexus Eingang"
