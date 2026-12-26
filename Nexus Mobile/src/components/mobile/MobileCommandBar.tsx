@@ -1,3 +1,5 @@
+import { WorkspacePicker } from '../../app/WorkspacePicker'
+import { workspace, localWorkspace } from '../../app/mobileWorkspace'
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, ChevronDown, Command, Layers, Moon, Plus, Search, Sun, Terminal } from 'lucide-react'
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation'
@@ -30,8 +32,8 @@ function WorkspaceSearch({ navigate, available }: { navigate: Navigate; availabl
     }
     for (const id of orderedViews) add({ title: destinations[id].label, view: id, detail: destinations[id].hint, run: () => navigate(id) }, id + ' ' + destinations[id].hint)
     if (!term) return results
-    for (const n of notes) add({ title: n.title || 'Ohne Titel', view: 'notes', run: () => openMobileContext({ kind: 'note', id: n.id }, navigate) }, n.tags.join(' ') + ' ' + n.content)
-    for (const task of tasks) add({ title: task.title, view: 'tasks', run: () => openProductTarget({ kind: 'task', id: task.id }, navigate) }, task.desc + ' ' + task.tags.join(' '))
+    for (const n of notes) add({ title: n.title || 'Ohne Titel', view: 'notes', run: () => openMobileContext({ kind: 'note', id: n.id }, navigate) }, (n.tags || []).join(' ') + ' ' + n.content)
+    for (const task of tasks) add({ title: task.title, view: 'tasks', run: () => openProductTarget({ kind: 'task', id: task.id }, navigate) }, task.desc + ' ' + (task.tags || []).join(' '))
     for (const r of reminders) add({ title: r.title, view: 'reminders', run: () => openProductTarget({ kind: 'reminder', id: r.id }, navigate) }, r.msg)
     for (const c of canvases) {
       add({ title: c.name, view: 'canvas', run: () => openMobileContext({ kind: 'canvas', id: c.id }, navigate) })
@@ -71,7 +73,7 @@ export function MobileCommandBar({ available, view, navigate, searchOpen, setSea
   return <>
     <header className="nx-command-bar">
       <button className="nx-workspace-button" type="button" onClick={() => setPanel('menu')} aria-haspopup="dialog">
-        <Layers size={23} strokeWidth={2.25}/><span>Nexus</span><ChevronDown size={16}/>
+        <Layers size={23} strokeWidth={2.25}/><span>{localWorkspace ? 'Nexus' : workspace.name}</span><ChevronDown size={16}/>
       </button>
       <button type="button" className="nx-touch-icon" aria-label="Suchen" onClick={() => setSearchOpen(true)}><Search size={21}/></button>
       <button type="button" className="nx-touch-icon nx-create" aria-label="Neu erstellen" onClick={() => setPanel('new')}><Plus size={23}/></button>
@@ -89,7 +91,7 @@ export function MobileCommandBar({ available, view, navigate, searchOpen, setSea
             }}><Icon size={21}/>{label}</button>
           })}
           {available.includes('canvas') && <NewCanvas go={go}/>}
-        </div> : <div className="nx-destinations">
+        </div> : <><WorkspacePicker/><div className="nx-destinations">
           {(['files', 'settings', 'info'] as const).filter(id => available.includes(id)).map(id => {
             const { icon: Icon, label } = destinations[id]
             return <button key={id} onClick={() => go(id)}><Icon size={20}/>{label}</button>
@@ -99,7 +101,7 @@ export function MobileCommandBar({ available, view, navigate, searchOpen, setSea
           </button>
           <button onClick={() => { close(); useTerminal.getState().setOpen(true) }}><Terminal size={20}/>Terminal</button>
           <button onClick={() => { setPanel(null); setSearchOpen(true) }}><Command size={20}/>Suchen</button>
-        </div>}
+        </div></>}
     </MobileSheet>
   </>
 }

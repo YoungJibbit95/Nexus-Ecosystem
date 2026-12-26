@@ -1,3 +1,4 @@
+import { scopedKey, localWorkspace } from '../app/mobileWorkspace'
 import { draftRegistry } from '@nexus/core/storage/draftRegistry'
 import { projectPlanningForMobile } from '@nexus/core/canvas/planningCompatibility'
 import { createWithEqualityFn as create } from 'zustand/traditional'
@@ -193,7 +194,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value && typeof value === 'object')
 
 const isNodeType = (value: unknown): value is NodeType =>
-  typeof value === 'string' && value in DEFAULT_NODE_SIZES
+  typeof value === 'string' && Object.prototype.hasOwnProperty.call(DEFAULT_NODE_SIZES, value)
 
 const clampNumber = (value: unknown, fallback: number, min: number, max: number) => {
   const numeric = typeof value === 'number' ? value : Number(value)
@@ -240,12 +241,8 @@ const normalizeTags = (value: unknown): string[] | undefined => {
 const normalizeProjectMeta = (value: unknown): CanvasProjectMeta | undefined => {
   if (!isRecord(value)) return undefined
   const meta: CanvasProjectMeta = { ...value }
-  if (VALID_PROJECT_STATUSES.has(value.status as ProjectStatus)) {
-    meta.status = value.status as ProjectStatus
-  }
-  if (VALID_PROJECT_PRIORITIES.has(value.priority as ProjectPriority)) {
-    meta.priority = value.priority as ProjectPriority
-  }
+  if (!VALID_PROJECT_STATUSES.has(value.status as ProjectStatus)) delete meta.status
+  if (!VALID_PROJECT_PRIORITIES.has(value.priority as ProjectPriority)) delete meta.priority
   if (typeof value.owner === 'string') meta.owner = normalizeString(value.owner, '', 120)
   if (typeof value.dueDate === 'string') meta.dueDate = value.dueDate
   if (value.estimate != null) meta.estimate = clampNumber(value.estimate, 0, 0, 10_000)
@@ -404,15 +401,16 @@ const scheduleQueuedNodePatchFlush = (set: (updater: (state: CanvasStore) => Can
   queuedNodePatchHandle = globalThis.setTimeout(flush, 16) as unknown as number
 }
 
-// Flush before snapshots/lifecycle checkpoints so pending frame patches are part of the captured generation.
-draftRegistry.register(() => {
+// A gesture or template is a single undo step, including any queued frame patches.
+export function flushCanvasPatches() {
   if (!flushQueuedNodePatchesNow) return
   if (queuedNodePatchHandle !== null) {
     if (typeof window !== 'undefined' && 'cancelAnimationFrame' in window) window.cancelAnimationFrame(queuedNodePatchHandle)
     else globalThis.clearTimeout(queuedNodePatchHandle)
   }
   flushQueuedNodePatchesNow()
-}, { phase: 'store' })
+}
+draftRegistry.register(flushCanvasPatches, { phase: 'store' })
 
 const enqueueNodePatch = (
   set: (updater: (state: CanvasStore) => CanvasStore) => void,
@@ -504,9 +502,9 @@ const buildDefaultCanvas = (): Canvas => {
     {
       id: 'canvas-node-project',
       type: 'project',
-      title: 'Nexus Workspace Setup',
-      x: 120,
-      y: 80,
+      title: 'Workspace einrichten',
+      x: 0,
+      y: 0,
       width: 380,
       height: 260,
       color: '#5E5CE6',
@@ -514,46 +512,46 @@ const buildDefaultCanvas = (): Canvas => {
         status: 'doing',
         priority: 'high',
         progress: 36,
-        owner: 'you',
+        owner: 'Ich',
         dueDate: new Date(Date.now() + 9 * 86400000).toISOString().slice(0, 10),
       },
-      content: 'Ziel: Workspace aufsetzen, Team onboarden und Roadmap visualisieren.',
+      content: 'Notizen, Aufgaben und Ideen auf einer Fläche sammeln.',
     },
     {
       id: 'canvas-node-note',
       type: 'markdown',
-      title: 'Quick Guide',
-      x: -320,
-      y: 70,
+      title: 'Gesten entdecken',
+      x: 15,
+      y: 335,
       width: 360,
       height: 280,
       color: '#64D2FF',
       content:
-        '```nexus-list\nZoom | Pinch oder Ctrl/Cmd + Scroll\nPan | Drag auf Hintergrund\nMagic Builder | Cmd/Ctrl + M\n```\n\n' +
-        '```nexus-steps\nCanvas öffnen | Überblick gewinnen\nTemplate nutzen | Struktur erzeugen\nNodes verfeinern | Inhalte präzisieren\n```',
+        'Mit zwei Fingern zoomen. Zum Verschieben einer Karte erst antippen, dann ziehen.\n\n' +
+        '```nexus-steps\nKarte antippen | Auswählen\nErneut antippen | Bearbeiten\nKettensymbol wählen | Mit einer zweiten Karte verbinden\n```',
     },
     {
       id: 'canvas-node-checklist',
       type: 'checklist',
-      title: 'Kickoff Checklist',
-      x: 520,
-      y: 120,
-      width: 280,
-      height: 220,
+      title: 'Erste Schritte',
+      x: 466,
+      y: 20,
+      width: 330,
+      height: 260,
       color: '#30D158',
       items: [
-        { id: 'item-1', text: 'Workspace-Ordner wählen', done: false },
-        { id: 'item-2', text: 'Notes Guide lesen', done: true },
-        { id: 'item-3', text: 'Dashboard Layout anpassen', done: false },
+        { id: 'item-1', text: 'Canvas öffnen', done: true },
+        { id: 'item-2', text: 'Karte hinzufügen', done: false },
+        { id: 'item-3', text: 'Notiz verknüpfen', done: false },
       ],
       content: '',
     },
     {
       id: 'canvas-node-risk',
       type: 'risk',
-      title: 'Performance Risk',
-      x: 150,
-      y: 390,
+      title: 'Zeitplan prüfen',
+      x: 450,
+      y: 366,
       width: 330,
       height: 220,
       color: '#FF453A',
@@ -562,12 +560,12 @@ const buildDefaultCanvas = (): Canvas => {
         priority: 'critical',
       },
       content:
-        '```nexus-alert\nwarning\nLag im Built-Modus immer mit Profiling prüfen (TTI, Input Delay, View Switch).\n```',
+        'Welche Schritte brauchen noch einen Puffer?',
     },
   ]
   return {
   id: 'canvas-welcome',
-  name: '🚀 Nexus Canvas Walkthrough',
+  name: 'Mein erstes Canvas',
   created: now(),
   updated: now(),
   nodes: defaultNodes.map((node) => scaleDefaultCanvasNode(node)),
@@ -584,8 +582,8 @@ const buildDefaultCanvas = (): Canvas => {
 export const useCanvas = create<CanvasStore>()(
   persist((set, get) => ({
 
-    canvases: [buildDefaultCanvas()],
-    activeCanvasId: 'canvas-welcome',
+    canvases: localWorkspace ? [buildDefaultCanvas()] : [],
+    activeCanvasId: localWorkspace ? 'canvas-welcome' : null,
     viewport: { panX: 0, panY: 0, zoom: 1 },
 
     // ─── Canvas CRUD ───
@@ -849,9 +847,9 @@ export const useCanvas = create<CanvasStore>()(
     getActiveCanvas: () => get().canvases.find(c => c.id === get().activeCanvasId),
 
   }), {
-    name: 'nx-canvas-v1',
+    name: scopedKey('nx-canvas-v1'),
     storage: createIndexedDbStorage<CanvasStore>({
-      dbName: 'nexus-mobile-state-v1',
+      dbName: scopedKey('nexus-mobile-state-v1'),
       storeName: 'persist',
       debounceMs: 4_200,
       idleTimeoutMs: 2_000,

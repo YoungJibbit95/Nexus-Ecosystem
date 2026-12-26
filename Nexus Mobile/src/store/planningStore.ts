@@ -1,3 +1,4 @@
+import { scopedKey } from '../app/mobileWorkspace'
 import { useSyncExternalStore } from 'react'
 import { createBrowserPlanningStore } from '@nexus/core/planning/browserPlanningStore'
 import { awaitHydration } from '@nexus/core/storage/awaitHydration'
@@ -12,7 +13,7 @@ export const planningStore = createBrowserPlanningStore('mobile', {
   getTasks: () => useApp.getState().tasks as unknown as TaskRecord[],
   getReminders: () => useApp.getState().reminders,
   applyTasks: tasks => useApp.setState({ tasks: tasks as any }),
-})
+}, scopedKey)
 export const planningCommands = planningStore.commandOwner
 export const usePlanning = () => useSyncExternalStore(planningStore.subscribe, planningStore.getSnapshot, planningStore.getSnapshot)
 export const usePlanningError = () => useSyncExternalStore(planningStore.subscribe, planningStore.getError, planningStore.getError)

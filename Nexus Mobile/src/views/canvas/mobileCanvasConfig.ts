@@ -12,7 +12,7 @@ import {
   Type,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { NodeType, ProjectPriority, ProjectStatus } from '../../store/canvasStore'
+import type { NodeType } from '../../store/canvasStore'
 
 export type MobileCanvasWidgetType = NodeType | 'sticky'
 export type MobileCanvasWidgetCategory = 'Capture' | 'Execution' | 'Planning' | 'Control'
@@ -51,7 +51,7 @@ export const WIDGET_TYPES: MobileCanvasWidgetPreset[] = [
   {
     type: 'checklist',
     icon: CheckSquare,
-    label: 'Checklist',
+    label: 'Checkliste',
     description: 'To-dos mit erledigt-Status',
     category: 'Execution',
     accent: '#30D158',
@@ -75,7 +75,7 @@ export const WIDGET_TYPES: MobileCanvasWidgetPreset[] = [
   {
     type: 'sticky',
     icon: StickyNote,
-    label: 'Sticky',
+    label: 'Haftnotiz',
     description: 'Farbige Haftnotiz für schnelle Gedanken',
     category: 'Capture',
     accent: '#FFCC00',
@@ -107,7 +107,7 @@ export const WIDGET_TYPES: MobileCanvasWidgetPreset[] = [
   {
     type: 'reminder',
     icon: Bell,
-    label: 'Reminder',
+    label: 'Erinnerung',
     description: 'Erinnerung mit Datum und Owner',
     category: 'Execution',
     accent: '#FF9F0A',
@@ -123,7 +123,7 @@ export const WIDGET_TYPES: MobileCanvasWidgetPreset[] = [
   {
     type: 'goal',
     icon: Sun,
-    label: 'Goal',
+    label: 'Ziel',
     description: 'Zieldefinition mit Outcome-Fokus',
     category: 'Planning',
     accent: '#FFD60A',
@@ -131,7 +131,7 @@ export const WIDGET_TYPES: MobileCanvasWidgetPreset[] = [
   {
     type: 'milestone',
     icon: Flag,
-    label: 'Milestone',
+    label: 'Meilenstein',
     description: 'Lieferpunkt mit klarer Definition of Done',
     category: 'Planning',
     accent: '#FF6B35',
@@ -139,7 +139,7 @@ export const WIDGET_TYPES: MobileCanvasWidgetPreset[] = [
   {
     type: 'decision',
     icon: GitBranch,
-    label: 'Decision',
+    label: 'Entscheidung',
     description: 'Entscheidung mit Optionen und Trade-offs',
     category: 'Control',
     accent: '#AF52DE',
@@ -147,7 +147,7 @@ export const WIDGET_TYPES: MobileCanvasWidgetPreset[] = [
   {
     type: 'risk',
     icon: AlertCircle,
-    label: 'Risk',
+    label: 'Risiko',
     description: 'Risiko mit Impact und Mitigation',
     category: 'Control',
     accent: '#FF453A',
@@ -165,25 +165,3 @@ export const MOBILE_WIDGET_TYPE_BY_ID: Record<MobileCanvasWidgetType, MobileCanv
 
 export const getWidgetPreset = (type: MobileCanvasWidgetType) =>
   MOBILE_WIDGET_TYPE_BY_ID[type]
-
-export const PM_STATUS_ORDER: ProjectStatus[] = ['idea', 'backlog', 'todo', 'doing', 'review', 'done', 'blocked']
-
-export const PM_STATUS_COLOR: Record<ProjectStatus, string> = {
-  idea: '#64D2FF',
-  backlog: '#5E5CE6',
-  todo: '#007AFF',
-  doing: '#FF9F0A',
-  review: '#BF5AF2',
-  done: '#30D158',
-  blocked: '#FF453A',
-}
-
-export const PM_PRIORITY_COLOR: Record<ProjectPriority, string> = {
-  low: '#30D158',
-  mid: '#FFD60A',
-  high: '#FF9F0A',
-  critical: '#FF453A',
-}
-
-export const CANVAS_NODE_OVERSCAN_PX = 680
-export const CANVAS_NODE_OVERSCAN_MAX_PX = 2200
