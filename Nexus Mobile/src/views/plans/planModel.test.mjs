@@ -13,7 +13,7 @@ const { planRequest } = await import('../dots/dotHandoff.ts')
 const { readPlan } = await import('./planSchema.ts')
 const { planIdentity, projectPlan } = await import('./planModel.ts')
 const { emptyPlanningDocument } = await import('@nexus/core/planning/domain')
-const { validatePlanningSnapshot } = await import('@nexus/core/planning/formats')
+const { preparePlanningSnapshot } = await import('@nexus/core/planning/formats')
 const { NOTES_MAGIC_DEFINITIONS } = await import('@nexus/core/notes/magicRegistry')
 hooks.deregister()
 
@@ -54,7 +54,8 @@ test('creates a consistent workspace without editing the input snapshot', async 
   assert.deepEqual(result.state.workspaces[0].taskIds, [task.id])
   assert.equal(state.workspaces[0].taskIds.length, 0)
   assert.equal(planning.events.length, 0)
-  validatePlanningSnapshot({ tasks: result.state.tasks, planning: result.planning })
+  const snapshot = { tasks: result.state.tasks, planning: result.planning }
+  assert.deepEqual(preparePlanningSnapshot(snapshot), snapshot)
   assert.throws(() => projectPlan(draft, result.state, result.planning, identity, now), /bereits/)
   assert.throws(() => projectPlan(draft, result.state, planning, identity, now), /bereits/)
 })

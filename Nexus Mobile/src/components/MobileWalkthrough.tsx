@@ -101,7 +101,7 @@ export function WalkthroughSheet({ available, setView, onClose }: Controls & { o
   return <MobileSheet open onClose={() => close()} title="Kurztour" maxHeight="94dvh"
     footer={<div className="nt-controls nt-buttons">
       <button type="button" aria-label="Zurück" disabled={!index} onClick={() => choose(steps[index - 1].id)}><ChevronLeft size={20}/></button>
-      <button type="button" onClick={() => close()}>{index ? 'Pausieren' : 'Überspringen'}</button>
+      <button type="button" onClick={() => close(index > 0)}>{index ? 'Pausieren' : 'Überspringen'}</button>
       <button type="button" className="nt-next" onClick={() => last ? close(false, true) : choose(steps[index + 1].id)}>
         {last ? <>Fertig<Check size={18}/></> : <>Weiter<ChevronRight size={18}/></>}
       </button>
