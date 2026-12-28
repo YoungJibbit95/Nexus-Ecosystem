@@ -1,5 +1,10 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
+    ...(process.argv.includes('--nexus-cloud-lab') ? {
+        cloudAcceptance: Object.fromEntries([
+            'authenticate','workspaces','createWorkspace','open','pair','pull','push','disconnect','close','signOut'
+        ].map(op => [op, input => ipcRenderer.invoke('cloud:acceptance',op,input)]))
+    } : {}),
     agent: {
         status: () => ipcRenderer.invoke('agent:status'),
         start: home => ipcRenderer.invoke('agent:start', home),

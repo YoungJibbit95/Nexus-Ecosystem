@@ -28,6 +28,7 @@ export const isOfflineBootstrapResourceError = (errorCodeRaw: unknown) =>
 
 export const resolveControlApiBaseUrl = () => {
   const env = (import.meta as any).env || {};
+  if (env.MODE === "cloud-acceptance") return "https://127.0.0.1:8443";
   const candidates = [
     env.VITE_NEXUS_CLOUD_URL,
     env.VITE_NEXUS_CONTROL_API_BASE_URL,

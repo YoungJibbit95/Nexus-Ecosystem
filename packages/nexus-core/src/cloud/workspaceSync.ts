@@ -1,14 +1,16 @@
 import { workspaceOperation } from '../storage/workspaceOperation'
 import type { createBrowserPlanningStore } from '../planning/browserPlanningStore'
 import { createReplica, type Journal, type Store } from './replica'
-import { persistenceRegistry } from '../storage/browserPersistence'
+import { workspaceStore, type LocalStores } from './workspaceStore'
 import type { Transport } from '../../../../tools/cloud-foundation/client.mts'
 
 // Only an already paired, user-approved workspace can supply this adapter.
 // A transport is scoped to one device. Neither credentials nor origins enter the store.
-type Channel = {
+export type Channel = {
   account: string, workspace: string, client: 'main'|'mobile', device: string,
   request: Transport
+  remote: string
+  revoked?: () => void
 }
 type State = Awaited<ReturnType<Journal['read']>>
 function journal(db: IDBDatabase, scope: string): Journal {
@@ -21,7 +23,18 @@ function journal(db: IDBDatabase, scope: string): Journal {
       tx.onabort = () => reject(new Error('storage'))
     })
   }
-  return { read:() => transaction(false), write:async value => { await transaction(true,value) } }
+  return {
+    read:() => transaction(false),
+    write:async value => { await transaction(true,value) },
+    replace:(before,next) => new Promise<void>((resolve,reject) => {
+      const tx=db.transaction('sync','readwrite',{durability:'strict'})
+      const table=tx.objectStore('sync')
+      table.add(before,scope+':restore:'+crypto.randomUUID())
+      table.put(next,scope)
+      tx.oncomplete=() => resolve()
+      tx.onabort=() => reject(new Error('storage'))
+    })
+  }
 }
 
 function openJournal() {
@@ -35,29 +48,20 @@ function openJournal() {
 
 export function startWorkspaceSync(client:Channel['client'], session:{user:{id:string},expiresAt:number},
     workspace:string, app:Omit<Store,'getState'> & {getState():Omit<ReturnType<Store['getState']>,'events'>},
-    channel:Channel, planning:ReturnType<typeof createBrowserPlanningStore>) {
-  const store: Store = {
-    getState: () => ({ ...app.getState(), events:planning.getSnapshot().events }),
-    subscribe: fn => {
-      const offApp = app.subscribe(fn)
-      const offPlan = planning.subscribe(fn)
-      return () => { offApp(); offPlan() }
-    },
-    setState: update => {
-      if (workspaceOperation.isActive() || planning.getError()) throw new Error('storage')
-      if (update.events) {
-        const document = planning.getSnapshot()
-        planning.restorePlanning({...document,revision:document.revision+1,events:update.events})
-      } else app.setState(update)
-    }
+    channel:Channel, planning:ReturnType<typeof createBrowserPlanningStore>, local:LocalStores) {
+  function ensureReady() {
+    if (!valid()) throw new Error('unauthorized')
+    if (workspaceOperation.isActive() || planning.getError()) throw new Error('storage')
   }
+  const {store,flush}=workspaceStore(app,planning,local,ensureReady)
   const account = session.user.id
-  if (!account || workspace === 'local' || channel.workspace !== workspace ||
+  const remote=channel.remote, device=channel.device
+  if (!account || !remote || !workspace || workspace === 'local' || channel.workspace !== workspace ||
       channel.account !== account || channel.client !== client || !channel.device ||
       !Number.isSafeInteger(session.expiresAt)) return () => {}
   let active = true
-  const valid = () => active && channel.account === account && channel.workspace === workspace &&
-    Date.now() < session.expiresAt
+  const valid = () => active && session.user.id === account && channel.account === account && channel.workspace === workspace &&
+    channel.remote === remote && channel.device === device && channel.client === client && Date.now() < session.expiresAt
   const panel = document.createElement('aside')
   panel.setAttribute('aria-label','Nexus Cloud')
   panel.style.cssText = 'position:fixed;bottom:max(16px,env(safe-area-inset-bottom));right:16px;z-index:10000;max-width:min(360px,90vw);border-radius:12px;padding:10px 14px;background:#172333;color:#fff;font:14px system-ui;box-shadow:0 2px 12px #0003'
@@ -76,24 +80,30 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
   const scope = JSON.stringify([client,workspace])
   let timer:number, busy=false, again=false, failures=0, stopped=false
   const db = openJournal()
+  const key = JSON.stringify([client,workspace,account])
+  const destination = key+':remote'
   const run = db.then(async db => {
     // First association is permanent. Switching accounts needs another local workspace.
     const owner = await new Promise<string>((resolve,reject) => {
       const tx = db.transaction('sync','readwrite',{durability:'strict'})
       const table = tx.objectStore('sync')
       const req = table.get(scope)
-      req.onsuccess = () => { if (req.result === undefined && valid()) table.add(account,scope) }
+      req.onsuccess = () => {
+        if (!valid() || (req.result !== undefined && req.result !== account)) { tx.abort(); return }
+        const binding=table.get(destination)
+        binding.onsuccess=() => {
+          if (!valid() || (binding.result !== undefined && binding.result !== remote)) { tx.abort(); return }
+          // Older journals used the same UUID locally and remotely.
+          if (binding.result === undefined && req.result !== undefined && workspace !== remote) { tx.abort(); return }
+          if (req.result === undefined) table.add(account,scope)
+          if (binding.result === undefined) table.add(remote,destination)
+        }
+      }
       tx.oncomplete = () => resolve(req.result ?? account)
-      tx.onabort = () => reject(new Error('storage'))
+      tx.onabort = () => reject(new Error('owner'))
     })
     if (!valid() || owner !== account) throw new Error('owner')
-    const key = JSON.stringify([client,workspace,account])
-    const ensureReady = () => {
-      if (!valid()) throw new Error('unauthorized')
-      if (workspaceOperation.isActive() || planning.getError()) throw new Error('storage')
-    }
-    return createReplica(store,journal(db,key), r => { ensureReady(); return channel.request(r) },
-      async () => { ensureReady(); return persistenceRegistry.flush() },valid)
+    return createReplica(store,journal(db,key), r => { ensureReady(); return channel.request(r) },flush,valid)
   })
   const schedule = (ms=450) => {
     if (!active || stopped) return
@@ -101,7 +111,11 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     timer = window.setTimeout(() => void tick(),ms)
   }
   const wake = () => schedule(0)
-  async function tick(decision?: {key:string,version:number,keepLocal:boolean}) {
+  const offline = () => {
+    clearTimeout(timer)
+    if (!stopped) status.textContent='Cloud offline · lokale Änderungen bleiben erhalten'
+  }
+  async function tick(decision?: {key:string,version:number,keepLocal:boolean}, recover=false) {
     if (!active || stopped) return
     if (busy) { again=true; return }
     busy=true
@@ -111,10 +125,15 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     try {
       const sync = await run
       if (!valid()) throw new Error('unauthorized')
-      const result = await navigator.locks.request('nx-cloud:'+scope, () => sync(decision))
+      const result = await navigator.locks.request('nx-cloud:'+scope, async () => {
+        ensureReady()
+        if (recover) await sync.recover()
+        return sync(decision)
+      })
       if (!valid()) throw new Error('unauthorized')
       failures=0
       status.textContent = result.conflicts.length ? 'Konflikt · '+result.conflicts[0].title
+        : result.waiting ? 'Nexus Cloud · Zugehörige Erinnerung steht aus'
         : result.pending || result.more ? 'Nexus Cloud · Änderungen ausstehend' : 'Nexus Cloud · Synchronisiert'
       if (result.conflicts.length) {
         const {key,version} = result.conflicts[0]
@@ -131,6 +150,13 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
         : code === 'expired' ? 'Wiederherstellung erkannt · lokale Änderungen vor neuem Abgleich sichern'
         : stopped ? 'Cloud pausiert · Daten oder Speicher prüfen'
         : 'Cloud offline · erneuter Versuch folgt'
+      if (code==='unauthorized' || code==='forbidden') channel.revoked?.()
+      if (code==='expired') button('Cloud neu einlesen und lokale Fassungen behalten',()=>{
+        if (!valid()) return
+        stopped=false
+        void tick(undefined,true)
+      })
+      if (code==='stale') status.textContent='Lokale Fassung geändert · Konflikt wird neu geladen'
       if (!stopped) schedule(Math.min(60000,1000*2**Math.min(6,failures++)))
     } finally {
       busy=false
@@ -141,9 +167,13 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
   let previous = store.getState()
   const unsubscribe = store.subscribe(() => {
     const next = store.getState()
-    if (previous.events !== next.events || previous.notes !== next.notes || previous.tasks !== next.tasks || previous.reminders !== next.reminders) schedule()
+    if (previous.events !== next.events || previous.blocks !== next.blocks || previous.notes !== next.notes ||
+        previous.tasks !== next.tasks || previous.reminders !== next.reminders || previous.codes !== next.codes ||
+        previous.folders !== next.folders || previous.workspaces !== next.workspaces || previous.canvases !== next.canvases ||
+        previous.availabilityRows?.[0]?.updatedAt !== next.availabilityRows?.[0]?.updatedAt) schedule()
     previous = next
   })
+  window.addEventListener('offline',offline)
   window.addEventListener('online',wake)
   window.addEventListener('pageshow',wake)
   document.addEventListener('visibilitychange',wake)
@@ -152,6 +182,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     active=false
     clearTimeout(timer)
     unsubscribe()
+    window.removeEventListener('offline',offline)
     window.removeEventListener('online',wake)
     window.removeEventListener('pageshow',wake)
     document.removeEventListener('visibilitychange',wake)

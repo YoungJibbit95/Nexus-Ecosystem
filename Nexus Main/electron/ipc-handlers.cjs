@@ -432,6 +432,7 @@ function registerIpcHandlers(getMainWindow, registerAgentBridge) {
 
 module.exports = {
   registerIpcHandlers,
+  registerTrustedHandler,
   assertAllowedPath,
   assertTrustedSender,
   resolvePathForAuthorization,

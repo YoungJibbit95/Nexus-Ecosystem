@@ -33,7 +33,14 @@ if (shouldEnableGpuSwitches) {
   app.commandLine.appendSwitch('enable-native-gpu-memory-buffers');
 }
 
-if (isDevInstance) {
+const cloudLab = !app.isPackaged && process.argv.includes('--cloud-acceptance');
+let testSession;
+if (cloudLab) {
+  // Operator supplies only a disposable fixture session. Never inherit it in Chromium.
+  testSession = process.env.NEXUS_SYNTHETIC_SESSION;
+  delete process.env.NEXUS_SYNTHETIC_SESSION;
+  app.setPath('userData', path.join(app.getPath('appData'), 'nexus-cloud-acceptance'));
+} else if (isDevInstance) {
   app.setPath('userData', path.join(app.getPath('appData'), 'nexus-dev'));
 }
 
@@ -58,6 +65,11 @@ if (!gotLock) {
   app.whenReady().then(() => {
     applySecurityHeaders({ isDev: isDevInstance || !app.isPackaged });
     registerIpcHandlers(() => mainWindow, require('./electron/agent-bridge.cjs').registerAgentBridge);
+    if (cloudLab) {
+      require('./electron/cloud-acceptance.cjs').registerLab(() => mainWindow,
+        require('./electron/ipc-handlers.cjs').registerTrustedHandler, require('electron'), testSession);
+      testSession = undefined;
+    }
     bootMainWindow();
   });
 

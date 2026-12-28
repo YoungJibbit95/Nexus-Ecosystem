@@ -97,8 +97,8 @@ function signInMessage(status: number) {
 
 function useMobileAccountState() {
   const baseUrl = useMemo(resolveControlApiBaseUrl, [])
-  const [session, setSession] = useState(() => readSession(baseUrl))
-  const [localStart, setLocalStart] = useState(hasLocalStartPreference)
+  const [session, setSession] = useState(() => import.meta.env.MODE === 'cloud-acceptance' ? null : readSession(baseUrl))
+  const [localStart, setLocalStart] = useState(() => import.meta.env.MODE === 'cloud-acceptance' || hasLocalStartPreference())
   const [notice, setNotice] = useState('')
   const [pending, setPending] = useState(false)
   const [deviceId] = useState(getDeviceId)

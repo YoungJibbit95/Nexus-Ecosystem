@@ -113,29 +113,31 @@ export default function App() {
   const [bootFailure, setBootFailure] = useState<string | null>(null)
 
   useEffect(() => {
-    const channel = (window as any).nexusWorkspaceCloud
-    const signedIn = cloudSession
-    if (!bootReady || bootFailure || !signedIn || !channel) return
-    let cancelled = false
-    let stop: (() => void) | undefined
+    if (import.meta.env.MODE !== 'cloud-acceptance' || !bootReady || bootFailure || cloudSession) return
+    const operation=new AbortController()
+    let stop: (()=>void)|undefined
     void (async () => {
-      const { useApp } = await import('./store/appStore')
-      const { planningStore } = await import('./store/planningStore')
+      const { Capacitor, registerPlugin }=await import('@capacitor/core')
+      if (!Capacitor.isNativePlatform()) return
+      const native=registerPlugin<import('../../packages/nexus-core/src/cloud/nativeChannel').NativeCloud>('NexusCloud')
+      const scope=(await import('./app/mobileWorkspace')).workspace.id
+      const {useApp}=await import('./store/appStore')
+      const {useCanvas:canvas}=await import('./store/canvasStore')
+      const {useWorkspaces:collections}=await import('./store/workspaceStore')
+      const {planningStore}=await import('./store/planningStore')
+      const {mobileReminderController:reminders}=await import('./lib/mobileReminderService')
+      const {readyForSync}=await import('../../packages/nexus-core/src/cloud/workspaceStore')
+      const {startWorkspaceSync}=await import('../../packages/nexus-core/src/cloud/workspaceSync')
+      const {mountCloudAcceptance}=await import('../../packages/nexus-core/src/cloud/cloudAcceptance')
+      const {signal}=operation
+      await readyForSync([useApp,canvas,collections],signal)
       await planningStore.commandOwner.ready()
-      const { startWorkspaceSync } = await import('../../packages/nexus-core/src/cloud/workspaceSync')
-      const scope = (await import('./app/mobileWorkspace')).workspace.id
-      const ready = () => {
-        if (!cancelled) stop = startWorkspaceSync('mobile', signedIn, scope, useApp, channel, planningStore)
-      }
-      if (cancelled) return
-      if (useApp.persist.hasHydrated()) ready()
-      else {
-        const off = useApp.persist.onFinishHydration(() => { off(); ready() })
-        stop = off
-      }
-    })().catch(() => { if (!cancelled) console.warn('Nexus Cloud konnte nicht gestartet werden.') })
-    return () => { cancelled = true; stop?.() }
-  }, [bootReady, bootFailure, cloudSession])
+      if (signal.aborted) return
+      stop=mountCloudAcceptance(native,scope,'mobile',(channel,signedIn)=>
+        startWorkspaceSync('mobile',signedIn,scope,useApp,channel,planningStore,{canvas,collections,reminders}))
+    })().catch(()=>{ if (!operation.signal.aborted) console.warn('Cloud-Testprofil konnte nicht geladen werden.') })
+    return ()=>{operation.abort();stop?.()}
+  }, [bootReady,bootFailure,cloudSession])
   const [bootFailureDetails, setBootFailureDetails] = useState<Array<{
     resource: string
     errorCode: string

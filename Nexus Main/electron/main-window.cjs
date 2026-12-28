@@ -65,6 +65,7 @@ function createMainWindow(onClosed) {
       contextIsolation: true,
       webSecurity: true,
       sandbox: true,
+      additionalArguments: !app.isPackaged && process.argv.includes('--cloud-acceptance') ? ['--nexus-cloud-lab'] : [],
       backgroundThrottling: false,
       devTools: isDev,
       allowRunningInsecureContent: false,

@@ -347,33 +347,34 @@ export default function App() {
   const [bootNotice, setBootNotice] = useState<string | null>(null);
   const [bootAttempt, setBootAttempt] = useState(0);
   const [authSession, setAuthSession] = useState<MainAuthSession | null>(() =>
-    readStoredMainAuthSession(),
+    import.meta.env.MODE === 'cloud-acceptance' ? null : readStoredMainAuthSession(),
   );
 
   useEffect(() => {
-    const channel = (window as any).nexusWorkspaceCloud
-    const signedIn = authSession
-    if (!bootReady || bootFailure || !signedIn || !channel) return
-    let cancelled = false
-    let stop: (() => void) | undefined
+    if (import.meta.env.MODE !== 'cloud-acceptance' || !bootReady || bootFailure || authSession) return
+    const operation=new AbortController()
+    let stop: (()=>void)|undefined
     void (async () => {
-      const { useApp } = await import('./store/appStore')
-      const { planningStore } = await import('./store/planningStore')
+      const native=(window as any).api?.cloudAcceptance
+      if (!native) return
+      const scope=(await import('./app/workspaceScope')).getWorkspaceScope().id
+      const {useApp}=await import('./store/appStore')
+      const {useCanvas:canvas}=await import('./store/canvasStore')
+      const {useWorkspaces:collections}=await import('./store/workspaceStore')
+      const {planningStore}=await import('./store/planningStore')
+      const {reminderController:reminders}=await import('./lib/reminderService')
+      const {readyForSync}=await import('../../packages/nexus-core/src/cloud/workspaceStore')
+      const {startWorkspaceSync}=await import('../../packages/nexus-core/src/cloud/workspaceSync')
+      const {mountCloudAcceptance}=await import('../../packages/nexus-core/src/cloud/cloudAcceptance')
+      const {signal}=operation
+      await readyForSync([useApp,canvas,collections],signal)
       await planningStore.commandOwner.ready()
-      const { startWorkspaceSync } = await import('../../packages/nexus-core/src/cloud/workspaceSync')
-      const scope = (await import('./app/workspaceScope')).getWorkspaceScope().id
-      const ready = () => {
-        if (!cancelled) stop = startWorkspaceSync('main', signedIn, scope, useApp, channel, planningStore)
-      }
-      if (cancelled) return
-      if (useApp.persist.hasHydrated()) ready()
-      else {
-        const off = useApp.persist.onFinishHydration(() => { off(); ready() })
-        stop = off
-      }
-    })().catch(() => { if (!cancelled) console.warn('Nexus Cloud konnte nicht gestartet werden.') })
-    return () => { cancelled = true; stop?.() }
-  }, [bootReady, bootFailure, authSession])
+      if (signal.aborted) return
+      stop=mountCloudAcceptance(native,scope,'main',(channel,signedIn)=>
+        startWorkspaceSync('main',signedIn,scope,useApp,channel,planningStore,{canvas,collections,reminders}))
+    })().catch(()=>{ if (!operation.signal.aborted) console.warn('Cloud-Testprofil konnte nicht geladen werden.') })
+    return ()=>{operation.abort();stop?.()}
+  }, [bootReady,bootFailure,authSession])
   const [authMode, setAuthMode] = useState<MainAuthMode>("login");
   const [authIdentifier, setAuthIdentifier] = useState("");
   const [authEmail, setAuthEmail] = useState("");
@@ -439,7 +440,8 @@ export default function App() {
     [motionRuntime],
   );
   const runtimeChannelConfig = useMemo(() => resolveMainRuntimeChannelConfig(), []);
-  const controlApiBaseUrl = runtimeChannelConfig.apiBaseUrl;
+  const controlApiBaseUrl = import.meta.env.MODE === 'cloud-acceptance'
+    ? 'https://127.0.0.1:8443' : runtimeChannelConfig.apiBaseUrl;
   const runtimeChannel = runtimeChannelConfig.liveSyncChannel;
 
   useEffect(() => {
