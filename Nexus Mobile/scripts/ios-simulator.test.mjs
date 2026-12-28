@@ -38,7 +38,7 @@ test('dependency install is conditional on manifests, lockfile, npm cache marker
   assert.throws(check, /Nexus-Ecosystem/)
 })
 
-function fixture({ devices = phones, xcode = '26.1', fail, ...overrides } = {}) {
+function fixture({ bundle = 'com.example.fixture', devices = phones, xcode = '26.1', fail, ...overrides } = {}) {
   const calls = []
   const run = (program, args, options = {}) => {
     calls.push({program, args, ...options})
@@ -46,7 +46,7 @@ function fixture({ devices = phones, xcode = '26.1', fail, ...overrides } = {}) 
     if (program === 'xcodebuild' && args[0] === '-version') return 'Xcode ' + xcode + '\nBuild version abc'
     if (program === 'pod') return '1.16.2'
     if (program === 'xcrun' && args[1] === 'list') return JSON.stringify({devices})
-    if (program === 'plutil') return 'com.example.fixture'
+    if (program === 'plutil') return bundle
   }
   const options = { platform:'darwin', node:'24.0.0', run, log:() => {}, installNeeded:() => true, exists:() => true, ...overrides }
   return { calls, start:(args = []) => runSimulator(args, options) }
@@ -106,4 +106,31 @@ test('never installs stale output after errors or a missing build', () => {
     assert.throws(start)
     assert.ok(!calls.some(call => call.args.includes('install')))
   }
+})
+
+test('cloud acceptance has a dedicated bundle, web mode and compilation condition', () => {
+  const bundle = 'com.youngjibbit95.nexus.cloudtest'
+  const { calls, start } = fixture({ bundle, installNeeded:() => false })
+  start(['--cloud-acceptance','--headless'])
+  assert.deepEqual(calls.find(c => c.program === 'npm').args,
+    ['run','build','--','--mode','cloud-acceptance'])
+  assert.deepEqual(calls.find(c => c.program === 'npx').args,
+    ['--no-install','cap','sync','ios'])
+  const args = calls.find(c => c.program === 'xcodebuild' && c.args.includes('build')).args
+  assert.ok(args.includes('NEXUS_TEST_SUFFIX=.cloudtest'))
+  assert.ok(args.some(value => value.endsWith(' DEBUG NEXUS_CLOUD_ACCEPTANCE')))
+  assert.equal(calls.at(-1).args.at(-1),bundle)
+})
+
+test('cloud acceptance refuses a build with the usual application ID before boot or install', () => {
+  const { calls, start } = fixture({ bundle:'com.youngjibbit95.nexus' })
+  assert.throws(() => start(['--cloud-acceptance']), /Falsche Bundle-ID/)
+  assert.ok(!calls.some(c => c.args.some(x => ['bootstatus','install','launch'].includes(x))))
+})
+
+test('normal simulator target never opts into the acceptance mode', () => {
+  const { calls, start } = fixture()
+  start()
+  assert.ok(!JSON.stringify(calls).includes('cloudtest'))
+  assert.ok(!JSON.stringify(calls).includes('NEXUS_CLOUD_ACCEPTANCE'))
 })

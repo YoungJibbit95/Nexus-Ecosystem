@@ -54,7 +54,8 @@ export function runSimulator(args, {
   platform = process.platform, node = process.versions.node,
   run = command, installNeeded = needsInstall, exists = existsSync, log = console.log,
 } = {}) {
-  if (args.some(arg => arg !== '--headless')) throw new Error('Aufruf: npm run ios:simulator [-- --headless]')
+  const cloud = args.includes('--cloud-acceptance')
+  if (args.some(arg => !['--headless', '--cloud-acceptance'].includes(arg))) throw new Error('Aufruf: npm run ios:simulator [-- --headless --cloud-acceptance]')
   if (platform !== 'darwin') throw new Error('Der iPhone-Simulator benötigt macOS mit Xcode. Diesen Befehl auf dem Mac ausführen.')
   if (node.split('.')[0] !== '24') throw new Error('Node.js 24 wird benötigt. Aktuell läuft ' + node + '.')
   const xcode = run('xcodebuild', ['-version'], { capture: true, hint: xcodeHelp })
@@ -71,21 +72,31 @@ export function runSimulator(args, {
       run('npm', ['ci', '--include=dev'], { cwd })
     }
   }
-  run('npm', ['run', 'cap:build:ios'])
+  if (cloud) {
+    run('npm', ['run', 'build', '--', '--mode', 'cloud-acceptance'])
+    run('npx', ['--no-install', 'cap', 'sync', 'ios'])
+  } else {
+    run('npm', ['run', 'cap:build:ios'])
+  }
 
   // Reuse Xcode's incremental cache for this checkout, outside the working tree.
-  const key = createHash('sha256').update(mobile).digest('hex').slice(0, 12)
+  const key = createHash('sha256').update(cloud ? mobile + ':cloudtest' : mobile).digest('hex').slice(0, 12)
   const derived = join(tmpdir(), 'nexus-mobile-' + key, 'DerivedData')
   const app = join(derived, 'Build', 'Products', 'Debug-iphonesimulator', 'App.app')
   run('xcodebuild', [
     '-quiet', '-workspace', 'ios/App/App.xcworkspace', '-scheme', 'App',
     '-configuration', 'Debug', '-sdk', 'iphonesimulator', '-destination', 'platform=iOS Simulator,id=' + phone.udid,
-    '-derivedDataPath', derived, 'CODE_SIGNING_ALLOWED=NO', 'build',
+    '-derivedDataPath', derived, 'CODE_SIGNING_ALLOWED=NO',
+    ...(cloud ? ['NEXUS_TEST_SUFFIX=.cloudtest', 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG NEXUS_CLOUD_ACCEPTANCE'] : []),
+    'build',
   ], { hint: 'Bei Buildfehlern ios/App/App.xcworkspace in Xcode öffnen.' })
   const plist = join(app, 'Info.plist')
   if (!exists(plist)) throw new Error('Simulator-Build fehlt unter ' + app)
   const bundle = run('plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', plist], { capture: true })
   if (!bundle) throw new Error('Keine Bundle-ID in ' + plist)
+  if (cloud && bundle !== 'com.youngjibbit95.nexus.cloudtest') {
+    throw new Error('Falsche Bundle-ID für die Cloud-Abnahme. Installation abgebrochen.')
+  }
   const sim = (action, ...params) => {
     log('simctl ' + action + ' · ' + phone.name)
     return run('xcrun', ['simctl', action, ...params], {
