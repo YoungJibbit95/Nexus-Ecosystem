@@ -120,10 +120,12 @@ export default function App() {
     let stop: (() => void) | undefined
     void (async () => {
       const { useApp } = await import('./store/appStore')
+      const { planningStore } = await import('./store/planningStore')
+      await planningStore.commandOwner.ready()
       const { startWorkspaceSync } = await import('../../packages/nexus-core/src/cloud/workspaceSync')
       const scope = (await import('./app/mobileWorkspace')).workspace.id
       const ready = () => {
-        if (!cancelled) stop = startWorkspaceSync('mobile', signedIn, scope, useApp, channel)
+        if (!cancelled) stop = startWorkspaceSync('mobile', signedIn, scope, useApp, channel, planningStore)
       }
       if (cancelled) return
       if (useApp.persist.hasHydrated()) ready()

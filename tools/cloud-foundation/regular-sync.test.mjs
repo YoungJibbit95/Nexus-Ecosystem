@@ -7,7 +7,7 @@ function fixture() {
   let disk
   let live = true
   const store = {
-    data:{notes:[], reminders:[], openNoteIds:[], activeNoteId:null},
+    data:{notes:[], tasks:[], events:[], reminders:[], openNoteIds:[], activeNoteId:null},
     getState(){ return this.data },
     setState(patch){ Object.assign(this.data,patch) }
   }
@@ -64,4 +64,73 @@ test('a replaced stream suspends the pending queue before writing',async()=>{
   })(),/expired/)
   assert.equal(writes,0)
   assert.equal((await f.read()).pending.size,1)
+})
+
+const task = {title:'One', desc:'Draft', status:'doing', priority:'high', tags:['local'],
+  created:'2026-03-01T00:00:00Z',updated:'2026-03-02T00:00:00Z',
+  subtasks:[{id:'sub1',title:'Review',done:false}],dependsOnTaskIds:['t2'],linkedNoteId:'n1'}
+const taskPage = fields => ok({changes:[{kind:'task',id:'t1',op:'put',version:1,seq:1,value:fields}],
+  cursor:'page1',hasMore:false,highWater:1})
+
+test('task retries retain a snapshot and relationships, even after nested edits',async()=>{
+  const f=fixture()
+  f.store.data.tasks=[{id:'t1',...structuredClone(task)}]
+  await assert.rejects(f.create(async()=>{throw Error('offline')})(),/transport/)
+  f.store.data.tasks[0].subtasks[0].done=true
+  const job=(await f.read()).pending.get('task:t1')
+  assert.deepEqual(job.value,task)
+  const sync=f.create(async r=>{
+    if(r.method==='GET')return taskPage(task)
+    assert.deepEqual(r.body,job)
+    return ok({version:1,seq:1,kind:'task',id:'t1',op:'put',replayed:true})
+  })
+  await sync()
+  const pending=(await f.read()).pending.get('task:t1')
+  assert.equal(pending.baseVersion,1)
+  assert.equal(pending.value.subtasks[0].done,true)
+  assert.notEqual(pending.key,job.key)
+})
+test('task pull and versioned removal do not close a note with the same id',async()=>{
+  const f=fixture()
+  f.store.data.openNoteIds=['t1']
+  await f.create(async()=>taskPage(task))()
+  assert.deepEqual(f.store.data.tasks,[{...task,id:'t1'}])
+  await f.create(async()=>ok({changes:[{id:'t1',kind:'task',op:'delete',version:2,seq:2}],
+    cursor:'page2',hasMore:false,highWater:2}))()
+  assert.deepEqual(f.store.data.tasks,[])
+  assert.deepEqual(f.store.data.openNoteIds,['t1'])
+})
+test('malformed tasks never advance a local cursor or create partial rows',async()=>{
+  for(const partial of [{status:'unknown'},{deadline:'bad'},{subtasks:[...task.subtasks,...task.subtasks]},
+      {subtasks:[{id:'s',title:'a',done:false,url:'bad'}]},{tags:[true]},{extra:'private'}]){
+    const f=fixture()
+    await assert.rejects(f.create(async()=>taskPage({...task,...partial}))(),/protocol/)
+    assert.equal((await f.read()).cursor,'0')
+    assert.deepEqual(f.store.data.tasks,[])
+  }
+})
+
+const event = {title:'Appointment', start:'2026-03-20T13:00:00Z',end:'2026-03-20T14:00:00Z',
+  timeZone:'Europe/Berlin',allDay:false,revision:1,source:{kind:'manual'}}
+const eventPage = fields => ok({changes:[{kind:'event',id:'e1',op:'put',version:1,seq:1,value:fields}],
+  cursor:'page1',hasMore:false,highWater:1})
+test('calendar sync retains the time zone, ID and explicit conflicts',async()=>{
+  const f=fixture()
+  await f.create(async()=>eventPage(event))()
+  assert.deepEqual(f.store.data.events,[{...event,id:'e1'}])
+  f.store.data.events[0].title='Local'
+  const result=await f.create(async r=>r.method==='POST' ? {status:409,body:{ok:false,error:{code:'conflict'}}} :
+    ok({changes:[{kind:'event',id:'e1',op:'put',version:2,seq:2,value:{...event,title:'Remote',revision:2}}],
+      cursor:'page2',hasMore:false,highWater:2}))()
+  assert.equal(result.conflicts[0].key,'event:e1')
+  assert.equal(f.store.data.events[0].title,'Local')
+})
+test('calendar sync excludes raw archives, location metadata and invalid intervals',async()=>{
+  for (const partial of [{end:event.start},{timeZone:'Invalid/Unknown'},{source:{kind:'ics',raw:'private'}},
+      {raw:'private'},{location:'private'}]){
+    const f=fixture()
+    await assert.rejects(f.create(async()=>eventPage({...event,...partial}))(),/protocol/)
+    assert.equal((await f.read()).cursor,'0')
+    assert.deepEqual(f.store.data.events,[])
+  }
 })

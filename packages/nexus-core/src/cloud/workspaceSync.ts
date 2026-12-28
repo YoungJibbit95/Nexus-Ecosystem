@@ -1,3 +1,5 @@
+import { workspaceOperation } from '../storage/workspaceOperation'
+import type { createBrowserPlanningStore } from '../planning/browserPlanningStore'
 import { createReplica, type Journal, type Store } from './replica'
 import { persistenceRegistry } from '../storage/browserPersistence'
 import type { Transport } from '../../../../tools/cloud-foundation/client.mts'
@@ -32,7 +34,23 @@ function openJournal() {
 }
 
 export function startWorkspaceSync(client:Channel['client'], session:{user:{id:string},expiresAt:number},
-    workspace:string, store:Store, channel:Channel) {
+    workspace:string, app:Omit<Store,'getState'> & {getState():Omit<ReturnType<Store['getState']>,'events'>},
+    channel:Channel, planning:ReturnType<typeof createBrowserPlanningStore>) {
+  const store: Store = {
+    getState: () => ({ ...app.getState(), events:planning.getSnapshot().events }),
+    subscribe: fn => {
+      const offApp = app.subscribe(fn)
+      const offPlan = planning.subscribe(fn)
+      return () => { offApp(); offPlan() }
+    },
+    setState: update => {
+      if (workspaceOperation.isActive() || planning.getError()) throw new Error('storage')
+      if (update.events) {
+        const document = planning.getSnapshot()
+        planning.restorePlanning({...document,revision:document.revision+1,events:update.events})
+      } else app.setState(update)
+    }
+  }
   const account = session.user.id
   if (!account || workspace === 'local' || channel.workspace !== workspace ||
       channel.account !== account || channel.client !== client || !channel.device ||
@@ -70,7 +88,12 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     })
     if (!valid() || owner !== account) throw new Error('owner')
     const key = JSON.stringify([client,workspace,account])
-    return createReplica(store,journal(db,key), r => channel.request(r),persistenceRegistry.flush,valid)
+    const ensureReady = () => {
+      if (!valid()) throw new Error('unauthorized')
+      if (workspaceOperation.isActive() || planning.getError()) throw new Error('storage')
+    }
+    return createReplica(store,journal(db,key), r => { ensureReady(); return channel.request(r) },
+      async () => { ensureReady(); return persistenceRegistry.flush() },valid)
   })
   const schedule = (ms=450) => {
     if (!active || stopped) return
@@ -118,7 +141,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
   let previous = store.getState()
   const unsubscribe = store.subscribe(() => {
     const next = store.getState()
-    if (previous.notes !== next.notes || previous.reminders !== next.reminders) schedule()
+    if (previous.events !== next.events || previous.notes !== next.notes || previous.tasks !== next.tasks || previous.reminders !== next.reminders) schedule()
     previous = next
   })
   window.addEventListener('online',wake)

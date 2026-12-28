@@ -1,6 +1,7 @@
 import { createDeviceClient, CloudError, type Change, type Mutation, type Transport } from '../../../../tools/cloud-foundation/client.mts'
 
-type Kind = 'note' | 'reminder'
+type Kind = 'note' | 'reminder' | 'task' | 'event'
+const tables = { note:'notes', reminder:'reminders', task:'tasks', event:'events' } as const
 type RecordValue = Record<string, any>
 type Revision = { version: number, value: RecordValue | null }
 type Entry = { kind: Kind, id: string, value: RecordValue | null }
@@ -12,7 +13,7 @@ type State = {
   conflicts: Map<string, Revision>
 }
 export type Store = {
-  getState(): { notes: any[], reminders: any[], openNoteIds: string[], activeNoteId: string | null }
+  getState(): { notes: any[], reminders: any[], tasks: any[], events: any[], openNoteIds: string[], activeNoteId: string | null }
   setState(update: any): void
   subscribe(fn: () => void): () => void
 }
@@ -23,7 +24,58 @@ export type Journal = {
 const tags = (x: unknown) => Array.isArray(x) && x.every(v => typeof v === 'string')
 const stamp = (x: unknown) => typeof x === 'string' && Number.isFinite(Date.parse(x))
 const assertValid: (ok: unknown) => asserts ok = ok => { if (!ok) throw new CloudError('protocol') }
+function timezone(zone: unknown) {
+  if (typeof zone !== 'string' || !zone) return false
+  try { new Intl.DateTimeFormat('en',{timeZone: zone}); return true } catch { return false }
+}
 function canonical(kind: Kind, value: RecordValue) {
+  if (kind === 'event') {
+    // Calendar authorizations, raw ICS archives and import receipts never leave the device.
+    const fields = ['title','start','end','timeZone','allDay','revision','source']
+    assertValid(Object.keys(value).every(k => fields.includes(k)) &&
+      typeof value.title === 'string' && value.title.trim().length > 0 &&
+      stamp(value.start) && stamp(value.end) && Date.parse(value.end) > Date.parse(value.start) &&
+      timezone(value.timeZone) && typeof value.allDay === 'boolean' &&
+      Number.isSafeInteger(value.revision) && value.revision >= 0)
+    const source = value.source
+    assertValid(source && typeof source === 'object' && !Array.isArray(source) &&
+      ['manual','ics'].includes(source.kind) && Object.keys(source).every(k =>
+        ['kind','uid','rule'].includes(k) && typeof source[k] === 'string'))
+    const origin = Object.fromEntries(['kind','uid','rule'].filter(k => source[k] !== undefined)
+      .map(k => [k,source[k]]))
+    return Object.fromEntries(fields.map(k => [k,k === 'source' ? origin : value[k]]))
+  }
+  if (kind === 'task') {
+    const allowed = ['title','desc','status','priority','deadline','deadlineTimeZone','durationMinutes','tags','color','subtasks',
+      'blocked','blockedReason','dependsOnTaskIds','linkedCanvasNodeId','created','updated',
+      'linkedNoteId','folderId','notes']
+    assertValid(Object.keys(value).every(k => allowed.includes(k)))
+    assertValid(typeof value.title === 'string' && typeof value.desc === 'string')
+    assertValid(['todo','doing','done'].includes(value.status) && ['low','mid','high'].includes(value.priority))
+    assertValid(stamp(value.created) && stamp(value.updated) && tags(value.tags))
+    assertValid(value.deadline === undefined || value.deadline === '' || stamp(value.deadline))
+    assertValid(value.deadlineTimeZone === undefined || timezone(value.deadlineTimeZone))
+    assertValid(value.durationMinutes === undefined || (Number.isFinite(value.durationMinutes) &&
+      value.durationMinutes > 0 && value.durationMinutes <= 10080))
+    assertValid(value.blocked === undefined || typeof value.blocked === 'boolean')
+    assertValid(value.dependsOnTaskIds === undefined || tags(value.dependsOnTaskIds))
+    assertValid(value.folderId == null || typeof value.folderId === 'string')
+    for (const k of ['notes','color','blockedReason','linkedNoteId','linkedCanvasNodeId']) {
+      assertValid(value[k] === undefined || typeof value[k] === 'string')
+    }
+    assertValid(Array.isArray(value.subtasks))
+    const seen = new Set<string>()
+    const subtasks = value.subtasks.map((v: unknown) => {
+      assertValid(typeof v === 'object' && v !== null && !Array.isArray(v))
+      const item = v as RecordValue
+      assertValid(Object.keys(item).length === 3 && typeof item.id === 'string' && !!item.id &&
+        !seen.has(item.id) && typeof item.title === 'string' && typeof item.done === 'boolean')
+      seen.add(item.id)
+      return {id:item.id,title:item.title,done:item.done}
+    })
+    return Object.fromEntries(allowed.filter(k => value[k] !== undefined)
+      .map(k => [k, k === 'subtasks' ? subtasks : value[k]]))
+  }
   const keys = kind === 'note' ? ['title','content','tags','created','updated','backlinks','pinned','folderId']
     : ['title','msg','datetime','repeat','done','snoozeUntil','linkedNoteId','linkedTaskId','folderId','notes']
   assertValid(Object.keys(value).every(k => keys.includes(k)) && typeof value.title === 'string')
@@ -42,11 +94,11 @@ function canonical(kind: Kind, value: RecordValue) {
 }
 function snapshot(store: Store) {
   const items = new Map<string, Entry>()
-  for (const kind of ['note','reminder'] as const) {
-    for (const { id, dirty, ...fields } of store.getState()[kind === 'note' ? 'notes' : 'reminders']) {
+  for (const kind of ['note','reminder','task','event'] as const) {
+    for (const { id, dirty, ...fields } of store.getState()[tables[kind]]) {
       const key = kind + ':' + id
       assertValid(typeof id === 'string' && !items.has(key))
-      items.set(key, { kind, id, value: canonical(kind, fields) })
+      items.set(key, { kind, id, value: structuredClone(canonical(kind, fields)) })
     }
   }
   return items
@@ -54,7 +106,7 @@ function snapshot(store: Store) {
 const equal = (a: unknown,b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 function change(store: Store, kind: Kind, id: string, value: RecordValue | null) {
   const s = store.getState()
-  const field = kind === 'note' ? 'notes' : 'reminders'
+  const field = tables[kind]
   const rows = [...s[field]]
   const i = rows.findIndex(row => row.id === id)
   if (value) {
@@ -145,7 +197,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         const updates = new Map<string, Change>()
         for (const row of page.changes) {
           assertValid(row.seq === ++state.sequence)
-          if (row.kind !== 'note' && row.kind !== 'reminder') throw new CloudError('protocol')
+          if (row.kind !== 'note' && row.kind !== 'reminder' && row.kind !== 'task' && row.kind !== 'event') throw new CloudError('protocol')
           if (row.op === 'put') row.value = canonical(row.kind,row.value)
           updates.set(row.kind+':'+row.id,row)
         }

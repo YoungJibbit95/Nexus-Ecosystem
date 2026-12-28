@@ -2,6 +2,7 @@ import Capacitor
 import CryptoKit
 import EventKit
 import Foundation
+import Security
 import UIKit
 
 final class NexusBridgeViewController: CAPBridgeViewController {
@@ -446,5 +447,270 @@ public final class NexusApplePlugin: CAPPlugin, CAPBridgedPlugin {
         let binding = Binding(token: token, localID: identifier, externalID: item.calendarItemExternalIdentifier,
                               calendarID: calendar.calendarIdentifier)
         try binding.write(to: url)
+    }
+}
+
+// Internal native device binding. No method is exported to the WebView.
+// Only the native authenticated host may supply a confirmed device response.
+final class NexusCloudDevice {
+    enum Failure: Error { case invalid, inactive, alreadyPaired, unavailable }
+    struct Issued: Decodable {
+        let id: String
+        let client: String
+        let name: String
+        let token: String
+        let expiresAt: String
+    }
+    private struct Secret: Codable {
+        let id: String
+        let token: String
+        let expiry: Date
+    }
+
+    private let account: String
+    private let workspace: String
+    private let scope: String
+    private let sessionEnd: Date
+    private var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "nexus.mobile.cloud.v1",
+         kSecAttrAccount as String: scope,
+         kSecAttrSynchronizable as String: false]
+    }
+
+    init(account: String, workspace: String, sessionEnd: Date) throws {
+        guard account.range(of: #"\A[A-Za-z0-9._:-]{1,128}\z"#, options: .regularExpression) != nil,
+              UUID(uuidString: workspace)?.uuidString.lowercased() == workspace else { throw Failure.invalid }
+        let bytes = Data("nexus.mobile.cloud.v1|\(account)|\(workspace)".utf8)
+        scope = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        self.account = account
+        self.workspace = workspace
+        self.sessionEnd = sessionEnd
+    }
+
+    protocol AccountAPI {
+        func isCurrent(account: String, workspace: String, sessionEnd: Date) -> Bool
+        func create(path: String, body: [String:String]) async throws -> Issued
+        func revoke(path: String) async throws
+    }
+
+    func pair(api: AccountAPI, consent: Bool) async throws -> String {
+        func current() -> Bool {
+            Date() < sessionEnd && api.isCurrent(account: account, workspace: workspace, sessionEnd: sessionEnd)
+        }
+        guard consent && current() else { throw Failure.inactive }
+        switch SecItemCopyMatching(query as CFDictionary, nil) {
+        case errSecSuccess: throw Failure.alreadyPaired
+        case errSecItemNotFound: break
+        default: throw Failure.unavailable
+        }
+        let path = "/api/cloud/v1/workspaces/\(workspace)/devices"
+        let item = try await api.create(path: path, body: ["client": "mobile", "name": "Nexus Mobile"])
+        guard UUID(uuidString: item.id)?.uuidString.lowercased() == item.id else { throw Failure.invalid }
+        do {
+            guard current(), item.name == "Nexus Mobile" else { throw Failure.inactive }
+            return try accept(item)
+        } catch {
+            if current() { try await api.revoke(path: "\(path)/\(item.id)") }
+            throw error
+        }
+    }
+
+    private func accept(_ item: Issued) throws -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let now = Date()
+        guard item.client == "mobile", UUID(uuidString: item.id)?.uuidString.lowercased() == item.id,
+              item.token.range(of: #"\And_[A-Za-z0-9_-]{43}\z"#, options: .regularExpression) != nil,
+              let expiry = formatter.date(from: item.expiresAt),
+              expiry > now, expiry <= sessionEnd, expiry.timeIntervalSince(now) <= 86400 else {
+            throw Failure.invalid
+        }
+        let secret = Secret(id: item.id, token: item.token, expiry: expiry)
+        var record = query
+        record[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        record[kSecValueData as String] = try JSONEncoder().encode(secret)
+        switch SecItemAdd(record as CFDictionary, nil) {
+        case errSecSuccess: return item.id
+        case errSecDuplicateItem: throw Failure.alreadyPaired
+        default: throw Failure.unavailable
+        }
+    }
+
+    func journal<T>(api: AccountAPI, device: String, trustedCall: (String) throws -> T) throws -> T {
+        guard Date() < sessionEnd else { throw Failure.inactive }
+        var fetch = query
+        fetch[kSecReturnData as String] = true
+        fetch[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(fetch as CFDictionary, &item) == errSecSuccess,
+              let raw = item as? Data else { throw Failure.unavailable }
+        let secret = try JSONDecoder().decode(Secret.self, from: raw)
+        guard device == secret.id, Date() < min(sessionEnd, secret.expiry) else { throw Failure.inactive }
+        guard api.isCurrent(account: account, workspace: workspace, sessionEnd: sessionEnd) else { throw Failure.inactive }
+        return try trustedCall(secret.token)
+    }
+
+    func forget() throws {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.unavailable }
+    }
+}
+
+// The session belongs to the native host. No request parameter can supply
+// an origin, a bearer token, or arbitrary request headers from the WebView.
+private final class NexusNoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+final class NexusCloudConnection: NexusCloudDevice.AccountAPI {
+    typealias Failure = NexusCloudDevice.Failure
+    protocol Session: AnyObject {
+        func active(account: String, workspace: String, end: Date) -> Bool
+        func accountBearer() throws -> String
+    }
+    private struct Reply<T: Decodable>: Decodable {
+        let ok: Bool
+        let item: T
+    }
+    private struct Receipt: Decodable {
+        let id: String
+        let revoked: Bool
+    }
+    private let account: String
+    private let workspace: String
+    private let end: Date
+    private let devices: String
+    private let login: Session
+    private let vault: NexusCloudDevice
+    private let session: URLSession
+
+    init(account: String, workspace: String, end: Date, login: Session) throws {
+        self.vault = try NexusCloudDevice(account: account, workspace: workspace, sessionEnd: end)
+        self.account = account
+        self.workspace = workspace
+        self.end = end
+        self.login = login
+        self.devices = "/api/cloud/v1/workspaces/\(workspace)/devices"
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.timeoutIntervalForRequest = 9
+        config.timeoutIntervalForResource = 20
+        self.session = URLSession(configuration: config, delegate: NexusNoRedirect(), delegateQueue: nil)
+    }
+
+    deinit { session.invalidateAndCancel() }
+
+    func isCurrent(account: String, workspace: String, sessionEnd: Date) -> Bool {
+        self.account == account && self.workspace == workspace && end == sessionEnd &&
+        Date() < end && login.active(account: account, workspace: workspace, end: end)
+    }
+    private func check() throws {
+        try Task.checkCancellation()
+        guard isCurrent(account: account, workspace: workspace, sessionEnd: end) else {
+            throw Failure.inactive
+        }
+    }
+
+    private func send(_ method: String, _ path: String, body: Data? = nil,
+                      device: String? = nil) async throws -> Data {
+        try check()
+        guard let url = URL(string: "https://nexus-api.cloud" + path),
+              url.scheme == "https", url.host == "nexus-api.cloud", url.port == nil,
+              url.user == nil, url.password == nil, url.fragment == nil,
+              (body?.count ?? 0) <= 65536, (method == "POST") == (body != nil) else {
+            throw Failure.invalid
+        }
+        let bearer: String
+        if let device = device {
+            guard url.path == "/api/cloud/v1/changes", ["GET","POST"].contains(method) else {
+                throw Failure.invalid
+            }
+            bearer = try vault.journal(api: self, device: device) { $0 }
+            guard bearer.range(of: #"\And_[A-Za-z0-9_-]{43}\z"#, options: .regularExpression) != nil
+                else { throw Failure.invalid }
+        } else {
+            guard (method == "POST" && path == devices) ||
+                  (method == "DELETE" && path.hasPrefix(devices + "/")) else { throw Failure.invalid }
+            bearer = try login.accountBearer()
+            guard !bearer.hasPrefix("nd_"), !bearer.hasPrefix("ng_"),
+                  bearer.range(of: #"\A[a-zA-Z0-9._~+/=:-]{1,2048}\z"#, options: .regularExpression) != nil
+                else { throw Failure.inactive }
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.httpShouldHandleCookies = false
+        request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        if let body = body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let limit = method == "GET" ? 4194304 : 65536
+        try check()
+        let (bytes, response) = try await session.bytes(for: request)
+        defer { bytes.task.cancel() }
+        try check()
+        guard let http = response as? HTTPURLResponse, http.url == url else { throw Failure.invalid }
+        if http.statusCode == 401 || http.statusCode == 403 { throw Failure.inactive }
+        guard http.statusCode == 200, http.mimeType == "application/json",
+              http.expectedContentLength <= Int64(limit) else { throw Failure.unavailable }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw Failure.invalid }
+            data.append(byte)
+        }
+        try check()
+        return data
+    }
+
+    func create(path: String, body: [String:String]) async throws -> NexusCloudDevice.Issued {
+        guard path == devices, body == ["client": "mobile", "name": "Nexus Mobile"] else {
+            throw Failure.invalid
+        }
+        let raw = try await send("POST", devices, body: JSONEncoder().encode(body))
+        let reply = try JSONDecoder().decode(Reply<NexusCloudDevice.Issued>.self, from: raw)
+        guard reply.ok else { throw Failure.invalid }
+        return reply.item
+    }
+
+    func revoke(path: String) async throws {
+        let id = String(path.dropFirst(devices.count + 1))
+        guard UUID(uuidString: id)?.uuidString.lowercased() == id, path == devices + "/" + id
+            else { throw Failure.invalid }
+        let raw = try await send("DELETE", path)
+        let reply = try JSONDecoder().decode(Reply<Receipt>.self, from: raw)
+        guard reply.ok, reply.item.id == id, reply.item.revoked else { throw Failure.invalid }
+    }
+    func pair(consent: Bool) async throws -> String {
+        try await vault.pair(api: self, consent: consent)
+    }
+    func pull(device: String, cursor: String, limit: Int) async throws -> Data {
+        guard (1...50).contains(limit),
+              cursor.range(of: #"\A(0|[a-f0-9-]{36}:[1-9][0-9]{0,4}:[1-9][0-9]{0,4})\z"#,
+                           options: .regularExpression) != nil else { throw Failure.invalid }
+        return try await send("GET", "/api/cloud/v1/changes?cursor=\(cursor)&limit=\(limit)", device: device)
+    }
+    func push(device: String, mutation: Data) async throws -> Data {
+        try await send("POST", "/api/cloud/v1/changes", body: mutation, device: device)
+    }
+    func disconnect(id: String) async throws {
+        let _: Bool = try vault.journal(api: self, device: id) { _ in true }
+        try await revoke(path: devices + "/" + id)
+        try vault.forget()
+    }
+    func logout() throws {
+        session.invalidateAndCancel()
+        try vault.forget()
     }
 }
