@@ -134,3 +134,185 @@ test('calendar sync excludes raw archives, location metadata and invalid interva
     assert.deepEqual(f.store.data.events,[])
   }
 })
+
+const now = '2026-03-01T10:00:00Z'
+const slot = {start:now,end:'2026-03-01T11:00:00Z'}
+const records = {
+  code:{name:'example',lang:'ts',content:'export {}',created:now,updated:now,folderId:'folder'},
+  folder:{name:'Group',created:now,parentId:null},
+  collection:{name:'Work',icon:'F',color:'blue',created:now,lastAccessed:now,
+    noteIds:[],codeIds:['code'],taskIds:[],reminderIds:[],canvasIds:['canvas']},
+  canvas:{name:'Board',created:now,updated:now,nodes:[{id:'item',type:'text',x:0,y:0,
+    width:200,height:100,title:'A',content:'B',pm:{owner:'Synthetic',status:'review'}}],connections:[]},
+  block:{...slot,taskId:'task',timeZone:'UTC',revision:1,locked:false,provenance:'manual',state:'active',acceptedIssues:[]},
+  availability:{horizon:slot,windows:[slot],timeZone:'UTC',coverage:'complete',sourceIds:[],updatedAt:now},
+  reminderOccurrence:{reminderId:'reminderOccurrence',anchor:now,repeat:'none',index:0,datetime:now,done:false,skipped:0,outcome:'idle'}
+}
+const slots = {code:'codes',folder:'folders',collection:'workspaces',canvas:'canvases',
+  block:'blocks',availability:'availabilityRows',reminderOccurrence:'occurrences'}
+function fullStore() {
+  const x = fixture()
+  for (const field of Object.values(slots)) x.store.data[field]=[]
+  return x
+}
+const reply = rows => ok({changes:rows,highWater:rows.length,cursor:'stream'+rows.length,hasMore:false})
+const put = (kind,v,seq=1) => ({kind,id:kind,version:1,seq,op:'put',value:v})
+for (const [kind,v] of Object.entries(records)) {
+  test(kind+': pull, edit on another client, acknowledge, remove',async()=>{
+    const x=fullStore()
+    const field=slots[kind]
+    const first=put(kind,v)
+    const source={...put('reminder',{title:'Test',msg:'',repeat:'none',done:false,datetime:now},2),id:kind}
+    const initial=kind==='reminderOccurrence'?[first,source]:[first]
+    await x.create(async()=>reply(initial))()
+    const received = x.store.data[field][0]
+    assert.equal(received.id,kind)
+    for(const k of Object.keys(v)) assert.deepEqual(received[k],v[k])
+    if(kind==='code')assert.equal(received.dirty,false)
+    const y=fullStore()
+    y.store.data[field]=structuredClone(x.store.data[field])
+    let writes=0
+    await y.create(async r=>{
+      if(r.method==='GET')return reply([first])
+      assert.equal(r.body.kind,kind)
+      assert.deepEqual(r.body.value,v)
+      writes++
+      return ok({...first,replayed:false})
+    })()
+    assert.equal(writes,1)
+    const seq=initial.length+1
+    await x.create(async()=>ok({changes:[{kind,id:kind,op:'delete',seq,version:2}],
+      highWater:seq,cursor:'stream'+seq,hasMore:false}))()
+    assert.deepEqual(x.store.data[field],[])
+  })
+  test(kind+': unsupported private fields leave the entire page unapplied',async()=>{
+    const f=fullStore()
+    await assert.rejects(f.create(async()=>reply([put('note',value('first')),put(kind,{...v,deviceToken:'fixture'},2)]))(),/protocol/)
+    assert.equal((await f.read()).cursor,'0')
+    assert.deepEqual(f.store.data.notes,[])
+  })
+}
+test('a late conflict decision must not discard a newer edit',async()=>{
+  const f=fixture()
+  f.store.data.notes=[{...value('draft'),id:'n1'}]
+  const sync=f.create(async r=>r.method==='GET'?
+    (r.path.includes('cursor=0') ? page(1,'theirs') : ok({changes:[],cursor:'page1',highWater:1,hasMore:false})) :{status:409,body:{ok:false,error:{code:'conflict'}}})
+  const [choice]=(await sync()).conflicts
+  f.store.data.notes[0].title='later'
+  await assert.rejects(sync({...choice,keepLocal:false}),/stale/)
+  assert.equal(f.store.data.notes[0].title,'later')
+  assert.equal((await f.read()).conflicts.size,1)
+})
+test('recovery replaces the cursor only after validation and retains both versions',async()=>{
+  const f=fixture()
+  f.store.data.notes=[{...value('my draft'),id:'n1'}]
+  let disk,backup,writes=0,broken=true
+  const journal={read:async()=>structuredClone(disk),write:async s=>{disk=structuredClone(s)},
+    replace:async (old,next)=>{backup=structuredClone(old);disk=structuredClone(next)}}
+  const run=createReplica(f.store,journal,async r=>{
+    if(r.method!=='GET') {writes++;throw new Error('offline')}
+    if(r.path.includes('cursor=0'))return broken?page(1,{}):page(1,'restored')
+    return ok({cursor:'page1',changes:[],hasMore:false,highWater:1})
+  },async()=>true,()=>true)
+  await assert.rejects(run(),/transport/)
+  writes=0
+  const original=structuredClone(disk)
+  await assert.rejects(run.recover(),/protocol/)
+  assert.deepEqual(disk,original)
+  broken=false
+  await run.recover()
+  assert.deepEqual(backup,original)
+  const [choice]=(await run()).conflicts
+  assert.equal(writes,0)
+  assert.equal(f.store.data.notes[0].title,'my draft')
+  await run({...choice,keepLocal:false})
+  assert.equal(f.store.data.notes[0].title,'restored')
+  assert.equal(writes,0)
+})
+test('an incomplete last page never moves the durable cursor',async()=>{
+  const f=fixture()
+  await f.create(async()=>page(1,'first'))()
+  await assert.rejects(f.create(async()=>ok({changes:[],highWater:2,cursor:'page1',hasMore:false}))(),/protocol/)
+  assert.equal((await f.read()).cursor,'page1')
+})
+test('a failed account check does not send an offline mutation',async()=>{
+  const f=fixture()
+  await f.create(async()=>page(1,'first'))()
+  f.store.data.notes[0].title='changed'
+  let sends=0
+  await assert.rejects(f.create(async r=>{
+    if(r.method!=='GET')sends++
+    return {status:403,body:{ok:false,error:{code:'forbidden'}}}
+  })(),/forbidden/)
+  assert.equal(sends,0)
+  assert.equal((await f.read()).pending.size,1)
+})
+
+test('an occurrence preceding its reminder survives a restart without creating a tombstone',async()=>{
+  const f=fullStore()
+  const id='reminderOccurrence'
+  const first=put(id,records.reminderOccurrence)
+  const pending=await f.create(async()=>reply([first]))()
+  assert.equal(pending.waiting,1)
+  assert.equal(f.store.data.occurrences.length,0)
+  const next=await f.create(async r=>{
+    assert.equal(r.method,'GET')
+    return ok({cursor:'stream2',highWater:2,hasMore:false,changes:[
+      {...put('reminder',{title:'Test',msg:'',repeat:'none',done:false,datetime:now},2),id}
+    ]})
+  })()
+  assert.equal(next.waiting,0)
+  assert.equal(f.store.data.occurrences[0].reminderId,id)
+  assert.equal((await f.read()).pending.size,0)
+})
+test('revocation while reviewing a conflict preserves the local document',async()=>{
+  const f=fixture()
+  f.store.data.notes=[{...value('unsent'),id:'n1'}]
+  let revoked=false
+  const run=f.create(async r=>revoked?{status:401,body:{ok:false,error:{code:'unauthorized'}}}:
+    r.method==='GET'?page(1,'server'):{status:409,body:{ok:false,error:{code:'conflict'}}})
+  const [decision]=(await run()).conflicts
+  revoked=true
+  await assert.rejects(run({...decision,keepLocal:false}),/unauthorized/)
+  assert.equal(f.store.data.notes[0].title,'unsent')
+  assert.equal((await f.read()).conflicts.size,1)
+})
+
+test('while awaiting a reminder, newer remote versions replace the waiting occurrence',async()=>{
+  const f=fullStore()
+  const id='reminderOccurrence'
+  const first=put(id,records.reminderOccurrence)
+  const next=async (seq,row)=>f.create(async r=>{
+    assert.equal(r.method,'GET')
+    return ok({cursor:'g'+seq,highWater:seq,hasMore:false,changes:[{...row,seq}]})
+  })()
+  await next(1,first)
+  const updated=await next(2,{...first,version:2,value:{...first.value,outcome:'native-observed'}})
+  assert.equal(updated.conflicts.length,0)
+  assert.equal(updated.waiting,1)
+  await next(3,{...put('reminder',{title:'Test',msg:'',repeat:'none',done:false,datetime:now}),id})
+  assert.equal(f.store.data.occurrences[0].outcome,'native-observed')
+  assert.equal((await f.read()).pending.size,0)
+})
+test('restoring an occurrence before its reminder cannot enqueue a deletion',async()=>{
+  const f=fullStore()
+  const id='reminderOccurrence'
+  let disk={cursor:'previous'}
+  const journal={read:async()=>structuredClone(disk),write:async s=>{disk=structuredClone(s)},
+    replace:async (old,next)=>{disk=structuredClone(next)}}
+  const run=createReplica(f.store,journal,async r=>{
+    assert.equal(r.method,'GET')
+    return r.path.includes('cursor=0') ? reply([put(id,records.reminderOccurrence),
+      {...put('reminder',{title:'Test',msg:'',repeat:'none',done:false,datetime:now},2),id}])
+      : ok({changes:[],cursor:'stream2',highWater:2,hasMore:false})
+  },async()=>true,()=>true)
+  await run.recover()
+  const choice=(await run()).conflicts.find(c=>c.key.startsWith('reminderOccurrence:'))
+  const pending=await run({...choice,keepLocal:false})
+  assert.equal(pending.waiting,1)
+  assert.equal(pending.pending,0)
+  const result=await run({...pending.conflicts[0],keepLocal:false})
+  assert.equal(result.waiting,0)
+  assert.equal(result.pending,0)
+  assert.equal(f.store.data.occurrences[0].reminderId,id)
+})

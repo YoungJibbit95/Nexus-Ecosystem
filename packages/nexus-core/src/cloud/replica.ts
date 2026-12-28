@@ -1,25 +1,31 @@
 import { createDeviceClient, CloudError, type Change, type Mutation, type Transport } from '../../../../tools/cloud-foundation/client.mts'
 
-type Kind = 'note' | 'reminder' | 'task' | 'event'
-const tables = { note:'notes', reminder:'reminders', task:'tasks', event:'events' } as const
+import { kinds, tables, otherRecord } from './catalog.ts'
+import type { Kind } from '../../../../tools/cloud-foundation/client.mts'
 type RecordValue = Record<string, any>
 type Revision = { version: number, value: RecordValue | null }
 type Entry = { kind: Kind, id: string, value: RecordValue | null }
 type State = {
   cursor: string
   sequence: number
+  highWater?: number
+  waitingForSource?: Map<string, Revision>
   base: Map<string, Revision>
   pending: Map<string, Mutation>
   conflicts: Map<string, Revision>
 }
 export type Store = {
-  getState(): { notes: any[], reminders: any[], tasks: any[], events: any[], openNoteIds: string[], activeNoteId: string | null }
+  getState(): { notes: any[], reminders: any[], tasks: any[], events: any[], openNoteIds: string[], activeNoteId: string | null
+    codes?: any[], openCodeIds?: string[], activeCodeId?: string|null, folders?: any[], workspaces?: any[],
+    activeWorkspaceId?: string|null, canvases?: any[], activeCanvasId?: string|null,
+    blocks?: any[], availabilityRows?: any[], occurrences?: any[] }
   setState(update: any): void
   subscribe(fn: () => void): () => void
 }
 export type Journal = {
   read(): Promise<State | undefined>
   write(value: State): Promise<void>
+  replace?(previous: State, next: State): Promise<void>
 }
 const tags = (x: unknown) => Array.isArray(x) && x.every(v => typeof v === 'string')
 const stamp = (x: unknown) => typeof x === 'string' && Number.isFinite(Date.parse(x))
@@ -28,7 +34,10 @@ function timezone(zone: unknown) {
   if (typeof zone !== 'string' || !zone) return false
   try { new Intl.DateTimeFormat('en',{timeZone: zone}); return true } catch { return false }
 }
-function canonical(kind: Kind, value: RecordValue) {
+function canonical(kind: Kind, id: string, value: RecordValue) {
+  if (kind !== 'note' && kind !== 'reminder' && kind !== 'task' && kind !== 'event') {
+    return otherRecord(kind,id,value)
+  }
   if (kind === 'event') {
     // Calendar authorizations, raw ICS archives and import receipts never leave the device.
     const fields = ['title','start','end','timeZone','allDay','revision','source']
@@ -94,11 +103,12 @@ function canonical(kind: Kind, value: RecordValue) {
 }
 function snapshot(store: Store) {
   const items = new Map<string, Entry>()
-  for (const kind of ['note','reminder','task','event'] as const) {
-    for (const { id, dirty, ...fields } of store.getState()[tables[kind]]) {
+  const current = store.getState()
+  for (const kind of kinds) {
+    for (const { id, dirty, ...fields } of current[tables[kind]] ?? []) {
       const key = kind + ':' + id
       assertValid(typeof id === 'string' && !items.has(key))
-      items.set(key, { kind, id, value: structuredClone(canonical(kind, fields)) })
+      items.set(key, { kind, id, value: structuredClone(canonical(kind, id, fields)) })
     }
   }
   return items
@@ -107,16 +117,22 @@ const equal = (a: unknown,b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 function change(store: Store, kind: Kind, id: string, value: RecordValue | null) {
   const s = store.getState()
   const field = tables[kind]
-  const rows = [...s[field]]
+  const previous = s[field]
+  assertValid(previous)
+  const rows = [...previous]
   const i = rows.findIndex(row => row.id === id)
   if (value) {
-    const row = { ...value, id, ...(kind === 'note' ? {dirty:false} : {}) }
+    const row = { ...value, id, ...(kind === 'note' || kind === 'code' ? {dirty:false} : {}) }
     if (i < 0) rows.unshift(row)
     else rows[i] = row
   } else if (i >= 0) rows.splice(i,1)
   const open = s.openNoteIds.filter(v => v !== id)
+  const codes = (s.openCodeIds ?? []).filter(v => v !== id)
   store.setState({ [field]: rows, ...(!value && kind === 'note'
-    ? { openNoteIds: open, activeNoteId: s.activeNoteId === id ? open[0] ?? null : s.activeNoteId } : {}) })
+    ? { openNoteIds: open, activeNoteId: s.activeNoteId === id ? open[0] ?? null : s.activeNoteId } : {}),
+    ...(!value && kind === 'code' ? {openCodeIds:codes,activeCodeId:s.activeCodeId===id ? codes[0]??null : s.activeCodeId} : {}),
+    ...(!value && kind === 'canvas' && s.activeCanvasId === id ? {activeCanvasId:null} : {}),
+    ...(!value && kind === 'collection' && s.activeWorkspaceId === id ? {activeWorkspaceId:null} : {}) })
 }
 
 // A queued write is immutable until acknowledged, including after process loss.
@@ -126,6 +142,52 @@ export function createReplica(store: Store, journal: Journal, request: Transport
   const client = createDeviceClient(request)
   const guard = () => { if (!current()) throw new CloudError('unauthorized') }
   let busy = false
+  let choices = new Map<string, RecordValue|null>()
+  const decode = (row:Change) => {
+    assertValid(store.getState()[tables[row.kind]])
+    if (row.kind === 'availability') assertValid(row.id === 'availability')
+    if (row.op === 'put') row.value = canonical(row.kind,row.id,row.value)
+  }
+  // An old generation can only be replaced after explicit confirmation. No writes
+  // are sent while rebuilding. A missing row is a choice, not an implicit deletion.
+  async function recover() {
+    if (busy) throw new CloudError('unavailable')
+    busy=true
+    try {
+      guard()
+      if (!journal.replace || !await flush()) throw new Error('storage')
+      const previous = await journal.read()
+      guard()
+      if (!previous) throw new Error('storage')
+      const next: State = {cursor:'0',sequence:0,base:new Map(),pending:new Map(),conflicts:new Map()}
+      let water: number|undefined
+      for (;;) {
+        const page = await client.pull(next.cursor,50)
+        guard()
+        water ??= page.highWater
+        assertValid(page.highWater === water)
+        for (const row of page.changes) {
+          assertValid(row.seq === ++next.sequence)
+          decode(row)
+          const key = row.kind+':'+row.id
+          assertValid(row.version === (next.base.get(key)?.version ?? 0)+1)
+          next.base.set(key,{version:row.version,value:row.op === 'put' ? row.value : null})
+        }
+        next.cursor=page.cursor
+        if (!page.hasMore) break
+      }
+      assertValid(next.sequence === water)
+      if (!await flush()) throw new Error('storage')
+      guard()
+      const local = snapshot(store)
+      for (const key of new Set([...local.keys(),...next.base.keys()])) {
+        const remote = next.base.get(key) ?? {version:0,value:null}
+        if (!equal(local.get(key)?.value ?? null,remote.value)) next.conflicts.set(key,remote)
+      }
+      await journal.replace(previous,next)
+      guard()
+    } finally { busy=false }
+  }
   async function sync(decision?: { key:string, version:number, keepLocal:boolean }) {
     if (busy) throw new CloudError('unavailable')
     busy = true
@@ -140,7 +202,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       const queue = () => {
         const local = snapshot(store)
         for (const key of new Set([...local.keys(), ...state.base.keys()])) {
-          if (state.pending.has(key) || state.conflicts.has(key)) continue
+          if (state.pending.has(key) || state.conflicts.has(key) || state.waitingForSource?.has(key)) continue
           const base = state.base.get(key)
           const value = local.get(key)?.value ?? null
           if (equal(base?.value ?? null,value)) continue
@@ -152,11 +214,26 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       }
       if (decision) {
         const {key,version,keepLocal} = decision
+        // Never apply a cached resolution after loss of authorization, a restore
+        // or a newer server page. Reload the decision from current data first.
+        const probe = await pull()
+        guard()
+        if (probe.highWater !== state.sequence || probe.changes.length) throw new Error('stale')
         const remote = state.conflicts.get(key)
         assertValid(remote && remote.version === version)
+        // Do not discard an edit made while the user was reading the choice.
+        if (!choices.has(key) || !equal(choices.get(key),snapshot(store).get(key)?.value ?? null)) {
+          throw new Error('stale')
+        }
         if (!keepLocal) {
           const sep = key.indexOf(':')
-          change(store,key.slice(0,sep) as Kind,key.slice(sep+1),remote.value)
+          if (key.slice(0,sep)==='reminderOccurrence' && remote.value) {
+            const waiting=state.waitingForSource ??= new Map()
+            waiting.set(key,remote)
+          } else {
+            state.waitingForSource?.delete(key)
+            change(store,key.slice(0,sep) as Kind,key.slice(sep+1),remote.value)
+          }
           if (!await flush()) throw new Error('storage')
         }
         state.base.set(key,remote)
@@ -173,7 +250,11 @@ export function createReplica(store: Store, journal: Journal, request: Transport
           throw e
         }
       }
-      if (state.pending.size && state.cursor !== '0') await pull()
+      if (state.pending.size && state.cursor !== '0') {
+        const probe = await pull()
+        guard()
+        assertValid(probe.highWater >= state.sequence && (probe.changes[0]?.seq ?? state.sequence+1) === state.sequence+1)
+      }
       for (const [key,job] of state.pending) {
         guard()
         if (state.conflicts.has(key)) continue
@@ -193,28 +274,51 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         guard()
         const page = await pull()
         guard()
-        if (page.highWater < state.sequence || (page.hasMore && !page.changes.length)) throw new CloudError('protocol')
+        assertValid(page.highWater >= state.sequence && (state.highWater === undefined || state.highWater === page.highWater))
+        if (page.hasMore) state.highWater = page.highWater
+        else delete state.highWater
         const updates = new Map<string, Change>()
         for (const row of page.changes) {
           assertValid(row.seq === ++state.sequence)
-          if (row.kind !== 'note' && row.kind !== 'reminder' && row.kind !== 'task' && row.kind !== 'event') throw new CloudError('protocol')
-          if (row.op === 'put') row.value = canonical(row.kind,row.value)
+          decode(row)
           updates.set(row.kind+':'+row.id,row)
         }
+        assertValid(page.hasMore || page.highWater === state.sequence)
         const local = snapshot(store)
         for (const [key,row] of updates) {
           const base = state.base.get(key)
           if (row.version <= (base?.version ?? 0)) continue
           const remote = {version:row.version,value:row.op === 'put' ? row.value : null}
           const here = local.get(key)?.value ?? null
-          if (state.conflicts.has(key) || (!equal(here,remote.value) &&
+          // Waiting for the parent is not a local deletion. Retain the newest
+          // cloud revision even when it arrives on a different journal page.
+          const waitingOnly = here === null && state.waitingForSource?.has(key)
+          if (state.conflicts.has(key) || (!waitingOnly && !equal(here,remote.value) &&
               (state.pending.has(key) || !equal(here,base?.value ?? null)))) {
+            state.waitingForSource?.delete(key)
             state.conflicts.set(key,remote)
             continue
           }
-          if (!equal(here,remote.value)) change(store,row.kind as Kind,row.id,remote.value)
+          if (row.kind === 'reminderOccurrence' && remote.value) {
+            // An occurrence can cross a page boundary before its source reminder.
+            // Retain the exact version, never infer a deletion from an absent source.
+            const waiting = state.waitingForSource ??= new Map()
+            waiting.set(key,remote)
+          } else {
+            state.waitingForSource?.delete(key)
+            if (!equal(here,remote.value)) change(store,row.kind as Kind,row.id,remote.value)
+          }
           state.base.set(key,remote)
           state.pending.delete(key)
+        }
+        for (const [key,revision] of state.waitingForSource ?? []) {
+          const value=revision.value
+          const id=key.slice(key.indexOf(':')+1)
+          const source=store.getState().reminders.find(r=>r.id===id)
+          if (source && value && ['repeat','datetime','done','snoozeUntil'].every(k=>source[k]===value[k])) {
+            change(store,'reminderOccurrence',id,value)
+            state.waitingForSource?.delete(key)
+          }
         }
         if (!await flush()) throw new Error('storage')
         state.cursor = page.cursor
@@ -223,9 +327,11 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       }
       queue()
       await save()
-      return { pending:state.pending.size, more, conflicts:[...state.conflicts].map(([key,v]) =>
-        ({key,version:v.version,title:v.value?.title ?? 'Gelöschter Eintrag'})) }
+      const latest = snapshot(store)
+      choices = new Map([...state.conflicts.keys()].map(k => [k,latest.get(k)?.value ?? null]))
+      return { pending:state.pending.size, waiting:state.waitingForSource?.size ?? 0, more, conflicts:[...state.conflicts].map(([key,v]) =>
+        ({key,version:v.version,title:v.value?.title ?? v.value?.name ?? (v.value ? key : 'Gelöschter Eintrag')})) }
     } finally { busy = false }
   }
-  return sync
+  return Object.assign(sync,{recover})
 }
