@@ -89,6 +89,7 @@ function createMainWindow(onClosed) {
   }, WINDOW_SHOW_FALLBACK_MS);
 
   const reportRendererFailure = (reason, details) => {
+    if (rendererFailed || win.isDestroyed()) return;
     rendererFailed = true;
     if (rendererBootTimer) {
       clearTimeout(rendererBootTimer);
@@ -127,7 +128,7 @@ function createMainWindow(onClosed) {
           true,
         )
         .then((status) => {
-          if (status?.booted) return;
+          if (win.isDestroyed() || rendererFailed || status?.booted) return;
           const details = `reason=${reason} status=${JSON.stringify(status || {})}`;
           if (!isDev && !emptyRendererReloaded) {
             emptyRendererReloaded = true;
@@ -148,6 +149,7 @@ function createMainWindow(onClosed) {
 
   if (isDev) {
     win.loadURL(DEV_URL).catch((error) => {
+      if (win.isDestroyed() || rendererFailed) return;
       if (hasDistIndex) {
         void win.loadFile(distIndexPath).catch((fallbackError) => {
           reportRendererFailure(
@@ -166,7 +168,7 @@ function createMainWindow(onClosed) {
   }
 
   win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-    if (!isMainFrame) return;
+    if (!isMainFrame || win.isDestroyed() || rendererFailed) return;
 
     if (isDev && hasDistIndex) {
       const isDevMainUrl = typeof validatedURL === 'string'
