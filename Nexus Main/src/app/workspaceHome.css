@@ -100,7 +100,9 @@
   min-width: 0;
 }
 
-.nx-workspace-home-actions > button, .nx-workspace-home-actions form button,
+.nx-workspace-home-actions .nx-agent-access small { color: var(--home-muted); font-size: 12px; line-height: 1.5; }
+.nx-workspace-home-actions .nx-agent-access button { width: 100%; }
+.nx-workspace-home-actions > button, .nx-workspace-home-actions form button, .nx-workspace-home-actions .nx-agent-access button,
 .nx-workspace-home-failed > button {
   display: inline-flex;
   align-items: center;

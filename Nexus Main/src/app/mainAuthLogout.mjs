@@ -5,7 +5,7 @@ export async function requestMainLogout({
   timeoutMs = 9_000,
   fetchImpl = globalThis.fetch,
 }) {
-  if (!token) return;
+  if (!token?.trim()) return false;
   if (typeof fetchImpl !== "function") {
     throw new Error("Logout ist ohne Fetch-Implementierung nicht verfügbar.");
   }
@@ -17,6 +17,8 @@ export async function requestMainLogout({
       `${String(baseUrl || "").replace(/\/+$/, "")}/auth/logout`,
       {
         method: "POST",
+        redirect: "error",
+        credentials: "omit",
         headers: {
           Accept: "application/json",
           Authorization: `Bearer ${token}`,
@@ -29,20 +31,21 @@ export async function requestMainLogout({
     if (!response.ok) {
       throw new Error(`Logout wurde von der API abgelehnt (HTTP ${response.status}).`);
     }
+    return response.status === 200 && (await response.json())?.ok === true;
   } finally {
     globalThis.clearTimeout(timeoutId);
   }
 }
 
-export async function completeMainLogout({ clearLocal, ...request }) {
+export async function completeMainLogout({ clearLocal, isCurrentSession = () => true, ...request }) {
   let revoked = false;
   try {
-    await requestMainLogout(request);
-    revoked = true;
+    revoked = await requestMainLogout(request);
   } catch {
     // Local credentials must still be removed when the server is unreachable.
   } finally {
-    clearLocal();
+    // A replacement session owns its own storage and view state.
+    if (isCurrentSession()) clearLocal();
   }
   return { revoked };
 }

@@ -69,7 +69,7 @@ export const normalizeNexusApiEndpoint = (endpointRaw) => {
 export const normalizeAccountSession = (sessionRaw = {}) => {
   let authMode = normalizeAuthMode(sessionRaw.authMode);
   const token = String(sessionRaw.token || "").trim();
-  const userId = String(sessionRaw.userId || "").trim().slice(0, 80);
+  const userId = String(sessionRaw.userId || "").trim().slice(0, 128);
   const username = String(sessionRaw.username || "").trim().slice(0, 80);
   if (authMode === ACCOUNT_AUTH_MODES.signedOut && token && (userId || username)) {
     authMode = ACCOUNT_AUTH_MODES.nexus;

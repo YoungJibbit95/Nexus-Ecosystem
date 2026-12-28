@@ -312,6 +312,8 @@ export function ToolbarNavChip({
   return (
     <button
       className="nx-toolbar-navchip"
+      aria-current={active ? "page" : undefined}
+      aria-label={label}
       onClick={onClick}
       title={label}
       style={{
@@ -321,7 +323,7 @@ export function ToolbarNavChip({
         borderRadius: 999,
         border: "1px solid transparent",
         background: active ? `rgba(${rgb},0.16)` : "transparent",
-        color: active ? color : "inherit",
+        color: active ? `color-mix(in srgb, ${color} 40%, var(--nx-v6-text))` : "inherit",
         padding: compact ? "5px 7px" : dense ? "4px 7px" : "5px 8px",
         fontSize: dense ? 10 : 10.5,
         fontWeight: 700,
@@ -329,7 +331,7 @@ export function ToolbarNavChip({
         cursor: "pointer",
       }}
     >
-      <Icon size={dense ? 11 : 12} style={{ opacity: active ? 1 : 0.72 }} />
+      <Icon size={compact ? 14 : 12} style={{ opacity: active ? 1 : 0.72 }} />
       {!compact ? label : null}
     </button>
   );

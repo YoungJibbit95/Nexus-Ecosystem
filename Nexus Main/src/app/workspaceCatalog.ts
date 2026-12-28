@@ -5,6 +5,7 @@ export type WorkspaceEntry = WorkspaceScope & {
   directory?: string
   openedAt: string
   pendingImport?: boolean
+  documentFiles?: boolean
   disk?: WorkspaceDiskState
 }
 

@@ -47,6 +47,10 @@ Cerebri production assistance remains disabled; manual Agenda works independentl
 
 Die Lupe öffnet **Spotlight**. Suche nach Inhalten und Bereichen, hefte Aktionen an oder beginne mit `notiz:`, `aufgabe:`, `rem:`, `termin:` oder `canvas:`. Mit `>` bereitest du einen Befehl für das Nexus-Terminal vor. Die Eingabe wird dort vor der Ausführung angezeigt. Das Terminal bietet auch Verlauf, Suche und Makros. Über **Hilfe** kannst du die Tour erneut starten.
 
+### Nexus-Konto
+
+Melde dich beim Start mit deinem Nexus-Konto an oder wähle **Lokal fortfahren**. Unter **Einstellungen → Nexus-Konto** kannst du dich auch später anmelden, den Kontostatus sehen und dich abmelden. Die Anmeldung verbindet die aktuelle App-Sitzung mit Nexus Cloud. Die lokalen Workspaces bleiben auf diesem Gerät erreichbar.
+
 ### Kalender und Erinnerungen unter iOS
 
 Unter **Einstellungen → Apple Kalender & Erinnerungen** lässt sich jedes Ziel für den aktuellen Workspace separat aktivieren. Vorhandene Inhalte werden nur auf Wunsch übertragen. Nexus aktualisiert seine eigenen Einträge in den Apple-Standardzielen. Änderungen laufen von Nexus zu Apple. Beim Löschen in Nexus oder Ausschalten der Freigabe bleiben exportierte Einträge in Apple erhalten.

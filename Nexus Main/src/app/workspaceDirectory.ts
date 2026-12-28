@@ -1,8 +1,8 @@
-import type { CodeFile, Note, Reminder, Task } from '../store/appStore'
+import type { CodeFile, Folder, Note, Reminder, Task } from '../store/appStore'
 import type { Canvas } from '../store/canvasStore'
 import type { Workspace } from '../store/workspaceStore'
-import { joinFsPath, type WorkspaceRuntimeState } from '../lib/workspaceFsRuntime'
-import { WORKSPACE_EXPORT_DIRNAME } from '../lib/workspacePaths'
+import type { WorkspaceRuntimeState } from '../lib/workspaceFsRuntime'
+import { joinFsPath, WORKSPACE_EXPORT_DIRNAME } from '../lib/workspacePaths'
 
 type DirectoryApi = NonNullable<Window['api']>['fs']
 
@@ -63,28 +63,68 @@ const normalizeWorkspaceDefinition = (workspace: any): Workspace | null => {
   }
 }
 
-const readWorkspaceDirectory = async (root: string, fsApi: DirectoryApi) => {
-  if (!fsApi?.readDir) return null
-  const primaryRoot = joinFsPath(root, WORKSPACE_EXPORT_DIRNAME)
-  const primaryResult = await fsApi.readDir(primaryRoot, true)
-  if (primaryResult.ok && primaryResult.entries) {
-    return { baseRoot: primaryRoot, entries: primaryResult.entries }
+type Entry = NonNullable<Awaited<ReturnType<DirectoryApi['readDir']>>['entries']>[number]
+
+// Walk one page at a time. Avoid descending into dependency trees, VCS
+// metadata or the app's own exported copies when discovering loose projects.
+async function* projectFiles(root: string, fs: DirectoryApi) {
+  const nested = joinFsPath(root, WORKSPACE_EXPORT_DIRNAME)
+  let page = await fs.readDir(nested, false)
+  if (!page.ok && page.code && page.code !== 'ENOENT') throw new Error(page.error || 'Workspace-Ordner konnte nicht gelesen werden.')
+  const base = page.ok ? nested : root
+  if (!page.ok) page = await fs.readDir(base, false)
+  const directories = [base]
+  while (directories.length) {
+    const directory = directories.pop()!
+    if (directory !== base) page = await fs.readDir(directory, false)
+    while (true) {
+      if (!page.ok || !page.entries) throw new Error(page.error || 'Workspace-Ordner konnte nicht gelesen werden.')
+      const batch: Array<Entry & { rel: string; lower: string }> = []
+      for (const entry of page.entries) {
+        const rel = toRelPath(base, entry.path)
+        if (!rel) continue
+        if (entry.isDirectory) {
+          if (rel !== 'Nexus Exports' && !/(^|\/)(?:\.git|\.svn|node_modules|\.pnpm-store|\.agents)$/i.test(rel)) directories.push(entry.path)
+          continue
+        }
+        const lower = '/' + rel.toLowerCase()
+        if (lower.endsWith('/manifest.json') || lower.endsWith('/workspace-export.txt')) continue
+        if (lower.endsWith('/workspaces/workspaces.json') ||
+          (lower.includes('/notes/') && lower.endsWith('.md')) || lower.includes('/code/') ||
+          (/\/(tasks|reminders|canvas)\//.test(lower) && lower.endsWith('.json'))) {
+          batch.push({ ...entry, rel, lower })
+        }
+      }
+      for (let i = 0; i < batch.length; i += 4) {
+        const results = await Promise.all(batch.slice(i, i + 4).map(async file => {
+          const result = await fs.read(file.path)
+          if (!result.ok || typeof result.data !== 'string') throw new Error(`Workspace file could not be read: ${file.rel}`)
+          return { ...file, content: result.data }
+        }))
+        yield* results
+      }
+      if (page.nextOffset === undefined) break
+      page = await fs.readDir(directory, false, page.nextOffset)
+    }
   }
-  const fallbackResult = await fsApi.readDir(root, true)
-  if (!fallbackResult.ok || !fallbackResult.entries) return null
-  return { baseRoot: root, entries: fallbackResult.entries }
 }
 /** Read the older section-based layout without mutating application state. */
 export async function readLooseWorkspace(root: string, fsApi: DirectoryApi) {
-  const readResult = await readWorkspaceDirectory(root, fsApi)
-  if (!readResult) {
-    throw new Error('Workspace-Ordner konnte nicht gelesen werden.')
+  const folders = new Map<string, Folder>()
+  function folderFor(file: string) {
+    let parentId: string | null = null
+    let path = ''
+    for (const name of file.split('/').slice(0, -1)) {
+      path += '/' + name
+      let folder = folders.get(path)
+      if (!folder) {
+        folder = { id: toSafeId(), name, parentId, created: new Date().toISOString() }
+        folders.set(path, folder)
+      }
+      parentId = folder.id
+    }
+    return parentId
   }
-
-  const { baseRoot, entries } = readResult
-  const files = entries
-    .filter((entry) => !entry.isDirectory)
-    .map((entry) => ({ ...entry, relPath: toRelPath(baseRoot, entry.path) }))
 
   const importedNotes: Note[] = []
   const importedCodes: CodeFile[] = []
@@ -93,18 +133,8 @@ export async function readLooseWorkspace(root: string, fsApi: DirectoryApi) {
   const importedCanvases: Canvas[] = []
   let importedWorkspaceDefs: Workspace[] | null = null
 
-  for (const file of files) {
-    const rel = file.relPath.replace(/\\/g, '/')
-    const lower = `/${rel.toLowerCase().replace(/^\/+/, '')}`
-    if (lower.endsWith('workspace-export.txt') || lower.endsWith('manifest.json')) continue
-    const recognized = lower.endsWith('/workspaces/workspaces.json')
-      || (lower.includes('/notes/') && lower.endsWith('.md'))
-      || lower.includes('/code/')
-      || (['/tasks/', '/reminders/', '/canvas/'].some(section => lower.includes(section)) && lower.endsWith('.json'))
-    if (!recognized) continue
-    const fileRead = await fsApi.read(file.path)
-    if (!fileRead.ok || typeof fileRead.data !== 'string') throw new Error(`Workspace file could not be read: ${rel}`)
-    const content = fileRead.data
+  for await (const file of projectFiles(root, fsApi)) {
+    const { rel, lower, content } = file
 
     if (lower.endsWith('/workspaces/workspaces.json')) {
       try {
@@ -125,6 +155,7 @@ export async function readLooseWorkspace(root: string, fsApi: DirectoryApi) {
       const noteTitle = parseMarkdownTitle(content, titleFromPath)
       importedNotes.push({
         id: toSafeId(),
+        folderId: folderFor(rel),
         title: noteTitle,
         content,
         tags: [],
@@ -139,6 +170,7 @@ export async function readLooseWorkspace(root: string, fsApi: DirectoryApi) {
       const fileName = rel.split('/').pop() || `imported-${toSafeId()}.txt`
       importedCodes.push({
         id: toSafeId(),
+        folderId: folderFor(rel),
         name: fileName,
         lang: getCodeLangFromPath(fileName),
         content,
@@ -182,7 +214,7 @@ export async function readLooseWorkspace(root: string, fsApi: DirectoryApi) {
             created: parsed.created ? String(parsed.created) : new Date(file.mtimeMs || Date.now()).toISOString(),
             updated: parsed.updated ? String(parsed.updated) : new Date(file.mtimeMs || Date.now()).toISOString(),
             linkedNoteId: parsed.linkedNoteId ? String(parsed.linkedNoteId) : undefined,
-            folderId: parsed.folderId ? String(parsed.folderId) : null,
+            folderId: folderFor(rel),
             notes: parsed.notes ? String(parsed.notes) : undefined,
           })
         }
@@ -206,7 +238,7 @@ export async function readLooseWorkspace(root: string, fsApi: DirectoryApi) {
             snoozeUntil: parsed.snoozeUntil ? String(parsed.snoozeUntil) : undefined,
             linkedNoteId: parsed.linkedNoteId ? String(parsed.linkedNoteId) : undefined,
             linkedTaskId: parsed.linkedTaskId ? String(parsed.linkedTaskId) : undefined,
-            folderId: parsed.folderId ? String(parsed.folderId) : null,
+            folderId: folderFor(rel),
             notes: parsed.notes ? String(parsed.notes) : undefined,
           })
         }
@@ -247,6 +279,7 @@ export async function readLooseWorkspace(root: string, fsApi: DirectoryApi) {
     const nextCodes = importedCodes.length > 0 ? importedCodes : current.codes
     return {
       ...current,
+      folders: [...current.folders, ...folders.values()],
       notes: nextNotes, openNoteIds: importedNotes.length ? [nextNotes[0].id] : current.openNoteIds, activeNoteId: importedNotes.length ? nextNotes[0].id : current.activeNoteId,
       codes: nextCodes, openCodeIds: importedCodes.length ? [nextCodes[0].id] : current.openCodeIds, activeCodeId: importedCodes.length ? nextCodes[0].id : current.activeCodeId,
       tasks: importedTasks.length > 0 ? importedTasks : current.tasks,

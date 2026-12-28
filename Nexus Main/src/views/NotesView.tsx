@@ -58,7 +58,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Glass } from "../components/Glass";
 import { InteractiveIconButton } from "../components/render/InteractiveIconButton";
 import { InteractiveActionButton } from "../components/render/InteractiveActionButton";
-import { NotesDocument, type NotesDocumentSelection } from "./notes/NotesDocument";
+import { NotesDocument, scrollToNoteHeading, type NotesDocumentSelection } from "./notes/NotesDocument";
 import { NotesMenu } from "./notes/NotesMenu";
 import { readMagicFence, replaceSource, type SourceRange } from "./notes/notesDocumentSource";
 import { useApp } from "../store/appStore";
@@ -578,7 +578,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
 
   const searchRanked = useMemo(
     () =>
-      deferredSearchQuery ? rankNotesForQuery(notes, deferredSearchQuery, 320).map(
+      deferredSearchQuery ? rankNotesForQuery(notes, deferredSearchQuery, 320, false).map(
         (entry) => entry.note,
       ) : [],
     [notes, deferredSearchQuery],
@@ -728,8 +728,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
   const jumpToHeading = useCallback(
     (index: number) => {
       if (mode === "preview") {
-        previewRef.current?.querySelector<HTMLElement>('[data-notes-heading="' + index + '"]')
-          ?.scrollIntoView({ block: "start" });
+        scrollToNoteHeading(previewRef.current, index);
         return;
       }
       requestAnimationFrame(() => {
@@ -1457,6 +1456,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                   aria-pressed={mode === value}><Icon size={16} /> {label} {mode === value ? <Check size={15} className="nx-notes-menu-end" /> : <kbd>{shortcut}</kbd>}</button>)}
               </NotesMenu>
               {showOutline && <NotesMenu label="Gliederung und Verweise" icon={<ListTree size={17} />} compact>
+                {() => <>
                 {activeHeadings.map(heading => <button type="button" key={heading.id} onClick={() => {
                   const source = draftText.getState();
                   const current = source === previewContent ? heading : extractHeadings(source, 4).find(item => item.id === heading.id);
@@ -1470,21 +1470,24 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                   onClick={() => setNote(note.id)}><Link size={15} /> {note.title}</button>)}
                 {activeUnresolved.map(edge => <button type="button" key={"missing-" + edge.targetTitle}
                   onClick={() => insertWikilink(edge.targetTitle)}><Link size={15} /> {edge.targetTitle} einfügen</button>)}
+                </>}
               </NotesMenu>}
               <button type="button" className="nx-notes-icon-button" aria-label="Speichern (Strg+S)" title="Speichern (Strg+S)"
                 data-dirty={draftDirty} onClick={saveActiveNow}><Save size={17} /></button>
-              <NotesMenu label="Weitere Notizaktionen" icon={<MoreHorizontal size={19} />} compact>
-                <button type="button" onClick={handleUndo}><RotateCcw size={15} /> Rückgängig <kbd>Strg+Z</kbd></button>
-                <button type="button" onClick={handleRedo}><RotateCcw size={15} style={{ transform: "scaleX(-1)" }} /> Wiederholen <kbd>Strg+Y</kbd></button>
-                <button type="button" onClick={openQuickSwitch}><Search size={15} /> Zu Notiz springen <kbd>Strg+P</kbd></button>
-                <button type="button" onClick={() => { setShowSearch(true); setMobileSidebarOpen(true); }}><Search size={15} /> Notizen durchsuchen</button>
-                <button type="button" onClick={() => insertWorkflowTemplate("daily")}><Calendar size={15} /> Tagesvorlage</button>
-                <button type="button" onClick={convertNoteToTask}><CheckSquare2 size={15} /> Aufgabe aus Notiz</button>
-                <button type="button" onClick={() => navigator.clipboard.writeText(draftText.getState())}><Copy size={15} /> Inhalt kopieren</button>
-                <button type="button" onClick={saveAsFile}><Download size={15} /> Markdown exportieren</button>
-                <button type="button" onClick={() => setFocusMode(!focusMode)}>{focusMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-                  {focusMode ? "Fokus beenden" : "Fokusmodus"}</button>
-              </NotesMenu>
+              <span className="nx-notes-action-divider" aria-hidden="true" />
+              <div role="group" aria-label="Notizaktionen" className="nx-note-commands">
+                <button type="button" className="nx-notes-icon-button" onClick={handleUndo} aria-label="Rückgängig" title="Rückgängig (Strg+Z)"><RotateCcw size={16} /></button>
+                <button type="button" className="nx-notes-icon-button" onClick={handleRedo} aria-label="Wiederholen" title="Wiederholen (Strg+Y)"><RotateCcw size={16} style={{ transform: "scaleX(-1)" }} /></button>
+                <button type="button" className="nx-notes-icon-button" onClick={openQuickSwitch} aria-label="Zu Notiz springen" title="Zu Notiz springen (Strg+P)"><ArrowUpRight size={16} /></button>
+                <button type="button" className="nx-notes-icon-button" onClick={() => { setShowSearch(true); setMobileSidebarOpen(true); }} aria-label="Notizen durchsuchen" title="Notizen durchsuchen"><Search size={16} /></button>
+                <button type="button" className="nx-notes-icon-button" onClick={() => insertWorkflowTemplate("daily")} aria-label="Tagesvorlage" title="Tagesvorlage"><Calendar size={16} /></button>
+                <button type="button" className="nx-notes-icon-button" onClick={convertNoteToTask} aria-label="Aufgabe aus Notiz" title="Aufgabe aus Notiz"><CheckSquare2 size={16} /></button>
+                <button type="button" className="nx-notes-icon-button" onClick={() => navigator.clipboard.writeText(draftText.getState())} aria-label="Inhalt kopieren" title="Inhalt kopieren"><Copy size={16} /></button>
+                <button type="button" className="nx-notes-icon-button" onClick={saveAsFile} aria-label="Markdown exportieren" title="Markdown exportieren"><Download size={16} /></button>
+                <button type="button" className="nx-notes-icon-button" onClick={() => setFocusMode(!focusMode)} aria-pressed={focusMode} aria-label={focusMode ? "Fokus beenden" : "Fokusmodus"} title={focusMode ? "Fokus beenden" : "Fokusmodus"}>
+                  {focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                </button>
+              </div>
             </div>
           </header>
 

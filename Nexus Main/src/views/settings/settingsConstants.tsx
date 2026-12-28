@@ -20,8 +20,8 @@ export const MODULES: {
   {
     id: "appearance",
     icon: <Wand2 size={14} />,
-    title: "Look und Lesbarkeit",
-    desc: "Presets, Farben, Schrift",
+    title: "Farben und Schrift",
+    desc: "Themes, Akzent und Schriftart",
   },
   {
     id: "accessibility",
@@ -33,13 +33,13 @@ export const MODULES: {
     id: "panel",
     icon: <Sparkles size={14} />,
     title: "Fenster und Hintergrund",
-    desc: "Panel-Look ohne Technikstress",
+    desc: "Glas, Blur, Glow und Hintergrund",
   },
   {
     id: "layout",
     icon: <LayoutGrid size={14} />,
     title: "Layout",
-    desc: "Sidebar, Toolbar, Abstaende",
+    desc: "Seitenleiste, Toolbar und Abstände",
   },
   {
     id: "motion",
@@ -56,27 +56,27 @@ export const MODULES: {
   {
     id: "workspace",
     icon: <TerminalSquare size={14} />,
-    title: "Sichern und Zuruecksetzen",
-    desc: "Backups, Import, Wartung",
+    title: "Sichern und Zurücksetzen",
+    desc: "Backups, Import und Wartung",
   },
 ];
 
 export const MOTION_PROFILES: { id: MotionProfile; label: string; desc: string }[] = [
   { id: "minimal", label: "Sehr ruhig", desc: "Kaum Bewegung, maximale Konzentration" },
-  { id: "balanced", label: "Ausgewogen", desc: "Empfohlen: schnell, ruhig und alltagstauglich" },
-  { id: "expressive", label: "Lebendig", desc: "Mehr Tiefe und spuerbare Reaktion" },
+  { id: "balanced", label: "Ausgewogen", desc: "Kurze, dezente Übergänge im Alltag" },
+  { id: "expressive", label: "Lebendig", desc: "Mehr Tiefe und spürbare Reaktion" },
   {
     id: "cinematic",
     label: "Showcase",
-    desc: "Auffaellig und weich, wenn der Rechner genug Leistung hat",
+    desc: "Weiche Bewegungen mit mehr Tiefe und stärkerem Glow",
   },
 ];
 
 export const EXPERIENCE_PRESETS: ExperiencePreset[] = [
   {
     id: "focus",
-    title: "Focus",
-    desc: "Reduziert Bewegung und Glow fuer konzentrierte Arbeit",
+    title: "Fokus",
+    desc: "Reduziert Bewegung und Glow für konzentrierte Arbeit",
     apply: (t) => {
       t.setMode("dark");
       t.setQOL({
@@ -105,7 +105,7 @@ export const EXPERIENCE_PRESETS: ExperiencePreset[] = [
   {
     id: "balanced",
     title: "Nexus Glass",
-    desc: "Empfohlen: weiches Farbglas, gute Lesbarkeit und ruhiger Glow",
+    desc: "Weiches Farbglas und ruhiger Glow",
     apply: (t) => {
       t.setQOL({
         reducedMotion: false,
@@ -164,7 +164,7 @@ export const EXPERIENCE_PRESETS: ExperiencePreset[] = [
   {
     id: "performance",
     title: "Performance",
-    desc: "Weniger Effekte fuer schwaechere Geraete und lange Sessions",
+    desc: "Weniger Effekte für schwächere Geräte und lange Sessions",
     apply: (t) => {
       t.preset("High Contrast Focus");
       t.setQOL({

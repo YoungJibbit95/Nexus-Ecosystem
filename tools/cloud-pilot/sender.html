@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="session" content="__SESSION__">
+  <title>Nexus · Testauftrag</title>
+  <link rel="stylesheet" href="/sender.css">
+</head>
+<body>
+  <main>
+    <header><b>NEXUS</b> <span>Lokaler Test</span></header>
+    <h1>Auftrag vorbereiten</h1>
+    <p>Hier simulierst du einen Aufruf des ChatGPT-Plugins. Nutze nur erfundene Daten. Keine Verbindung zu OpenAI oder zum VPS.</p>
+    <form>
+      <label>Ziel<select name="target"><option value="mobile">Mobile</option><option value="main">Main</option><option value="both">Main und Mobile getrennt</option></select></label>
+      <label>Eintrag<select name="kind"><option value="note">Notiz</option><option value="reminder">Erinnerung</option></select></label>
+      <label class="whole">Titel<input name="title" maxlength="140" required placeholder="Angebot prüfen"></label>
+      <label class="whole">Text<textarea name="text" rows="3" maxlength="4000" placeholder="Kalkulation anhängen"></textarea></label>
+      <label id="time" class="whole" hidden>Datum und Uhrzeit<input name="datetime" type="datetime-local"><small id="zone"></small></label>
+      <label id="fold" class="whole" hidden>Die Uhrzeit kommt zweimal vor. Welche meinst du?<select name="occurrence"></select></label>
+      <button class="whole" type="submit">Zur Prüfung senden</button>
+    </form>
+    <p id="message" role="status"></p>
+    <nav><a href="__MAIN__" target="_blank" rel="noopener">Main öffnen ↗</a><a href="__MOBILE__" target="_blank" rel="noopener">Mobile öffnen ↗</a></nav>
+    <section><h2>Zustellung</h2><button id="refresh">Aktualisieren</button></section>
+    <ul></ul>
+    <small>Die Warteschlange endet mit dem Prozess. Bestätigte Testinhalte bleiben im lokalen Browserprofil. Nutze ein privates Fenster für alle drei Seiten.</small>
+  </main>
+  <script type="module" src="/sender.js"></script>
+</body></html>

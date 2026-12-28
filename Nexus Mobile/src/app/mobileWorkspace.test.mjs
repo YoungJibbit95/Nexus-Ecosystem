@@ -19,3 +19,40 @@ test('unknown, repeated and missing workspace IDs cannot become storage keys', (
     assert.throws(() => parseCatalog(JSON.stringify({ active: item.id, items })))
   }
 })
+
+test('workspace keys keep their original scope through failure, switch and reload', async t => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  t.after(() => {
+    if (descriptor) Object.defineProperty(globalThis, 'window', descriptor)
+    else delete globalThis.window
+  })
+  const a = crypto.randomUUID(), b = crypto.randomUUID()
+  const items = [{ id: 'local', name: 'Local' }, { id: a, name: 'First' }, { id: b, name: 'Second' }]
+  let catalog = JSON.stringify({ active: a, items })
+  let writable = false
+  globalThis.window = { localStorage: {
+    getItem: key => key === 'nx-mobile-catalog-v1' ? catalog : null,
+    setItem(key, value) {
+      assert.equal(key, 'nx-mobile-catalog-v1')
+      if (!writable) throw new Error('test storage unavailable')
+      catalog = value
+    },
+  } }
+  const first = await import('./mobileWorkspace.ts?before-switch')
+  const original = first.scopedKey('pending')
+  assert.equal(first.workspace.id, a)
+  assert.throws(() => first.activateWorkspace(b, ''), /storage unavailable/)
+  assert.equal(first.readWorkspaces().active, a)
+  writable = true
+  first.activateWorkspace(b, '')
+  assert.equal(first.readWorkspaces().active, b)
+  assert.equal(first.scopedKey('pending'), original)
+  const second = await import('./mobileWorkspace.ts?after-switch')
+  assert.equal(second.workspace.id, b)
+  assert.notEqual(second.scopedKey('pending'), original)
+  assert.equal(second.ownsNotification(second.workspace.id, { workspaceId: a }), false)
+  assert.equal(second.ownsNotification(second.workspace.id, { workspaceId: b }), true)
+  second.activateWorkspace(a, '')
+  const again = await import('./mobileWorkspace.ts?return-to-first')
+  assert.equal(again.scopedKey('pending'), original)
+})

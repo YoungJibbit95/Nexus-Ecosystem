@@ -2,10 +2,67 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createDurableQueue } from '../src/storage/durableQueue.ts'
 import { encodeSnapshot, readSnapshot, readLegacy, snapshotKey } from '../src/storage/persistedSnapshot.ts'
-import { createIndexedDbStorage, createStoreManagerStorage } from '../src/storage/browserPersistence.ts'
+import { createIndexedDbStorage, createStoreManagerStorage, persistenceRegistry } from '../src/storage/browserPersistence.ts'
 
 const value = text => ({ state: { notes: [{ id: 'n1', content: text }], unknown: { keep: true } }, version: 3 })
 const options = { schedule: () => 1, cancel: () => {} }
+test('immutable writes coalesce before encoding, materialize on read and retry unchanged', async () => {
+  const f = browserFixture()
+  const store = createStoreManagerStorage({ deferEncoding: true, debounceMs: 60000 })
+  let encoded = 0
+  const item = text => ({ state: { toJSON() { encoded++; return { text } } } })
+  try {
+    for (let i = 0; i < 100; i++) store.setItem('test', item(i))
+    assert.equal(encoded, 0)
+    assert.equal(store.getItem('test').state.text, 99)
+    f.quota(true)
+    assert.equal(await store.flush(), false)
+    f.quota(false)
+    assert.equal(await store.flush(), true)
+    assert.equal(encoded, 1)
+    store.setItem('test', item('exit'))
+    assert.equal(persistenceRegistry.checkpoint(), true)
+    assert.equal(readSnapshot(f.data.get(snapshotKey('test'))).state.text, 'exit')
+    assert.equal(encoded, 2)
+  } finally { store.dispose(); f.restore() }
+})
+
+test('transient viewport updates do not restart immutable canvas persistence', async () => {
+  const f = browserFixture()
+  const store = createStoreManagerStorage({ deferEncoding: true, debounceMs: 60000 })
+  const canvases = [{ id: 'one' }]
+  try {
+    for (let i = 0; i < 120; i++) store.setItem('canvas', { state: { canvases, activeCanvasId: 'one' } })
+    assert.equal(store.getStatus().queuedRevision, 1)
+    store.setItem('canvas', { state: { canvases, activeCanvasId: null } })
+    assert.equal(store.getStatus().queuedRevision, 2)
+    store.removeItem('canvas')
+    store.setItem('canvas', { state: { canvases, activeCanvasId: null } })
+    assert.equal(await store.flush(), true)
+    assert.equal(store.getItem('canvas').state.activeCanvasId, null)
+  } finally { store.dispose(); f.restore() }
+})
+
+test('oversized local exit checkpoints can retry with IndexedDB', async () => {
+  const f = browserFixture()
+  const persisted = new Map()
+  window.indexedDB.open = () => {
+    const request = { result: { transaction() {
+      const tx = { objectStore: () => ({ put(bytes, key) { persisted.set(key, bytes); queueMicrotask(() => tx.oncomplete()) } }) }
+      return tx
+    } } }
+    queueMicrotask(() => request.onsuccess())
+    return request
+  }
+  const storage = createIndexedDbStorage({ dbName: 'large', deferEncoding: true, debounceMs: 60000 })
+  try {
+    storage.setItem('app', value('large'))
+    f.quota(true)
+    assert.equal(persistenceRegistry.checkpoint(), false)
+    assert.equal(await storage.flush(), true)
+    assert.deepEqual(readSnapshot(persisted.get(snapshotKey('app'))), value('large'))
+  } finally { storage.dispose(); f.restore() }
+})
 test('legacy formats preserve version, unknown data and current tombstones', () => {
   assert.deepEqual(readLegacy('app', [], new Map([['app', JSON.stringify(value('old'))]])), value('old'))
   assert.deepEqual(readLegacy('app', ['notes'], new Map([['app::__meta', { version: 3 }], ['app::notes', value('segmented').state.notes]])), { state: { notes: value('segmented').state.notes }, version: 3 })
@@ -88,6 +145,46 @@ function browserFixture(seed = {}) {
   globalThis.document = { addEventListener() {}, removeEventListener() {} }
   return { data, quota: on => { quota = on }, restore: () => { globalThis.window = oldWindow; globalThis.document = oldDocument } }
 }
+
+test('only concurrent immutable hydration reads share a request, never pending edits or a later retry', async () => {
+  const f = browserFixture()
+  let reads = 0, bytes = encodeSnapshot(value('disk'))
+  window.indexedDB.open = () => {
+    const request = { result: { transaction() {
+      const tx = { objectStore: () => ({ get() {
+        reads++
+        const get = { result: bytes }
+        queueMicrotask(() => { get.onsuccess(); tx.oncomplete() })
+        return get
+      } }) }
+      return tx
+    } } }
+    queueMicrotask(() => request.onsuccess())
+    return request
+  }
+  const store = createIndexedDbStorage({ dbName: 'workspace', shareHydration: true, deferEncoding: true, debounceMs: 60000 })
+  try {
+    const [automatic, barrier] = await Promise.all([store.getItem('app'), store.getItem('app')])
+    assert.equal(reads, 1)
+    assert.equal(automatic, barrier)
+    assert.deepEqual(barrier, value('disk'))
+    bytes = '{broken'
+    const errors = await Promise.allSettled([store.getItem('app'), store.getItem('app')])
+    assert.ok(errors.every(result => result.status === 'rejected'))
+    assert.equal(reads, 2)
+    bytes = encodeSnapshot(value('fixed'))
+    assert.deepEqual(await store.getItem('app'), value('fixed'))
+    assert.equal(reads, 3)
+    // A corrupt read keeps that key write-blocked for the session, even
+    // after a fresh read succeeds. Exercise pending edits on a healthy key.
+    assert.deepEqual(store.getStatus().blockedNames, ['app'])
+    const inflight = store.getItem('canvas')
+    store.setItem('canvas', value('pending'))
+    assert.deepEqual(await store.getItem('canvas'), value('pending'))
+    assert.deepEqual(await inflight, value('fixed'))
+    assert.equal(reads, 4)
+  } finally { store.dispose(); f.restore() }
+})
 
 test('a current snapshot or tombstone needs only one local storage read', () => {
   const key = snapshotKey('app')

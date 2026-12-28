@@ -16,3 +16,14 @@ test('production Android WebView disables mixed content and debugging', async ()
   assert.match(config, /webContentsDebuggingEnabled:\s*enableDevelopmentWebViewDebugging/)
   assert.doesNotMatch(config, /webContentsDebuggingEnabled:\s*true/)
 })
+
+test('Android source manifest keeps Capacitor file sharing private with per-URI grants', async () => {
+  const xml = await readFile(new URL('../../android/app/src/main/AndroidManifest.xml', import.meta.url), 'utf8')
+  const providers = [...xml.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<provider\b[^>]*>/g)]
+    .map(match => match[0])
+    .filter(tag => /\bandroid:name\s*=\s*"androidx\.core\.content\.FileProvider"/.test(tag))
+  assert.equal(providers.length, 1)
+  assert.match(providers[0], /\bandroid:exported\s*=\s*"false"/)
+  assert.match(providers[0], /\bandroid:grantUriPermissions\s*=\s*"true"/)
+  assert.match(providers[0], /\bandroid:authorities\s*=\s*"\$\{applicationId\}\.fileprovider"/)
+})

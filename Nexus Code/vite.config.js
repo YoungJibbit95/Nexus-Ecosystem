@@ -98,6 +98,13 @@ const INTERNAL_CHUNK_GROUPS = [
 
 const normalizeModuleId = (id) => String(id || "").replace(/\\/g, "/");
 
+// Keep machine-specific paths and the build clock out of the shipped report.
+const reportModuleId = (id) =>
+  normalizeModuleId(id && path.isAbsolute(id) ? path.relative(configDir, id) : id);
+
+const bySizeThenName = (a, b) =>
+  b.rawBytes - a.rawBytes || (a.fileName < b.fileName ? -1 : a.fileName > b.fileName ? 1 : 0);
+
 const matchesNodeModule = (id, dep) =>
   id.includes(`/node_modules/${dep}/`) || id.endsWith(`/node_modules/${dep}`);
 
@@ -149,10 +156,10 @@ const createNexusCodeChunkReportPlugin = () => ({
           moduleCount: Object.keys(chunk.modules || {}).length,
           imports: chunk.imports || [],
           dynamicImports: chunk.dynamicImports || [],
-          facadeModuleId: normalizeModuleId(chunk.facadeModuleId),
+          facadeModuleId: reportModuleId(chunk.facadeModuleId),
         };
       })
-      .sort((a, b) => b.rawBytes - a.rawBytes);
+      .sort(bySizeThenName);
 
     const assets = Object.values(bundle)
       .filter((output) => output.type === "asset")
@@ -165,7 +172,7 @@ const createNexusCodeChunkReportPlugin = () => ({
           rawBytes,
         };
       })
-      .sort((a, b) => b.rawBytes - a.rawBytes)
+      .sort(bySizeThenName)
       .slice(0, CHUNK_REPORT_LIMITS.topAssets);
 
     const totals = chunks.reduce(
@@ -196,7 +203,6 @@ const createNexusCodeChunkReportPlugin = () => ({
       }));
 
     const report = {
-      generatedAt: new Date().toISOString(),
       limits: CHUNK_REPORT_LIMITS,
       totals,
       chunkCount: chunks.length,

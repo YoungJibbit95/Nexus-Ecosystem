@@ -1,5 +1,5 @@
 import { canonicalContent, civilDeadlineInterval, instantEpoch, intervalValid, planningIssues, taskRevision, validTimeZone, type Availability, type PlanningEvent, type PlanningIssue, type PlanningSnapshot, type TaskRecord } from './domain'
-import { preparePlanningSnapshot } from './formats'
+import { preparePlanningSnapshot, validatePlanningSnapshot } from './formats'
 import type { ReminderCommandResult } from '../reminders/reminderDomain'
 import { previewPlanningIcs } from './icsPlanning'
 import { entityIdentity, validEntityRef, type EntityRef, type ResolvedEntity } from './entityLinks'
@@ -50,7 +50,7 @@ export function createPlanningCommandOwner(ports: PlanningCommandPorts) {
       if (!await ports.flush()) throw new Error('Planning recovery could not be acknowledged; journal retained')
       await ports.journal.clear()
     }
-    preparePlanningSnapshot(ports.capture())
+    validatePlanningSnapshot(ports.capture())
     ready = true
   }
   const execute = (command: PlanningCommand): Promise<PlanningCommandResult> => serial(async () => {

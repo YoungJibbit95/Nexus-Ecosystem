@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  CalendarDays,
   FileText,
   Code2,
   CheckSquare,
@@ -14,6 +15,7 @@ import {
 
 export const VIEW_ITEMS = [
   { id: "dashboard", icon: BarChart3, label: "Dashboard", color: "#007AFF" },
+  { id: "calendar", icon: CalendarDays, label: "Kalender", color: "#30D158" },
   { id: "notes", icon: FileText, label: "Notes", color: "#30D158" },
   { id: "code", icon: Code2, label: "Code", color: "#BF5AF2" },
   { id: "tasks", icon: CheckSquare, label: "Tasks", color: "#FF9F0A" },

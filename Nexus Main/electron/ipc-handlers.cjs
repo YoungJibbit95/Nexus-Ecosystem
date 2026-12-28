@@ -31,6 +31,7 @@ const ALLOWED_ROOTS = resolveAllowedRoots().map((rootPath) => {
 }).filter(Boolean);
 const selectedRoots = new Set();
 let activeWorkspaceRoot = null;
+let workspaceGeneration = 0;
 const revisionOf = (content) => createHash('sha256').update(content).digest('hex');
 const isWorkspaceRuntime = (file) => [...selectedRoots].some(root => {
   const relative = path.relative(root, file);
@@ -102,9 +103,12 @@ const assertAllowedPath = (inputPath, options = {}) => {
   try {
     authorizedPath = resolvePathForAuthorization(normalized.value, options.allowMissing === true);
   } catch (error) {
-    return { ok: false, error: error?.message || 'path cannot be resolved safely' };
+    return { ok: false, error: error?.message || 'path cannot be resolved safely', code: error?.code };
   }
 
+  // A managed document must not redirect to another file in the same workspace.
+  if (activeWorkspaceRoot && isWithinRoot(normalized.value, path.join(activeWorkspaceRoot, 'Nexus Files')) &&
+      path.relative(normalized.value, authorizedPath) !== '') return accessRequired();
   if (!isPathAllowed(authorizedPath)) {
     return accessRequired();
   }
@@ -142,6 +146,37 @@ function registerWindowHandlers(getMainWindow) {
 }
 
 function registerFileHandlers(getMainWindow) {
+  // Avoid overlapping handles on Windows during a revision-checked replacement.
+  const pendingWrites = new Set();
+  // Only for the managed document tree. Moves must preserve the old bytes
+  // and must never replace a file with the same title.
+  registerTrustedHandler('fs:organizeDocuments', getMainWindow, (_event, target, previous, revision) => {
+    try {
+      if (!activeWorkspaceRoot) return accessRequired();
+      const base = path.join(activeWorkspaceRoot, 'Nexus Files');
+      const managed = value => {
+        const checked = assertAllowedPath(value, { allowMissing: true });
+        if (!checked.ok || checked.value !== path.resolve(value) || !isWithinRoot(checked.value, base)) throw Error('Ungültiger Dokumentpfad.');
+        return checked.value;
+      };
+      const next = managed(target);
+      if (previous === undefined) {
+        fs.mkdirSync(next, { recursive: true });
+      } else {
+        const old = managed(previous);
+        const info = fs.lstatSync(old);
+        if (!info.isFile() || info.size > MAX_WORKSPACE_BYTES || pendingWrites.has(old) || pendingWrites.has(next) ||
+            !/\.(md|nxtask|nxreminder|nxcanvas|nxblock|nxevent)$/.test(old) ||
+            path.extname(next) !== path.extname(old) || revisionOf(fs.readFileSync(old)) !== revision) {
+          throw Error('Dokument wurde extern geändert. Erst abgleichen.');
+        }
+        fs.mkdirSync(path.dirname(next), { recursive: true });
+        fs.linkSync(old, next);
+        fs.unlinkSync(old);
+      }
+      return { ok: true };
+    } catch (error) { return { ok: false, error: error.message, code: error.code }; }
+  });
   registerTrustedHandler('fs:pickDirectory', getMainWindow, async (event, suggestedPath) => {
     try {
       const win = typeof getMainWindow === 'function' ? getMainWindow() : null;
@@ -181,18 +216,20 @@ function registerFileHandlers(getMainWindow) {
   });
 
   registerTrustedHandler('fs:releaseWorkspace', getMainWindow, () => {
+    workspaceGeneration++;
     activeWorkspaceRoot = null;
     selectedRoots.clear();
   });
 
-  registerTrustedHandler('fs:read', getMainWindow, async (_, filePath) => {
+  registerTrustedHandler('fs:read', getMainWindow, async (event, filePath) => {
+    const generation = workspaceGeneration;
     try {
       const check = assertAllowedPath(filePath, { allowMissing: true });
       if (!check.ok) {
         return check;
       }
 
-      const stats = fs.statSync(check.value);
+      const stats = await fs.promises.stat(check.value);
       if (!stats.isFile()) {
         return { ok: false, error: 'path is not a file' };
       }
@@ -200,56 +237,77 @@ function registerFileHandlers(getMainWindow) {
         return { ok: false, error: `file too large (${stats.size} bytes)` };
       }
 
-      const bytes = fs.readFileSync(check.value);
+      if (generation !== workspaceGeneration || !isPathAllowed(check.value)) return accessRequired();
+      const bytes = await fs.promises.readFile(check.value);
+      assertTrustedSender(event, getMainWindow);
+      if (generation !== workspaceGeneration || !isPathAllowed(check.value)
+          || canonicalizeExistingPath(check.value) !== check.value) return accessRequired();
+      if (bytes.length > (isWorkspaceRuntime(check.value) ? MAX_WORKSPACE_BYTES : MAX_READ_BYTES)) {
+        return { ok: false, error: 'file too large' };
+      }
       return { ok: true, data: bytes.toString('utf-8'), revision: revisionOf(bytes) };
     } catch (e) {
       return { ok: false, error: e.message, code: typeof e.code === 'string' ? e.code : undefined };
     }
   });
 
-  registerTrustedHandler('fs:readDir', getMainWindow, async (_, dirPath, recursive = true) => {
+  registerTrustedHandler('fs:readDir', getMainWindow, async (event, dirPath, recursive = true, offset = 0) => {
+    const generation = workspaceGeneration;
     try {
+      if (typeof recursive !== 'boolean' || !Number.isSafeInteger(offset) || offset < 0 || (recursive && offset)) {
+        return { ok: false, error: 'invalid directory request' };
+      }
       const check = assertAllowedPath(dirPath);
       if (!check.ok) {
         return check;
       }
 
-      const stats = fs.statSync(check.value);
+      const stats = await fs.promises.stat(check.value);
       if (!stats.isDirectory()) {
         return { ok: false, error: 'path is not a directory' };
       }
 
       const entries = [];
       const stack = [check.value];
-      const maxEntries = 2_500;
+      const maxEntries = recursive ? 2_500 : 500;
+      const authorized = () => generation === workspaceGeneration && isPathAllowed(check.value);
 
       while (stack.length > 0) {
+        if (!authorized()) return accessRequired();
         const currentDir = stack.pop();
-        const dirEntries = fs.readdirSync(currentDir, { withFileTypes: true });
-        for (const entry of dirEntries) {
-          if (entry.isSymbolicLink()) continue;
-          const absPath = path.resolve(currentDir, entry.name);
-          const authorizedEntry = assertAllowedPath(absPath);
-          if (!authorizedEntry.ok) continue;
-          const entryStats = fs.statSync(authorizedEntry.value);
-          entries.push({
-            path: authorizedEntry.value,
-            isDirectory: entry.isDirectory(),
-            size: entryStats.size || 0,
-            mtimeMs: entryStats.mtimeMs || 0,
-          });
-          if (entries.length >= maxEntries) {
-            return { ok: true, entries };
-          }
-          if (recursive && entry.isDirectory()) {
-            stack.push(authorizedEntry.value);
+        const dirEntries = await fs.promises.readdir(currentDir, { withFileTypes: true });
+        const end = recursive ? dirEntries.length : Math.min(dirEntries.length, offset + maxEntries);
+        for (let i = offset; i < end; i += 24) {
+          if (!authorized()) return accessRequired();
+          const batch = await Promise.all(dirEntries.slice(i, Math.min(i + 24, end)).map(async entry => {
+            if (entry.isSymbolicLink()) return;
+            try {
+              const file = await fs.promises.realpath(path.join(currentDir, entry.name));
+              if (!isPathAllowed(file) || !isWithinRoot(file, currentDir)) return;
+              const info = await fs.promises.lstat(file);
+              if (info.isSymbolicLink()) return;
+              return { path: file, isDirectory: info.isDirectory(), size: info.size, mtimeMs: info.mtimeMs };
+            } catch (error) {
+              if (error.code !== 'ENOENT') throw error;
+            }
+          }));
+          for (const item of batch) {
+            if (!item) continue;
+            if (entries.length === maxEntries) {
+              return { ok: false, code: 'DIRECTORY_LIMIT', error: 'Mehr als 2.500 Einträge. Bitte einen kleineren Projektordner auswählen.' };
+            }
+            entries.push(item);
+            if (recursive && item.isDirectory) stack.push(item.path);
           }
         }
+        assertTrustedSender(event, getMainWindow);
+        if (!authorized()) return accessRequired();
+        if (!recursive && end < dirEntries.length) return { ok: true, entries, nextOffset: end };
       }
 
       return { ok: true, entries };
     } catch (e) {
-      return { ok: false, error: e.message };
+      return { ok: false, error: e.message, code: e.code };
     }
   });
 
@@ -278,8 +336,9 @@ function registerFileHandlers(getMainWindow) {
     }
   });
 
-  registerTrustedHandler('fs:writeWorkspaceFile', getMainWindow, (_event, filePath, content, expectedRevision) => {
+  registerTrustedHandler('fs:writeWorkspaceFile', getMainWindow, async (event, filePath, content, expectedRevision) => {
     if (!activeWorkspaceRoot) return accessRequired();
+    const generation = workspaceGeneration;
     if (typeof content !== 'string') {
       return { ok: false, error: 'Der Dateiinhalt muss Text sein.' };
     }
@@ -287,9 +346,15 @@ function registerFileHandlers(getMainWindow) {
       return { ok: false, error: 'Ungültiger Dateistand.' };
     }
     let staging;
+    let writing;
     try {
       const check = assertAllowedPath(filePath, { allowMissing: true });
       if (!check.ok) return check;
+      if (pendingWrites.has(check.value)) {
+        return { ok: false, code: 'WORKSPACE_CONFLICT', error: 'Diese Datei wird bereits gespeichert.' };
+      }
+      writing = check.value;
+      pendingWrites.add(writing);
       const maxBytes = isWorkspaceRuntime(check.value) ? MAX_WORKSPACE_BYTES : MAX_WRITE_BYTES;
       if (Buffer.byteLength(content, 'utf8') > maxBytes) {
         return { ok: false, error: 'Datei überschreitet das Speicherlimit von ' + (maxBytes / 1024 / 1024) + ' MB.' };
@@ -299,27 +364,50 @@ function registerFileHandlers(getMainWindow) {
       const exists = fs.existsSync(check.value);
       const stat = exists ? fs.statSync(check.value) : null;
       if (stat && (!stat.isFile() || stat.size > Math.max(MAX_READ_BYTES, maxBytes))) return { ok: false, error: 'Die vorhandene Datei kann nicht aktualisiert werden.' };
-      const current = exists ? revisionOf(fs.readFileSync(check.value)) : null;
-      if (current !== expectedRevision) {
+      if (exists !== (expectedRevision !== null)) {
         return { ok: false, code: 'WORKSPACE_CONFLICT', error: 'Die Datei wurde außerhalb von Nexus geändert.' };
       }
-      if (!exists) {
-        fs.writeFileSync(check.value, content, { encoding: 'utf8', flag: 'wx' });
-      } else {
-        const temporaryPath = path.join(parent, '.nexus-write-' + randomUUID());
-        fs.writeFileSync(temporaryPath, content, { encoding: 'utf8', flag: 'wx', mode: stat.mode });
-        staging = temporaryPath;
-        if (revisionOf(fs.readFileSync(check.value)) !== expectedRevision) {
+      // Prepare bytes off the event loop. Keep the final identity check and
+      // publication together so concurrent saves cannot both win a revision.
+      const temporaryPath = path.join(parent, '.nexus-write-' + randomUUID());
+      const output = await fs.promises.open(temporaryPath, 'wx', stat?.mode);
+      staging = temporaryPath;
+      try {
+        await output.writeFile(content, 'utf8');
+      } finally {
+        await output.close();
+      }
+      const allowed = () => generation === workspaceGeneration && activeWorkspaceRoot
+        && isPathAllowed(check.value) && canonicalizeExistingPath(parent) === parent;
+      if (!allowed()) return accessRequired();
+      const previous = exists ? await fs.promises.readFile(check.value) : null;
+      assertTrustedSender(event, getMainWindow);
+      if (!allowed()) return accessRequired();
+      if (exists) {
+        const latest = fs.lstatSync(check.value);
+        if (!latest.isFile() || latest.dev !== stat.dev || latest.ino !== stat.ino ||
+            latest.ctimeMs !== stat.ctimeMs || latest.mtimeMs !== stat.mtimeMs ||
+            latest.size !== stat.size || revisionOf(previous) !== expectedRevision) {
           return { ok: false, code: 'WORKSPACE_CONFLICT', error: 'Die Datei wurde außerhalb von Nexus geändert.' };
         }
         fs.renameSync(staging, check.value);
         staging = undefined;
+      } else {
+        // Exclusive publication. Removable drives may lack hard-link support.
+        try { fs.linkSync(staging, check.value); }
+        catch (error) {
+          if (!['EPERM', 'ENOTSUP', 'ENOSYS', 'EXDEV'].includes(error.code)) throw error;
+          fs.copyFileSync(staging, check.value, fs.constants.COPYFILE_EXCL);
+        }
       }
       return { ok: true, revision: revisionOf(content) };
     } catch (error) {
       return { ok: false, code: error.code, error: error.message };
     } finally {
-      if (staging) try { fs.unlinkSync(staging); } catch { /* preserve the original error */ }
+      if (writing) pendingWrites.delete(writing);
+      if (staging) try {
+        if (canonicalizeExistingPath(path.dirname(staging)) === path.dirname(staging)) fs.unlinkSync(staging);
+      } catch { /* preserve the original error */ }
     }
   });
 }
@@ -332,10 +420,14 @@ function registerNotificationHandler(getMainWindow) {
   });
 }
 
-function registerIpcHandlers(getMainWindow) {
+function registerIpcHandlers(getMainWindow, registerAgentBridge) {
   registerWindowHandlers(getMainWindow);
   registerFileHandlers(getMainWindow);
   registerNotificationHandler(getMainWindow);
+  registerAgentBridge?.(getMainWindow, registerTrustedHandler, directory => {
+    if (activeWorkspaceRoot) throw new Error('Zuerst den aktiven Workspace schließen.');
+    selectedRoots.add(directory);
+  }, require('electron'));
 }
 
 module.exports = {

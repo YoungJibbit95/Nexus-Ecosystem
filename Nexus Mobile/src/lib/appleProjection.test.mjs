@@ -110,3 +110,24 @@ test('inbox leaves incomplete reminders for correction and treats imported notes
   assert.notEqual(next.state.notes[0].content, '<img>')
   assert.equal(importIncoming(next.state, next.planning, [{ ...bad, due: now }], now).added, 1)
 })
+
+test('invalid Apple days leave no receipt and a corrected item imports once', () => {
+  const task = entry('a', 'Task: Report', '2030-02-29')
+  const reminder = entry('b', 'Reminder: Call', '2030-02-30T09:00:00Z')
+  const result = importIncoming(empty, planning, [task, reminder, entry('c', 'Note: Keep')], now)
+  assert.equal(result.added, 1)
+  assert.equal(result.skipped, 2)
+  assert.equal(result.state.tasks.length, 0)
+  assert.equal(result.state.reminders.length, 0)
+  assert.equal(Object.keys(result.planning.receipts).length, 1)
+  const corrected = [
+    { ...task, due: '2028-02-29', zone: 'Europe/Berlin' },
+    { ...reminder, due: '2030-03-01T00:30:00+02:00' },
+  ]
+  const next = importIncoming(result.state, result.planning, corrected, now)
+  assert.equal(next.added, 2)
+  assert.equal(next.state.tasks[0].deadline, '2028-02-29')
+  assert.equal(next.state.tasks[0].deadlineTimeZone, 'Europe/Berlin')
+  assert.equal(next.state.reminders[0].datetime, '2030-02-28T22:30:00.000Z')
+  assert.equal(importIncoming(empty, next.planning, corrected, now).added, 0)
+})

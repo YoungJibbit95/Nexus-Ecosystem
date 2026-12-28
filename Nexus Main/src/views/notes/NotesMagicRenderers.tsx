@@ -14,6 +14,7 @@ export type NotesMagicPlanningActions = {
 
 type NotesMagicActions = Partial<NotesMagicPlanningActions> & {
   onToggleChecklist?: (content: string) => void
+  readOnlyChecklist?: boolean
 }
 
 function formatMagicDate(value?: string) {
@@ -71,7 +72,7 @@ function MagicList({ content, accent }: { content: string; accent: string }) {
   )
 }
 
-function MagicChecklist({ content, accent, onToggle }: { content: string; accent: string; onToggle?: (value: string) => void }) {
+function MagicChecklist({ content, accent, onToggle, readOnly }: { content: string; accent: string; onToggle?: (value: string) => void; readOnly?: boolean }) {
   const parsed = React.useMemo(() => (
     content
       .split('\n')
@@ -119,6 +120,7 @@ function MagicChecklist({ content, accent, onToggle }: { content: string; accent
           <button
             type="button"
             key={i}
+            disabled={readOnly}
             aria-pressed={item.done}
             onClick={() => {
               if (onToggle) {
@@ -423,7 +425,7 @@ function MagicKanban({ content, accent }: { content: string; accent: string }) {
         task: taskRaw || 'Neuer Task',
       }
     })
-  const laneOrder = ['Backlog', 'Todo', 'Doing', 'Review', 'Done']
+  const laneOrder = ['Backlog', 'Todo', 'Offen', 'Doing', 'In Arbeit', 'Review', 'Prüfung', 'Done', 'Fertig', 'Erledigt']
   const laneMap = new Map<string, string[]>()
   entries.forEach((entry) => {
     if (!laneMap.has(entry.lane)) laneMap.set(entry.lane, [])
@@ -432,7 +434,7 @@ function MagicKanban({ content, accent }: { content: string; accent: string }) {
   const lanes = Array.from(laneMap.keys()).sort((a, b) => {
     const ai = laneOrder.indexOf(a)
     const bi = laneOrder.indexOf(b)
-    if (ai === -1 && bi === -1) return a.localeCompare(b)
+    if (ai === -1 && bi === -1) return 0 // Retain the author's order for custom columns.
     if (ai === -1) return 1
     if (bi === -1) return -1
     return ai - bi
@@ -441,7 +443,7 @@ function MagicKanban({ content, accent }: { content: string; accent: string }) {
     <div className="nx-magic-fade" style={{
       margin: '12px 0',
       display: 'grid',
-      gridTemplateColumns: 'repeat(auto-fit, minmax(132px, 1fr))',
+      gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 132px), 1fr))',
       gap: 8,
     }}>
       {lanes.length === 0 && (
@@ -456,7 +458,7 @@ function MagicKanban({ content, accent }: { content: string; accent: string }) {
             background: 'rgba(255,255,255,0.04)',
             padding: 8,
           }}>
-            <div style={{ fontSize: 10, fontWeight: 800, color: accent, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 7 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: `color-mix(in srgb, ${accent} 52%, currentColor)`, letterSpacing: '0.025em', marginBottom: 7 }}>
               {lane}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
@@ -776,7 +778,7 @@ export function NexusCodeBlock({
   const content = raw.replace(/\n$/, '')
 
   if (lang === 'nexus-list')     return <MagicList content={content} accent={accent} />
-  if (lang === 'nexus-checklist') return <MagicChecklist content={content} accent={accent} onToggle={planning?.onToggleChecklist} />
+  if (lang === 'nexus-checklist') return <MagicChecklist content={content} accent={accent} onToggle={planning?.onToggleChecklist} readOnly={planning?.readOnlyChecklist} />
   if (lang === 'nexus-alert')    return <MagicAlert content={content} />
   if (lang === 'nexus-progress') return <MagicProgress content={content} accent={accent} />
   if (lang === 'nexus-timeline') return <MagicTimeline content={content} accent={accent} />

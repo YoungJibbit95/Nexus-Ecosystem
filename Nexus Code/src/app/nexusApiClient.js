@@ -27,6 +27,7 @@ const withAbortTimeout = async (url, init, timeoutMs = CONNECTION_TEST_TIMEOUT_M
   try {
     return await fetch(url, {
       ...init,
+      redirect: "error",
       signal: controller.signal,
     });
   } finally {
@@ -156,7 +157,7 @@ const parseAuthEnvelope = (payload) => {
   }
 
   const username = typeof user.username === "string" ? user.username : "";
-  const userId = typeof user.id === "string" ? user.id : username;
+  const userId = typeof user.id === "string" ? user.id.trim() : "";
   if (!username && !userId) {
     throw new Error("Auth response did not include a user identity.");
   }
@@ -182,7 +183,10 @@ const parseSessionEnvelope = (payload) => {
 
   if (!isRecord(candidate)) return null;
   const username = typeof candidate.username === "string" ? candidate.username : "";
-  const userId = typeof candidate.id === "string" ? candidate.id : username;
+  // Control v1 exposes userId on the profile and id on the login user.
+  const userId = [candidate.userId, candidate.id].find(
+    (id) => typeof id === "string" && id.trim(),
+  )?.trim();
   if (!username && !userId) return null;
 
   return {
@@ -302,11 +306,23 @@ export const loginNexusCodeSession = async ({
       profile = null;
     }
 
+    if (profile?.userId && authSession.userId && profile.userId !== authSession.userId) {
+      return {
+        ok: false,
+        mode: "degraded",
+        status: response.status,
+        message: "Das Sitzungsprofil gehört zu einem anderen Konto.",
+        details: ["auth:IDENTITY_MISMATCH"],
+      };
+    }
+
     const session = normalizeAccountSession({
       endpoint: baseUrl,
       authMode: ACCOUNT_AUTH_MODES.nexus,
       ...authSession,
       ...(profile || {}),
+      userId: profile?.userId || authSession.userId || authSession.username,
+      username: profile?.username || authSession.username,
       token: authSession.token,
       expiresAt: profile?.expiresAt || authSession.expiresAt,
     });
@@ -388,3 +404,33 @@ export const testNexusApiConnection = async ({
     };
   }
 };
+
+// The caller clears local state synchronously. A late reply must never
+// clear or replace a newer session.
+export async function revokeNexusCodeSession(session, fetchImpl = globalThis.fetch) {
+  if (session?.authMode !== ACCOUNT_AUTH_MODES.nexus || !session.token?.trim()) return false;
+  const endpoint = normalizeNexusApiEndpoint(session.endpoint);
+  if (endpoint !== session.endpoint || typeof fetchImpl !== "function") return false;
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), LOGIN_TIMEOUT_MS);
+  try {
+    const response = await fetchImpl(`${endpoint}/auth/logout`, {
+      method: "POST",
+      credentials: "omit",
+      redirect: "error",
+      signal: controller.signal,
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${session.token}`,
+        "X-Nexus-App-Id": NEXUS_CODE_APP_ID,
+        "X-Nexus-Device-Id": getNexusCodeDeviceId(),
+        "X-Nexus-Device-Label": CODE_DEVICE_LABEL,
+      },
+    });
+    return response.status === 200 && (await response.json())?.ok === true;
+  } catch {
+    return false;
+  } finally {
+    globalThis.clearTimeout(timer);
+  }
+}

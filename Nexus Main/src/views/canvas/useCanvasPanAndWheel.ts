@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCanvas, type Viewport } from "../../store/canvasStore";
 
-const MIN_ZOOM = 0.15;
-const MAX_ZOOM = 3;
-const ZOOM_PRECISION = 1000;
-const PAN_PRECISION = 2;
+import { zoomTarget } from "./canvasZoom";
 
-const clampZoom = (zoom: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
-const stabilizeZoom = (zoom: number) =>
-  Math.round(clampZoom(zoom) * ZOOM_PRECISION) / ZOOM_PRECISION;
+const PAN_PRECISION = 2;
 const stabilizePan = (value: number) =>
   Math.round(value * PAN_PRECISION) / PAN_PRECISION;
 
 export const useCanvasPanAndWheel = ({
+  cameraTarget, stopCamera, runViewportTransition, quickMs,
   canvasRef,
   canvasSize,
   viewport,
@@ -22,6 +18,10 @@ export const useCanvasPanAndWheel = ({
   setConnectingFrom,
   setQuickAddPos,
 }: {
+  cameraTarget: React.RefObject<Viewport | null>;
+  stopCamera: () => void;
+  runViewportTransition: (target: Viewport, options: { durationMs: number }) => void;
+  quickMs: number;
   canvasRef: React.RefObject<HTMLDivElement | null>;
   canvasSize: { w: number; h: number };
   viewport: Viewport;
@@ -52,34 +52,25 @@ export const useCanvasPanAndWheel = ({
   }, []);
 
   const zoomAtPoint = useCallback(
-    (clientX: number, clientY: number, scaleFactor: number) => {
+    (clientX: number, clientY: number, amount: number, kind: "factor" | "step" | "absolute" = "factor") => {
       const el = canvasRef.current;
       if (!el) return;
       const vp = useCanvas.getState().viewport;
       const rect = el.getBoundingClientRect();
-      const localX = clientX - rect.left;
-      const localY = clientY - rect.top;
-      const currentZoom = clampZoom(vp.zoom);
-      const nextZoom = stabilizeZoom(currentZoom * scaleFactor);
-      if (Math.abs(nextZoom - vp.zoom) < 0.0001) return;
-      const worldX = (localX - vp.panX) / currentZoom;
-      const worldY = (localY - vp.panY) / currentZoom;
-      const nextPanX = stabilizePan(localX - worldX * nextZoom);
-      const nextPanY = stabilizePan(localY - worldY * nextZoom);
-      useCanvas.setState({
-        viewport: {
-          ...vp,
-          zoom: nextZoom,
-          panX: nextPanX,
-          panY: nextPanY,
-        },
-      });
+      // Keep successive wheel ticks even when the previous frame is in flight.
+      const base = cameraTarget.current?.zoom ?? vp.zoom;
+      const zoom = kind === "step" ? base + amount : kind === "absolute" ? amount : base * amount;
+      const target = zoomTarget(vp, clientX - rect.left, clientY - rect.top, zoom);
+      if (cameraTarget.current?.zoom === target.zoom) return;
+      if (target.zoom === vp.zoom) { stopCamera(); return; }
+      runViewportTransition(target, { durationMs: kind === "factor" ? Math.min(125, quickMs) : quickMs + 50 });
     },
-    [canvasRef],
+    [canvasRef, cameraTarget, quickMs, runViewportTransition, stopCamera],
   );
 
   const handleCanvasMouseDown = useCallback(
     (e: React.MouseEvent) => {
+      stopCamera();
       const target = e.target as HTMLElement;
       const isInsideNode = Boolean(target.closest(".nx-canvas-node"));
       const isCanvasBackground =
@@ -108,6 +99,7 @@ export const useCanvasPanAndWheel = ({
       }
     },
     [
+      stopCamera,
       setConnectingFrom,
       setQuickAddPos,
       setSelectedNodeId,
@@ -159,14 +151,11 @@ export const useCanvasPanAndWheel = ({
   }, [panning, setPan]);
 
   const handleWheel = useCallback(
-    (e: React.WheelEvent) => {
+    (e: WheelEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target?.closest(".nx-canvas-node")) {
-        if (e.ctrlKey || e.metaKey || e.altKey) {
-          e.preventDefault();
-        }
-        return;
-      }
+      const modified = e.ctrlKey || e.metaKey || e.altKey;
+      const body = target?.closest<HTMLElement>("[data-node-scroll]");
+      if (!modified && body && (body.scrollHeight > body.clientHeight || body.scrollWidth > body.clientWidth)) return;
       e.preventDefault();
       const deltaScale =
         e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvasSize.h : 1;
@@ -179,17 +168,9 @@ export const useCanvasPanAndWheel = ({
       const absRawDx = Math.abs(rawDx);
       const absRawDy = Math.abs(rawDy);
       const nearVerticalGesture = absRawDy >= absRawDx * 1.15;
-      const looksLikePinch =
-        absRawDy > 0 &&
-        nearVerticalGesture &&
-        absRawDx <= 42 &&
-        absRawDy <= 96;
-
-      let mode = wheelGestureMode.current;
-      if (!mode) {
-        mode = e.ctrlKey || e.metaKey || looksLikePinch ? "zoom" : "pan";
-        wheelGestureMode.current = mode;
-      }
+      const mode = modified ? "zoom" : e.shiftKey ? "pan" :
+        wheelGestureMode.current ?? (nearVerticalGesture ? "zoom" : "pan");
+      wheelGestureMode.current = mode;
       if (wheelGestureModeTimeout.current) {
         window.clearTimeout(wheelGestureModeTimeout.current);
       }
@@ -210,7 +191,7 @@ export const useCanvasPanAndWheel = ({
             if (!point || Math.abs(delta) < 0.02) return;
             const absPinch = Math.abs(delta);
             const sensitivity =
-              absPinch <= 8 ? 0.011 : absPinch < 28 ? 0.0085 : 0.0062;
+              absPinch <= 8 ? 0.011 : absPinch < 28 ? 0.0085 : 0.0026;
             const factor = Math.exp(-delta * sensitivity);
             zoomAtPoint(point.x, point.y, factor);
           });
@@ -219,8 +200,9 @@ export const useCanvasPanAndWheel = ({
         return;
       }
 
-      wheelPanDelta.current.x -= dx;
-      wheelPanDelta.current.y -= dy;
+      stopCamera();
+      wheelPanDelta.current.x -= e.shiftKey && !dx ? dy : dx;
+      wheelPanDelta.current.y -= e.shiftKey ? 0 : dy;
       setWheelPanningFlag(true);
       if (!wheelPanRaf.current) {
         wheelPanRaf.current = requestAnimationFrame(() => {
@@ -247,7 +229,7 @@ export const useCanvasPanAndWheel = ({
         setWheelPanningFlag(false);
       }, 110);
     },
-    [canvasSize.h, setWheelPanningFlag, zoomAtPoint],
+    [canvasSize.h, setWheelPanningFlag, zoomAtPoint, stopCamera],
   );
 
   useEffect(

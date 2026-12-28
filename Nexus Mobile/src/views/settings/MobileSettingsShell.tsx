@@ -9,6 +9,7 @@ import { Action, Group, Toggle } from './SettingsPrimitives'
 import { SettingsModulePanels } from './SettingsModulePanels'
 import { SettingsTransfer } from './SettingsTransfer'
 import { SettingsWorkspaceModule } from './SettingsWorkspaceModule'
+import { MobileAccountSettings } from '../../components/mobile/MobileAccountScreen'
 import type { Confirmation, ModuleId } from './settingsTypes'
 import './mobileSettings.css'
 
@@ -111,7 +112,8 @@ export function MobileSettingsShell({ onOpenWalkthrough }: { onOpenWalkthrough?:
     <div className="ns-scroll" ref={scroll}>
       {!current ? <Overview query={query} search={setQuery} open={open} /> :
         <div className="ns-body" key={page}>
-          {page === 'dots' ? <DotAddress /> :
+          {page === 'account' ? <MobileAccountSettings /> :
+           page === 'dots' ? <DotAddress /> :
            page === 'apple' ? <AppleSettings /> :
            page === 'workspace' ? <SettingsWorkspaceModule notify={notify} confirm={confirm} onOpenWalkthrough={onOpenWalkthrough} /> :
            page === 'presets' || page === 'transfer' ? <SettingsTransfer page={page} notify={notify} confirm={confirm} /> :

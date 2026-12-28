@@ -1,17 +1,18 @@
 import { useCallback } from "react";
+import { cardDimensions, freeCardPosition } from "./cardSizing";
 import type { MagicTemplatePayload } from "./CanvasMagicModal";
-import type { CanvasNode, CanvasNodeStatus, NodeType, Viewport } from "../../store/canvasStore";
+import type { CanvasNode, NodeType, Viewport } from "../../store/canvasStore";
 import { useCanvas } from "../../store/canvasStore";
 import { createMagicTemplateFromPayload } from "./magic/createMagicTemplate";
 import {
   getCanvasMagicHubQuickAction,
   type CanvasMagicHubQuickActionId,
 } from "@nexus/core/canvas/magicHubTemplates";
-import { laneForNode } from "./layoutHelpers";
 import { createCanvasStarterPack } from "./canvasStarterPack";
 
 export const useCanvasNodeActions = ({
   addNode,
+  visibleLayout,
   selectedNodeId,
   fitView,
   setSelectedNodeId,
@@ -20,6 +21,7 @@ export const useCanvasNodeActions = ({
   canvasSize,
   viewport,
 }: {
+  visibleLayout: CanvasNode[];
   addNode: (type: NodeType, x?: number, y?: number) => void;
   selectedNodeId: string | null;
   fitView: () => void;
@@ -31,19 +33,25 @@ export const useCanvasNodeActions = ({
 }) => {
   const addWidgetNode = useCallback(
     (type: NodeType | "sticky", x?: number, y?: number) => {
-      if (type === "sticky") {
-        const state = useCanvas.getState();
-        state.addNode("text", x, y);
-        const c = state.getActiveCanvas();
-        const last = c?.nodes[c.nodes.length - 1];
-        if (last) {
-          state.updateNode(last.id, { color: "#FFCC00", title: "Sticky Note" });
-        }
-        return;
-      }
-      addNode(type as NodeType, x, y);
+      const state = useCanvas.getState();
+      const vp = state.viewport;
+      const index = state.getActiveCanvas()?.nodes.length;
+      if (index == null) return;
+      const centerX = (canvasSize.w * 0.5 - vp.panX) / vp.zoom;
+      const centerY = (canvasSize.h * 0.5 - vp.panY) / vp.zoom;
+      addNode(type === "sticky" ? "text" : type, x ?? centerX, y ?? centerY);
+      const created = state.getActiveCanvas()?.nodes[index];
+      if (!created) return;
+      const size = cardDimensions(created);
+      const origin = { x: x ?? centerX - size.width / 2, y: y ?? centerY - size.height / 2 };
+      state.updateNode(created.id, {
+        autoSize: true,
+        ...(type === "sticky" ? { color: "#FFCC00", title: "Sticky Note" } : {}),
+        ...freeCardPosition({ ...origin, ...size }, visibleLayout),
+      });
+      setSelectedNodeId(created.id);
     },
-    [addNode],
+    [addNode, canvasSize, setSelectedNodeId, visibleLayout],
   );
 
   const spawnNode = useCallback(
@@ -133,6 +141,7 @@ export const useCanvasNodeActions = ({
       const created = activeCanvas?.nodes[activeCanvas.nodes.length - 1];
       if (!created) return;
       state.updateNode(created.id, {
+        ...freeCardPosition({ x: nextX, y: nextY, ...cardDimensions({ ...created, content: target.content }) }, visibleLayout),
         title: target.title,
         color: target.color,
         content: target.content,
@@ -143,17 +152,17 @@ export const useCanvasNodeActions = ({
       state.addConnection(hubNode.id, created.id);
       setSelectedNodeId(created.id);
     },
-    [setSelectedNodeId],
+    [setSelectedNodeId, visibleLayout],
   );
 
   const duplicateSelectedNode = useCallback(() => {
     if (!selectedNodeId) return;
     const state = useCanvas.getState();
-    const active = state.getActiveCanvas();
-    const source = active?.nodes.find((node) => node.id === selectedNodeId);
+    const source = visibleLayout.find((node) => node.id === selectedNodeId);
     if (!source) return;
 
-    state.addNode(source.type, source.x + 64, source.y + 64);
+    const position = freeCardPosition({ ...source, x: source.x + source.width + 32 }, visibleLayout);
+    state.addNode(source.type, position.x, position.y);
     const next = state.getActiveCanvas();
     const created = next?.nodes[next.nodes.length - 1];
     if (!created) return;
@@ -163,9 +172,11 @@ export const useCanvasNodeActions = ({
       id: `${item.id}-copy-${index}-${Date.now().toString(36)}`,
     }));
     state.updateNode(created.id, {
-      title: `${source.title} Copy`,
+      title: `${source.title} · Kopie`,
       width: source.width,
       height: source.height,
+      autoSize: source.autoSize,
+      nodeScale: source.nodeScale,
       color: source.color,
       content: source.content,
       items: duplicateItems,
@@ -185,37 +196,7 @@ export const useCanvasNodeActions = ({
       linkedTaskId: source.linkedTaskId,
     });
     setSelectedNodeId(created.id);
-  }, [selectedNodeId, setSelectedNodeId]);
-
-  const autoArrangeByStatus = useCallback(() => {
-    const state = useCanvas.getState();
-    const active = state.getActiveCanvas();
-    if (!active || active.nodes.length === 0) return;
-
-    const order: CanvasNodeStatus[] = ["todo", "doing", "blocked", "done"];
-    const counters: Record<CanvasNodeStatus, number> = {
-      todo: 0,
-      doing: 0,
-      blocked: 0,
-      done: 0,
-    };
-    const baseX = 120;
-    const columnGap = 340;
-    const baseY = 120;
-    const rowGap = 240;
-
-    active.nodes.forEach((node, index) => {
-      const lane = node.status || laneForNode(node, index);
-      const laneIndex = order.indexOf(lane);
-      const row = counters[lane]++;
-      state.moveNode(
-        node.id,
-        baseX + Math.max(0, laneIndex) * columnGap,
-        baseY + row * rowGap,
-      );
-    });
-    requestAnimationFrame(() => fitView());
-  }, [fitView]);
+  }, [selectedNodeId, setSelectedNodeId, visibleLayout]);
 
   const autoLinkWikiRefs = useCallback(() => {
     const state = useCanvas.getState();
@@ -246,7 +227,6 @@ export const useCanvasNodeActions = ({
     createMagicTemplate,
     handleHubQuickAction,
     duplicateSelectedNode,
-    autoArrangeByStatus,
     autoLinkWikiRefs,
   };
 };

@@ -14,6 +14,12 @@ function fixture() {
   planning.blocks = [block('current', 'scheduled', '2026-10-08T09:30:00Z', '2026-10-08T10:30:00Z'), block('next', 'next', '2026-10-08T11:00:00Z', '2026-10-08T12:00:00Z')]
   return { now, timeZone, planning, tasks: [task('late', { deadline: '2026-10-08T09:59:59Z' }), task('soon', { deadline: '2026-10-10T10:00:00Z' }), task('later', { deadline: '2026-10-10T10:00:01Z' }), task('blocked', { blocked: true }), task('dependency', { dependsOnTaskIds: ['missing'] }), task('unresolved', { deadline: '2026-10-08' }), task('done', { status: 'done', priority: 'high' }), task('scheduled'), task('next')], reminders: [{ id: 'snoozed', title: 'Snoozed', datetime: '2026-10-01T10:00:00Z', snoozeUntil: '2026-10-08T11:00:00Z', done: false }] }
 }
+test('tied task identifiers retain the existing English ordering across accents, casing and numbers', () => {
+  const ids = ['a2', 'a10', 'Ä', 'a', 'A', 'Å', 'z', 'ß', '👍', 'a_1', 'a-1']
+  const input = { now, timeZone, planning: emptyPlanningDocument('ties'), tasks: ids.map(id => task(id)), reminders: [] }
+  const expected = ids.map(id => 'task:' + id).sort((a, b) => a.localeCompare(b, 'en'))
+  assert.deepEqual(main(input).attention.map(item => item.key), expected)
+})
 test('both client adapters use the identical pure authority and preserve canonical input', () => {
   assert.equal(main, selectProductAttention); assert.equal(mobile, selectProductAttention)
   const input = fixture(), before = structuredClone(input)

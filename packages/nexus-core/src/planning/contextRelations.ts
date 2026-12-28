@@ -8,6 +8,23 @@ export type ContextLink = {
 export type ContextUsage = Pick<TaskRecord, 'id' | 'title' | 'status'>
 export const activeContextUsage = (usage: ContextUsage[] = []) => usage.filter(task => task.status !== 'done')
 
+// Backlink summaries display only the first 220 normalized UTF-16 units.
+// Avoid two full string replacements on large linked project documents.
+function contextExcerpt(content: string) {
+  let text = '', space = false
+  for (let i = 0; i < content.length && text.length < 220; i++) {
+    const char = content[i]
+    if (/[\s#*`\[\]()]/.test(char)) {
+      space = text.length > 0
+    } else {
+      if (space) text += ' '
+      if (text.length < 220) text += char
+      space = false
+    }
+  }
+  return text
+}
+
 /** Reconstructable relationship index. Tasks alone own links; content owners stay untouched. */
 export function buildContextRelations(tasks: TaskRecord[], catalog: EntityCatalog) {
   type Source = { title: string; content: string; canvasTitle?: string; ambiguous?: boolean }
@@ -29,7 +46,7 @@ export function buildContextRelations(tasks: TaskRecord[], catalog: EntityCatalo
     const matches = sources.get(key) || [], source = matches.length === 1 && !matches[0].ambiguous ? matches[0] : null
     const link: ContextLink = { key, kind: ref.kind, ref: { ...ref }, state: source ? 'resolved' : matches.length ? 'ambiguous' : 'missing',
       title: source?.title || (ref.kind === 'note' ? 'Verknüpfte Notiz' : 'Verknüpfter Canvas-Knoten'),
-      summary: source ? source.content.replace(/[#*`\[\]()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220) : '', canvasTitle: source?.canvasTitle }
+      summary: source ? contextExcerpt(source.content) : '', canvasTitle: source?.canvasTitle }
     resolved.set(key, link)
     return link
   }

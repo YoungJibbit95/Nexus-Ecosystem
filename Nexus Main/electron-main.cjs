@@ -57,7 +57,7 @@ if (!gotLock) {
 } else {
   app.whenReady().then(() => {
     applySecurityHeaders({ isDev: isDevInstance || !app.isPackaged });
-    registerIpcHandlers(() => mainWindow);
+    registerIpcHandlers(() => mainWindow, require('./electron/agent-bridge.cjs').registerAgentBridge);
     bootMainWindow();
   });
 

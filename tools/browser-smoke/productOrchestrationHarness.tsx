@@ -11,6 +11,7 @@ import { useTheme } from '../../Nexus Main/src/store/themeStore'
 import { planningCommands, planningStore } from '../../Nexus Main/src/store/planningStore'
 import { openProductTarget } from '../../Nexus Main/src/app/useProductNavigation'
 import { productNavigation } from '../../Nexus Main/src/app/productNavigation'
+import { requestEntityNavigation } from '../../packages/nexus-core/src/planning/entityNavigation'
 import { getApplicationCapture } from '../../packages/nexus-core/src/application/captureNavigation'
 import { emptyPlanningDocument, zonedDate } from '../../packages/nexus-core/src/planning/domain'
 import { workspaceOperation } from '../../packages/nexus-core/src/storage/workspaceOperation'
@@ -58,16 +59,32 @@ async function interactions() {
   assert(overview()?.textContent?.includes('Konzept für den nächsten Release'), 'Dashboard shows actual current commitment')
   assert(overview()?.querySelector('[data-product-commitment="event:next-event"]'), 'Dashboard shows actual next commitment')
   assert(overview()?.querySelector('.nx-product-attention')?.textContent?.includes('Angebot prüfen'), 'A current commitment does not hide a separate urgent Task')
+  click('Widgets anpassen')
+  await wait(() => active().querySelector('.nx-widget-editor'), 'widget editor')
+  const editors = [...active().querySelectorAll<HTMLElement>('.nx-widget-editor')]
+  assert(editors.every(bar => bar.nextElementSibling && bar.getBoundingClientRect().bottom <= bar.nextElementSibling.getBoundingClientRect().top + 1), 'Widget controls reserve their own space above widget content')
+  click('Layout fertig')
   click('Aufgabe öffnen')
   await wait(() => active().querySelector('.nx-task-modal-sheet'), 'exact Task modal')
   assert(active().querySelector<HTMLInputElement>('input[placeholder="Task title…"]')?.value === 'Konzept für den nächsten Release ausarbeiten', 'Current commitment opens its exact Task')
+  const fields = active().querySelector<HTMLElement>('.nx-entity-fields')!
+  assert(fields.clientWidth > 0 && fields.scrollWidth <= fields.clientWidth + 1, 'Task dependencies and links fit inside the dialog')
   press('Escape'); await wait(() => !active().querySelector('.nx-task-modal-sheet'), 'close Task')
   await wait(() => document.activeElement === active().querySelector('input[placeholder="Search tasks..."]'), 'Task focus return after exit transition')
   assert(document.activeElement === active().querySelector('input[placeholder="Search tasks..."]'), 'Cross-view Task Escape returns to visible local search')
-  await go('flux'); named('Erinnerung öffnen: Rückruf beim Projektpartner').click()
+  await go('flux')
+  const blocked = overview()!.querySelector<HTMLButtonElement>('button[data-reason="blocked"]')!
+  const count = Number(blocked.querySelector('strong')?.textContent)
+  flushSync(() => blocked.click())
+  assert(count > 0 && blocked.getAttribute('aria-pressed') === 'true' && overview()!.querySelectorAll('[data-product-item]').length === count, 'Flux reason count matches the selected filter')
+  flushSync(() => blocked.click())
+  assert(blocked.getAttribute('aria-pressed') === 'false', 'Selecting a reason again clears the filter')
+  named('Erinnerung öffnen: Rückruf beim Projektpartner').click()
   await wait(() => active().querySelector('[role="dialog"]'), 'exact reminder modal')
   assert([...active().querySelectorAll<HTMLInputElement>('input')].some(input => input.value === 'Rückruf beim Projektpartner'), 'Flux opens exact Reminder independently of view filters')
   const dialog = active().querySelector('[role="dialog"]')!, controls = [...dialog.querySelectorAll<HTMLElement>('button,input,select,textarea')].filter(item => item.checkVisibility() && !(item as HTMLButtonElement).disabled)
+  const reminderFields = dialog.querySelector<HTMLElement>('.nx-entity-fields')!
+  assert(reminderFields.clientWidth > 0 && reminderFields.scrollWidth <= reminderFields.clientWidth + 1, 'Reminder links fit inside the dialog')
   controls[controls.length - 1].focus(); assert(press('Tab') && document.activeElement === controls[0], 'Reminder dialog contains keyboard focus')
   press('Escape'); await wait(() => !active().querySelector('[role="dialog"]'), 'close reminder')
   await wait(() => document.activeElement === active().querySelector('input'), 'Reminder focus return after exit transition')
@@ -101,16 +118,81 @@ async function interactions() {
   click('Neuer Termin'); await wait(() => active().querySelector('.nx-agenda-editor-layer:not([hidden]) input[aria-label="Planungsende"]'), 'Dashboard Event capture')
   assert(planningStore.capturePlanning().events.length === 1 && active().querySelector<HTMLInputElement>('[aria-label="Planungstitel"]')?.value === '', 'Dashboard Event capture opens a fresh unsaved PlanningCommand form'); press('Escape')
   assert(JSON.stringify(planningStore.capturePlanning()) === planningBefore, 'Dashboard/Flux Open, Plan and cancelled capture never write Planning data')
-  await go('flux'); const search = overview()!.querySelector<HTMLInputElement>('input[type="search"]')!; search.focus(); change(search,'no-such-entry'); assert(overview()?.textContent?.includes('Keine Einträge für diese Filter'),'Filtered empty state explains how to recover'); change(search,''); search.blur()
+  await go('flux')
+  const search = overview()!.querySelector<HTMLInputElement>('input[type="search"]')!
+  search.focus()
+  change(search,'no-such-entry')
+  // Flux defers filtering. Wait for the results, independent of the input commit.
+  await wait(() => overview()?.querySelector('.nx-product-empty'), 'Flux filtered state')
+  assert(overview()?.textContent?.includes('Keine Einträge für diese Filter') &&
+    overview()?.textContent?.includes('Setze die Filter zurück') &&
+    !overview()?.querySelector('[data-product-item]'), 'Filtered empty state explains how to recover')
+  change(search,'')
+  await wait(() => overview()?.querySelector('[data-product-item]'), 'Flux search recovers after clearing')
+  search.blur()
   assert(press('f',{ctrlKey:true},document.body) && document.activeElement === search,'Flux Ctrl+F focuses its own search'); assert(!press('t',{ctrlKey:true,shiftKey:true},search),'Editable input retains capture shortcut')
   await go('dashboard'); assert(!press('t',{ctrlKey:true,shiftKey:true},document.body) && useApp.getState().tasks.length === before,'Cached hidden Flux cannot create or open capture')
   await workspaceOperation.run(async () => { assert(!press('t',{ctrlKey:true,shiftKey:true},document.body),'Workspace replacement pauses view commands') })
-  await go('flux'); const selected = overview()!.querySelector<HTMLButtonElement>('[aria-pressed]')!; selected.click(); await pause(); assert(selected.getAttribute('aria-pressed') === 'true','Focus filter has visible and semantic selected state'); selected.click()
+  await go('flux'); const selected = overview()!.querySelector<HTMLButtonElement>('.nx-product-filters button[aria-pressed]')!; selected.click(); await pause(); assert(selected.getAttribute('aria-pressed') === 'true','Focus filter has visible and semantic selected state'); selected.click()
   await planningStore.restorePlanning(emptyPlanningDocument('large-attention-fixture'))
   useApp.setState({tasks:Array.from({length:53},(_,index)=>task(`many-${index}`,`Arbeit ${index}`)) as any,reminders:[]}); await pause()
   assert(overview()!.querySelectorAll('[data-product-item]').length === 50,'Large attention collections initially mount only 50 rows')
   click('Weitere Einträge anzeigen (3)'); await pause(); assert(overview()!.querySelectorAll('[data-product-item]').length === 53,'Explicit load more reveals remaining attention without changing sources')
   await seed()
+
+  const previousCanvas = useCanvas.getState()
+  try {
+    previousCanvas.addCanvas('Layoutprüfung')
+    useCanvas.getState().addNode('note', 160, 140)
+    const canvas = useCanvas.getState().getActiveCanvas()!
+    const id = canvas.nodes[0].id
+    useCanvas.getState().updateNode(id, { title: 'Sehr langer Knotentitel '.repeat(12) })
+    requestEntityNavigation('main', { kind: 'canvas-node', canvasId: canvas.id, id })
+    await go('canvas')
+    await wait(() => active().querySelector('.nx-canvas-inspector-body'), 'node inspector')
+    const inspector = active().querySelector<HTMLElement>('.nx-canvas-inspector-body')!
+    assert(inspector.clientWidth > 0 && inspector.scrollWidth <= inspector.clientWidth + 1, 'Canvas inspector fits long node titles')
+    await wait(() => inspector.contains(document.activeElement), 'canvas navigation focus settled')
+    const x = inspector.querySelector<HTMLInputElement>('input[type="number"]')!
+    x.focus()
+    assert(document.activeElement === x, 'Inspector coordinate receives focus')
+    change(x, '-165')
+    await pause()
+    assert(x.value === '-165' && document.activeElement === x, 'Coordinate draft remains editable until blur')
+    const y = inspector.querySelectorAll<HTMLInputElement>('input[type="number"]')[1]
+    let focusLeft = false
+    x.addEventListener('focusout', () => { focusLeft = true }, { once: true })
+    y.focus()
+    await pause()
+    assert(focusLeft && document.activeElement === y, `Focus moves from X to Y (left: ${focusLeft}, active: ${document.activeElement?.outerHTML.slice(0,100)}, connected: ${x.isConnected}, document: ${document.hasFocus()}, y: ${y.isConnected})`)
+    const savedX = useCanvas.getState().getActiveCanvas()?.nodes.find(node => node.id === id)?.x
+    assert(savedX === -165, `Inspector accepts negative coordinates on blur (actual: ${savedX}, input: ${x.value}, numeric: ${x.valueAsNumber}, attached: ${x.isConnected})`)
+    named('Inspector schließen').click()
+    await wait(() => !active().querySelector('.nx-canvas-inspector'), 'inspector close')
+    useCanvas.setState({ viewport: { panX: 240, panY: 40, zoom: 1 } })
+    const card = () => active().querySelector<HTMLElement>('.nx-canvas-node')
+    await wait(() => card()?.querySelector('.nx-node-pencil'), 'detail card')
+    card()!.querySelector<HTMLButtonElement>('.nx-node-pencil')!.click()
+    await wait(() => active().querySelector('.nx-canvas-inspector input[aria-label="Titel"]') === document.activeElement, 'pencil opens focused title')
+    assert(card()!.dataset.detail === 'detail', 'Pencil edits a readable detail card in the inspector')
+    named('Inspector schließen').click()
+    const zoom = active().querySelector<HTMLSelectElement>('.nx-canvas-zoom-select')!
+    for (const [value, detail] of [['0.55', 'summary'], ['0.25', 'title'], ['1', 'detail']]) {
+      change(zoom, value)
+      await wait(() => card()?.dataset.detail === detail && useCanvas.getState().viewport.zoom === Number(value), 'zoom to ' + detail)
+      assert(!card()!.querySelector('input, textarea, select') && Boolean(card()!.querySelector('.nx-node-read')) === (detail === 'detail'), 'Canvas presentation at ' + detail)
+    }
+    assert(useCanvas.getState().getActiveCanvas()?.nodes[0].x === -165, 'Camera movement preserves card coordinates')
+    useCanvas.getState().updateNode(id, { autoSize: false, width: 396, height: 296 })
+    useCanvas.getState().resizeNode(id, 322, 296)
+    await pause()
+    assert(useCanvas.getState().getActiveCanvas()?.nodes[0].width === 322, 'A pending sizing toggle cannot override a later manual width')
+
+
+  } finally {
+    useCanvas.setState(previousCanvas)
+    await go('flux')
+  }
   return checks
 }
 function geometry() {

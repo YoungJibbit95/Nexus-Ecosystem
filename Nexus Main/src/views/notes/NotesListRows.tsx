@@ -1,6 +1,7 @@
 import React from "react";
 import { Pin, Trash2 } from "lucide-react";
 import type { Note } from "../../store/appStore";
+import { noteExcerpt } from "./notesDocumentSource";
 
 type Actions = {
   onSelect: (id: string) => void;
@@ -83,7 +84,7 @@ const NoteRow = React.memo(function NoteRow({ note: n, active, onSelect, updateN
           whiteSpace: "nowrap",
         }}
       >
-        {n.content.replace(/[#*`]/g, "").slice(0, 64)}…
+        {noteExcerpt(n.content)}…
       </div>
       {n.tags.length > 0 && (
         <div

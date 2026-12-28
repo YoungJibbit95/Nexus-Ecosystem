@@ -29,6 +29,7 @@ async function enter(entry: WorkspaceEntry, incoming?: HomeWorkspaceImport) {
       <p>{error instanceof Error ? error.message : 'Beim Öffnen ist ein Fehler aufgetreten.'}</p>
       <button type="button" onClick={() => window.location.reload()}>Zur Workspace-Auswahl</button>
     </main>)
+    throw error
   }
 }
 

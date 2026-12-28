@@ -55,6 +55,10 @@ function EditorFixture() {
 
 async function run() {
   const stage = new URLSearchParams(location.search).get('stage') ?? 'write'
+  if (stage.startsWith('assistant-planning')) {
+    await (await import('./assistantPlanningHarness')).runAssistantPlanningStage(stage, assert)
+    return
+  }
   if (stage === 'legacy-segments') {
     const name = 'legacy-app'
     const state = { notes: [{ id: 'welcome-v6-release', content: 'Retained legacy note' }], activeNoteId: 'welcome-v6-release', activeCodeId: 'true', activeCanvasId: 'canvas-welcome', selection: null }

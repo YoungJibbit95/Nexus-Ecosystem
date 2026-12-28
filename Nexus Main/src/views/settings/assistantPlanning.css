@@ -1,0 +1,89 @@
+.nx-assistant-planning {
+  display: grid;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.nx-assistant-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nx-assistant-planning button,
+.nx-assistant-planning select,
+.nx-assistant-planning input:not([type="checkbox"]) {
+  max-width: 100%;
+  padding: 8px 10px;
+  font: inherit;
+  color: inherit;
+  background: var(--nx-control-bg, rgba(255, 255, 255, .05));
+  border: 1px solid var(--nx-v6-line-soft, rgba(255, 255, 255, .18));
+  border-radius: 8px;
+}
+
+.nx-assistant-planning button {
+  justify-self: start;
+  cursor: pointer;
+}
+
+.nx-assistant-planning button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.nx-assistant-planning label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nx-assistant-preview {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--nx-v6-line-soft, rgba(255, 255, 255, .18));
+}
+
+.nx-assistant-preview p {
+  margin: 0;
+}
+
+.nx-assistant-preview summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.nx-assistant-preview ul {
+  margin: 6px 0;
+  padding-inline-start: 20px;
+  overflow-wrap: anywhere;
+}
+
+.nx-assistant-preview pre,
+.nx-assistant-context-list {
+  max-height: 220px;
+  overflow: auto;
+  padding: 8px;
+  margin: 6px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.nx-assistant-notices {
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid #e29b38;
+}
+
+.nx-assistant-notices ul {
+  max-height: 240px;
+  overflow: auto;
+}
+
+.nx-assistant-planning .nx-assistant-confirm {
+  border-color: var(--nx-accent, #7d8cff);
+  font-weight: 650;
+}

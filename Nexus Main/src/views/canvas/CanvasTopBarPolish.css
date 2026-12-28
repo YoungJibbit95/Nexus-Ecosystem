@@ -157,198 +157,6 @@
   }
 }
 
-/* Canonical compact toolbar for normal laptop/desktop widths. The full command
-   catalog remains available in one labelled overflow instead of being clipped. */
-@media (min-width: 721px) and (max-width: 1600px) {
-  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-topbar {
-    padding: 6px 8px !important;
-    overflow: visible !important;
-  }
-
-  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-topbar-inner {
-    position: relative;
-    display: grid !important;
-    grid-template-columns: minmax(260px, 1fr) auto !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    gap: 7px !important;
-    padding: 0 !important;
-    overflow: visible !important;
-  }
-
-  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-context {
-    display: grid !important;
-    grid-template-columns: auto minmax(0, 1fr) auto !important;
-    width: 100% !important;
-    min-width: 0 !important;
-  }
-
-  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-title-area {
-    width: 100% !important;
-    min-width: 0 !important;
-  }
-
-  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-groups {
-    display: none !important;
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-primary {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 4px;
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-primary .nx-canvas-tool-btn,
-  #root .nx-app-shell .nx-canvas-mobile-menu-trigger {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px !important;
-    min-width: 36px !important;
-    height: 36px !important;
-    min-height: 36px !important;
-    padding: 0 !important;
-    border: 1px solid rgba(var(--nx-shell-accent-rgb, 47, 142, 255), 0.2) !important;
-    border-radius: 10px !important;
-    color: inherit;
-    background: rgba(var(--nx-shell-accent-rgb, 47, 142, 255), 0.07);
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-menu-trigger[aria-expanded="true"] {
-    color: var(--nx-canvas-sidebar-accent, inherit);
-    background: rgba(var(--nx-shell-accent-rgb, 47, 142, 255), 0.17);
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-menu-scrim {
-    position: fixed;
-    z-index: 998;
-    inset: 0;
-    display: block;
-    width: 100vw;
-    height: 100dvh;
-    padding: 0;
-    border: 0;
-    background: rgba(3, 7, 18, 0.52);
-    backdrop-filter: blur(3px);
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-menu {
-    position: absolute;
-    z-index: 999;
-    top: calc(100% + 7px);
-    right: 0;
-    display: grid;
-    width: min(520px, calc(100vw - 28px));
-    max-height: calc(100dvh - 104px);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    padding: 10px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    border: 1px solid rgba(var(--nx-shell-accent-rgb, 47, 142, 255), 0.32);
-    border-radius: 15px;
-    color: inherit;
-    background: rgba(7, 13, 29, 0.97);
-    box-shadow: 0 24px 70px rgba(2, 6, 23, 0.56);
-    backdrop-filter: blur(24px) saturate(140%);
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-menu > header {
-    grid-column: 1 / -1;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 44px;
-    gap: 10px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-menu > header > div,
-  #root .nx-app-shell .nx-canvas-mobile-menu section {
-    display: grid;
-    gap: 5px;
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-menu > header span {
-    display: block;
-    font-size: 10px;
-    opacity: 0.62;
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-menu > header button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    min-width: 40px;
-    height: 40px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 10px;
-    color: inherit;
-    background: rgba(255, 255, 255, 0.055);
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-menu section h2 {
-    margin: 0;
-    color: rgba(var(--nx-shell-accent-rgb, 47, 142, 255), 0.92);
-    font-size: 9px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-menu section > div {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 5px;
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-menu-action {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    min-height: 40px;
-    gap: 8px;
-    padding: 6px 8px;
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    border-radius: 9px;
-    color: inherit;
-    background: rgba(255, 255, 255, 0.04);
-    font-size: 10.5px;
-    font-weight: 750;
-    text-align: left;
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-menu-action[data-active="true"] {
-    border-color: rgba(var(--nx-shell-accent-rgb, 47, 142, 255), 0.34);
-    color: rgb(var(--nx-shell-accent-rgb, 47, 142, 255));
-    background: rgba(var(--nx-shell-accent-rgb, 47, 142, 255), 0.13);
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-menu-action:disabled {
-    opacity: 0.42;
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-layout-field {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(120px, 0.8fr);
-    align-items: center;
-    min-height: 40px;
-    gap: 8px;
-    padding: 5px 8px;
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    border-radius: 9px;
-    font-size: 10.5px;
-    background: rgba(255, 255, 255, 0.04);
-  }
-
-  #root .nx-app-shell .nx-canvas-mobile-layout-field select {
-    width: 100%;
-    min-height: 32px;
-  }
-}
-
 @media (max-width: 720px) {
   #root .nx-app-shell .nx-canvas-v6 .nx-canvas-topbar {
     padding: 6px !important;
@@ -399,11 +207,30 @@
     white-space: nowrap;
   }
 
-  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-status-chips,
-  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-jump-button,
-  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-groups {
-    display: none !important;
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-status-chips { display: none !important; }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-context {
+    grid-template-columns: 44px minmax(0, 1fr) 44px !important;
   }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-jump-button {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    min-height: 44px;
+  }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-groups {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-start !important;
+    gap: 4px !important;
+    padding: 0 !important;
+    max-height: 27dvh;
+    overflow-y: auto !important;
+  }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-group { flex: 0 0 auto; }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-group-label { display: none; }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-group-actions { gap: 2px; }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-mobile-primary { display: none; }
 
   #root .nx-app-shell .nx-canvas-mobile-primary {
     display: flex;
@@ -633,12 +460,143 @@
     backdrop-filter: none;
   }
 }
-/* Keep the complete desktop command bar inside its available width. */
-@media (min-width: 1601px) {
-  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-topbar { padding: 6px 8px !important; overflow: visible !important; }
-  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-topbar-inner { display: grid !important; grid-template-columns: minmax(220px, 340px) minmax(0, 1fr) !important; width: 100% !important; min-width: 0 !important; padding: 0 !important; }
-  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-context { display: grid !important; grid-template-columns: auto minmax(0, 1fr) auto !important; width: 100% !important; min-width: 0 !important; }
-  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-title-area { grid-template-columns: minmax(0, 1fr) !important; min-width: 0 !important; }
-  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-title-chip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-groups { flex-wrap: wrap !important; min-width: 0 !important; overflow: visible !important; padding: 0 !important; }
+/* Wrap command groups against the actual stage width, including with the library open. */
+@media (min-width: 721px) {
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-topbar {
+    padding: 6px 8px !important;
+    overflow: visible !important;
+  }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-topbar-inner {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    padding: 0 !important;
+  }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-context {
+    display: grid !important;
+    grid-template-columns: auto minmax(0, 1fr) auto !important;
+    width: 100% !important;
+  }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-title-area { grid-template-columns: minmax(0, 1fr) auto !important; min-width: 0; }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-title-chip { display: block !important; min-width: 0 !important; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-jump-button { display: inline-flex !important; }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-groups {
+    flex-wrap: wrap !important;
+    justify-content: flex-start !important;
+    min-width: 0 !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-group-label { font-size: 10px !important; }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-groups { grid-column: 1 / -1; gap: 8px !important; }
+  @container canvas-main (min-width: 820px) {
+    #root .nx-app-shell .nx-canvas-v6 .nx-canvas-topbar-inner { grid-template-columns: minmax(0, 1fr) auto !important; }
+  }
+  @container canvas-main (max-width: 1060px) {
+    #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-group-label { display: none !important; }
+  }
+  @container canvas-main (max-width: 980px) {
+    #root .nx-app-shell .nx-canvas-v6 .nx-canvas-title-area { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+.nx-canvas-navigation-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+#root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-group {
+  flex: 0 1 auto;
+  max-width: 100%;
+  gap: 8px !important;
+  padding: 4px !important;
+}
+#root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-group-actions { display: flex; flex-wrap: wrap; gap: 2px; }
+#root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-group-label {
+  font-size: 11px !important;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  padding-inline: 4px !important;
+}
+#root .nx-app-shell .nx-canvas-v6 .nx-canvas-tool-btn { height: 32px !important; min-width: 32px !important; flex-shrink: 0; }
+#root .nx-app-shell .nx-canvas-tool-btn:not(:disabled):hover { background: rgba(var(--nx-shell-accent-rgb),.14) !important; opacity: 1 !important; }
+#root .nx-app-shell .nx-canvas-v6 :is(.nx-canvas-layout-select, .nx-canvas-zoom-select) {
+  height: 32px !important;
+  border-radius: 8px;
+  border: 1px solid var(--nx-v6-line);
+  background: var(--nx-v6-control-bg);
+  padding: 0 6px;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.nx-canvas-zoom-select { width: 76px; }
+.nx-canvas-topbar[data-mode=dark] select option { color: white; background: #101725; }
+.nx-canvas-v6 .nx-canvas-sidebar-item { border-radius: 12px !important; padding: 10px !important; }
+.nx-canvas-v6 .nx-canvas-sidebar-item-main strong { font-size: 13px; overflow-wrap: anywhere; }
+.nx-node-source { display: grid; gap: 8px; align-content: start; }
+.nx-node-source :is(form,div) { display: flex; gap: 6px; }
+.nx-node-source :is(select,input,button) {
+  border-radius: 8px;
+  border: 1px solid var(--nx-v6-line);
+  width: 100%;
+  min-height: 34px;
+  font-size: 12px;
+  color: inherit;
+  padding: 6px 8px;
+}
+.nx-node-source button {
+  display: inline-flex; gap: 6px; align-items: center; justify-content: center;
+  background: rgba(var(--nx-canvas-inspector-rgb),.11); cursor: pointer;
+}
+.nx-node-source :is(form,div) button { width: 34px; flex: none; }
+.nx-node-source button:disabled { opacity: .48; }
+.nx-inspector-magic { overflow: auto; max-height: 38vh; }
+.nx-canvas-inspector-body section { align-self: start; }
+@container canvas-main (max-width: 620px) {
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-topbar { max-height: 36dvh; overflow-y: auto !important; }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-groups { max-height: none; overflow: visible !important; }
+  .nx-canvas-navigation-tools { gap: 4px; }
+}
+
+.nx-canvas-inspector-body { grid-auto-rows: max-content; }
+.nx-canvas-inspector .nx-inspector-magic { min-height: min(250px, 30vh); overflow: auto; }
+.nx-node-sizing[aria-pressed=true] {
+  border-color: var(--nx-canvas-inspector-accent) !important;
+  background: rgba(var(--nx-canvas-inspector-rgb),.18) !important;
+}
+@container canvas-main (min-width: 806px) and (max-width: 1040px) {
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-topbar-inner { grid-template-columns: minmax(0,1fr) auto !important; }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-title-area { grid-template-columns: minmax(0,1fr) !important; }
+}
+@container canvas-main (max-width: 805px) {
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-tool-btn { min-width: 28px !important; width: 28px; }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-group-actions { gap: 0 !important; }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-history-status { display: none; }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-zoom-select { width: 68px; }
+}
+
+#root .nx-app-shell .nx-canvas-v6 .nx-insert-card {
+  width: 32px !important;
+  padding-inline: 0 !important;
+}
+#root .nx-app-shell .nx-canvas-v6 .nx-insert-card span { display: none !important; }
+@container canvas-main (min-width: 1500px) {
+  #root .nx-app-shell .nx-canvas-v6 .nx-insert-card {
+    width: auto !important;
+    padding-inline: 7px !important;
+    font-size: 12px;
+  }
+  #root .nx-app-shell .nx-canvas-v6 .nx-insert-card span { display: inline !important; }
+}
+@container canvas-main (max-width: 805px) {
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-tool-btn { width: 28px !important; padding: 0 !important; }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-group { padding: 2px !important; }
+  #root .nx-app-shell .nx-canvas-v6 .nx-canvas-toolbar-groups { gap: 4px !important; }
 }

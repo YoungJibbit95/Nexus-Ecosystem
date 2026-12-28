@@ -1,0 +1,198 @@
+.nxi {
+  --nxi-page: #f3f5f9;
+  --nxi-panel: #fff;
+  --nxi-ink: #172033;
+  --nxi-secondary: #526179;
+  --nxi-line: #dfe4ec;
+  --nxi-wash: #e6ebf2;
+  --nxi-blue: #155eb7;
+  --nxi-critical: #b72436;
+  --nxi-lab: #845008;
+  --nxi-good: #137254;
+  --nxi-on-color: #fff;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: max(20px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: var(--nxi-page);
+  color: var(--nxi-ink);
+  color-scheme: light;
+  font: 400 max(16px, 1rem)/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  text-align: left;
+  overflow-wrap: anywhere;
+  -webkit-app-region: no-drag;
+}
+@media (prefers-color-scheme: dark) {
+  .nxi {
+    --nxi-page: #10141c;
+    --nxi-panel: #1c232f;
+    --nxi-ink: #f4f6fb;
+    --nxi-secondary: #b3c0d3;
+    --nxi-line: #333e51;
+    --nxi-wash: #293345;
+    --nxi-blue: #87beff;
+    --nxi-critical: #ff9a9e;
+    --nxi-lab: #ffca76;
+    --nxi-good: #75dabb;
+    --nxi-on-color: #0e1621;
+    color-scheme: dark;
+  }
+}
+.nxi, .nxi * { box-sizing: border-box; }
+.nxi :is(h1,h2,p) { margin: 0; }
+.nxi svg { flex: none; }
+.nxi button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: .94em;
+  font-weight: 600;
+  line-height: 1.25;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  touch-action: manipulation;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.nxi button:disabled { opacity: .58; cursor: default; }
+.nxi button:focus-visible { outline: 3px solid var(--nxi-blue); outline-offset: -3px; }
+.nxi [tabindex="-1"]:focus { outline: none; }
+.nxi .nxi-frame { max-width: 43rem; margin: 0 auto; display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
+.nxi .nxi-title, .nxi .nxi-detail-head, .nxi .nxi-error {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.nxi .nxi-title { padding: 0 4px; }
+.nxi .nxi-test, .nxi .nxi-stored .nxi-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--nxi-lab);
+  font-size: .86em;
+  font-weight: 650;
+}
+.nxi .nxi-test svg { height: 17px; width: 17px; }
+.nxi h1 { font-size: clamp(1.45em, 6vw, 2em); letter-spacing: -.038em; font-weight: 730; line-height: 1.18; margin: 4px 0; }
+.nxi .nxi-title p, .nxi .nxi-meta, .nxi .nxi-hint, .nxi .nxi-empty p {
+  color: var(--nxi-secondary);
+  font-size: .87em;
+}
+.nxi .nxi-refresh { background: var(--nxi-panel); color: var(--nxi-blue); border-radius: 22px; }
+.nxi .nxi-tabs {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+  padding: 4px;
+  background: var(--nxi-wash);
+  border-radius: 15px;
+}
+.nxi .nxi-tabs button { font-size: .88em; color: var(--nxi-secondary); padding-inline: 5px; }
+.nxi .nxi-tabs button[aria-pressed=true] { background: var(--nxi-panel); color: var(--nxi-ink); box-shadow: 0 1px 5px #0e192012; }
+.nxi .nxi-tabs span {
+  font-size: .95em;
+  min-width: 22px;
+  padding: 3px;
+  line-height: 1.2;
+  border-radius: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.nxi .nxi-tabs button[aria-pressed=true] span { color: var(--nxi-blue); background: color-mix(in srgb, currentColor 11%, transparent); }
+.nxi :is(.nxi-list,.nxi-detail,.nxi-stored article) { background: var(--nxi-panel); border-radius: 19px; }
+.nxi .nxi-list > button { display: flex; width: 100%; padding: 15px 13px; gap: 11px; text-align: left; border-radius: 0; font-size: 1em; }
+.nxi .nxi-list > button + button { border-top: 1px solid var(--nxi-line); }
+.nxi .nxi-list > button:first-child { border-top-left-radius: inherit; border-top-right-radius: inherit; }
+.nxi .nxi-list > button:last-child { border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
+.nxi .nxi-list > button > svg { color: var(--nxi-secondary); width: 17px; }
+.nxi .nxi-kind {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  color: var(--nxi-blue);
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.nxi .nxi-kind[data-kind=reminder] { color: var(--nxi-lab); }
+.nxi .nxi-summary { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.nxi .nxi-summary strong { font-weight: 640; letter-spacing: -.012em; }
+.nxi .nxi-summary :is(strong,span:last-child) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nxi .nxi-summary span { color: var(--nxi-secondary); font-size: .9em; font-weight: 420; }
+.nxi .nxi-summary .nxi-meta { font-size: .81em; }
+.nxi .nxi-empty { padding: clamp(20px, 8vh, 60px) 20px; text-align: center; }
+.nxi .nxi-empty svg { width: 36px; height: 36px; color: var(--nxi-secondary); }
+.nxi .nxi-empty p { max-width: 35ch; margin: 5px auto; }
+.nxi .nxi-stored { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.nxi .nxi-stored .nxi-meta, .nxi .nxi-notice { color: var(--nxi-good); font-size: .9em; }
+.nxi .nxi-detail-head { padding: 4px 16px 4px 5px; border-bottom: 1px solid var(--nxi-line); font-size: .93em; }
+.nxi .nxi-detail-head button { color: var(--nxi-blue); font-size: 1em; padding-inline: 5px 12px; }
+.nxi .nxi-text { padding: clamp(16px, 4vw, 24px); user-select: text; -webkit-user-select: text; }
+.nxi h2 { font-size: 1.25em; font-weight: 670; line-height: 1.25; letter-spacing: -.022em; margin-top: 7px; }
+.nxi .nxi-time { margin-top: 6px; color: var(--nxi-lab); font-weight: 570; font-size: .94em; }
+.nxi .nxi-body { margin-top: 14px; white-space: pre-wrap; line-height: 1.55; }
+.nxi .nxi-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--nxi-panel);
+  border-top: 1px solid var(--nxi-line);
+  border-radius: 0 0 19px 19px;
+  padding: 12px;
+}
+.nxi .nxi-actions p { padding: 2px 3px 12px; font-size: .95em; font-weight: 580; }
+.nxi .nxi-actions > div:not(.nxi-error) { display: flex; gap: 8px; }
+.nxi .nxi-actions button { background: var(--nxi-wash); flex: 1 1 40%; }
+.nxi .nxi-actions button.nxi-reject { color: var(--nxi-critical); }
+.nxi .nxi-actions button.nxi-primary, .nxi .nxi-actions button.nxi-danger {
+  flex-basis: 60%;
+  background: var(--nxi-blue);
+  color: var(--nxi-on-color);
+  outline-offset: 2px;
+}
+.nxi .nxi-actions button.nxi-danger { background: var(--nxi-critical); }
+.nxi .nxi-error { padding: 7px 12px; color: var(--nxi-critical); font-size: .93em; background: color-mix(in srgb,currentColor 8%,transparent); border-radius: 12px; flex-wrap: wrap; }
+.nxi .nxi-error button { color: var(--nxi-critical); white-space: normal; background: transparent; padding-inline: 2px; }
+.nxi .nxi-actions .nxi-error { margin-bottom: 8px; }
+@media (max-width: 460px) {
+  .nxi .nxi-refresh span { display: none; }
+  .nxi .nxi-list > button { padding-inline: 11px; gap: 8px; }
+  .nxi .nxi-actions button { padding-inline: 6px; }
+}
+@media (min-width: 760px) and (min-height: 600px) {
+  .nxi .nxi-frame { padding-top: 5vh; }
+  .nxi .nxi-title { margin-bottom: 8px; }
+}
+@media (max-height: 440px) {
+  .nxi { padding-top: max(8px, env(safe-area-inset-top)); }
+  .nxi .nxi-frame { gap: 9px; }
+  .nxi .nxi-actions { padding: 8px; }
+  .nxi .nxi-title > div { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+  .nxi h1 { font-size: 1.2em; }
+}
+@media (max-height: 270px) {
+  .nxi .nxi-actions { position: static; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .nxi button:not(:disabled):hover { filter: brightness(.94); }
+  .nxi .nxi-list > button:hover { background: color-mix(in srgb, var(--nxi-blue) 6%, transparent); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nxi button { transition: opacity 120ms ease-out, background-color 140ms ease-out; }
+  .nxi :is(.nxi-detail,.nxi-stored) { animation: nxi-appear 145ms ease-out; }
+}
+.nxi button:not(:disabled):active { opacity: .72; }
+@keyframes nxi-appear { from { opacity: .64; transform: translateY(3px); } }

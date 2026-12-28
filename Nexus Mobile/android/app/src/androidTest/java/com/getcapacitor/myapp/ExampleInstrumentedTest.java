@@ -3,6 +3,7 @@ package com.getcapacitor.myapp;
 import static org.junit.Assert.*;
 
 import android.content.Context;
+import android.content.pm.ProviderInfo;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import org.junit.Test;
@@ -17,10 +18,15 @@ import org.junit.runner.RunWith;
 public class ExampleInstrumentedTest {
 
     @Test
-    public void useAppContext() throws Exception {
-        // Context of the app under test.
+    public void appOwnsPrivateFileProvider() {
         Context appContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
 
-        assertEquals("com.getcapacitor.app", appContext.getPackageName());
+        assertEquals("com.youngjibbit95.nexus", appContext.getPackageName());
+        String authority = appContext.getPackageName() + ".fileprovider";
+        ProviderInfo provider = appContext.getPackageManager().resolveContentProvider(authority, 0);
+        assertNotNull(provider);
+        assertEquals(appContext.getPackageName(), provider.packageName);
+        assertFalse(provider.exported);
+        assertTrue(provider.grantUriPermissions);
     }
 }

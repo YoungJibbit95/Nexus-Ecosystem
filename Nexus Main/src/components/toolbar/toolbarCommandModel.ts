@@ -1,3 +1,4 @@
+import { mainViewLabel } from "../../app/mainViewLabel";
 import {
   Bell,
   CalendarDays,
@@ -14,9 +15,16 @@ import {
   Terminal,
 } from "lucide-react";
 import { createCaptureIntent, parseCaptureIntentFromQuery, type CaptureIntent } from "@nexus/core";
+import { requestEntityNavigation } from "@nexus/core/planning/entityNavigation";
+import { workspaceOperation } from "@nexus/core/storage/workspaceOperation";
+import { openProductTarget } from "../../app/useProductNavigation";
+import { useApp } from "../../store/appStore";
+import { useCanvas } from "../../store/canvasStore";
 import { PRESETS } from "../../store/themeStore";
 import { VIEW_ITEMS, type ToolbarViewItem } from "./constants";
 import type { CommandItem } from "./types";
+
+const nouns = { note:"Notiz", task:"Aufgabe", reminder:"Erinnerung", event:"Termin", code:"Datei", canvas:"Canvas" };
 
 type ThemeLike = {
   accent: string;
@@ -68,14 +76,14 @@ export function buildToolbarCommands({
   setView,
   viewItems = [...VIEW_ITEMS],
 }: BuildToolbarCommandsInput): CommandItem[] {
-  return [
+  const commands: CommandItem[] = [
     {
       id: "new-note",
-      label: "New note",
+      label: "Neue Notiz",
       type: "command",
       color: "#30D158",
       icon: FileText,
-      hint: "Open unsaved note capture",
+      hint: "Notiz als Entwurf öffnen",
       keywords: ["create", "new", "note", "quick"],
       action: () => {
         runCaptureIntent(createCaptureIntent("note"));
@@ -83,82 +91,82 @@ export function buildToolbarCommands({
     },
     {
       id: "new-task",
-      label: "New task",
+      label: "Neue Aufgabe",
       type: "command",
       color: "#FF9F0A",
       icon: CheckSquare,
-      hint: "Open unsaved task capture",
-      keywords: ["create", "task", "todo", "kanban"],
+      hint: "Aufgabe als Entwurf öffnen",
+      keywords: ["create", "new", "task", "todo", "kanban"],
       action: () => {
         runCaptureIntent(createCaptureIntent("task"));
       },
     },
     {
       id: "new-reminder",
-      label: "Capture reminder",
+      label: "Neue Erinnerung",
       type: "command",
       color: "#FF453A",
       icon: Bell,
-      hint: "Review time; default one hour after opening",
-      keywords: ["create", "reminder", "alarm", "notify"],
+      hint: "Uhrzeit im Entwurf prüfen",
+      keywords: ["create", "new", "reminder", "alarm", "notify"],
       action: () => {
         runCaptureIntent(createCaptureIntent("reminder"));
       },
     },
     {
-      id: "new-event", label: "Capture fixed event", type: "command", color: "#64D2FF", icon: CalendarDays,
-      hint: "Open unsaved event capture", keywords: ["create", "event", "calendar"],
+      id: "new-event", label: "Neuer Termin", type: "command", color: "#64D2FF", icon: CalendarDays,
+      hint: "Kalendertermin vorbereiten", keywords: ["create", "new", "event", "calendar"],
       action: () => runCaptureIntent(createCaptureIntent("event")),
     },
     {
       id: "toggle-terminal",
-      label: terminal.isOpen ? "Close terminal" : "Open terminal",
+      label: terminal.isOpen ? "Terminal schließen" : "Terminal öffnen",
       type: "command",
       color: t.accent,
       icon: Terminal,
-      hint: "Toggle terminal panel",
+      hint: "Nexus-Terminal umschalten",
       keywords: ["console", "shell", "terminal"],
       action: () => terminal.setOpen(!terminal.isOpen),
     },
     {
       id: "toggle-theme",
-      label: t.mode === "dark" ? "Switch to light mode" : "Switch to dark mode",
+      label: t.mode === "dark" ? "Helles Design verwenden" : "Dunkles Design verwenden",
       type: "command",
       color: t.accent2,
       icon: Moon,
-      hint: "Toggle app mode",
+      hint: "Zwischen Hell und Dunkel wechseln",
       keywords: ["theme", "light", "dark", "appearance"],
       action: () => t.setMode(t.mode === "dark" ? "light" : "dark"),
     },
     {
       id: "toggle-reduced-motion",
-      label: t.qol.reducedMotion ? "Enable animations" : "Reduce motion",
+      label: t.qol.reducedMotion ? "Animationen aktivieren" : "Bewegung reduzieren",
       type: "command",
       color: "#64D2FF",
       icon: Sparkles,
-      hint: "Accessibility and comfort",
+      hint: "Animationen in der App anpassen",
       keywords: ["motion", "animation", "accessibility"],
       action: () => t.setQOL({ reducedMotion: !t.qol.reducedMotion }),
     },
     {
       id: "new-canvas",
-      label: "New canvas",
+      label: "Neuer Canvas",
       type: "command",
       color: "#64D2FF",
       icon: GitBranch,
-      hint: "Create visual workspace",
-      keywords: ["canvas", "map", "graph", "diagram"],
+      hint: "Leere Arbeitsfläche direkt anlegen",
+      keywords: ["new", "canvas", "map", "graph", "diagram"],
       action: () => {
         runCaptureIntent(createCaptureIntent("canvas", { title: "Neue Idee", targetView: "canvas" }));
       },
     },
     {
       id: "canvas-template-mindmap",
-      label: "Canvas template: Mindmap",
+      label: "Mindmap anlegen",
       type: "command",
       color: "#64D2FF",
       icon: GitBranch,
-      hint: "Generate connected mindmap structure",
+      hint: "Zusammenhängende Karten auf dem Canvas anlegen",
       keywords: ["canvas", "template", "mindmap", "project"],
       action: () => {
         if (!canvases.length) addCanvas("Mindmap");
@@ -178,11 +186,11 @@ export function buildToolbarCommands({
     },
     {
       id: "canvas-template-roadmap",
-      label: "Canvas template: Roadmap",
+      label: "Roadmap anlegen",
       type: "command",
       color: "#30D158",
       icon: GitBranch,
-      hint: "Generate roadmap and milestones",
+      hint: "Roadmap mit Meilensteinen auf dem Canvas anlegen",
       keywords: ["canvas", "template", "roadmap", "milestone"],
       action: () => {
         if (!canvases.length) addCanvas("Roadmap");
@@ -202,11 +210,11 @@ export function buildToolbarCommands({
     },
     {
       id: "canvas-auto-layout-board",
-      label: "Canvas auto-layout: Board",
+      label: "Canvas als Board anordnen",
       type: "command",
       color: "#FF9F0A",
       icon: GitBranch,
-      hint: "Arrange nodes in todo/doing/blocked/done columns",
+      hint: "Karten nach Status in Spalten anordnen",
       keywords: ["canvas", "layout", "board", "snap"],
       action: () => {
         setView?.("canvas");
@@ -219,11 +227,11 @@ export function buildToolbarCommands({
     },
     {
       id: "canvas-template-ai-project",
-      label: "Canvas template: Project Brief",
+      label: "Projektübersicht anlegen",
       type: "command",
       color: "#5E5CE6",
       icon: Sparkles,
-      hint: "Build a roadmap and PM map from a short brief",
+      hint: "Projektstruktur auf dem Canvas vorbereiten",
       keywords: ["canvas", "template", "ai", "brief", "project", "generator"],
       action: () => {
         if (!canvases.length) addCanvas("Project Brief");
@@ -243,31 +251,31 @@ export function buildToolbarCommands({
     },
     {
       id: "toolbar-spotlight",
-      label: "Toolbar mode: Spotlight",
+      label: "Spotlight als Werkzeugleiste",
       type: "command",
       color: "#64D2FF",
       icon: Search,
-      hint: "Search-first command flow",
+      hint: "Nur den Suchzugang in der Werkzeugleiste zeigen",
       keywords: ["toolbar", "spotlight", "layout", "mode"],
       action: () => t.setToolbar({ toolbarMode: "spotlight" }),
     },
     {
       id: "toolbar-island",
-      label: "Toolbar mode: Island",
+      label: "Kompakte Werkzeugleiste",
       type: "command",
       color: t.accent,
       icon: Palette,
-      hint: "Compact floating dock",
+      hint: "Schwebende Leiste verwenden",
       keywords: ["toolbar", "island", "dock", "layout"],
       action: () => t.setToolbar({ toolbarMode: "island" }),
     },
     {
       id: "toolbar-full",
-      label: "Toolbar mode: Full-width",
+      label: "Werkzeugleiste in voller Breite",
       type: "command",
       color: "#5E5CE6",
       icon: Palette,
-      hint: "Top or bottom utility bar",
+      hint: "Gesamte Fensterbreite nutzen",
       keywords: ["toolbar", "full", "wide", "layout"],
       action: () => t.setToolbar({ toolbarMode: "full-width" }),
     },
@@ -275,37 +283,45 @@ export function buildToolbarCommands({
       id: "sidebar-side",
       label:
         t.sidebarPosition === "left"
-          ? "Move sidebar to right"
-          : "Move sidebar to left",
+          ? "Seitenleiste nach rechts"
+          : "Seitenleiste nach links",
       type: "command",
       color: "#8E8E93",
       icon: t.sidebarPosition === "left" ? PanelRight : PanelLeft,
-      hint: "Swap shell layout side",
+      hint: "Position der Navigation ändern",
       keywords: ["sidebar", "left", "right", "layout"],
       action: () =>
         t.setSidebarPosition(t.sidebarPosition === "left" ? "right" : "left"),
     },
     ...viewItems.map((v) => ({
       id: `goto-${v.id}`,
-      label: `Go to ${v.label}`,
+      label: mainViewLabel(v.id, v.label),
       type: "command" as const,
       color: v.color,
       icon: v.icon,
-      hint: "Switch view",
+      hint: "Bereich öffnen",
       keywords: ["goto", "view", "navigate", v.label.toLowerCase(), v.id],
       action: () => setView?.(v.id),
     })),
     ...PRESETS.slice(0, 12).map((name) => ({
       id: `preset-${name}`,
-      label: `Theme: ${name}`,
+      label: name,
       type: "command" as const,
       color: "#7D7AFF",
       icon: Palette,
-      hint: "Apply visual preset",
+      hint: "Design anwenden",
       keywords: ["theme", "preset", "style", name.toLowerCase()],
       action: () => t.preset(name),
     })),
   ];
+  const allowed = new Set<string>(viewItems.map(item => item.id));
+  const destination: Record<string,string> = {
+    "new-note":"notes", "new-task":"tasks", "new-reminder":"reminders", "new-event":"calendar", "new-canvas":"canvas",
+  };
+  return commands.filter(({id}) => {
+    const target = id.startsWith("canvas-") ? "canvas" : destination[id];
+    return !target || allowed.has(target);
+  });
 }
 
 type BuildToolbarSuggestionsInput = {
@@ -337,8 +353,10 @@ export function buildToolbarSuggestions({
   const gotoMatch = raw.match(/^(goto:|view:)\s*(.+)$/i);
   const terminalMatch = raw.match(/^(>|cmd:|term:)\s*(.+)$/i);
   const captureIntent = parseCaptureIntentFromQuery(raw);
-  if (captureIntent) {
-    const captureLabel = captureIntent.title?.trim() || "Quick Capture";
+  const allowed = new Set<string>(viewItems.map(view => view.id));
+  const targets = { note:"notes", task:"tasks", event:"calendar", reminder:"reminders", code:"code", canvas:"canvas" };
+  if (captureIntent && allowed.has(targets[captureIntent.type])) {
+    const captureLabel = captureIntent.title?.trim() || "Ohne Titel";
     const iconByType = {
       note: FileText,
       task: CheckSquare,
@@ -357,11 +375,11 @@ export function buildToolbarSuggestions({
     } as const;
     items.push({
       id: `capture-${captureIntent.type}-${captureLabel.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
-      label: `Capture ${captureIntent.type}: ${captureLabel}`,
+      label: `${nouns[captureIntent.type]} · ${captureLabel}`,
       type: "command",
       color: colorByType[captureIntent.type],
       icon: iconByType[captureIntent.type],
-      hint: "Shared capture intent",
+      hint: ["canvas","code"].includes(captureIntent.type) ? "Direkt anlegen" : "Als Entwurf öffnen",
       action: () => runCaptureIntent(captureIntent),
     });
   }
@@ -369,16 +387,16 @@ export function buildToolbarSuggestions({
   if (gotoMatch?.[2]?.trim()) {
     const targetQ = gotoMatch[2].trim().toLowerCase();
     const target = viewItems.find(
-      (view) => view.id.includes(targetQ) || view.label.toLowerCase().includes(targetQ),
+      (view) => view.id.includes(targetQ) || view.label.toLowerCase().includes(targetQ) || mainViewLabel(view.id, view.label).toLowerCase().includes(targetQ),
     );
     if (target) {
       items.push({
         id: `goto-direct-${target.id}`,
-        label: `Go to ${target.label}`,
+        label: mainViewLabel(target.id, target.label),
         type: "command",
         color: target.color,
         icon: target.icon,
-        hint: "Prefix navigation",
+        hint: "Bereich öffnen",
         action: () => setView?.(target.id),
       });
     }
@@ -393,31 +411,35 @@ export function buildToolbarSuggestions({
         .slice(0, 48) || "run";
     items.push({
       id: `terminal-cmd-${terminalCommandId}`,
-      label: `Run terminal: ${terminalCommand}`,
+      label: `> ${terminalCommand}`,
       type: "command",
       color: "#64D2FF",
       icon: Terminal,
-      hint: "Execute Nexus terminal command",
+      hint: "Nexus-Befehl direkt ausführen",
       action: () => runTerminalCommand(terminalCommand),
     });
   }
 
-  app.notes
+  if (allowed.has("notes")) app.notes
     .filter((note) => note.title.toLowerCase().includes(q))
     .slice(0, 4)
     .forEach((note) => {
       items.push({
         id: `note-${note.id}`,
-        label: note.title || "Untitled note",
+        label: note.title || "Ohne Titel",
         type: "note",
         color: "#30D158",
         icon: FileText,
-        hint: "Open in Notes",
-        action: () => setView?.("notes"),
+        hint: "In Notizen öffnen",
+        action: () => {
+          if (!setView || workspaceOperation.isActive()) return;
+          requestEntityNavigation("main", { kind: "note", id: note.id });
+          setView("notes");
+        },
       });
     });
 
-  app.tasks
+  if (allowed.has("tasks")) app.tasks
     .filter((task) => task.title.toLowerCase().includes(q))
     .slice(0, 4)
     .forEach((task) => {
@@ -427,12 +449,12 @@ export function buildToolbarSuggestions({
         type: "task",
         color: "#FF9F0A",
         icon: CheckSquare,
-        hint: "Open in Tasks",
-        action: () => setView?.("tasks"),
+        hint: "Im Aufgabenboard öffnen",
+        action: () => openProductTarget({kind:"task", id:task.id}, setView),
       });
     });
 
-  app.codes
+  if (allowed.has("code")) app.codes
     .filter((code) => code.name.toLowerCase().includes(q))
     .slice(0, 4)
     .forEach((code) => {
@@ -442,12 +464,16 @@ export function buildToolbarSuggestions({
         type: "code",
         color: "#BF5AF2",
         icon: Code2,
-        hint: "Open in Code",
-        action: () => setView?.("code"),
+        hint: "Im Code-Archiv öffnen",
+        action: () => {
+          if (workspaceOperation.isActive()) return;
+          useApp.getState().setCode(code.id);
+          setView?.("code");
+        },
       });
     });
 
-  app.reminders
+  if (allowed.has("reminders")) app.reminders
     .filter((reminder) => reminder.title.toLowerCase().includes(q))
     .slice(0, 4)
     .forEach((reminder) => {
@@ -457,12 +483,12 @@ export function buildToolbarSuggestions({
         type: "reminder",
         color: "#FF453A",
         icon: Bell,
-        hint: "Open in Reminders",
-        action: () => setView?.("reminders"),
+        hint: "In Erinnerungen öffnen",
+        action: () => openProductTarget({kind:"reminder", id:reminder.id}, setView),
       });
     });
 
-  canvases
+  if (allowed.has("canvas")) canvases
     .filter((canvas) => canvas.name.toLowerCase().includes(q))
     .slice(0, 3)
     .forEach((canvas) => {
@@ -472,18 +498,25 @@ export function buildToolbarSuggestions({
         type: "canvas",
         color: "#64D2FF",
         icon: GitBranch,
-        hint: "Open in Canvas",
-        action: () => setView?.("canvas"),
+        hint: "In Canvas öffnen",
+        action: () => {
+          if (workspaceOperation.isActive()) return;
+          const state = useCanvas.getState();
+          if (state.activeCanvasId !== canvas.id) state.setActiveCanvas(canvas.id);
+          setView?.("canvas");
+        },
       });
     });
 
+  const terms = q.split(/\s+/);
   commands
-    .filter((command) =>
+    .filter((command) => terms.every(term =>
       [command.label, command.hint || "", ...(command.keywords || [])]
         .join(" ")
         .toLowerCase()
-        .includes(q),
+        .includes(term)),
     )
+    .sort((a,b) => Number(b.label.toLowerCase() === q) - Number(a.label.toLowerCase() === q))
     .slice(0, 10)
     .forEach((command) => items.push(command));
 
@@ -495,5 +528,5 @@ export function buildToolbarSuggestions({
     deduped.push(item);
   }
 
-  return deduped.slice(0, 14);
+  return deduped.sort((a,b) => Number(b.label.toLowerCase() === q) - Number(a.label.toLowerCase() === q)).slice(0, 14);
 }

@@ -23,6 +23,7 @@ import {
 import {
   getNexusCodeDeviceId,
   loginNexusCodeSession,
+  revokeNexusCodeSession,
   testNexusApiConnection,
 } from "./nexusApiClient.js";
 import { beginPerfMetric, endPerfMetric, markPerfMetric } from "../lib/perfMetrics";
@@ -136,6 +137,7 @@ export function useNexusCodeBoot({ warmupCodeUiModules }) {
   );
   const [releaseState, setReleaseState] = useState(createInitialReleaseState);
   const [viewGuardState, setViewGuardState] = useState(createInitialViewGuardState);
+  const authenticatedTelemetrySession = useRef(null);
   const startupMetricDoneRef = useRef(false);
 
   const handleSaveAccountSession = useCallback((nextSession) => {
@@ -157,8 +159,13 @@ export function useNexusCodeBoot({ warmupCodeUiModules }) {
     });
     setBootReady(true);
     setControlStatus(buildControlStatus("limited", ["account:SESSION_CLEARED"]));
+    if (accountSession.authMode === ACCOUNT_AUTH_MODES.nexus && accountSession.token) {
+      void revokeNexusCodeSession(accountSession).then((confirmed) => {
+        if (!confirmed) console.warn("Nexus Code logout could not confirm server-side revocation.");
+      });
+    }
     return cleared;
-  }, []);
+  }, [accountSession]);
 
   const handleTestAccountConnection = useCallback(
     async (draftSession) => {
@@ -181,6 +188,7 @@ export function useNexusCodeBoot({ warmupCodeUiModules }) {
         return result;
       }
       const saved = saveNexusAccountSession(result.session);
+      authenticatedTelemetrySession.current = saved;
       setAccountSession(saved);
       setReleaseState(createInitialReleaseState());
       setViewGuardState(createInitialViewGuardState());
@@ -232,8 +240,18 @@ export function useNexusCodeBoot({ warmupCodeUiModules }) {
   );
 
   useEffect(() => {
+    if (accountSession && authenticatedTelemetrySession.current === accountSession) {
+      authenticatedTelemetrySession.current = null;
+      void runtime.control.resumeTelemetryAfterAuthentication().catch(() => {
+        console.warn("Telemetrie: Zustellstatus nach der Anmeldung nicht verfuegbar.");
+      });
+    }
+  }, [accountSession, runtime]);
+
+  useEffect(() => {
     runtime.control.setViewValidationDefaults(viewAccessContext);
     runtime.start();
+    const hideTelemetryStatus = runtime.control.showTelemetryStatus();
     const stopLagProbe = installRuntimeLagProbe({
       enabled: import.meta.env?.VITE_NEXUS_LAG_PROBE === "1",
       onEvent: (event) => {
@@ -262,6 +280,7 @@ export function useNexusCodeBoot({ warmupCodeUiModules }) {
     });
     return () => {
       stopLagProbe();
+      hideTelemetryStatus();
       runtime.stop();
     };
   }, [runtime, viewAccessContext]);
