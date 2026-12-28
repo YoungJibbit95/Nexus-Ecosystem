@@ -58,6 +58,7 @@ final class CloudDevice {
     // account bearer, HTTPS origin, redirect rejection and timeout.
     interface AccountApi {
         boolean isCurrent(String account, String workspace, long sessionEnd);
+        String sessionBinding();
         JSONObject create(String path, JSONObject body) throws Exception;
         void revoke(String path) throws Exception;
     }
@@ -81,7 +82,7 @@ final class CloudDevice {
             if (!api.isCurrent(account, workspace, sessionEnd) ||
                     !"Nexus Mobile".equals(issued.getString("name")))
                 throw new SecurityException("Session or device changed");
-            return accept(issued);
+            return accept(issued,api);
         } catch (Exception failure) {
             // Do not retry POST, or use another account to delete a device.
             if (api.isCurrent(account, workspace, sessionEnd)) api.revoke(path + "/" + id);
@@ -89,7 +90,7 @@ final class CloudDevice {
         }
     }
 
-    private String accept(JSONObject issued) throws Exception {
+    private String accept(JSONObject issued, AccountApi api) throws Exception {
         synchronized (CloudDevice.class) {
             String id = issued.getString("id");
             String token = issued.getString("token");
@@ -118,7 +119,7 @@ final class CloudDevice {
                 .setRandomizedEncryptionRequired(true).setKeySize(256).build());
             SecretKey key = generator.generateKey();
             byte[] plain = new JSONObject().put("device",id).put("token",token)
-                .put("expires",expiresAt).toString().getBytes(StandardCharsets.UTF_8);
+                .put("expires",expiresAt).put("session",api.sessionBinding()).toString().getBytes(StandardCharsets.UTF_8);
             try {
                 Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
                 c.init(Cipher.ENCRYPT_MODE,key);
@@ -146,12 +147,13 @@ final class CloudDevice {
 
     interface JournalCall<T> { T send(String bearer) throws Exception; }
 
-    <T> T journal(AccountApi api, String device, JournalCall<T> trustedCall) throws Exception {
-        String token;
+    // A pairing is tied to one verified API session, even after a WebView reload.
+    private JSONObject binding(AccountApi api) throws Exception {
         synchronized (CloudDevice.class) {
             if (System.currentTimeMillis() >= sessionEnd) throw new SecurityException("Expired session");
             SecretKey key = (SecretKey) keyStore().getKey(alias,null);
-            if (key == null) throw new SecurityException("Pairing required");
+            if (key == null && !file.getBaseFile().exists()) return null;
+            if (key == null) throw new SecurityException("Pairing unavailable");
             byte[] sealed = file.readFully();
             if (sealed.length < 29 || sealed.length > 1024) throw new SecurityException("Invalid binding");
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
@@ -160,14 +162,27 @@ final class CloudDevice {
             byte[] raw = c.doFinal(sealed,12,sealed.length-12);
             try {
                 JSONObject data = new JSONObject(new String(raw, StandardCharsets.UTF_8));
-                if (!data.getString("device").equals(device) ||
-                    System.currentTimeMillis() >= data.getLong("expires"))
-                    throw new SecurityException("Inactive binding");
-                token = data.getString("token");
+                if (!api.isCurrent(account,workspace,sessionEnd)) throw new SecurityException("Inactive session");
+                if (!api.sessionBinding().equals(data.optString("session")) ||
+                        System.currentTimeMillis() >= data.getLong("expires")) {
+                    forget();
+                    return null;
+                }
+                return data;
             } finally { Arrays.fill(raw,(byte)0); }
         }
-        if (!api.isCurrent(account, workspace, sessionEnd)) throw new SecurityException("Inactive session");
-        return trustedCall.send(token);
+    }
+
+    String currentDevice(AccountApi api) throws Exception {
+        JSONObject data = binding(api);
+        return data == null ? null : data.getString("device");
+    }
+
+    <T> T journal(AccountApi api, String device, JournalCall<T> trustedCall) throws Exception {
+        JSONObject data = binding(api);
+        if (data == null || !data.getString("device").equals(device) ||
+                !api.isCurrent(account,workspace,sessionEnd)) throw new SecurityException("Inactive binding");
+        return trustedCall.send(data.getString("token"));
     }
 
     void forget() throws Exception {
@@ -185,6 +200,8 @@ final class CloudConnection implements CloudDevice.AccountApi {
         // Also checks account switch, local logout and session generation.
         boolean active(String account, String workspace, long end);
         String accountBearer();
+        String binding();
+        CloudWire.Connector connector();
     }
     private final String account, workspace, devices;
     private final long end;
@@ -209,6 +226,20 @@ final class CloudConnection implements CloudDevice.AccountApi {
     private void check() {
         if (!isCurrent(account,workspace,end)) throw new SecurityException("Inactive session");
     }
+    public String sessionBinding() { check(); return session.binding(); }
+    String currentDevice() throws Exception {
+        check();
+        String device = vault.currentDevice(this);
+        if (device == null) return null;
+        org.json.JSONArray items = call("GET",devices,login(),null,65536).getJSONArray("item");
+        for (int i=0;i<items.length();i++) {
+            JSONObject row = items.getJSONObject(i);
+            if (device.equals(row.opt("id")) && "mobile".equals(row.opt("client"))) return device;
+        }
+        check();
+        vault.forget();
+        return null;
+    }
     private String login() {
         check();
         String bearer = session.accountBearer();
@@ -219,7 +250,7 @@ final class CloudConnection implements CloudDevice.AccountApi {
     private JSONObject call(String method, String path, String token, JSONObject data, int max) throws Exception {
         check();
         byte[] body = data == null ? null : data.toString().getBytes(StandardCharsets.UTF_8);
-        byte[] bytes = CloudWire.request(method,path,token,body,max,this::check);
+        byte[] bytes = CloudWire.request(method,path,token,body,max,this::check,session.connector());
         try {
             check();
             JSONObject reply = new JSONObject(StandardCharsets.UTF_8.newDecoder()
@@ -271,23 +302,51 @@ final class CloudConnection implements CloudDevice.AccountApi {
 }
 
 final class CloudWire {
+    interface Connector {
+        java.net.HttpURLConnection open(String path) throws java.io.IOException;
+    }
+    static final class Rejected extends java.io.IOException {
+        final int status;
+        Rejected(int status) { super("Cloud request declined"); this.status=status; }
+        String code() {
+            switch(status) {
+                case 400: return "invalid";
+                case 401: return "unauthorized";
+                case 403: return "forbidden";
+                case 404: return "missing";
+                case 409: return "conflict";
+                case 410: return "expired";
+                case 429: return "full";
+                default: return "unavailable";
+            }
+        }
+    }
     static byte[] request(String method, String path, String token, byte[] body, int max,
                           Runnable current) throws java.io.IOException {
+        return request(method,path,token,body,max,current,target -> {
+            if (java.net.CookieHandler.getDefault()!=null)
+                throw new SecurityException("Isolated HTTP session required");
+            return (javax.net.ssl.HttpsURLConnection)
+                new java.net.URL("https://nexus-api.cloud"+target).openConnection();
+        });
+    }
+    static byte[] request(String method, String path, String token, byte[] body, int max,
+                          Runnable current, Connector transport) throws java.io.IOException {
         if (body != null && body.length>65536) throw new IllegalArgumentException("Cloud body too large");
         boolean journal = path.equals("/api/cloud/v1/changes") && "POST".equals(method) ||
             "GET".equals(method) && path.matches("/api/cloud/v1/changes[?]cursor=(0|[a-f0-9-]{36}:[1-9][0-9]{0,4}:[1-9][0-9]{0,4})&limit=([1-9]|[1-4][0-9]|50)");
         String collection = "/api/cloud/v1/workspaces/[0-9a-f-]{36}/devices";
-        boolean admin = "POST".equals(method) && path.matches(collection) ||
+        boolean admin = "GET".equals(method) && path.equals("/api/v1/session") ||
+            "POST".equals(method) && path.equals("/auth/logout") ||
+            ("GET".equals(method) || "POST".equals(method)) &&
+                (path.equals("/api/cloud/v1/workspaces") || path.matches(collection)) ||
             "DELETE".equals(method) && path.matches(collection + "/[0-9a-f-]{36}");
         if ((!journal && !admin) || ("POST".equals(method) != (body != null)) ||
             (journal ? !token.matches("nd_[a-zA-Z0-9_-]{43}") :
              (token.matches("n[dg]_.*") || !token.matches("[a-zA-Z0-9._~+/=:-]{1,2048}"))))
             throw new SecurityException("Cloud scope mismatch");
         current.run();
-        if (java.net.CookieHandler.getDefault()!=null)
-            throw new SecurityException("Isolated HTTP session required");
-        javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)
-            new java.net.URL("https://nexus-api.cloud"+path).openConnection();
+        java.net.HttpURLConnection c=transport.open(path);
         try {
             c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);
@@ -307,7 +366,7 @@ final class CloudWire {
             }
             int status=c.getResponseCode();
             current.run();
-            if (status!=200) throw new java.io.IOException("Cloud HTTP "+status);
+            if (status!=200) throw new Rejected(status);
             String type=c.getContentType();
             if (type==null || !type.split(";",2)[0].trim().equalsIgnoreCase("application/json") ||
                 c.getContentLengthLong()>max) throw new java.io.IOException("Invalid cloud payload");
