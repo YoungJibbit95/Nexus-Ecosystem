@@ -100,6 +100,44 @@ function nativeFixture(roots = '', pick = async () => ({ canceled: true })) {
   };
 }
 
+test('folder pages cover all files and do not outlive their selection', async () => {
+  const dir = path.join(allowedRoot, 'paged')
+  fs.mkdirSync(dir)
+  for (let i = 0; i < 508; i++) fs.writeFileSync(path.join(dir, i + '.md'), 'content')
+  const fixture = nativeFixture('', async () => ({ canceled: false, filePaths: [dir] }))
+  await fixture.call('fs:pickDirectory')
+  const first = await fixture.call('fs:readDir', dir, false)
+  const second = await fixture.call('fs:readDir', dir, false, first.nextOffset)
+  assert.equal(first.nextOffset, 500)
+  assert.equal(second.nextOffset, undefined)
+  assert.equal(new Set([...first.entries, ...second.entries].map(e => e.path)).size, 508)
+  assert.equal((await fixture.call('fs:readDir', dir, false, -1)).ok, false)
+  const listing = fixture.call('fs:readDir', dir, false)
+  const read = fixture.call('fs:read', path.join(dir, '1.md'))
+  await fixture.call('fs:releaseWorkspace')
+  assert.equal((await listing).code, 'WORKSPACE_ACCESS_REQUIRED')
+  assert.equal((await read).code, 'WORKSPACE_ACCESS_REQUIRED')
+})
+
+test('racing saves protect the winning revision and clean up staging files', async () => {
+  const dir = path.join(allowedRoot, 'racing')
+  fs.mkdirSync(dir)
+  const fixture = nativeFixture('', async () => ({ canceled: false, filePaths: [dir] }))
+  await fixture.call('fs:pickDirectory')
+  await fixture.call('fs:activateWorkspace', dir)
+  const file = path.join(dir, 'data.md')
+  const original = await fixture.call('fs:writeWorkspaceFile', file, 'draft', null)
+  const results = await Promise.all(['one', 'two'].map(text =>
+    fixture.call('fs:writeWorkspaceFile', file, text, original.revision)))
+  assert.equal(results.filter(result => result.ok).length, 1)
+  assert.equal(results.find(result => !result.ok).code, 'WORKSPACE_CONFLICT')
+  assert.equal((await fixture.call('fs:read', file)).revision, results.find(result => result.ok).revision)
+  const pending = fixture.call('fs:writeWorkspaceFile', path.join(dir, 'cancel.md'), 'draft', null)
+  await fixture.call('fs:releaseWorkspace')
+  assert.equal((await pending).code, 'WORKSPACE_ACCESS_REQUIRED')
+  assert.deepEqual(fs.readdirSync(dir), ['data.md'])
+})
+
 test('the archive view exposes no native snippet execution authority', () => {
   const fixture = nativeFixture();
   assert.equal(fixture.handlers.has('code:execute'), false);

@@ -16,7 +16,6 @@ import {
   type ToolbarViewItem,
   type ViewId,
 } from "./constants";
-import { TOOLBAR_LAYOUT_CONFIG } from "./layoutConfig";
 import type { CommandItem } from "./types";
 import { buildToolbarCommands, buildToolbarSuggestions } from "./toolbarCommandModel";
 
@@ -81,7 +80,6 @@ export function useNexusToolbarModel({
   const isFullWidth = toolbarMode === "full-width";
   const isBottom = (t.toolbar?.position ?? "bottom") === "bottom";
   const reducedMotion = t.qol?.reducedMotion ?? false;
-  const spotlightAnchorX = TOOLBAR_LAYOUT_CONFIG.spotlight.anchorX;
   const motionRuntime = useMemo(() => buildMotionRuntime(t), [t]);
   const viewItems = useMemo<ToolbarViewItem[]>(() => {
     if (!Array.isArray(availableViews) || availableViews.length === 0) {
@@ -110,7 +108,7 @@ export function useNexusToolbarModel({
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [toolbarMode]);
 
   useEffect(() => {
     setPinnedIds(parseStoredList(localStorage.getItem(SPOTLIGHT_PINS_KEY)).slice(0, 20));
@@ -149,6 +147,7 @@ export function useNexusToolbarModel({
 
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat) return;
       if (event.key === "Shift" && shiftDownAt === 0) setShiftDownAt(Date.now());
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -183,9 +182,7 @@ export function useNexusToolbarModel({
   }, [lastShift, shiftDownAt, panelOpen]);
 
   useEffect(() => {
-    if (panelOpen) {
-      setTimeout(() => inputRef.current?.focus(), 90);
-    } else {
+    if (!panelOpen) {
       setSearch("");
       setSelIdx(0);
     }
@@ -269,12 +266,8 @@ export function useNexusToolbarModel({
     [addCanvas, app, canvases, runCaptureIntent, setView, terminal, t, viewItems],
   );
 
-  useEffect(() => {
-    const valid = new Set(commands.map((command) => command.id));
-    setPinnedIds((prev) => prev.filter((id) => valid.has(id)));
-    setRecentIds((prev) => prev.filter((id) => valid.has(id)));
-  }, [commands]);
-
+  // Resolve stored IDs against available commands at render time. A temporary
+  // change in available views must not erase the user's pins.
   const isPinned = useCallback((id: string) => pinnedIds.includes(id), [pinnedIds]);
 
   const togglePin = useCallback((id: string) => {
@@ -286,8 +279,9 @@ export function useNexusToolbarModel({
   }, []);
 
   const rememberRecent = useCallback((item: CommandItem) => {
-    if (item.type !== "command") return;
-    setRecentIds((prev) => [item.id, ...prev.filter((id) => id !== item.id)].slice(0, 20));
+    if (item.type !== "command" || /^(capture-|terminal-cmd-)/.test(item.id)) return;
+    const id = item.id.replace(/^goto-direct-/, "goto-");
+    setRecentIds(prev => [id, ...prev.filter(entry => entry !== id)].slice(0, 20));
   }, []);
 
   const runTerminalCommand = useCallback(
@@ -319,29 +313,12 @@ export function useNexusToolbarModel({
     [recentIds, commandsById],
   );
 
-  const quickActionCommands = useMemo(() => {
-    const wanted = [
-      "new-note",
-      "new-task",
-      "new-reminder",
-      "new-canvas",
-      "toggle-terminal",
-      "toggle-theme",
-    ];
-    const list: CommandItem[] = [];
-    for (const id of wanted) {
-      const item = commandsById.get(id);
-      if (item) list.push(item);
-    }
-    return list;
-  }, [commandsById]);
-
   const commandList = useMemo(() => {
-    const pinSet = new Set(pinnedIds);
-    const pinned = commands.filter((item) => pinSet.has(item.id));
-    const normal = commands.filter((item) => !pinSet.has(item.id));
-    return [...pinned, ...normal];
-  }, [commands, pinnedIds]);
+    const navigation = commands.filter(item =>
+      item.id.startsWith("goto-") && item.id !== `goto-${activeToolbarView}`);
+    const ranked = [...pinnedCommands, ...recentCommands.slice(0, 6), ...navigation, ...commands];
+    return Array.from(new Map(ranked.map(item => [item.id, item])).values());
+  }, [activeToolbarView, commands, pinnedCommands, recentCommands]);
 
   const suggestions = useMemo(
     () =>
@@ -358,7 +335,8 @@ export function useNexusToolbarModel({
     [search, commands, app, canvases, setView, viewItems, runCaptureIntent, runTerminalCommand],
   );
 
-  const list = search ? suggestions : commandList;
+  const list = search.trim() ? suggestions : commandList;
+  const selection = Math.max(0, Math.min(selIdx, list.length - 1));
 
   const runItem = useCallback(
     (item?: CommandItem) => {
@@ -373,20 +351,20 @@ export function useNexusToolbarModel({
 
   const handleKey = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
-      if (!list.length) return;
+      if (!list.length || event.nativeEvent.isComposing) return;
 
       if (event.key === "ArrowDown") {
         event.preventDefault();
-        setSelIdx((prev) => (prev + 1) % list.length);
+        setSelIdx((selection + 1) % list.length);
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
-        setSelIdx((prev) => (prev - 1 + list.length) % list.length);
+        setSelIdx((selection - 1 + list.length) % list.length);
       } else if (event.key === "Enter") {
         event.preventDefault();
-        runItem(list[selIdx]);
+        runItem(list[selection]);
       }
     },
-    [list, selIdx, runItem],
+    [list, selection, runItem],
   );
 
   const timeStr = time.toLocaleTimeString([], {
@@ -407,13 +385,12 @@ export function useNexusToolbarModel({
     setPanelOpen,
     search,
     setSearch,
-    selIdx,
+    selIdx: selection,
     setSelIdx,
     isSpotlight,
     isFullWidth,
     isBottom,
     reducedMotion,
-    spotlightAnchorX,
     activeToolbarView,
     viewItems,
     pendingTasks,
@@ -429,7 +406,6 @@ export function useNexusToolbarModel({
     isPinned,
     pinnedCommands,
     recentCommands,
-    quickActionCommands,
     setView: setView as SetView,
   };
 }

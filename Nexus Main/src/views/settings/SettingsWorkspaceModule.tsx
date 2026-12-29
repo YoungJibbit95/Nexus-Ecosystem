@@ -1,3 +1,4 @@
+import { cloudWorkspace, openMainCloud } from "../../app/cloudProfile";
 import React from "react";
 import {
   Command,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 import { ModuleCard, Row } from "./SettingsPrimitives";
 import { SettingsBackupRestorePanel } from "./SettingsBackupRestorePanel";
+import { SettingsAssistantPlanningPanel } from "./SettingsAssistantPlanningPanel";
 
 const actionButtonStyle = (accent?: string): React.CSSProperties => ({
   borderRadius: 11,
@@ -59,6 +61,15 @@ export function SettingsWorkspaceModule({
 
   return (
     <>
+      {(cloudWorkspace || openMainCloud) && <ModuleCard title="Nexus Cloud & ChatGPT"
+        desc={cloudWorkspace ? "Verwalte Geräte, prüfe Vorschläge und ändere Freigaben." :
+          "Öffnet einen eigenen Cloud-Workspace in Nexus Main. Deine lokalen Notizen bleiben auf diesem PC."}>
+        <button type="button" style={actionButtonStyle("#61dfcb")} onClick={() => {
+          if (cloudWorkspace) window.dispatchEvent(new Event('nexus-cloud-settings'))
+          else void openMainCloud?.().then(opened => { if (!opened) toast("Das Cloud-Fenster öffnet sich bereits.") })
+            .catch(() => toast("Cloud-Workspace konnte nicht geöffnet werden."))
+        }}>{cloudWorkspace ? "ChatGPT und Geräte verwalten" : "Cloud-Workspace öffnen"}</button>
+      </ModuleCard>}
       <ModuleCard
         title="Einstiegshilfe"
         desc="Oeffnet den Guide erneut, ohne Daten zu veraendern."
@@ -89,10 +100,11 @@ export function SettingsWorkspaceModule({
             gap: 7,
           }}
         >
-          <Sparkles size={13} /> Guide erneut oeffnen
+          <Sparkles size={13} /> Guide erneut öffnen
         </button>
       </ModuleCard>
 
+      <SettingsAssistantPlanningPanel />
       <SettingsBackupRestorePanel toast={toast} />
 
       <ModuleCard
@@ -120,21 +132,21 @@ export function SettingsWorkspaceModule({
       </ModuleCard>
 
       <ModuleCard
-        title="Einstellungen zuruecksetzen"
+        title="Einstellungen zurücksetzen"
         desc="Gezielte Resets, ohne Workspace-Daten oder Backups anzufassen."
       >
         <div style={{ display: "grid", gap: 8 }}>
-          <button onClick={() => runWithConfirm("Appearance wirklich zuruecksetzen?", onResetAppearanceSettings)} style={actionButtonStyle()}>
-            <RotateCcw size={13} /> Appearance zuruecksetzen
+          <button onClick={() => runWithConfirm("Appearance wirklich zurücksetzen?", onResetAppearanceSettings)} style={actionButtonStyle()}>
+            <RotateCcw size={13} /> Appearance zurücksetzen
           </button>
-          <button onClick={() => runWithConfirm("Layout wirklich zuruecksetzen?", onResetLayoutSettings)} style={actionButtonStyle()}>
-            <LayoutGrid size={13} /> Layout zuruecksetzen
+          <button onClick={() => runWithConfirm("Layout wirklich zurücksetzen?", onResetLayoutSettings)} style={actionButtonStyle()}>
+            <LayoutGrid size={13} /> Layout zurücksetzen
           </button>
-          <button onClick={() => runWithConfirm("Motion wirklich zuruecksetzen?", onResetMotionSettings)} style={actionButtonStyle()}>
-            <RotateCcw size={13} /> Motion zuruecksetzen
+          <button onClick={() => runWithConfirm("Motion wirklich zurücksetzen?", onResetMotionSettings)} style={actionButtonStyle()}>
+            <RotateCcw size={13} /> Motion zurücksetzen
           </button>
-          <button onClick={() => runWithConfirm("Alle Settings wirklich zuruecksetzen?", onResetAllSettings)} style={actionButtonStyle("#ff453a")}>
-            <RotateCcw size={13} /> Alle Settings zuruecksetzen
+          <button onClick={() => runWithConfirm("Alle Settings wirklich zurücksetzen?", onResetAllSettings)} style={actionButtonStyle("#ff453a")}>
+            <RotateCcw size={13} /> Alle Settings zurücksetzen
           </button>
         </div>
       </ModuleCard>

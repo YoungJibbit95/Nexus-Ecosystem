@@ -1,9 +1,10 @@
 import React, { Suspense } from "react";
-import { motion } from "framer-motion";
+import { motion, MotionConfig } from "framer-motion";
+import "./workspaceControls.css";
 import { Sidebar, type View } from "../components/Sidebar";
 import { TitleBar } from "../components/TitleBar";
 import { hexToRgb } from "../lib/utils";
-import { buildAppShellSurfaceTokens, buildPanelSurfaceTokens } from "../lib/visualUtils";
+import { buildAppShellSurfaceTokens, buildBackgroundLayers, buildPanelSurfaceTokens } from "../lib/visualUtils";
 import { NexusTerminal, NexusToolbar } from "./viewPreload";
 import { getNexusViewManifest } from "@nexus/core";
 
@@ -18,7 +19,6 @@ type Props = {
   theme: any;
   lowPowerMode: boolean;
   motionCssVars: React.CSSProperties;
-  backgroundStyles: React.CSSProperties;
   accentRgb: string;
   accent2Rgb: string;
   sidebarLeft: boolean;
@@ -49,7 +49,6 @@ export function MainShellLayout({
   theme: t,
   lowPowerMode,
   motionCssVars,
-  backgroundStyles,
   accentRgb,
   accent2Rgb,
   sidebarLeft,
@@ -105,6 +104,14 @@ export function MainShellLayout({
       narrowQuery.removeEventListener("change", syncResponsiveShellMode);
     };
   }, []);
+  const shellRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const shell = shellRef.current;
+    const syncVisibility = () => shell?.toggleAttribute("data-art-paused", document.hidden);
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => document.removeEventListener("visibilitychange", syncVisibility);
+  }, []);
   const responsiveSidebarWidth =
     responsiveShellMode === "narrow"
       ? Math.min(effectiveSidebarWidth, 62)
@@ -133,6 +140,10 @@ export function MainShellLayout({
       t.bg,
       t.mode,
     ],
+  );
+  const background = React.useMemo(
+    () => buildBackgroundLayers(t.background, t.bg, t.mode),
+    [t.background, t.bg, t.mode],
   );
   const appShellSurfaceTokens = React.useMemo(
     () =>
@@ -164,15 +175,16 @@ export function MainShellLayout({
     statusSignals: ["debug"],
   };
 
-  const toolbarEl = toolbarVisible ? (
+  const toolbarEl = (
     <div
-      className="nx-shell-toolbar-slot"
+      className={toolbarVisible ? "nx-shell-toolbar-slot" : "nx-commands-only"}
+      data-position={toolbarBottom ? "bottom" : "top"}
       style={{
         position: "relative",
         zIndex: 500,
         display: "flex",
         justifyContent: "center",
-        padding: toolbarBottom ? "0 0 3px" : "3px 0 0",
+        padding: !toolbarVisible ? 0 : toolbarBottom ? "0 0 3px" : "3px 0 0",
         pointerEvents: "none",
         flexShrink: 0,
         minWidth: 0,
@@ -182,6 +194,8 @@ export function MainShellLayout({
       <div style={{ pointerEvents: "auto", width: "100%" }}>
         <Suspense fallback={null}>
           <NexusToolbar
+            commandsOnly={!toolbarVisible}
+            sidebarNavigation={!sidebarAutoHideEnabled && responsiveSidebarWidth >= 48}
             activeView={view}
             availableViews={availableViews}
             setView={(v: any) => {
@@ -191,18 +205,21 @@ export function MainShellLayout({
         </Suspense>
       </div>
     </div>
-  ) : null;
+  );
 
   return (
+    <MotionConfig reducedMotion={t.qol?.reducedMotion || motionRuntime?.reduced ? "always" : "user"}>
     <div
       className="nx-app-shell nx-motion-root"
+      ref={shellRef}
       data-nx-color-mode={t.mode}
+      data-navigation-visible={toolbarVisible || (!sidebarAutoHideEnabled && responsiveSidebarWidth >= 48)}
       data-sidebar-style={t.sidebarStyle || "default"}
       data-panel-bg-mode={t.background?.panelBgMode || "glass"}
       data-app-bg-mode={t.background?.mode || "solid"}
       data-app-bg-animated={t.background?.animated ? "true" : "false"}
       data-nx-motion-profile={motionRuntime?.profile || "balanced"}
-      data-nx-motion-reduced={motionRuntime?.reduced ? "1" : "0"}
+      data-nx-motion-reduced={t.qol?.reducedMotion || motionRuntime?.reduced ? "1" : "0"}
       data-responsive-shell={responsiveShellMode}
       style={{
         ...motionCssVars,
@@ -294,16 +311,19 @@ export function MainShellLayout({
           : "rgba(15, 23, 42, 0.78)",
         color: isDark ? "#f8f8fc" : "#111827",
         colorScheme: t.mode,
-        ...backgroundStyles,
+        ...background.base,
         fontSize: "var(--nx-font-size, 14px)",
       }}
     >
+      {background.moving && <div aria-hidden="true" className="nx-moving-background" style={background.moving} />}
       <div
         aria-hidden="true"
         className="nx-ambient-layer"
         style={{
           background: lowPowerMode
-            ? `linear-gradient(160deg, rgba(${accentRgb},0.1), rgba(${accent2Rgb},0.08))`
+            ? `radial-gradient(650px circle at 10% 14%, rgba(${accentRgb},0.1), transparent 55%),
+               radial-gradient(580px circle at 88% 14%, rgba(${accent2Rgb},0.08), transparent 60%),
+               linear-gradient(160deg, rgba(${accentRgb},0.08), rgba(${accent2Rgb},0.06))`
             : `
             radial-gradient(650px circle at 10% 14%, rgba(${accentRgb},0.2), transparent 55%),
             radial-gradient(580px circle at 88% 14%, rgba(${accent2Rgb},0.18), transparent 60%),
@@ -545,5 +565,6 @@ export function MainShellLayout({
         />
       ) : null}
     </div>
+    </MotionConfig>
   );
 }

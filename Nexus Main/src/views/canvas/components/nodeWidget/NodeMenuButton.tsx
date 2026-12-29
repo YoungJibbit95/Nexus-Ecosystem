@@ -44,7 +44,7 @@ export function NodeMenuButton({
         setHovered(false);
         setPressed(false);
       }}
-      onFocus={() => setFocused(true)}
+      onFocus={(event) => setFocused(event.target.matches(":focus-visible"))}
       onBlur={() => {
         setFocused(false);
         setPressed(false);

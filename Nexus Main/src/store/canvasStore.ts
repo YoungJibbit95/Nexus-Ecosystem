@@ -41,6 +41,7 @@ export interface CanvasNode {
   y: number
   width: number
   height: number
+  autoSize?: boolean       // explicit choice overrides legacy default dimensions
   nodeScale?: number       // scales frame + content together (node-local zoom)
   content: string          // text / markdown / code content, or image URL
   color?: string           // optional accent color override
@@ -111,6 +112,7 @@ interface CanvasStore {
   updateNode: (id: string, p: Partial<CanvasNode>) => void
   deleteNode: (id: string) => void
   moveNode: (id: string, x: number, y: number) => void
+  applyLayout: (positions: ReadonlyMap<string, { x: number; y: number }>) => void
   resizeNode: (id: string, width: number, height: number) => void
 
   // Connection CRUD
@@ -140,7 +142,7 @@ const now = () => new Date().toISOString()
 const HISTORY_LIMIT = 50
 const HISTORY_COALESCE_MS = 700
 
-const DEFAULT_NODE_SIZES: Record<NodeType, { w: number; h: number }> = {
+export const DEFAULT_NODE_SIZES: Record<NodeType, { w: number; h: number }> = {
   text: { w: 260, h: 160 },
   markdown: { w: 320, h: 240 },
   checklist: { w: 260, h: 200 },
@@ -723,47 +725,70 @@ export const useCanvas = create<CanvasStore>()(
         : canvas,
     )),
 
-    moveNode: (id, x, y) => set(s => mutateCanvasWithHistory(
-      s,
-      s.activeCanvasId,
-      'nodes:move',
-      HISTORY_COALESCE_MS,
-      (canvas) => {
-        const node = canvas.nodes.find(entry => entry.id === id)
-        if (!node) return canvas
-        const nextX = clampNumber(x, node.x, -100_000, 100_000)
-        const nextY = clampNumber(y, node.y, -100_000, 100_000)
-        if (nextX === node.x && nextY === node.y) return canvas
-        return {
-          ...canvas,
-          nodes: canvas.nodes.map(entry => entry.id === id
-            ? { ...entry, x: nextX, y: nextY }
-            : entry),
-          updated: now(),
-        }
-      },
-    )),
+    applyLayout: positions => {
+      flushQueuedNodePatchesNow?.()
+      set(s => mutateCanvasWithHistory(s, s.activeCanvasId, 'nodes:layout', 0, canvas => {
+        let changed = false
+        const nodes = canvas.nodes.map(node => {
+          const point = positions.get(node.id)
+          if (!point) return node
+          const x = clampNumber(point.x, node.x, -100_000, 100_000)
+          const y = clampNumber(point.y, node.y, -100_000, 100_000)
+          if (node.x === x && node.y === y) return node
+          changed = true
+          return { ...node, x, y }
+        })
+        return changed ? { ...canvas, nodes, updated: now() } : canvas
+      }))
+    },
 
-    resizeNode: (id, width, height) => set(s => mutateCanvasWithHistory(
-      s,
-      s.activeCanvasId,
-      'nodes:resize',
-      HISTORY_COALESCE_MS,
-      (canvas) => {
-        const node = canvas.nodes.find(entry => entry.id === id)
-        if (!node) return canvas
-        const nextWidth = clampNumber(width, node.width, 120, 1_600)
-        const nextHeight = clampNumber(height, node.height, 80, 1_400)
-        if (nextWidth === node.width && nextHeight === node.height) return canvas
-        return {
-          ...canvas,
-          nodes: canvas.nodes.map(entry => entry.id === id
-            ? { ...entry, width: nextWidth, height: nextHeight }
-            : entry),
-          updated: now(),
-        }
-      },
-    )),
+    moveNode: (id, x, y) => {
+      flushQueuedNodePatchesNow?.()
+      set(s => mutateCanvasWithHistory(
+        s,
+        s.activeCanvasId,
+        'nodes:move',
+        HISTORY_COALESCE_MS,
+        (canvas) => {
+          const node = canvas.nodes.find(entry => entry.id === id)
+          if (!node) return canvas
+          const nextX = clampNumber(x, node.x, -100_000, 100_000)
+          const nextY = clampNumber(y, node.y, -100_000, 100_000)
+          if (nextX === node.x && nextY === node.y) return canvas
+          return {
+            ...canvas,
+            nodes: canvas.nodes.map(entry => entry.id === id
+              ? { ...entry, x: nextX, y: nextY }
+              : entry),
+            updated: now(),
+          }
+        },
+      ))
+    },
+
+    resizeNode: (id, width, height) => {
+      flushQueuedNodePatchesNow?.()
+      set(s => mutateCanvasWithHistory(
+        s,
+        s.activeCanvasId,
+        'nodes:resize',
+        HISTORY_COALESCE_MS,
+        (canvas) => {
+          const node = canvas.nodes.find(entry => entry.id === id)
+          if (!node) return canvas
+          const nextWidth = clampNumber(width, node.width, 120, 1_600)
+          const nextHeight = clampNumber(height, node.height, 80, 1_400)
+          if (node.autoSize === false && nextWidth === node.width && nextHeight === node.height) return canvas
+          return {
+            ...canvas,
+            nodes: canvas.nodes.map(entry => entry.id === id
+              ? { ...entry, width: nextWidth, height: nextHeight, autoSize: false }
+              : entry),
+            updated: now(),
+          }
+        },
+      ))
+    },
 
     // ─── Connection CRUD ───
 
@@ -953,6 +978,8 @@ export const useCanvas = create<CanvasStore>()(
       dbName: workspaceStorageKey('nexus-main-state-v1'),
       storeName: 'persist',
       debounceMs: 4_200,
+      shareHydration: true,
+      deferEncoding: true,
       idleTimeoutMs: 2_000,
       flushBudgetMs: 12,
       segmentStateKeys: ['canvases', 'activeCanvasId'],

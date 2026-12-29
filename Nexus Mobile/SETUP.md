@@ -1,3 +1,5 @@
+Für die private Cloud-Beta auf deinem eigenen iPhone siehe [Einrichtung am Mac](./IPHONE-BETA.md).
+
 # Nexus Mobile — Capacitor Setup
 
 ## Auf dem MacBook im iPhone-Simulator starten

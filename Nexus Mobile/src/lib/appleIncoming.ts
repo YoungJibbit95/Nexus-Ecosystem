@@ -3,6 +3,18 @@ import type { PlanningDocument } from '@nexus/core/planning/domain'
 
 export type Incoming = { id: string; title: string; text: string; due?: string; zone?: string }
 const dayOnly = /^\d{4}-\d{2}-\d{2}$/
+
+// EventKit supplies a local day or an ISO instant. Do not normalize bad dates
+// into the next month and then mark the original item as already imported.
+function validDue(value: unknown) {
+  if (value === undefined) return true
+  if (typeof value !== 'string' || value.startsWith('0000')) return false
+  if (!dayOnly.test(value) &&
+      !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(value)) return false
+  const day = value.slice(0, 10)
+  return Number.isFinite(Date.parse(value)) && new Date(day).toISOString().slice(0, 10) === day
+}
+
 export function incomingId(row: Incoming) {
   return 'ios-inbox-' + row.id
 }
@@ -30,7 +42,7 @@ export function importIncoming(state: WorkspaceRuntimeState, planning: PlanningD
     const dated = row.due && dayOnly.test(row.due)
     if (!/^[a-f0-9]{64}$/.test(row.id) || !title || title.length > 250 ||
         typeof row.text !== 'string' || row.text.length > 16000 ||
-        (row.due && !Number.isFinite(Date.parse(row.due)))) { skipped++; continue }
+        !validDue(row.due)) { skipped++; continue }
     if (note) {
       notes.unshift({ id, title, content: literal(row.text), dirty: false, tags: [], created: now, updated: now })
     } else if (!task && row.due && !dated) {

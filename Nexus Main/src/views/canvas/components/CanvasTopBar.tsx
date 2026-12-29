@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   AlignCenter,
+  Magnet,
+  PanelsTopLeft,
+  Library,
   Calendar,
   CheckSquare,
   Copy,
@@ -207,7 +210,7 @@ export function CanvasTopBar({
   fitView: () => void;
   onFocusSelection: () => void;
   viewportZoom: number;
-  setZoomCentered: (nextZoom: number) => void;
+  setZoomCentered: (amount: number, kind?: "step" | "absolute") => void;
   resetViewport: () => void;
   exportCanvas: () => void;
   undo: () => void;
@@ -218,8 +221,8 @@ export function CanvasTopBar({
   const nodeCount = canvas?.nodes.length ?? 0;
   const linkCount = canvas?.connections.length ?? 0;
   const zoomLabel = `${Math.round(viewportZoom * 100)}%`;
-  const nodeLabel = nodeCount === 1 ? "node" : "nodes";
-  const linkLabel = linkCount === 1 ? "link" : "links";
+  const nodeLabel = nodeCount === 1 ? "Karte" : "Karten";
+  const linkLabel = linkCount === 1 ? "Link" : "Links";
   const gridLabel = gridLabels[gridMode];
   const zoomStep = 0.15;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -300,15 +303,15 @@ export function CanvasTopBar({
           position: "relative",
         }}
       >
-        <section className="nx-canvas-toolbar-context" aria-label="Canvas context">
+        <section className="nx-canvas-toolbar-context" aria-label="Canvas und Suche">
           <ToolBtn
-            icon={FileText}
-            tooltip={showCanvasList ? "Canvas-Liste schliessen" : "Canvas-Liste oeffnen"}
+            icon={Library}
+            tooltip={showCanvasList ? "Bibliothek schließen" : "Bibliothek öffnen"}
             onClick={() => setShowCanvasList(!showCanvasList)}
             accent={accent}
             rgb={rgb}
             active={showCanvasList}
-            label="Canvas"
+            label="Bibliothek"
           />
 
           <div className="nx-canvas-title-area">
@@ -336,7 +339,7 @@ export function CanvasTopBar({
                   style={{
                     color: accent,
                   }}
-                  title="Canvas umbenennen"
+                  title={canvas.name || "Canvas umbenennen"} aria-label="Canvas umbenennen"
                 >
                   {canvas.name || "Untitled Canvas"}
                 </button>
@@ -359,151 +362,15 @@ export function CanvasTopBar({
             type="button"
             className="nx-canvas-jump-button"
             onClick={openProjectSearch}
-            title="Node-Suche oeffnen"
+            title="Karten durchsuchen" aria-label="Knoten suchen"
           >
             <Search size={13} />
-            <span>Search</span>
+            <span>Suchen</span>
           </button>
         </section>
 
-        <div className="nx-canvas-toolbar-groups">
-          <ToolbarGroup label="Add">
-            {widgets
-              .filter((entry) => quickWidgetTypes.includes(entry.type))
-              .slice(0, 4)
-              .map(({ type, icon: WIcon, label }) => (
-                <ToolBtn
-                  key={type}
-                  icon={WIcon}
-                  tooltip={label}
-                  onClick={() => addWidgetNode(type)}
-                  accent={accent}
-                  rgb={rgb}
-                />
-              ))}
-            <ToolBtn
-              icon={Plus}
-              tooltip="Quick-Add-Menue oeffnen"
-              onClick={onOpenQuickAddMenu}
-              accent={accent}
-              rgb={rgb}
-              active={quickAddOpen}
-            />
-          </ToolbarGroup>
-
-          <ToolbarGroup label="Work">
-            <ToolBtn
-              icon={CheckSquare}
-              tooltip={showProjectPanel ? "Project Panel schliessen" : "Project Panel oeffnen"}
-              onClick={() => setShowProjectPanel((prev) => !prev)}
-              accent={accent}
-              rgb={rgb}
-              active={showProjectPanel}
-            />
-            <ToolBtn
-              icon={Link}
-              tooltip="[[Node Titel]] automatisch verlinken"
-              onClick={autoLinkWikiRefs}
-              accent={accent}
-              rgb={rgb}
-            />
-            <ToolBtn
-              icon={Calendar}
-              tooltip="Starter Pack einfuegen"
-              onClick={createStarterPack}
-              accent={accent}
-              rgb={rgb}
-            />
-            <ToolBtn
-              icon={Copy}
-              tooltip="Ausgewaehlten Node duplizieren"
-              onClick={duplicateSelectedNode}
-              accent={accent}
-              rgb={rgb}
-              active={Boolean(selectedNodeId)}
-              disabled={!selectedNodeId}
-            />
-            <ToolBtn
-              icon={Wand2}
-              tooltip="Magic Builder"
-              onClick={() => setShowMagicBuilder(true)}
-              accent={accent}
-              rgb={rgb}
-              active={showMagicBuilder}
-            />
-          </ToolbarGroup>
-
-          <ToolbarGroup label="Layout">
-            <select
-              className="nx-canvas-layout-select"
-              value={layoutMode}
-              aria-label="Layout-Modus"
-              onChange={(event) => {
-                const nextMode = event.target.value as LayoutMode;
-                setLayoutMode(nextMode);
-                applyAutoLayout(nextMode);
-              }}
-            >
-              <option value="mindmap">Mindmap</option>
-              <option value="timeline">Timeline</option>
-              <option value="board">Board</option>
-            </select>
-            <ToolBtn
-              icon={RotateCw}
-              tooltip={`${layoutLabels[layoutMode]} automatisch anordnen`}
-              onClick={() => applyAutoLayout(layoutMode)}
-              accent={accent}
-              rgb={rgb}
-            />
-            <ToolBtn
-              icon={AlignCenter}
-              tooltip="Nach Status anordnen"
-              onClick={autoArrangeByStatus}
-              accent={accent}
-              rgb={rgb}
-            />
-          </ToolbarGroup>
-
-          <ToolbarGroup label="View">
-            <ToolBtn
-              icon={Grid}
-              tooltip={`Grid: ${gridLabel}`}
-              onClick={() =>
-                setGridMode((prev) =>
-                  prev === "dots" ? "lines" : prev === "lines" ? "none" : "dots",
-                )
-              }
-              accent={accent}
-              rgb={rgb}
-              active={gridMode !== "none"}
-            />
-            <ToolBtn
-              icon={Map}
-              tooltip={showMiniMap ? "Minimap ausblenden" : "Minimap anzeigen"}
-              onClick={() => setShowMiniMap(!showMiniMap)}
-              accent={accent}
-              rgb={rgb}
-              active={showMiniMap}
-            />
-            <ToolBtn
-              icon={AlignCenter}
-              tooltip={snapToGrid ? "Snap deaktivieren" : "Snap aktivieren"}
-              onClick={() => setSnapToGrid((prev) => !prev)}
-              accent={accent}
-              rgb={rgb}
-              active={snapToGrid}
-            />
-            <ToolBtn
-              icon={LocateFixed}
-              tooltip={selectedNodeId ? "Auswahl fokussieren" : "Canvas fokussieren"}
-              onClick={onFocusSelection}
-              accent={accent}
-              rgb={rgb}
-              active={Boolean(selectedNodeId)}
-            />
-          </ToolbarGroup>
-
-          <ToolbarGroup label="History">
+        <div className="nx-canvas-navigation-tools">
+          <ToolbarGroup label="Verlauf">
             <ToolBtn
               icon={Undo2}
               tooltip="Undo (Ctrl/Cmd + Z)"
@@ -534,31 +401,28 @@ export function CanvasTopBar({
           <ToolbarGroup label="Zoom">
             <ToolBtn
               icon={ZoomOut}
-              tooltip="15% herauszoomen"
-              onClick={() => setZoomCentered(viewportZoom - zoomStep)}
+              tooltip="Herauszoomen (−)"
+              onClick={() => setZoomCentered(-zoomStep, "step")}
               accent={accent}
               rgb={rgb}
-              disabled={viewportZoom <= 0.16}
+              disabled={viewportZoom <= 0.15}
             />
-            <span
-              className="nx-canvas-zoom-chip"
-              title={`Aktueller Zoom: ${zoomLabel}`}
-              style={{
-                minWidth: 48,
-                color: accent,
-                background: `rgba(${rgb},0.12)`,
-                border: `1px solid rgba(${rgb},0.18)`,
-              }}
-            >
-              {zoomLabel}
-            </span>
+            <select className="nx-canvas-zoom-select" aria-label="Zoomstufe" value=""
+              title="Zoomstufe wählen" onChange={event => setZoomCentered(Number(event.target.value))}>
+              <option value="" disabled>{zoomLabel}</option>
+              <option value="0.25">25 % · Titel</option>
+              <option value="0.55">55 % · Kurzansicht</option>
+              <option value="1">100 % · Details</option>
+              <option value="1.5">150 %</option>
+              <option value="2">200 %</option>
+            </select>
             <ToolBtn
               icon={ZoomIn}
-              tooltip="15% hineinzoomen"
-              onClick={() => setZoomCentered(viewportZoom + zoomStep)}
+              tooltip="Hineinzoomen (+)"
+              onClick={() => setZoomCentered(zoomStep, "step")}
               accent={accent}
               rgb={rgb}
-              disabled={viewportZoom >= 2.99}
+              disabled={viewportZoom >= 3}
             />
             <ToolBtn
               icon={Maximize2}
@@ -569,7 +433,7 @@ export function CanvasTopBar({
             />
             <ToolBtn
               icon={RotateCcw}
-              tooltip="Zoom und Position zuruecksetzen"
+              tooltip="Zoom und Position zurücksetzen"
               onClick={resetViewport}
               accent={accent}
               rgb={rgb}
@@ -582,6 +446,127 @@ export function CanvasTopBar({
               rgb={rgb}
             />
           </ToolbarGroup>
+        </div>
+
+        <div className="nx-canvas-toolbar-groups">
+          <ToolbarGroup label="Einfügen">
+            {widgets
+              .filter((entry) => quickWidgetTypes.includes(entry.type))
+              .map(({ type, icon: WIcon, label }) => (
+                <ToolBtn
+                  key={type}
+                  icon={WIcon}
+                  tooltip={label + " hinzufügen"}
+                  className="nx-insert-card"
+                  label={label}
+                  onClick={() => addWidgetNode(type)}
+                  accent={accent}
+                  rgb={rgb}
+                />
+              ))}
+            <ToolBtn
+              icon={Plus}
+              tooltip="Alle Karten und Vorlagen"
+              label="Alle"
+              onClick={onOpenQuickAddMenu}
+              accent={accent}
+              rgb={rgb}
+              active={quickAddOpen}
+            />
+          </ToolbarGroup>
+
+          <ToolbarGroup label="Projekt">
+            <ToolBtn
+              icon={PanelsTopLeft}
+              className="nx-insert-card"
+              label="Übersicht"
+              tooltip={showProjectPanel ? "Projektübersicht schließen" : "Projektübersicht öffnen"}
+              onClick={() => setShowProjectPanel((prev) => !prev)}
+              accent={accent}
+              rgb={rgb}
+              active={showProjectPanel}
+            />
+            <ToolBtn
+              icon={Link}
+              tooltip="Karten über [[Titel]] verknüpfen"
+              onClick={autoLinkWikiRefs}
+              accent={accent}
+              rgb={rgb}
+            />
+            <ToolBtn
+              icon={Calendar}
+              tooltip="Starterpaket einfügen"
+              onClick={createStarterPack}
+              accent={accent}
+              rgb={rgb}
+            />
+            <ToolBtn
+              icon={Wand2}
+              tooltip="Magic Builder"
+              className="nx-insert-card"
+              label="Magic"
+              onClick={() => setShowMagicBuilder(true)}
+              accent={accent}
+              rgb={rgb}
+              active={showMagicBuilder}
+            />
+          </ToolbarGroup>
+
+          <ToolbarGroup label="Layout">
+            <select
+              className="nx-canvas-layout-select"
+              value={layoutMode}
+              aria-label="Layout-Modus"
+              onChange={(event) => {
+                const nextMode = event.target.value as LayoutMode;
+                setLayoutMode(nextMode);
+                applyAutoLayout(nextMode);
+              }}
+            >
+              <option value="mindmap">Mindmap</option>
+              <option value="timeline">Timeline</option>
+              <option value="board">Board</option>
+            </select>
+            <ToolBtn
+              icon={RotateCw}
+              tooltip={`${layoutLabels[layoutMode]} automatisch anordnen`}
+              onClick={() => applyAutoLayout(layoutMode)}
+              accent={accent}
+              rgb={rgb}
+            />
+          </ToolbarGroup>
+
+          <ToolbarGroup label="Ansicht">
+            <ToolBtn
+              icon={Grid}
+              tooltip={`Grid: ${gridLabel}`}
+              onClick={() =>
+                setGridMode((prev) =>
+                  prev === "dots" ? "lines" : prev === "lines" ? "none" : "dots",
+                )
+              }
+              accent={accent}
+              rgb={rgb}
+              active={gridMode !== "none"}
+            />
+            <ToolBtn
+              icon={Map}
+              tooltip={showMiniMap ? "Minimap ausblenden" : "Minimap anzeigen"}
+              onClick={() => setShowMiniMap(!showMiniMap)}
+              accent={accent}
+              rgb={rgb}
+              active={showMiniMap}
+            />
+            <ToolBtn
+              icon={Magnet}
+              tooltip={snapToGrid ? "Am Raster ausrichten deaktivieren" : "Am Raster ausrichten"}
+              onClick={() => setSnapToGrid((prev) => !prev)}
+              accent={accent}
+              rgb={rgb}
+              active={snapToGrid}
+            />
+          </ToolbarGroup>
+
         </div>
 
         <div className="nx-canvas-mobile-primary" aria-label="Canvas Hauptaktionen">
@@ -665,7 +650,7 @@ export function CanvasTopBar({
                 <div>
                   <MobileMenuAction
                     icon={CheckSquare}
-                    label={showProjectPanel ? "Project Panel schliessen" : "Project Panel oeffnen"}
+                    label={showProjectPanel ? "Projektübersicht schließen" : "Projektübersicht öffnen"}
                     active={showProjectPanel}
                     onClick={() => runMobileAction(() => setShowProjectPanel((open) => !open))}
                   />
@@ -676,7 +661,7 @@ export function CanvasTopBar({
                   />
                   <MobileMenuAction
                     icon={Calendar}
-                    label="Starter Pack einfuegen"
+                    label="Starterpaket einfügen"
                     onClick={() => runMobileAction(createStarterPack)}
                   />
                   <MobileMenuAction
@@ -753,7 +738,7 @@ export function CanvasTopBar({
                   />
                   <MobileMenuAction
                     icon={AlignCenter}
-                    label={snapToGrid ? "Snap deaktivieren" : "Snap aktivieren"}
+                    label={snapToGrid ? "Am Raster ausrichten deaktivieren" : "Am Raster ausrichten"}
                     active={snapToGrid}
                     onClick={() => runMobileAction(() => setSnapToGrid((current) => !current))}
                   />
@@ -783,14 +768,14 @@ export function CanvasTopBar({
                   <MobileMenuAction
                     icon={ZoomOut}
                     label="Herauszoomen"
-                    disabled={viewportZoom <= 0.16}
-                    onClick={() => runMobileAction(() => setZoomCentered(viewportZoom - zoomStep))}
+                    disabled={viewportZoom <= 0.15}
+                    onClick={() => runMobileAction(() => setZoomCentered(-zoomStep, "step"))}
                   />
                   <MobileMenuAction
                     icon={ZoomIn}
                     label="Hineinzoomen"
-                    disabled={viewportZoom >= 2.99}
-                    onClick={() => runMobileAction(() => setZoomCentered(viewportZoom + zoomStep))}
+                    disabled={viewportZoom >= 3}
+                    onClick={() => runMobileAction(() => setZoomCentered(zoomStep, "step"))}
                   />
                   <MobileMenuAction
                     icon={Maximize2}

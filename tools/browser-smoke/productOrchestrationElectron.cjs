@@ -23,11 +23,14 @@ app.whenReady().then(async () => {
   }
   try {
     await window.loadURL(process.env.NEXUS_PRODUCT_URL); window.webContents.focus()
+    window.webContents.debugger.attach('1.3')
+    // Offscreen rendering has no OS foreground window; focus emulation lets Chromium
+    // process trusted keyboard/pointer input without stealing the user's desktop focus.
+    await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true})
     await run('new Promise((resolve, reject) => { const poll = () => window.productReady ? window.productReady.then(resolve, reject) : setTimeout(poll, 25); poll() })'); await run('window.productInteractions()')
     for (const [name,width,zoom,variant] of [['desktop',1440,1,'dark'],['1280',1280,1,'dark'],['1024',1024,1,'dark'],['narrow',760,1,'dark'],['zoom200',1440,2,'dark'],['custom-light',1280,1,'custom-light'],['reduced-motion',1280,1,'dark'],['empty',1280,1,'empty'],['non-urgent',1280,1,'non-urgent']]) {
       window.setSize(width,1000); window.webContents.setZoomFactor(zoom)
       if (name === 'reduced-motion') {
-        window.webContents.debugger.attach('1.3')
         await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{name:'prefers-reduced-motion',value:'reduce'}] })
       }
       for (const view of ['dashboard','flux']) {
@@ -39,9 +42,6 @@ app.whenReady().then(async () => {
         if (geometry.clipped.length || geometry.smallTargets || geometry.documentOverflow) throw new Error(`Layout failure ${view}/${name}: ${JSON.stringify(geometry)}`)
       }
     }
-    // Offscreen rendering has no OS foreground window; focus emulation lets Chromium
-    // process trusted keyboard/pointer input without stealing the user's desktop focus.
-    await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true})
     const hover = await run('window.productStates()')
     await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9})
     await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9})

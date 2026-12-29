@@ -9,9 +9,9 @@ import React, {
 } from "react";
 import {
   useCanvas,
+  DEFAULT_NODE_SIZES,
   type Canvas,
   type CanvasNode,
-  type CanvasConnection,
   type CanvasNodeStatus,
 } from "../store/canvasStore";
 import { useTheme } from "../store/themeStore";
@@ -26,6 +26,10 @@ import {
 } from "@nexus/core";
 import { safeJsonParse } from "@nexus/core/settings";
 import { MiniMap } from "./canvas/components/MiniMap";
+import { useApp } from "../store/appStore";
+import { fitCards } from "./canvas/cardSizing";
+import { nodeNotes, nodeCodes, nodeTasks, nodeReminders } from "./canvas/nodeSources";
+import { createCanvasVisibility } from "./canvas/canvasVisibility";
 import { CanvasQuickAddMenu } from "./canvas/components/CanvasQuickAddMenu";
 import { CanvasProjectPanel } from "./canvas/components/CanvasProjectPanel";
 import { CanvasSidebar } from "./canvas/components/CanvasSidebar";
@@ -51,6 +55,7 @@ import {
   parseCanvasImportPayload,
   triggerTextDownload,
 } from "./canvas/canvasExport";
+import { buildMotionRuntime } from "../lib/motionEngine";
 import { useCanvasPanAndWheel } from "./canvas/useCanvasPanAndWheel";
 import { useCanvasKeyboardShortcuts } from "./canvas/useCanvasKeyboardShortcuts";
 import { useCanvasNodeActions } from "./canvas/useCanvasNodeActions";
@@ -70,10 +75,11 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
   const [contextFocus, setContextFocus] = useState(0), handledContextFocus = useRef(0);
   const contextTargetRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (activeContextScope && contextFocus !== handledContextFocus.current && contextTargetRef.current) { handledContextFocus.current = contextFocus; contextTargetRef.current.focus(); }
+    if (activeContextScope && contextFocus !== handledContextFocus.current && contextTargetRef.current) { handledContextFocus.current = contextFocus; contextTargetRef.current.focus({ preventScroll: true }); }
   }, [activeContextScope, contextFocus]);
   const t = useTheme();
   const rgb = hexToRgb(t.accent);
+  const motion = useMemo(() => buildMotionRuntime(t), [t]);
   const {
     canvases,
     activeCanvasId,
@@ -85,8 +91,6 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
     addNode,
     deleteConnection,
     setPan,
-    setZoom,
-    resetViewport,
     addConnection,
     canvasHistory,
     undo,
@@ -103,8 +107,6 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
       addNode: s.addNode,
       deleteConnection: s.deleteConnection,
       setPan: s.setPan,
-      setZoom: s.setZoom,
-      resetViewport: s.resetViewport,
       addConnection: s.addConnection,
       canvasHistory: s.canvasHistory,
       undo: s.undo,
@@ -113,10 +115,24 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
     shallow,
   );
 
-  const canvas = useMemo(
-    () => canvases.find((entry) => entry.id === activeCanvasId),
-    [canvases, activeCanvasId],
-  );
+  const storedCanvas = canvases.find(entry => entry.id === activeCanvasId);
+  const sources = useApp(({ notes, tasks, reminders, codes }) => ({ notes, tasks, reminders, codes }), shallow);
+  const sizeCards = useCallback((nodes: Canvas["nodes"], constrain: boolean) =>
+    fitCards(nodes, node => {
+      const preset = DEFAULT_NODE_SIZES[node.type];
+      const legacyDefault = node.width === preset.w && node.height === preset.h && (node.nodeScale ?? 1) === 1;
+      if (!(node.autoSize ?? legacyDefault)) return undefined;
+      return {
+        note: node.linkedNoteId ? nodeNotes(sources.notes, node.linkedNoteId).find(item => item.id === node.linkedNoteId) : undefined,
+        task: node.linkedTaskId ? nodeTasks(sources.tasks, node.linkedTaskId).find(item => item.id === node.linkedTaskId) : undefined,
+        code: node.linkedCodeId ? nodeCodes(sources.codes, node.linkedCodeId).find(item => item.id === node.linkedCodeId) : undefined,
+        reminder: node.linkedReminderId ? nodeReminders(sources.reminders, node.linkedReminderId).find(item => item.id === node.linkedReminderId) : undefined,
+      };
+    }, constrain), [sources]);
+  const canvas = useMemo(() => storedCanvas && ({ ...storedCanvas, nodes: sizeCards(storedCanvas.nodes, true) }),
+    [storedCanvas, sizeCards]);
+  const currentCanvas = useRef(canvas);
+  React.useLayoutEffect(() => { currentCanvas.current = canvas; }, [canvas]);
   const activeHistory = activeCanvasId ? canvasHistory[activeCanvasId] : undefined;
   const undoDepth = activeHistory?.past.length ?? 0;
   const redoDepth = activeHistory?.future.length ?? 0;
@@ -206,10 +222,7 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
   );
 
   const focusNodeIds = useMemo(() => {
-    if (!canvas) return new Set<string>();
-    if (!focusNodeOnly || !selectedNodeId) {
-      return new Set(canvas.nodes.map((node) => node.id));
-    }
+    if (!canvas || !focusNodeOnly || !selectedNodeId) return null;
     const linked = new Set<string>([selectedNodeId]);
     canvas.connections.forEach((conn) => {
       if (conn.fromId === selectedNodeId) linked.add(conn.toId);
@@ -236,34 +249,70 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
     };
   }, [viewport.panX, viewport.panY, viewport.zoom, canvasSize.w, canvasSize.h]);
 
-  const visibleNodes = useMemo(() => {
-    if (!canvas) return [] as CanvasNode[];
-    return canvas.nodes.filter((node) => {
-      if (!focusNodeIds.has(node.id)) return false;
-      const right = node.x + node.width;
-      const bottom = node.y + node.height;
-      return !(
-        right < visibleBounds.left ||
-        node.x > visibleBounds.right ||
-        bottom < visibleBounds.top ||
-        node.y > visibleBounds.bottom
-      );
-    });
-  }, [canvas, focusNodeIds, visibleBounds]);
+  const queryVisibility = useMemo(
+    () => createCanvasVisibility(canvas?.nodes ?? [], canvas?.connections ?? [], focusNodeIds),
+    [canvas?.nodes, canvas?.connections, focusNodeIds],
+  );
+  const { visibleNodes, visibleNodeById, visibleConnections } = useMemo(
+    () => queryVisibility(visibleBounds), [queryVisibility, visibleBounds],
+  );
 
-  const visibleNodeById = useMemo(() => {
-    const map = new globalThis.Map<string, CanvasNode>();
-    visibleNodes.forEach((node) => map.set(node.id, node));
-    return map;
-  }, [visibleNodes]);
+  const cameraTarget = useRef<typeof viewport | null>(null);
+  const stopCamera = useCallback(() => {
+    cameraAnimationCancelRef.current?.();
+    cameraAnimationCancelRef.current = null;
+    cameraTarget.current = null;
+  }, []);
+  useEffect(() => stopCamera, [activeCanvasId, stopCamera]);
 
-  const visibleConnections = useMemo(() => {
-    if (!canvas) return [] as CanvasConnection[];
-    return canvas.connections.filter(
-      (conn) =>
-        visibleNodeById.has(conn.fromId) && visibleNodeById.has(conn.toId),
-    );
-  }, [canvas, visibleNodeById]);
+  const focusInspectorTitle = useCallback(() => {
+    const field = canvasRef.current?.closest(".nx-canvas-workspace")
+      ?.querySelector<HTMLInputElement>('.nx-canvas-inspector input[aria-label="Titel"]');
+    if (!field) return;
+    field.focus({ preventScroll: true });
+    field.select();
+    field.closest(".nx-canvas-inspector-body")?.scrollTo(0, 0);
+  }, []);
+  const requestedTitle = useRef<string | null>(null);
+  const editNode = useCallback((id: string) => {
+    // Re-select immediately for another click on the same card. For a new
+    // inspector, focus during commit, before the next keystroke can arrive.
+    const current = canvasRef.current?.closest(".nx-canvas-workspace")?.querySelector(".nx-canvas-inspector");
+    if (current?.getAttribute("data-node-id") === id) {
+      focusInspectorTitle();
+      return;
+    }
+    requestedTitle.current = id;
+    setShowProjectPanel(false);
+    setSelectedNodeId(id);
+  }, [focusInspectorTitle]);
+
+  const runViewportTransition = useCallback(
+    (
+      nextViewport: { panX: number; panY: number; zoom: number },
+      opts?: { durationMs?: number },
+    ) => {
+      stopCamera();
+      cameraTarget.current = nextViewport;
+      const from = useCanvas.getState().viewport;
+      const cancel = animateCanvasViewport({
+        from,
+        to: nextViewport,
+        onUpdate: (vp) => {
+          if (vp === nextViewport) cameraTarget.current = null;
+          useCanvas.setState({ viewport: vp });
+        },
+        durationMs: opts?.durationMs ?? 280,
+        reducedMotion: motion.reduced || window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      });
+      cameraAnimationCancelRef.current = cancel;
+    },
+    [motion.reduced, stopCamera],
+  );
+
+  const resetViewport = useCallback(() => {
+    runViewportTransition({ zoom: 1, panX: 0, panY: 0 });
+  }, [runViewportTransition]);
 
   const {
     panning,
@@ -272,6 +321,7 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
     handleCanvasMouseDown,
     handleWheel,
   } = useCanvasPanAndWheel({
+    cameraTarget, stopCamera, runViewportTransition, quickMs: motion.quickMs,
     canvasRef,
     canvasSize,
     viewport,
@@ -297,23 +347,30 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
     height: canvasSize.h,
     nodeCount: miniMapNodes.length,
   });
-  const shouldShowInspector =
-    Boolean(selectedNode) &&
-    !showProjectPanel &&
-    canvasSize.w >= 980 &&
-    canvasSize.h >= 520;
+  // The inspector changes the stage size. Gating on that measurement can
+  // repeatedly mount and unmount the inspector near a size threshold.
+  const shouldShowInspector = Boolean(selectedNode) && !showProjectPanel;
+  React.useLayoutEffect(() => {
+    if (!shouldShowInspector || requestedTitle.current !== selectedNodeId) return;
+    requestedTitle.current = null;
+    focusInspectorTitle();
+  }, [selectedNodeId, shouldShowInspector, focusInspectorTitle]);
 
-  // Track canvas size
+  const hasCanvas = Boolean(canvas);
+  // Track the real drawing area even if the first canvas is created after mount.
   useEffect(() => {
     if (!canvasRef.current) return;
     const obs = new ResizeObserver((entries) => {
-      for (const e of entries) {
-        setCanvasSize({ w: e.contentRect.width, h: e.contentRect.height });
-      }
+      const rect = entries[entries.length - 1]?.contentRect;
+      // A hidden pane has no usable viewport. Keep its last culling window
+      // so returning to the canvas doesn't recreate all the same cards.
+      if (!rect?.width || !rect.height) return;
+      const { width: w, height: h } = rect;
+      setCanvasSize(previous => previous.w === w && previous.h === h ? previous : { w, h });
     });
     obs.observe(canvasRef.current);
     return () => obs.disconnect();
-  }, []);
+  }, [hasCanvas]);
 
   useEffect(() => {
     saveCanvasUiPreferences(CANVAS_UI_PREFS_KEY, {
@@ -338,40 +395,22 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [showCanvasList]);
 
-  const runViewportTransition = useCallback(
-    (
-      nextViewport: { panX: number; panY: number; zoom: number },
-      opts?: { durationMs?: number },
-    ) => {
-      cameraAnimationCancelRef.current?.();
-      const from = useCanvas.getState().viewport;
-      const cancel = animateCanvasViewport({
-        from,
-        to: nextViewport,
-        onUpdate: (vp) => {
-          useCanvas.setState({ viewport: vp });
-        },
-        durationMs: opts?.durationMs ?? 280,
-        reducedMotion: t.qol.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-      });
-      cameraAnimationCancelRef.current = cancel;
-    },
-    [t.qol.reducedMotion],
-  );
-
   const resolveFitViewport = useCallback(
-    (targetCanvas: Canvas | null | undefined = canvas) => {
+    (targetCanvas: Canvas | null | undefined = currentCanvas.current) => {
       if (!targetCanvas || targetCanvas.nodes.length === 0) return null;
-      const minX = Math.min(...targetCanvas.nodes.map((n) => n.x));
-      const maxX = Math.max(...targetCanvas.nodes.map((n) => n.x + n.width));
-      const minY = Math.min(...targetCanvas.nodes.map((n) => n.y));
-      const maxY = Math.max(...targetCanvas.nodes.map((n) => n.y + n.height));
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const n of targetCanvas.nodes) {
+        minX = Math.min(minX, n.x);
+        minY = Math.min(minY, n.y);
+        maxX = Math.max(maxX, n.x + n.width);
+        maxY = Math.max(maxY, n.y + n.height);
+      }
       const pad = 60;
-      const zoom = Math.min(
+      const zoom = Math.max(0.15, Math.min(
         (canvasSize.w - pad * 2) / Math.max(100, maxX - minX),
         (canvasSize.h - pad * 2) / Math.max(100, maxY - minY),
         1.5,
-      );
+      ));
       const centerX = (minX + maxX) * 0.5;
       const centerY = (minY + maxY) * 0.5;
       return {
@@ -387,7 +426,11 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
     (nodeId: string) => {
       const target = canvas?.nodes.find((node) => node.id === nodeId);
       if (!target) return null;
-      const nextZoom = Math.max(0.5, Math.min(1.35, viewport.zoom));
+      const nextZoom = Math.max(0.15, Math.min(
+        1.35, Math.max(1, viewport.zoom),
+        (canvasSize.w - 40) / Math.max(1, target.width),
+        (canvasSize.h - 40) / Math.max(1, target.height),
+      ));
       return {
         zoom: nextZoom,
         panX: canvasSize.w * 0.5 - (target.x + target.width * 0.5) * nextZoom,
@@ -451,23 +494,11 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
     }
   }, [addCanvas, showCanvasNotice]);
 
-  const setZoomCentered = useCallback(
-    (nextZoom: number) => {
-      const el = canvasRef.current;
-      const vp = useCanvas.getState().viewport;
-      const clamped = Math.max(0.15, Math.min(3, nextZoom));
-      if (!el) {
-        setZoom(clamped);
-        return;
-      }
-      const rect = el.getBoundingClientRect();
-      const centerX = rect.left + rect.width / 2;
-      const centerY = rect.top + rect.height / 2;
-      const factor = clamped / Math.max(0.0001, vp.zoom);
-      zoomAtPoint(centerX, centerY, factor);
-    },
-    [setZoom, zoomAtPoint],
-  );
+  const setZoomCentered = useCallback((amount: number, kind: "absolute" | "step" = "absolute") => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    zoomAtPoint(rect.left + rect.width / 2, rect.top + rect.height / 2, amount, kind);
+  }, [zoomAtPoint]);
 
   const handleStartConnect = useCallback(
     (nodeId: string) => setConnectingFrom(nodeId),
@@ -500,6 +531,26 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
     },
     [resolveFocusViewport, runViewportTransition],
   );
+  // Follow a focused node through stage/inspector resizes without undoing a manual pan.
+  const previousStage = useRef(canvasSize);
+  React.useLayoutEffect(() => {
+    const before = previousStage.current;
+    previousStage.current = canvasSize;
+    if (!selectedNode || !shouldShowInspector || panning || wheelPanning ||
+        !before.w || !before.h || !canvasSize.w || !canvasSize.h ||
+        (before.w === canvasSize.w && before.h === canvasSize.h)) return;
+    const { panX, panY, zoom } = useCanvas.getState().viewport;
+    const x = panX + (selectedNode.x + selectedNode.width / 2) * zoom;
+    const y = panY + (selectedNode.y + selectedNode.height / 2) * zoom;
+    if (x < 0 || y < 0 || x > before.w || y > before.h) return;
+    const centered = Math.abs(x - before.w / 2) < 2 && Math.abs(y - before.h / 2) < 2;
+    if (!centered && x < canvasSize.w && y < canvasSize.h) return;
+    const target = resolveFocusViewport(selectedNode.id);
+    if (!target) return;
+    stopCamera();
+    useCanvas.setState({ viewport: target });
+  }, [canvasSize, selectedNode, shouldShowInspector, panning, wheelPanning, resolveFocusViewport]);
+
   const nodeNavigationMessage = useEntityNavigationTarget('main', 'canvas-node', useCallback(ref => {
     if (ref.kind !== 'canvas-node') return false;
     const state = useCanvas.getState(), targets = state.canvases.filter(item => item.id === ref.canvasId), targetCanvas = targets[0];
@@ -507,8 +558,12 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
     if (state.activeCanvasId !== ref.canvasId || canvas?.id !== ref.canvasId) { state.setActiveCanvas(ref.canvasId); return false; }
     const bounds = canvasRef.current?.getBoundingClientRect();
     if (!bounds?.width || !bounds.height || Math.abs(bounds.width - canvasSize.w) > 1 || Math.abs(bounds.height - canvasSize.h) > 1) return false;
-    const needsProjectPanel = canvasSize.w < 980 || canvasSize.h < 520;
-    if (selectedNodeId !== ref.id || (needsProjectPanel && !showProjectPanel)) { setSelectedNodeId(ref.id); setPmStatusFilter('all'); setShowProjectPanel(needsProjectPanel); return false; }
+    if (selectedNodeId !== ref.id || showProjectPanel) {
+      setSelectedNodeId(ref.id);
+      setPmStatusFilter('all');
+      setShowProjectPanel(false);
+      return false;
+    }
     setContextFailure(''); focusNode(ref.id); setContextFocus(value => value + 1); return true;
   }, [canvas?.id, canvasSize.w, canvasSize.h, selectedNodeId, showProjectPanel, focusNode]), activeContextScope);
   const canvasNavigationMessage = useEntityNavigationTarget('main', 'canvas', useCallback(ref => {
@@ -521,23 +576,9 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
     setContextFailure(''); fitView(); setContextFocus(value => value + 1); return true;
   }, [canvas?.id, canvasSize.w, canvasSize.h, selectedNodeId, showProjectPanel, fitView]), activeContextScope);
 
-  const zoomFromCenterBy = useCallback(
-    (delta: number) => {
-      const el = canvasRef.current;
-      const vp = useCanvas.getState().viewport;
-      if (!el) {
-        useCanvas.getState().setZoom(vp.zoom + delta);
-        return;
-      }
-      const rect = el.getBoundingClientRect();
-      const centerX = rect.left + rect.width * 0.5;
-      const centerY = rect.top + rect.height * 0.5;
-      const nextZoom = Math.max(0.15, Math.min(3, vp.zoom + delta));
-      const factor = nextZoom / Math.max(0.0001, vp.zoom);
-      zoomAtPoint(centerX, centerY, factor);
-    },
-    [zoomAtPoint],
-  );
+  const zoomFromCenterBy = useCallback((delta: number) => {
+    setZoomCentered(delta, "step");
+  }, [setZoomCentered]);
 
   const exportCanvas = useCallback(() => {
     if (!canvas) return;
@@ -612,13 +653,13 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
     createMagicTemplate,
     handleHubQuickAction,
     duplicateSelectedNode,
-    autoArrangeByStatus,
     autoLinkWikiRefs,
   } = useCanvasNodeActions({
     addNode,
+    visibleLayout: canvas?.nodes ?? [],
     selectedNodeId,
     fitView,
-    setSelectedNodeId,
+    setSelectedNodeId: editNode,
     setShowMagicBuilder,
     setQuickAddPos,
     canvasSize,
@@ -676,14 +717,16 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
         return;
       }
 
+      const positions = new globalThis.Map<string, { x: number; y: number }>();
       applyCanvasAutoLayout({
         mode,
-        nodes: [...active.nodes],
-        moveNode: state.moveNode,
+        nodes: sizeCards(active.nodes, false),
+        moveNode: (id, x, y) => { positions.set(id, { x, y }); },
       });
+      state.applyLayout(positions);
       if (opts?.fitView !== false) requestAnimationFrame(() => fitView());
     },
-    [fitView],
+    [fitView, sizeCards],
   );
 
   const openProjectSearch = useCallback(() => {
@@ -854,7 +897,6 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
         rgb={rgb}
         canvases={canvases}
         activeCanvasId={activeCanvasId}
-        activeCanvas={canvas}
         addCanvas={safeCreateCanvas}
         setActiveCanvas={setActiveCanvas}
         deleteCanvas={deleteCanvas}
@@ -904,7 +946,7 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
           layoutMode={layoutMode}
           setLayoutMode={setLayoutMode}
           applyAutoLayout={applyAutoLayout}
-          autoArrangeByStatus={autoArrangeByStatus}
+          autoArrangeByStatus={() => { setLayoutMode("board"); applyAutoLayout("board"); }}
           fitView={fitView}
           onFocusSelection={() =>
             selectedNodeId ? focusNode(selectedNodeId) : fitView()
@@ -920,159 +962,144 @@ export function CanvasView({ setView }: { setView?: (view: string) => void } = {
           redoDepth={redoDepth}
         />
 
-        <CanvasInspector
-          relatedWork={canvas && selectedNode ? <div ref={contextTargetRef} tabIndex={-1} aria-label={`Kontext: ${selectedNode.title}`}><ContextUsagePanel target={{ kind: 'canvas-node', canvasId: canvas.id, id: selectedNode.id }} navigate={setView} /></div> : null}
-          onPromoteNode={async () => {
-            if (!canvas || !selectedNode) return;
-            try { const result = await planningStore.promoteEntity({ kind: 'canvas-node', canvasId: canvas.id, id: selectedNode.id }); showCanvasNotice(result.ok === true ? `Aufgabe dauerhaft bestätigt: ${result.ids.join(', ')}.` : result.message); }
-            catch (error) { showCanvasNotice(String(error instanceof Error ? error.message : error)); }
-          }}
-          node={shouldShowInspector ? selectedNode : null}
-          mode={t.mode}
-          accent={t.accent}
-          rgb={rgb}
-          onUpdateNode={(patch) => {
-            if (!selectedNode) return;
-            useCanvas.getState().updateNode(selectedNode.id, patch);
-          }}
-          onMoveNode={(x, y) => {
-            if (!selectedNode) return;
-            useCanvas.getState().moveNode(selectedNode.id, x, y);
-          }}
-          onResizeNode={(width, height) => {
-            if (!selectedNode) return;
-            useCanvas.getState().resizeNode(selectedNode.id, width, height);
-          }}
-          onDuplicateNode={duplicateSelectedNode}
-          onDeleteNode={() => {
-            if (!selectedNode) return;
-            useCanvas.getState().deleteNode(selectedNode.id);
-            setSelectedNodeId(null);
-          }}
-          onFocusNode={() => {
-            if (selectedNode) focusNode(selectedNode.id);
-          }}
-          onClose={() => setSelectedNodeId(null)}
-        />
-
-        <CanvasStage
-          canvasRef={canvasRef}
-          mode={t.mode}
-          accent={t.accent}
-          accent2={t.accent2}
-          rgb={rgb}
-          connectingFrom={connectingFrom}
-          setConnectingFrom={setConnectingFrom}
-          spaceHeld={spaceHeld}
-          panning={panning}
-          wheelPanning={wheelPanning}
-          gridMode={gridMode}
-          viewport={viewport}
-          onCanvasMouseDown={handleCanvasMouseDown}
-          onCanvasWheel={handleWheel}
-          setQuickAddPos={setQuickAddPos}
-          layoutGuides={layoutGuides}
-          reduceConnectionEffects={reduceConnectionEffects}
-          visibleConnections={visibleConnections}
-          visibleNodeById={visibleNodeById}
-          deleteConnection={deleteConnection}
-          visibleNodes={visibleNodes}
-          selectedNodeId={selectedNodeId}
-          setSelectedNodeId={setSelectedNodeId}
-          handleStartConnect={handleStartConnect}
-          handleEndConnect={handleEndConnect}
-          onHubQuickAction={handleHubQuickAction}
-          snapToGrid={snapToGrid}
-          reduceNodeEffects={reduceNodeEffects}
-        />
-
-        {canvas && canvas.nodes.length === 0 && (
-          <div
-            className="nx-canvas-empty-overlay"
-            style={{
-              position: "absolute",
-              inset: "54px 0 0",
-              zIndex: 120,
-              pointerEvents: "none",
-            }}
-          >
-            <CanvasEmptyState
+        <div className="nx-canvas-workspace">
+          <div className="nx-canvas-plane">
+            <CanvasStage
+              canvasRef={canvasRef}
+              mode={t.mode}
               accent={t.accent}
               accent2={t.accent2}
               rgb={rgb}
-              onCreateText={createTextNodeAtCenter}
-              onUseTemplate={createStarterTemplateAtCenter}
-              onImportRestore={openCanvasImport}
-            />
-          </div>
-        )}
-        {renderCanvasImportInput()}
-        {renderCanvasNotice()}
-          <CanvasQuickAddMenu
-            quickAddPos={quickAddPos}
-            canvasSize={canvasSize}
-            viewport={viewport}
-            widgets={WIDGET_TYPES}
-            rgb={rgb}
-            accent={t.accent}
-            mode={t.mode}
-            addWidgetNode={addWidgetNode}
-            setQuickAddPos={setQuickAddPos}
-            createStarterPack={createStarterPack}
-            createMagicTemplate={createMagicTemplate}
-          />
-          <CanvasProjectPanel
-            relatedWork={canvas ? <div ref={contextTargetRef} tabIndex={-1} aria-label={`Kontext: ${selectedNode?.title || canvas.name}`}><ContextUsagePanel target={selectedNode ? { kind: 'canvas-node', canvasId: canvas.id, id: selectedNode.id } : { kind: 'canvas', id: canvas.id }} navigate={setView} /></div> : null}
-            open={showProjectPanel}
-            canvas={canvas}
-            accent={t.accent}
-            rgb={rgb}
-            mode={t.mode}
-            projectNodes={projectNodes}
-            selectedNode={selectedNode}
-            focusNodeOnly={focusNodeOnly}
-            onToggleFocusOnly={() => setFocusNodeOnly((s) => !s)}
-            onClose={() => setShowProjectPanel(false)}
-            lanes={BOARD_LANES}
-            pmStatusFilter={pmStatusFilter}
-            setPmStatusFilter={setPmStatusFilter}
-            timelineNodes={timelineNodes}
-            setSelectedNodeId={setSelectedNodeId}
-            focusNode={focusNode}
-            searchFocusToken={projectSearchFocusToken}
-          />
-
-          {/* Mini-map */}
-          {shouldShowMiniMap && (
-            <MiniMap
-              nodes={miniMapNodes}
+              connectingFrom={connectingFrom}
+              setConnectingFrom={setConnectingFrom}
+              spaceHeld={spaceHeld}
+              panning={panning}
+              wheelPanning={wheelPanning}
+              gridMode={gridMode}
               viewport={viewport}
-              canvasW={canvasSize.w}
-              canvasH={canvasSize.h}
+              onCanvasMouseDown={handleCanvasMouseDown}
+              onCanvasWheel={handleWheel}
+              setQuickAddPos={setQuickAddPos}
+              layoutGuides={layoutGuides}
+              reduceConnectionEffects={reduceConnectionEffects}
+              visibleConnections={visibleConnections}
+              visibleNodeById={visibleNodeById}
+              deleteConnection={deleteConnection}
+              visibleNodes={visibleNodes}
+              selectedNodeId={selectedNodeId}
+              onEditNode={editNode}
+              motion={motion}
+              handleStartConnect={handleStartConnect}
+              handleEndConnect={handleEndConnect}
+              onHubQuickAction={handleHubQuickAction}
+              snapToGrid={snapToGrid}
+              reduceNodeEffects={reduceNodeEffects}
             />
-          )}
 
-          {/* Zoom tooltip */}
-          {viewport.zoom !== 1 && (
-            <div
-              className="nx-canvas-zoom-toast"
-              style={{
-                position: "absolute",
-                bottom: 16,
-                left: "50%",
-                transform: "translateX(-50%)",
-                fontSize: 10,
-                opacity: 0.35,
-                pointerEvents: "none",
-                background: "rgba(0,0,0,0.4)",
-                padding: "2px 8px",
-                borderRadius: 6,
-                fontFamily: "monospace",
-              }}
-            >
-              Zoom {Math.round(viewport.zoom * 100)}% | Visible {visibleNodes.length}/{canvas?.nodes.length ?? 0} | {snapToGrid ? "Snap on" : "Snap off"} | {layoutMode}
-            </div>
-          )}
+            {canvas && canvas.nodes.length === 0 && (
+              <div
+                className="nx-canvas-empty-overlay"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  zIndex: 120,
+                  pointerEvents: "none",
+                }}
+              >
+                <CanvasEmptyState
+                  accent={t.accent}
+                  accent2={t.accent2}
+                  rgb={rgb}
+                  onCreateText={createTextNodeAtCenter}
+                  onUseTemplate={createStarterTemplateAtCenter}
+                  onImportRestore={openCanvasImport}
+                />
+              </div>
+            )}
+            {renderCanvasImportInput()}
+            {renderCanvasNotice()}
+              <CanvasQuickAddMenu
+                quickAddPos={quickAddPos}
+                canvasSize={canvasSize}
+                viewport={viewport}
+                widgets={WIDGET_TYPES}
+                rgb={rgb}
+                accent={t.accent}
+                mode={t.mode}
+                addWidgetNode={addWidgetNode}
+                setQuickAddPos={setQuickAddPos}
+                createStarterPack={createStarterPack}
+                createMagicTemplate={createMagicTemplate}
+              />
+              <CanvasProjectPanel
+                relatedWork={canvas ? <div ref={contextTargetRef} tabIndex={-1} aria-label={`Kontext: ${selectedNode?.title || canvas.name}`}><ContextUsagePanel target={selectedNode ? { kind: 'canvas-node', canvasId: canvas.id, id: selectedNode.id } : { kind: 'canvas', id: canvas.id }} navigate={setView} /></div> : null}
+                open={showProjectPanel}
+                canvas={canvas}
+                accent={t.accent}
+                rgb={rgb}
+                mode={t.mode}
+                projectNodes={projectNodes}
+                selectedNode={selectedNode}
+                focusNodeOnly={focusNodeOnly}
+                onToggleFocusOnly={() => setFocusNodeOnly((s) => !s)}
+                onClose={() => setShowProjectPanel(false)}
+                lanes={BOARD_LANES}
+                pmStatusFilter={pmStatusFilter}
+                setPmStatusFilter={setPmStatusFilter}
+                timelineNodes={timelineNodes}
+                setSelectedNodeId={setSelectedNodeId}
+                focusNode={focusNode}
+                searchFocusToken={projectSearchFocusToken}
+              />
+
+              {/* Mini-map */}
+              {shouldShowMiniMap && (
+                <MiniMap
+                  nodes={miniMapNodes}
+                  viewport={viewport}
+                  canvasW={canvasSize.w}
+                  canvasH={canvasSize.h}
+                />
+              )}
+
+          </div>
+          <CanvasInspector
+            navigate={setView}
+            key={selectedNode?.id}
+            relatedWork={canvas && selectedNode ? <div ref={contextTargetRef} tabIndex={-1} aria-label={`Kontext: ${selectedNode.title}`}><ContextUsagePanel target={{ kind: 'canvas-node', canvasId: canvas.id, id: selectedNode.id }} navigate={setView} /></div> : null}
+            onPromoteNode={async () => {
+              if (!canvas || !selectedNode) return;
+              try { const result = await planningStore.promoteEntity({ kind: 'canvas-node', canvasId: canvas.id, id: selectedNode.id }); showCanvasNotice(result.ok === true ? `Aufgabe dauerhaft bestätigt: ${result.ids.join(', ')}.` : result.message); }
+              catch (error) { showCanvasNotice(String(error instanceof Error ? error.message : error)); }
+            }}
+            node={shouldShowInspector ? selectedNode : null}
+            mode={t.mode}
+            accent={t.accent}
+            rgb={rgb}
+            onUpdateNode={(patch) => {
+              if (!selectedNode) return;
+              useCanvas.getState().updateNode(selectedNode.id, patch);
+            }}
+            onMoveNode={(x, y) => {
+              if (!selectedNode) return;
+              useCanvas.getState().moveNode(selectedNode.id, x, y);
+            }}
+            onResizeNode={(width, height) => {
+              if (!selectedNode) return;
+              useCanvas.getState().resizeNode(selectedNode.id, width, height);
+            }}
+            onDuplicateNode={duplicateSelectedNode}
+            onDeleteNode={() => {
+              if (!selectedNode) return;
+              useCanvas.getState().deleteNode(selectedNode.id);
+              setSelectedNodeId(null);
+            }}
+            onFocusNode={() => {
+              if (selectedNode) focusNode(selectedNode.id);
+            }}
+            onClose={() => setSelectedNodeId(null)}
+          />
+        </div>
         </div>
       {showMagicBuilder && (
         <Suspense fallback={null}>

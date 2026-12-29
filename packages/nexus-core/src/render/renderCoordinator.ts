@@ -1,5 +1,6 @@
 import {
   allocateEffectBudget,
+  budgetHoldExpired,
   type EffectBudgetPolicyState,
   type RenderSurfaceDecision,
   type RenderSurfaceState,
@@ -204,6 +205,23 @@ export class RenderCoordinator {
   ): void {
     const prev = this.surfaces.get(id);
     if (!prev) return;
+    const areaHint = typeof patch.areaHint === "number" && patch.areaHint > 0
+      ? patch.areaHint : prev.areaHint;
+    // The React registration effect and ResizeObserver can report the same
+    // dimensions repeatedly. Don't renew recency or rerank every surface.
+    // An explicit empty update remains available for time-based policy checks.
+    const keys = Object.keys(patch) as (keyof typeof patch)[];
+    if (keys.length && keys.every(key => key === "areaHint" ? areaHint === prev.areaHint :
+      key === "lastInteractionAt" ? (patch[key] ?? prev[key]) === prev[key] :
+      patch[key] === prev[key])) {
+      if (this.queued) return;
+      const freeze = this.interactionFreeze.get(id);
+      const policy = this.policyState.get(id);
+      const now = nowMs();
+      if ((freeze && prev.interactionState === "idle" && now >= freeze.until) ||
+          (policy && budgetHoldExpired(prev, policy, now))) this.schedule();
+      return;
+    }
     const frameNow = nowMs();
     const nextInteraction =
       patch.interactionState ?? prev.interactionState;
@@ -211,12 +229,7 @@ export class RenderCoordinator {
     this.surfaces.set(id, {
       ...prev,
       ...patch,
-      areaHint:
-        typeof patch.areaHint === "number"
-          ? patch.areaHint > 0
-            ? patch.areaHint
-            : prev.areaHint
-          : prev.areaHint,
+      areaHint,
       updatedAt: frameNow,
       lastInteractionAt: interactionChanged
         ? frameNow
@@ -274,7 +287,15 @@ export class RenderCoordinator {
   }
 
   getDiagnostics(): RenderCoordinatorDiagnostics {
-    const decisions = Array.from(this.decisions.values());
+    let visibleSurfaces = 0, dynamicSurfaces = 0, shaderSurfaces = 0, burstSurfaces = 0;
+    for (const surface of this.surfaces.values()) {
+      if (surface.visibilityState !== "hidden") visibleSurfaces++;
+    }
+    for (const decision of this.decisions.values()) {
+      if (decision.dynamic) dynamicSurfaces++;
+      if (decision.shader) shaderSurfaces++;
+      if (decision.burst) burstSurfaces++;
+    }
     return {
       phase: this.phase,
       tier: this.profile.tier,
@@ -282,12 +303,10 @@ export class RenderCoordinator {
       lowPowerMode: this.profile.lowPowerMode,
       reducedMotion: this.profile.reducedMotion,
       registeredSurfaces: this.surfaces.size,
-      visibleSurfaces: Array.from(this.surfaces.values()).filter(
-        (entry) => entry.visibilityState !== "hidden",
-      ).length,
-      dynamicSurfaces: decisions.filter((entry) => entry.dynamic).length,
-      shaderSurfaces: decisions.filter((entry) => entry.shader).length,
-      burstSurfaces: decisions.filter((entry) => entry.burst).length,
+      visibleSurfaces,
+      dynamicSurfaces,
+      shaderSurfaces,
+      burstSurfaces,
       frameBudgetMs: this.profile.frameBudgetMs,
       lagPressure: this.lagPressure,
       effectiveDynamicBudget: this.effectiveProfileSnapshot.maxDynamicSurfaces,
@@ -333,11 +352,8 @@ export class RenderCoordinator {
     this.rafHandle = scheduleAnimationFrame(() => this.runPipeline());
   }
 
-  private resolveSurfaces(
-    surfaces: RenderSurfaceState[],
-    frameNow: number,
-  ): RenderSurfaceState[] {
-    return surfaces.map((entry) => {
+  private resolveSurfaces(frameNow: number): RenderSurfaceState[] {
+    return Array.from(this.surfaces.values(), (entry) => {
       const visibilityState = this.appVisible ? entry.visibilityState : "hidden";
       const previousFreeze = this.interactionFreeze.get(entry.id);
       const incomingWeight = INTERACTION_WEIGHT[entry.interactionState];
@@ -366,15 +382,10 @@ export class RenderCoordinator {
         interactionState = "idle";
       }
 
-      return {
-        ...entry,
-        visibilityState,
-        interactionState,
-        areaHint:
-          typeof entry.areaHint === "number" && entry.areaHint > 0
-            ? entry.areaHint
-            : 1,
-      };
+      // Registration normalizes the area. Updates replace entries, so a
+      // resolved snapshot can share unchanged states across commits.
+      if (visibilityState === entry.visibilityState && interactionState === entry.interactionState) return entry;
+      return { ...entry, visibilityState, interactionState };
     });
   }
 
@@ -402,12 +413,9 @@ export class RenderCoordinator {
     this.lagPressure = Math.min(1, this.droppedFrameEstimate / 10);
     this.lastFrameStartedAt = frameStartedAt;
 
-    this.phase = "measure";
-    const measuredSurfaces = Array.from(this.surfaces.values());
-
     this.phase = "resolve";
     const resolveStartedAt = nowMs();
-    const resolvedSurfaces = this.resolveSurfaces(measuredSurfaces, frameStartedAt);
+    const resolvedSurfaces = this.resolveSurfaces(frameStartedAt);
     const violations = evaluateRenderInvariantViolations(resolvedSurfaces);
     this.resolveDurationMs = Number((nowMs() - resolveStartedAt).toFixed(3));
     this.invariantViolations = violations.length;

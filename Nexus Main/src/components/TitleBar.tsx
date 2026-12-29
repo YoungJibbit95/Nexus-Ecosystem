@@ -168,7 +168,7 @@ export function TitleBar({
         {workspace ? (
           <button type="button" className="nx-titlebar-workspace" title="Workspace wechseln"
             aria-label={workspace.name + " · Workspace wechseln"} onClick={workspace.returnHome}>
-            <LayoutGrid size={14} aria-hidden="true" /> <span>{workspace.name}</span>
+            <LayoutGrid size={14} aria-hidden="true" /> <span>{workspace.name}{workspace.agent?.connected ? ' · Agent aktiv' : ''}</span>
           </button>
         ) : "Nexus Workspace"}
       </div>

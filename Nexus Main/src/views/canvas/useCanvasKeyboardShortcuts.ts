@@ -75,6 +75,7 @@ export const useCanvasKeyboardShortcuts = ({
         return;
       }
       if (commandKey && !e.shiftKey && e.key === "0") {
+        e.preventDefault();
         resetViewport();
         return;
       }
@@ -89,7 +90,7 @@ export const useCanvasKeyboardShortcuts = ({
         return;
       }
       if (commandKey || e.shiftKey) return;
-      if (e.code === "Space") {
+      if (e.code === "Space" && !(e.target as HTMLElement)?.closest?.("button")) {
         e.preventDefault();
         setSpaceHeld(true);
       }

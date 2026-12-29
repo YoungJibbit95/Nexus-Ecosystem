@@ -2,7 +2,7 @@
   "name": "nexus-code",
   "productName": "Nexus Code",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Nexus Code Editor",
   "author": "youngjibbit95",
   "type": "module",

@@ -1,0 +1,137 @@
+'use strict'
+const {test}=require('node:test')
+const assert=require('node:assert/strict')
+const {randomUUID,randomBytes}=require('node:crypto')
+const {createBetaHost,createVault}=require('./cloud-beta.cjs')
+const fixture=(role='developer')=>{
+  let saved=null
+  const vault={load:()=>structuredClone(saved),save:value=>{saved=structuredClone(value)},clear:()=>{saved=null}}
+  const user=randomUUID(),token=randomUUID(),workspace=randomUUID(),grant=randomUUID(),code=randomBytes(16).toString('hex')
+  const expiry=Date.now()+3600000, expiresAt=new Date(expiry).toISOString()
+  const session={userId:user,username:'Test',cloudRole:role,emailVerified:true,cloudEligible:true,
+    expiresAt:expiry,deviceVerificationRequired:true,deviceVerified:true}
+  const keys={identifier:'Example',password:randomUUID()}
+  const prompt=async()=>({...keys})
+  const cloud='/api/cloud/v1', prefix=cloud+'/workspaces/'+workspace
+  const devices=[],connections=[],calls=[]
+  const api=async(method,path,credential,body,id)=>{
+    calls.push({method,path})
+    if(path==='/auth/login') {
+      assert.equal(credential,undefined)
+      assert.deepEqual(body,{...keys,rememberSession:false})
+      session.deviceId=id
+      return {status:200,body:{ok:true,user:{id:user},token,deviceId:id}}
+    }
+    if (path.startsWith(cloud+'/changes')) {
+      assert.equal(credential,devices[0].token)
+      if(api.journal)return api.journal()
+      return {status:200,body:{ok:true,item:{version:1},token}}
+    }
+    assert.equal(credential,token)
+    if(path==='/api/v1/session') {
+      if(api.offline)throw Error('disconnected')
+      assert.equal(id,session.deviceId)
+      return {status:200,body:{ok:true,session}}
+    }
+    if(path==='/auth/logout')return {status:api.logout||200,body:{ok:true}}
+    const ok=item=>({status:200,body:{ok:true,item}})
+    if(path===cloud+'/workspaces')return ok([{id:workspace,name:'Test'}])
+    if(path===prefix+'/devices') {
+      if(method==='GET')return ok(devices)
+      const row={...body,id:randomUUID(),token:'nd_'+randomBytes(32).toString('base64url'),expiresAt}
+      devices.push(row)
+      return ok(row)
+    }
+    if(path===prefix+'/connections'){
+      if(method==='GET')return ok(connections)
+      const row={id:grant,name:'ChatGPT',status:'pending',code,expiresAt,scopes:body.scopes,token}
+      connections.push(row)
+      return ok(row)
+    }
+    if(method==='DELETE')return ok({id:path.split('/').pop(),revoked:true})
+    throw Error('unexpected route')
+  }
+  const restart=()=>createBetaHost(vault,prompt,api)
+  return {restart,host:restart(),api,calls,session,workspace,user,grant,code,token,devices,scope:{account:user,workspace}}
+}
+
+for(const role of ['developer','admin','owner'])test('server role, restart and consent: '+role,async()=>{
+  const {host,scope,restart,session,user,devices}=fixture(role)
+  assert.equal(await host('current'),null)
+  assert.deepEqual(await host('login'),{account:user,username:'Test',role,expiresAt:session.expiresAt})
+  await assert.rejects(host('devices',{...scope,account:randomUUID()}),/unauthorized/)
+  const open=await host('open',scope)
+  await assert.rejects(host('pair',open),/invalid/)
+  const paired=await host('pair',{...open,consent:true})
+  const restored=restart()
+  assert.equal((await restored('current')).account,user)
+  const recovered=await restored('open',scope)
+  assert.equal(recovered.device,paired.device)
+  assert.equal(devices.length,1)
+  assert.equal(JSON.stringify(await restored('devices',scope)).includes(devices[0].token),false)
+  const result=await restored('push',{...recovered,mutation:{key:randomUUID()}})
+  assert.deepEqual(result,{status:200,body:{ok:true,item:{version:1}}})
+  await restored('revokeDevice',{...scope,id:paired.device})
+  await assert.rejects(restored('pull',{...recovered,cursor:'0',limit:1}),/unauthorized/)
+})
+
+test('normal user, missing eligibility and unverified device fail closed',async()=>{
+  for(const denial of [{cloudRole:'viewer'},{cloudEligible:false},{deviceVerified:false},{emailVerified:false}]) {
+    const {host,session,restart}=fixture()
+    Object.assign(session,denial)
+    await assert.rejects(host('login'),/forbidden/)
+    assert.equal(await restart()('current'),null)
+  }
+})
+
+test('offline refresh preserves vault, role withdrawal removes it',async()=>{
+  const {api,session,host,scope,restart}=fixture()
+  await host('login')
+  api.offline=true
+  await assert.rejects(host('refresh',scope),/offline/)
+  api.offline=false
+  assert.equal((await restart()('current')).account,scope.account)
+  session.cloudEligible=false
+  await assert.rejects(host('refresh',scope),/forbidden/)
+  assert.equal(await restart()('current'),null)
+})
+
+test('logout before a delayed response drops the reply and sealed state even if the server is offline',async()=>{
+  const {host,api,scope,restart}=fixture()
+  await host('login')
+  const h=await host('open',scope)
+  Object.assign(h,await host('pair',{...h,consent:true}))
+  let release
+  api.journal=()=>new Promise(resolve=>{release=resolve})
+  api.logout=503
+  const pending=host('pull',{...h,cursor:'0',limit:1})
+  await assert.rejects(host('signOut',scope),/unavailable/)
+  release({status:200,body:{ok:true,item:{version:1}}})
+  await assert.rejects(pending,/unauthorized/)
+  assert.equal(await restart()('current'),null)
+})
+
+test('only explicit notes and delegated scopes, code on creation only',async()=>{
+  const {host,scope,grant,code,token,calls}=fixture()
+  await host('login')
+  const count=calls.length
+  for(const [scopes,noteIds] of [[['admin'],[]],[['notes:write'],['1']],[['notes:read'],[]],
+    [['notes:read'],['1','1']],[['drafts:write'],['x']],[['notes:read'],Array.from({length:33},(_,i)=>String(i))]]) {
+    await assert.rejects(host('createConnection',{...scope,scopes,noteIds}),/invalid/)
+  }
+  assert.equal(calls.length,count)
+  const created=await host('createConnection',{...scope,scopes:['notes:read','notes:write'],noteIds:['1']})
+  assert.equal(created.code,code)
+  assert.equal(JSON.stringify(created).includes(token),false)
+  const list=await host('connections',scope)
+  assert.equal(list.items[0].status,'pending')
+  assert.equal(JSON.stringify(list).includes(code),false)
+  await host('revokeConnection',{...scope,id:grant})
+  assert.ok(calls.at(-1).path.endsWith('/connections/'+grant))
+})
+
+test('OS encryption is mandatory',()=>{
+  const vault=createVault({app:{getPath:()=>'.'},safeStorage:{isEncryptionAvailable:()=>false}})
+  assert.throws(()=>vault.load(),/storage/)
+  assert.throws(()=>vault.save({}),/storage/)
+})

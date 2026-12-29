@@ -1,5 +1,7 @@
+import { mainViewLabel } from "../../app/mainViewLabel";
 import React from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { Search } from "lucide-react";
+import { motion } from "framer-motion";
 import { Glass } from "../Glass";
 import { VIEW_ITEMS, type ToolbarViewItem, type ViewId } from "./constants";
 import { TOOLBAR_LAYOUT_CONFIG } from "./layoutConfig";
@@ -22,7 +24,14 @@ type TerminalState = {
   setOpen: (open: boolean) => void;
 };
 
+function CommandSearch({ open }: { open: () => void }) {
+  return <button type="button" className="nx-dock-search" aria-label="Workspace durchsuchen und Befehle öffnen" onClick={open}>
+    <Search size={16} aria-hidden="true" /><span>Suchen und Befehle</span>
+  </button>;
+}
+
 type SharedLayoutProps = {
+  sidebarNavigation?: boolean;
   isBottom: boolean;
   t: ToolbarTheme;
   rgb: string;
@@ -32,7 +41,6 @@ type SharedLayoutProps = {
   timeStr: string;
   terminal: TerminalState;
   panelOpen: boolean;
-  panel: React.ReactNode;
   setPanelOpen: (open: boolean) => void;
   setExpanded: (expanded: boolean) => void;
   setView?: (v: any) => void;
@@ -43,7 +51,6 @@ type SharedLayoutProps = {
 
 type IslandToolbarLayoutProps = SharedLayoutProps & {
   reducedMotion: boolean;
-  spotlightAnchorX: string;
   islandRef: React.RefObject<HTMLDivElement>;
   islandWidth: number;
   expanded: boolean;
@@ -52,7 +59,6 @@ type IslandToolbarLayoutProps = SharedLayoutProps & {
 
 type SpotlightToolbarLayoutProps = SharedLayoutProps & {
   reducedMotion: boolean;
-  spotlightAnchorX: string;
 };
 
 const useElementWidth = () => {
@@ -82,12 +88,9 @@ export function FullWidthToolbarLayout(props: SharedLayoutProps) {
     overdueReminders,
     timeStr,
     terminal,
-    panelOpen,
-    panel,
     setPanelOpen,
     setExpanded,
     setView,
-    motionRuntime,
     activeView,
   } = props;
 
@@ -140,7 +143,6 @@ export function FullWidthToolbarLayout(props: SharedLayoutProps) {
     centerWidth >=
     (navCompact ? neededCompact : navDense ? neededDense : neededRegular) + 12;
   const brandCompact = compactShell || measuredWidth < 1220;
-  const commandMotion = getMotionFamilyRuntime(motionRuntime, "command");
 
   return (
     <div
@@ -195,7 +197,7 @@ export function FullWidthToolbarLayout(props: SharedLayoutProps) {
             />
           </div>
 
-          <div
+          {props.sidebarNavigation ? <CommandSearch open={() => setPanelOpen(true)} /> : <div
             className="nx-toolbar-view-rail"
             style={{
               display: "flex",
@@ -214,7 +216,7 @@ export function FullWidthToolbarLayout(props: SharedLayoutProps) {
             {navItems.map((item) => (
               <ToolbarNavChip
                 key={item.id}
-                label={item.label}
+                label={mainViewLabel(item.id, item.label)}
                 color={item.color}
                 icon={item.icon}
                 compact={navCompact}
@@ -223,7 +225,7 @@ export function FullWidthToolbarLayout(props: SharedLayoutProps) {
                 onClick={() => setView?.(item.id)}
               />
             ))}
-          </div>
+          </div>}
 
           <div
             style={{
@@ -305,14 +307,14 @@ export function FullWidthToolbarLayout(props: SharedLayoutProps) {
               offset={fullCfg.actionButtonOffset.terminal}
             />
 
-            <ToolbarCommandTrigger
+            {!props.sidebarNavigation && <ToolbarCommandTrigger
               t={t}
               condensed={compactShell || statusCompact}
               onClick={() => {
                 setPanelOpen(true);
                 setExpanded(true);
               }}
-            />
+            />}
 
             <ToolbarOverflowButton
               t={t}
@@ -331,26 +333,6 @@ export function FullWidthToolbarLayout(props: SharedLayoutProps) {
         </div>
       </Glass>
 
-      <AnimatePresence>
-        {panelOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={commandMotion.transition}
-            style={{
-              position: "absolute",
-              right: 12,
-              bottom: isBottom ? "calc(100% + 8px)" : undefined,
-              top: !isBottom ? "calc(100% + 8px)" : undefined,
-              width: "min(680px, 94vw)",
-              zIndex: 910,
-            }}
-          >
-            {panel}
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }
@@ -366,11 +348,9 @@ export function IslandToolbarLayout(props: IslandToolbarLayoutProps) {
     timeStr,
     terminal,
     panelOpen,
-    panel,
     setPanelOpen,
     setExpanded,
     reducedMotion,
-    spotlightAnchorX,
     islandRef,
     islandWidth,
     expanded,
@@ -381,23 +361,11 @@ export function IslandToolbarLayout(props: IslandToolbarLayoutProps) {
   } = props;
 
   const islandCfg = TOOLBAR_LAYOUT_CONFIG.island;
-  const width = islandWidth > 0 ? islandWidth : expanded ? 980 : 620;
-  const statusRailPx = expanded
-    ? Math.round(
-        Math.max(
-          islandCompact ? 146 : 166,
-          Math.min(
-            width * (islandCompact ? 0.22 : 0.2),
-            islandCompact ? 200 : 228,
-          ),
-        ),
-      )
-    : Math.round(Math.max(146, Math.min(width * 0.22, 210)));
+  const width = islandWidth || 620;
   const visibleNavItems = props.viewItems?.length ? props.viewItems : VIEW_ITEMS;
   const compactStatus = !expanded || islandCompact || width < 1220;
   const showIslandTime = expanded && !compactStatus && width >= 1320;
   const toolbarMotion = getMotionFamilyRuntime(motionRuntime, "toolbar");
-  const commandMotion = getMotionFamilyRuntime(motionRuntime, "command");
 
   return (
     <div
@@ -412,17 +380,19 @@ export function IslandToolbarLayout(props: IslandToolbarLayoutProps) {
     >
       <motion.div
         className="nx-toolbar-island-dock"
+        onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) setExpanded(true); }}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(":hover") && !panelOpen) setExpanded(false);
+        }}
         ref={islandRef}
         animate={{
-          width: expanded ? islandCfg.expandedWidth : islandCfg.collapsedWidth,
-          height: expanded
-            ? islandCfg.expandedHeight
-            : islandCfg.collapsedHeight,
+          width: props.sidebarNavigation ? 660 : islandCfg.expandedWidth,
+          height: islandCfg.expandedHeight,
         }}
         transition={
           reducedMotion
             ? {
-                duration: Math.max((motionRuntime?.quickMs ?? 120) / 1000, 0.1),
+                duration: 0,
               }
             : toolbarMotion.transition
         }
@@ -439,10 +409,8 @@ export function IslandToolbarLayout(props: IslandToolbarLayoutProps) {
           style={{
             width: "100%",
             height: "100%",
-            borderRadius: expanded ? 18 : 999,
-            padding: expanded
-              ? islandCfg.glassPaddingExpanded
-              : islandCfg.glassPaddingCollapsed,
+            borderRadius: 22,
+            padding: islandCfg.glassPaddingExpanded,
             overflow: "visible",
             border: `1px solid rgba(${rgb},${expanded ? 0.26 : 0.16})`,
             background:
@@ -452,19 +420,18 @@ export function IslandToolbarLayout(props: IslandToolbarLayoutProps) {
           }}
           onMouseEnter={() => setExpanded(true)}
           onMouseLeave={() => {
-            if (!panelOpen) setExpanded(false);
+            if (!panelOpen && !islandRef.current?.querySelector(":focus-visible")) setExpanded(false);
           }}
         >
           <div
+            className="nx-island-content"
             style={{
               width: "100%",
               height: "100%",
               display: "grid",
               gridTemplateColumns: "auto minmax(0,1fr) auto",
               alignItems: "center",
-              columnGap: expanded
-                ? islandCfg.glassGapExpanded
-                : islandCfg.glassGapCollapsed,
+              columnGap: islandCfg.glassGapExpanded,
               minWidth: 0,
             }}
           >
@@ -475,71 +442,20 @@ export function IslandToolbarLayout(props: IslandToolbarLayoutProps) {
               offset={islandCfg.brandOffset}
             />
 
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: expanded ? 5 : 8,
-                minWidth: 0,
-                flex: 1,
-              }}
-            >
-              {expanded ? (
-                <div
-                  className="nx-toolbar-view-rail"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 5,
-                    minWidth: 0,
-                    flex: 1,
-                    overflowX: "auto",
-                    overflowY: "hidden",
-                    height: "100%",
-                    paddingRight: 8,
-                    position: "relative",
-                    zIndex: 1,
-                  }}
-                >
-                  {visibleNavItems.map((item) => (
-                    <ToolbarNavChip
-                      key={item.id}
-                      label={item.label}
-                      color={item.color}
-                      icon={item.icon}
-                      compact={false}
-                      dense
-                      active={activeView === item.id}
-                      onClick={() => setView?.(item.id)}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    minWidth: 0,
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  <span
-                    style={{
-                      marginLeft: 0,
-                      fontSize: 10,
-                      fontWeight: 720,
-                      letterSpacing: "0.06em",
-                      textTransform: "none",
-                      opacity: 0.82,
-                    }}
-                  >
-                    Workspace views
-                  </span>
-                  {/*<span style={{ fontSize: 10, opacity: 0.55 }}>Shift x2</span>*/}
-                </div>
-              )}
-            </div>
+            {props.sidebarNavigation ? <CommandSearch open={() => setPanelOpen(true)} /> : <nav className="nx-toolbar-view-rail" aria-label="Ansichten">
+              {visibleNavItems.map((item) => (
+                <ToolbarNavChip
+                  key={item.id}
+                  label={mainViewLabel(item.id, item.label)}
+                  color={item.color}
+                  icon={item.icon}
+                  compact={width < 1080}
+                  dense
+                  active={activeView === item.id}
+                  onClick={() => setView?.(item.id)}
+                />
+              ))}
+            </nav>}
 
             <div
               style={{
@@ -549,10 +465,8 @@ export function IslandToolbarLayout(props: IslandToolbarLayoutProps) {
                 gap: 5,
                 flexShrink: 0,
                 minWidth: 0,
-                width: `${statusRailPx}px`,
+                width: "max-content",
                 maxWidth: "100%",
-                flexBasis: `${statusRailPx}px`,
-                overflow: "hidden",
                 paddingBottom: 2,
                 position: "relative",
                 zIndex: 2,
@@ -576,47 +490,18 @@ export function IslandToolbarLayout(props: IslandToolbarLayoutProps) {
                 offset={islandCfg.actionButtonOffset.terminal}
               />
 
-              <ToolbarCommandTrigger
+              {!props.sidebarNavigation && <ToolbarCommandTrigger
                 t={t}
                 condensed={compactStatus}
                 onClick={() => {
                   setPanelOpen(true);
                   setExpanded(true);
                 }}
-              />
+              />}
             </div>
           </div>
         </Glass>
 
-        <AnimatePresence>
-          {panelOpen && (
-            <div
-              style={{
-                position: "fixed",
-                left: spotlightAnchorX,
-                transform: `translateX(${TOOLBAR_LAYOUT_CONFIG.spotlight.translateX})`,
-                top: TOOLBAR_LAYOUT_CONFIG.spotlight.panelTopPx,
-                bottom: undefined,
-                width: "min(700px, 86vw)",
-                zIndex: 920,
-              }}
-            >
-              <motion.div
-                initial={{ opacity: 0, scale: 0.94 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.96 }}
-                transition={
-                  motionRuntime?.reduced
-                    ? { duration: 0.12 }
-                    : commandMotion.transition
-                }
-                style={{ width: "100%" }}
-              >
-                {panel}
-              </motion.div>
-            </div>
-          )}
-        </AnimatePresence>
       </motion.div>
     </div>
   );
@@ -627,15 +512,9 @@ export function SpotlightToolbarLayout(props: SpotlightToolbarLayoutProps) {
     isBottom,
     t,
     rgb,
-    panelOpen,
-    panel,
     setPanelOpen,
     setExpanded,
-    motionRuntime,
-    reducedMotion,
-    spotlightAnchorX,
   } = props;
-  const commandMotion = getMotionFamilyRuntime(motionRuntime, "command");
 
   return (
     <>
@@ -672,51 +551,6 @@ export function SpotlightToolbarLayout(props: SpotlightToolbarLayoutProps) {
         </button>
       </div>
 
-      <AnimatePresence>
-        {panelOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={commandMotion.transition}
-              style={{
-                position: "fixed",
-                inset: 0,
-                zIndex: 900,
-                background: "rgba(0,0,0,0.52)",
-                backdropFilter: "blur(7px)",
-              }}
-              onClick={() => {
-                setPanelOpen(false);
-                setExpanded(false);
-              }}
-            />
-            <div
-              style={{
-                position: "fixed",
-                top: TOOLBAR_LAYOUT_CONFIG.spotlight.panelTopPx,
-                left: spotlightAnchorX,
-                transform: `translateX(${TOOLBAR_LAYOUT_CONFIG.spotlight.translateX})`,
-                width: TOOLBAR_LAYOUT_CONFIG.spotlight.panelWidth,
-                zIndex: 901,
-              }}
-            >
-              <motion.div
-                initial={{ opacity: 0, scale: 0.94 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.96 }}
-                transition={
-                  reducedMotion ? { duration: 0.12 } : commandMotion.transition
-                }
-                style={{ width: "100%", transformOrigin: "50% 50%" }}
-              >
-                {panel}
-              </motion.div>
-            </div>
-          </>
-        )}
-      </AnimatePresence>
     </>
   );
 }

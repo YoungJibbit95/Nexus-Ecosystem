@@ -4,21 +4,18 @@ import {
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
-  type WheelEvent as ReactWheelEvent,
 } from "react";
 import { useCanvas, type CanvasNode } from "../../../../store/canvasStore";
 
 export const useNodeWidgetTransforms = ({
   node,
   snapToGrid,
-  onSelect,
   moveNode,
   resizeNode,
   updateNode,
 }: {
   node: CanvasNode;
   snapToGrid?: boolean;
-  onSelect: (id: string) => void;
   moveNode: (id: string, x: number, y: number) => void;
   resizeNode: (id: string, width: number, height: number) => void;
   updateNode: (id: string, patch: Partial<CanvasNode>) => void;
@@ -49,18 +46,15 @@ export const useNodeWidgetTransforms = ({
     scale: 1,
   });
 
-  const handleNodeWheelCapture = useCallback((event: ReactWheelEvent) => {
-    event.stopPropagation();
-    if (event.ctrlKey || event.metaKey || event.altKey) {
-      event.preventDefault();
-    }
-  }, []);
+  const moved = useRef(false);
 
   const handleDragStart = useCallback(
     (e: ReactMouseEvent) => {
       if ((e.target as HTMLElement).closest(".node-interactive")) return;
       e.stopPropagation();
-      onSelect(node.id);
+      if (e.button !== 0) return;
+      e.preventDefault();
+      moved.current = false;
       setDragging(true);
       dragStart.current = {
         x: e.clientX,
@@ -69,7 +63,7 @@ export const useNodeWidgetTransforms = ({
         nodeY: node.y,
       };
     },
-    [node.id, node.x, node.y, onSelect],
+    [node.x, node.y],
   );
 
   useEffect(() => {
@@ -86,6 +80,8 @@ export const useNodeWidgetTransforms = ({
 
     const onMove = (e: MouseEvent) => {
       const zoom = useCanvas.getState().viewport?.zoom || 1;
+      if (!moved.current && Math.hypot(e.clientX - dragStart.current.x, e.clientY - dragStart.current.y) < 4) return;
+      moved.current = true;
       const rawX = dragStart.current.nodeX + (e.clientX - dragStart.current.x) / zoom;
       const rawY = dragStart.current.nodeY + (e.clientY - dragStart.current.y) / zoom;
       const grid = 24;
@@ -234,6 +230,7 @@ export const useNodeWidgetTransforms = ({
           width: finalState.width,
           height: finalState.height,
           nodeScale: finalState.scale,
+          autoSize: false,
         });
       }
       pending = null;
@@ -257,7 +254,7 @@ export const useNodeWidgetTransforms = ({
     dragPreview,
     resizePreview,
     scalePreview,
-    handleNodeWheelCapture,
+    moved,
     handleDragStart,
     handleResizeStart,
     handleScaleResizeStart,

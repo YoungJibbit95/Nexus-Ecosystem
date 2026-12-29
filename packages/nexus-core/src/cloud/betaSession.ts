@@ -1,0 +1,154 @@
+import { identity, errorCode, localScope, type BetaCloud, type Client, type Identity, type Workspace, type NoteLabel } from './betaAccount.ts'
+import { connectDevice } from './nativeChannel.ts'
+import type { Channel } from './workspaceSync'
+
+export type BetaRuntime = {
+  notes: () => NoteLabel[]
+  importCopy?: (title: string, text: string) => void
+  start: (channel: Channel, account: Identity) => () => void
+  save: () => Promise<boolean>
+}
+export type OpenWorkspace = (scope: Workspace) => Promise<BetaRuntime>
+export type Linked = {
+  auth: Identity, workspace: Workspace, runtime: BetaRuntime,
+  device: string, signal: AbortSignal
+}
+
+const profileKey = 'nx-cloud-beta-resume-v1'
+const signedOut = 'nx-cloud-beta-signed-out'
+const fatal = (e: unknown) => ['unauthorized', 'forbidden', 'expired'].includes(errorCode(e))
+
+// Only an opaque local scope is remembered. Resume requires native login,
+// current role, workspace membership and the original device credential.
+export class BetaSession {
+  private operation = new AbortController()
+  private stop?: () => void
+  private exiting = false
+  private runtime?: BetaRuntime
+  private scopeLocked = false
+  private previous?: Identity
+  private busy = false
+  private linked?: Linked
+  readonly native: BetaCloud
+  readonly client: Client
+  private readonly enter: OpenWorkspace
+  private readonly lock: () => void
+  private readonly finish: (message: string) => void
+  private readonly storage: Pick<Storage,'getItem'|'setItem'|'removeItem'>
+  constructor(
+    native: BetaCloud,
+    client: Client,
+    enter: OpenWorkspace,
+    lock: () => void,
+    finish: (message: string) => void,
+    storage: Pick<Storage,'getItem'|'setItem'|'removeItem'>,
+  ) {
+    this.native = native
+    this.client = client
+    this.enter = enter
+    this.lock = lock
+    this.finish = finish
+    this.storage = storage
+  }
+
+  async begin(login = false) {
+    if (this.exiting || this.scopeLocked || this.previous) throw new Error('scope')
+    if ((await this.native.profile())?.beta !== true) throw new Error('forbidden')
+    if (!login && this.storage.getItem(signedOut)) return null
+    const account = login ? await this.native.login() : await this.native.current()
+    if (!account) return null
+    const auth = identity(account)
+    this.previous = auth
+    this.storage.removeItem(signedOut)
+    return auth
+  }
+
+  async list() {
+    const auth = this.previous!
+    this.ensure(auth)
+    const { items } = await this.native.workspaces({ account: auth.account })
+    this.ensure(auth)
+    const remembered = this.storage.getItem(profileKey)
+    const selected = remembered ? (await Promise.all(items.map(async item =>
+      (await localScope(this.client, auth.account, item.id)) === remembered ? item : undefined
+    ))).find(Boolean) : undefined
+    this.ensure(auth)
+    return { items, selected }
+  }
+
+  private ensure(auth: Identity) {
+    if (!auth || this.exiting || auth !== this.previous) throw new Error('unauthorized')
+    identity(auth)
+  }
+
+  async connect(workspace: Workspace, explicit: boolean): Promise<Linked> {
+    if (this.busy || this.exiting || this.scopeLocked) throw new Error('scope')
+    this.busy = true
+    try {
+      const auth = await this.refresh()
+      const id = await localScope(this.client, auth.account, workspace.id)
+      this.ensure(auth)
+      if (!explicit && id !== this.storage.getItem(profileKey)) throw new Error('unpaired')
+      const signal = this.operation.signal
+      const { channel } = await connectDevice(this.native, id, workspace.id, auth, signal,
+        () => { void this.exit('revoked') }, this.client, explicit)
+      this.ensure(auth)
+      this.scopeLocked = true
+      this.runtime = await this.enter({ id, name: workspace.name })
+      this.ensure(auth)
+      this.stop = this.runtime.start(channel, auth)
+      this.storage.setItem(profileKey, id)
+      this.linked = { auth, workspace, runtime: this.runtime, device: channel.device, signal }
+      return this.linked
+    } catch (e) {
+      if (this.scopeLocked || fatal(e)) void this.exit('revoked')
+      throw e
+    } finally { this.busy = false }
+  }
+
+  async refresh() {
+    const current = this.previous!
+    try {
+      this.ensure(current)
+      const next = identity(await this.native.refresh({ account: current.account }), current.account)
+      this.ensure(current)
+      // Changes to the expiry require reopening the device-scoped native session.
+      if (this.linked && next.expiresAt !== current.expiresAt) {
+        void this.exit('renew')
+        throw new Error('expired')
+      }
+      Object.assign(current, next)
+      return current
+    } catch (e) {
+      if (fatal(e)) void this.exit('revoked')
+      throw e
+    }
+  }
+
+  async exit(reason: 'logout'|'workspace'|'revoked'|'renew') {
+    if (this.exiting) return
+    this.exiting = true
+    this.stop?.()
+    this.operation.abort()
+    this.lock()
+    const auth = this.previous
+    this.previous = undefined
+    const logout = reason === 'logout' || reason === 'revoked'
+    let saved = true, confirmed = true
+    try {
+      if (reason !== 'renew') this.storage.removeItem(profileKey)
+      if (logout) this.storage.setItem(signedOut, '1')
+    } catch { saved = false }
+    if (this.runtime) {
+      try { if (!await this.runtime.save()) saved = false }
+      catch { saved = false }
+    }
+    if (auth && logout) {
+      try { await this.native.signOut({ account: auth.account }) }
+      catch { confirmed = false }
+    }
+    this.finish(!saved ? 'Speichern nicht bestätigt. Lokalen Stand vor dem Neustart prüfen.'
+      : !confirmed ? 'Lokal getrennt. Die Abmeldung beim Server wurde nicht bestätigt.'
+      : reason === 'revoked' ? 'Zugriff beendet. Bitte Sitzung, Rolle und Gerätefreigabe prüfen.' : '')
+  }
+}

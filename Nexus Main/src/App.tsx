@@ -1,3 +1,5 @@
+import { cloudWorkspace } from './app/cloudProfile'
+import { bindAgentNavigation } from "./app/agentNavigation";
 import React, {
   useState,
   useEffect,
@@ -7,11 +9,11 @@ import React, {
 } from "react";
 import { useTheme, GLOBAL_FONTS } from "./store/themeStore";
 import { useTerminal } from "./store/terminalStore";
+import { useCanvas } from "./store/canvasStore";
 import { useReminderApplication } from "./lib/reminderService";
 import type { View } from "./components/Sidebar";
 import { BootSequenceScreen } from "./components/BootSequenceScreen";
 import { WelcomeWalkthrough } from "./components/WelcomeWalkthrough";
-import { buildBackground } from "./lib/visualUtils";
 import { hexToRgb } from "./lib/utils";
 import { installRuntimeLagProbe } from "./lib/runtimeLagProbe";
 import { buildMotionRuntime } from "./lib/motionEngine";
@@ -35,15 +37,16 @@ import {
 } from "@nexus/api";
 import {
   preloadMainViewChunk,
+  warmProjectEditors,
   VIEW_IDS,
 } from "./app/viewPreload";
 import { MainShellLayout } from "./app/MainShellLayout";
+import { useLowPowerMode } from "./render/useLowPowerMode";
 import { MainViewHost } from "./app/mainViewHost";
 import {
   MAIN_PERSISTENT_VIEW_CACHE,
   MAIN_WALKTHROUGH_STORAGE_KEY,
   MAIN_SAFE_STARTUP_VIEWS,
-  isLowPowerDevice,
   describeBootstrapFailureKind,
   isRecoverableBootstrapResourceError,
   mergeUniqueViews,
@@ -345,8 +348,34 @@ export default function App() {
   const [bootNotice, setBootNotice] = useState<string | null>(null);
   const [bootAttempt, setBootAttempt] = useState(0);
   const [authSession, setAuthSession] = useState<MainAuthSession | null>(() =>
-    readStoredMainAuthSession(),
+    (import.meta.env.MODE === 'cloud-acceptance' || cloudWorkspace) ? null : readStoredMainAuthSession(),
   );
+
+  useEffect(() => {
+    if (import.meta.env.MODE !== 'cloud-acceptance' || !bootReady || bootFailure || authSession) return
+    const operation=new AbortController()
+    let stop: (()=>void)|undefined
+    void (async () => {
+      const native=(window as any).api?.cloudAcceptance
+      if (!native) return
+      const scope=(await import('./app/workspaceScope')).getWorkspaceScope().id
+      const {useApp}=await import('./store/appStore')
+      const {useCanvas:canvas}=await import('./store/canvasStore')
+      const {useWorkspaces:collections}=await import('./store/workspaceStore')
+      const {planningStore}=await import('./store/planningStore')
+      const {reminderController:reminders}=await import('./lib/reminderService')
+      const {readyForSync}=await import('../../packages/nexus-core/src/cloud/workspaceStore')
+      const {startWorkspaceSync}=await import('../../packages/nexus-core/src/cloud/workspaceSync')
+      const {mountCloudAcceptance}=await import('../../packages/nexus-core/src/cloud/cloudAcceptance')
+      const {signal}=operation
+      await readyForSync([useApp,canvas,collections],signal)
+      await planningStore.commandOwner.ready()
+      if (signal.aborted) return
+      stop=mountCloudAcceptance(native,scope,'main',(channel,signedIn)=>
+        startWorkspaceSync('main',signedIn,scope,useApp,channel,planningStore,{canvas,collections,reminders}))
+    })().catch(()=>{ if (!operation.signal.aborted) console.warn('Cloud-Testprofil konnte nicht geladen werden.') })
+    return ()=>{operation.abort();stop?.()}
+  }, [bootReady,bootFailure,authSession])
   const [authMode, setAuthMode] = useState<MainAuthMode>("login");
   const [authIdentifier, setAuthIdentifier] = useState("");
   const [authEmail, setAuthEmail] = useState("");
@@ -381,13 +410,17 @@ export default function App() {
   const [sidebarExpanded, setSidebarExpanded] = useState(
     !sidebarAutoHideEnabled,
   );
+  const loginRevision = useRef(0);
+  const authenticatedTelemetrySession = useRef<MainAuthSession | null>(null);
   const runtimeRef = useRef<NexusRuntime | null>(null);
   const validatedAccessRef = useRef<
     Partial<Record<View, NexusViewAccessResult>>
   >({});
   const guardRequestSeq = useRef(0);
   const walkthroughPromptedRef = useRef(false);
-  const lowPowerMode = useMemo(() => isLowPowerDevice(), []);
+  const lowPowerMode = useLowPowerMode();
+  // A motion preference change must not restart the session or the view.
+  const controlTimeoutMs = useRef(lowPowerMode ? 1_800 : 1_300).current;
   const motionRuntime = useMemo(
     () => buildMotionRuntime(t, { lowPowerMode }),
     [lowPowerMode, t],
@@ -408,14 +441,17 @@ export default function App() {
     [motionRuntime],
   );
   const runtimeChannelConfig = useMemo(() => resolveMainRuntimeChannelConfig(), []);
-  const controlApiBaseUrl = runtimeChannelConfig.apiBaseUrl;
+  const controlApiBaseUrl = cloudWorkspace ? '' : import.meta.env.MODE === 'cloud-acceptance'
+    ? 'https://127.0.0.1:8443' : runtimeChannelConfig.apiBaseUrl;
   const runtimeChannel = runtimeChannelConfig.liveSyncChannel;
 
   useEffect(() => {
     setMountedViews((prev) => {
       const filtered = prev.filter((entry) => availableViews.includes(entry));
-      const next = availableViews.includes(view)
-        ? mergeUniqueViews([view], filtered)
+      // Preserve the DOM order of retained views. Moving a hidden editor
+      // through the tree on every navigation also detaches its descendants.
+      const next = availableViews.includes(view) && !filtered.includes(view)
+        ? [...filtered, view]
         : filtered;
       const keepAlive = next.filter((entry) =>
         MAIN_PERSISTENT_VIEW_CACHE.includes(entry),
@@ -563,6 +599,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!bootReady || bootFailure || !["dashboard", "canvas", "notes", "tasks"].includes(view)) return;
+    if (useCanvas.getState().canvases.some(canvas => canvas.nodes.length > 70)) {
+      return warmProjectEditors(availableViews);
+    }
+  }, [bootReady, bootFailure, view, availableViews]);
+
+  useEffect(() => {
     const controlBaseUrl = controlApiBaseUrl;
     // Browser/Electron bundles are public artifacts. A shared ingest credential
     // must never be compiled into them; authenticated sessions provide the
@@ -579,7 +622,7 @@ export default function App() {
 
     const runtime = createNexusRuntime({
       appId: "main",
-        appVersion: "6.0.0",
+        appVersion: "6.0.2",
       control: {
         enabled: Boolean(controlBaseUrl),
         baseUrl: controlBaseUrl,
@@ -592,7 +635,7 @@ export default function App() {
         releasePollIntervalMs: 30_000,
         viewValidationFailOpen: false,
         viewValidationCacheMs: 120_000,
-        requestTimeoutMs: lowPowerMode ? 1_800 : 1_300,
+        requestTimeoutMs: controlTimeoutMs,
         readRetryMax: 1,
         readRetryBaseMs: 120,
         readRetryMaxMs: 1_000,
@@ -613,6 +656,13 @@ export default function App() {
       },
     });
     runtime.start();
+    const hideTelemetryStatus = runtime.control.showTelemetryStatus();
+    if (authSession && authenticatedTelemetrySession.current === authSession) {
+      authenticatedTelemetrySession.current = null;
+      void runtime.control.resumeTelemetryAfterAuthentication().catch(() => {
+        console.warn("Telemetrie: Zustellstatus nach der Anmeldung nicht verfuegbar.");
+      });
+    }
     runtime.control.setViewValidationDefaults(viewAccessContext);
     runtimeRef.current = runtime;
     const stopLagProbe = installRuntimeLagProbe({
@@ -669,6 +719,13 @@ export default function App() {
 
     void (async () => {
       try {
+        if (cloudWorkspace) {
+          // Native NexusAPI login is the only identity in this profile.
+          // Start the existing local shell without telemetry or a second login.
+          applyLiveBundle(null);
+          setBootStep(100, 'Workspace bereit');
+          return;
+        }
         setBootStep(24, `Lade API Katalog, Layout und Release (${runtimeChannelConfig.label})...`);
         const [catalogResult, layoutResult, releaseResult] = await Promise.all([
           runtime.control.fetchCatalog({
@@ -807,6 +864,7 @@ export default function App() {
     return () => {
       active = false;
       stopLagProbe();
+      hideTelemetryStatus();
       runtime.stop();
       runtimeRef.current = null;
       validatedAccessRef.current = {};
@@ -816,7 +874,7 @@ export default function App() {
     authSession,
     bootAttempt,
     controlApiBaseUrl,
-    lowPowerMode,
+    controlTimeoutMs,
     runtimeChannel,
     runtimeChannelConfig.label,
     viewAccessContext,
@@ -869,12 +927,14 @@ export default function App() {
     runtime.performance.trackViewRender(`main:${view}`);
   }, [view]);
 
+  const committedView = useRef(view);
+  React.useLayoutEffect(() => { committedView.current = view; }, [view]);
   const requestViewChange = useCallback(
     async (nextRaw: unknown) => {
       const next = String(nextRaw || "").toLowerCase() as View;
       if (next === "diagnostics" && !isMainDiagnosticsEnabled()) return;
       if (!availableViews.includes(next)) return;
-      if (next === view) {
+      if (next === committedView.current) {
         ++guardRequestSeq.current;
         setViewGuardState(prev => prev.checking ? { ...prev, checking: false } : prev);
         return;
@@ -972,7 +1032,7 @@ export default function App() {
         reason: access.reason || "PAYWALL_BLOCKED",
       });
     },
-    [availableViews, preloadViewChunk, view, viewAccessContext],
+    [availableViews, preloadViewChunk, viewAccessContext],
   );
 
   useEffect(() => {
@@ -987,6 +1047,9 @@ export default function App() {
     }
     setWalkthroughOpen(true);
   }, [bootFailure, bootReady]);
+
+  useEffect(() => bindAgentNavigation(view, requestViewChange), [view, requestViewChange]);
+
 
   const handleOpenWalkthrough = useCallback(() => {
     setWalkthroughOpen(true);
@@ -1024,6 +1087,8 @@ export default function App() {
           rememberSession: authRememberSession,
         });
         storeMainAuthSession(session, authRememberSession);
+        loginRevision.current += 1;
+        authenticatedTelemetrySession.current = session;
         setAuthSession(session);
         setAuthIdentifier(session.user.email || session.user.username);
         setAuthEmail(session.user.email || "");
@@ -1056,7 +1121,9 @@ export default function App() {
   const handleMainLogout = useCallback(async () => {
     if (!authSession || authLogoutPending) return;
     setAuthLogoutPending(true);
+    const revision = loginRevision.current;
     const result = await completeMainLogout({
+      isCurrentSession: () => revision === loginRevision.current,
       baseUrl: controlApiBaseUrl,
       token: authSession.token,
       deviceId: getMainDeviceId(),
@@ -1457,7 +1524,6 @@ export default function App() {
     );
   }
 
-  const bgStyles = buildBackground(t.background, t.bg, t.mode);
   const accentRgb = hexToRgb(t.accent);
   const accent2Rgb = hexToRgb(t.accent2);
   const sidebarLeft = (t as any).sidebarPosition !== "right";
@@ -1497,7 +1563,6 @@ export default function App() {
         theme={t}
         lowPowerMode={lowPowerMode}
         motionCssVars={motionCssVars}
-        backgroundStyles={bgStyles}
         accentRgb={accentRgb}
         accent2Rgb={accent2Rgb}
         sidebarLeft={sidebarLeft}

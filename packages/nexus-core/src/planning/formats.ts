@@ -16,7 +16,7 @@ function collection(value: unknown, name: string, validate: (item: Record<string
   }
 }
 /** Reject unknown future versions without rewriting. Preserve unknown metadata on valid records. */
-export function preparePlanningDocument(raw: unknown): PlanningDocument {
+function validatePlanningDocument(raw: unknown): asserts raw is PlanningDocument {
   requireValue(record(raw) && raw.format === 'nexus-planning' && raw.schemaVersion === 1, 'unsupported version')
   requireValue(nonempty(raw.generation) && revision(raw.revision), 'generation/revision')
   collection(raw.events, 'events', event => {
@@ -42,9 +42,14 @@ export function preparePlanningDocument(raw: unknown): PlanningDocument {
     requireValue(archive.format === 'nexus-ics-archive' && archive.version === 1 && typeof archive.raw === 'string' && validTimeZone(archive.timeZone) && Array.isArray(archive.warnings) && archive.warnings.every((warning: unknown) => typeof warning === 'string') && Array.isArray(archive.eventIds) && archive.eventIds.every(nonempty), 'ICS archive version/provenance')
     requireValue(Array.isArray(archive.rows) && archive.rows.every((row: unknown) => record(row) && typeof row.title === 'string' && typeof row.raw === 'string' && typeof row.imported === 'boolean' && typeof row.recurring === 'boolean' && Array.isArray(row.warnings) && row.warnings.every((warning: unknown) => typeof warning === 'string')), 'ICS archive rows')
   })
-  return structuredClone(raw) as PlanningDocument
 }
-export function preparePlanningSnapshot(raw: unknown): PlanningSnapshot {
+export function preparePlanningDocument(raw: unknown): PlanningDocument {
+  validatePlanningDocument(raw)
+  return structuredClone(raw)
+}
+
+/** Synchronous read-only validation. Commands and recovery still take detached copies. */
+export function validatePlanningSnapshot(raw: unknown): asserts raw is PlanningSnapshot {
   requireValue(record(raw), 'snapshot')
   collection(raw.tasks, 'tasks', task => {
     requireValue(typeof task.title === 'string' && typeof task.desc === 'string' && ['todo', 'doing', 'done'].includes(task.status) && ['low', 'mid', 'high'].includes(task.priority) && typeof task.created === 'string' && typeof task.updated === 'string', 'canonical task')
@@ -57,7 +62,11 @@ export function preparePlanningSnapshot(raw: unknown): PlanningSnapshot {
     requireValue(task.entityLinks === undefined || Array.isArray(task.entityLinks) && task.entityLinks.every(validEntityRef), 'typed task links')
     requireValue(task.promotionSource === undefined || validEntityRef(task.promotionSource), 'typed promotion source')
   })
-  return { tasks: structuredClone(raw.tasks), planning: preparePlanningDocument(raw.planning) }
+  validatePlanningDocument(raw.planning)
+}
+export function preparePlanningSnapshot(raw: unknown): PlanningSnapshot {
+  validatePlanningSnapshot(raw)
+  return { tasks: structuredClone(raw.tasks), planning: structuredClone(raw.planning) }
 }
 /** Import/export adapters use this separate sidecar; no additions to version-1 envelopes. */
 export const createPlanningExchange = (planning: PlanningDocument) => preparePlanningDocument(planning)

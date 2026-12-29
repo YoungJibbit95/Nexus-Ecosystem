@@ -271,9 +271,17 @@ export function useDashboardLayoutEditing(editLayout: boolean) {
       const computed = window.getComputedStyle(gridRef.current);
       const rowGap =
         Number.parseFloat(computed.rowGap || computed.gap || "10") || 10;
-      const rowStep = SNAP_ROW_HEIGHT + rowGap;
+      // Rows grow with their content and edit controls. Use the actual grid
+      // tracks so dragging over tall widgets still targets the correct row.
+      const heights = computed.gridTemplateRows.split(" ").map(parseFloat);
+      let bottom = 0;
+      let y = 1;
+      while (y < maxRow) {
+        bottom += (heights[y - 1] || SNAP_ROW_HEIGHT) + rowGap;
+        if (relY < bottom) break;
+        y++;
+      }
       const x = clampX(relX > bounds.width / 2 ? 2 : 1, span);
-      const y = Math.max(1, Math.min(maxRow, Math.floor(relY / rowStep) + 1));
       return { x, y };
     },
     [widgets],
@@ -361,11 +369,11 @@ export function useDashboardLayoutEditing(editLayout: boolean) {
 
     window.addEventListener("pointermove", handlePointerMove);
     window.addEventListener("pointerup", handlePointerEnd);
-    window.addEventListener("pointercancel", handlePointerEnd);
+    window.addEventListener("pointercancel", clearDragState);
     return () => {
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerEnd);
-      window.removeEventListener("pointercancel", handlePointerEnd);
+      window.removeEventListener("pointercancel", clearDragState);
       if (dragMoveFrameRef.current !== null) {
         window.cancelAnimationFrame(dragMoveFrameRef.current);
         dragMoveFrameRef.current = null;
@@ -399,6 +407,7 @@ export function useDashboardLayoutEditing(editLayout: boolean) {
     dropCell,
     dragWidgetId,
     beginPointerDrag,
+    setWidgetGrid,
     setSpan,
     toggleWidget,
     resetLayout,

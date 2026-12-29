@@ -1,9 +1,12 @@
 import {
   AlertCircle,
+  BookOpen,
+  FolderKanban,
+  ListChecks,
+  NotebookPen,
   Bell,
   CheckSquare,
   Code,
-  FileText,
   Flag,
   GitBranch,
   Image,
@@ -59,7 +62,7 @@ export const WIDGET_TYPES: CanvasWidgetPreset[] = [
   },
   {
     type: "markdown",
-    icon: FileText,
+    icon: NotebookPen,
     label: "Markdown",
     description: "Formatierte Docs mit Listen und Tabellen",
     category: "Capture",
@@ -67,8 +70,8 @@ export const WIDGET_TYPES: CanvasWidgetPreset[] = [
   },
   {
     type: "checklist",
-    icon: CheckSquare,
-    label: "Checklist",
+    icon: ListChecks,
+    label: "Checkliste",
     description: "To-dos mit erledigt-Status",
     category: "Execution",
     accent: "#30D158",
@@ -99,7 +102,7 @@ export const WIDGET_TYPES: CanvasWidgetPreset[] = [
   },
   {
     type: "note",
-    icon: FileText,
+    icon: BookOpen,
     label: "Notiz",
     description: "Lange Notizen mit strukturiertem Inhalt",
     category: "Capture",
@@ -124,14 +127,14 @@ export const WIDGET_TYPES: CanvasWidgetPreset[] = [
   {
     type: "reminder",
     icon: Bell,
-    label: "Reminder",
+    label: "Erinnerung",
     description: "Erinnerung mit Datum und Owner",
     category: "Execution",
     accent: "#FF9F0A",
   },
   {
     type: "project",
-    icon: FileText,
+    icon: FolderKanban,
     label: "Projekt",
     description: "Projekt-Container mit Scope und KPI",
     category: "Planning",
@@ -185,12 +188,13 @@ export const getWidgetPreset = (type: CanvasWidgetType) =>
 
 export const QUICK_WIDGET_TYPES: CanvasWidgetType[] = [
   "text",
-  "markdown",
+  "note",
   "checklist",
   "task",
-  "note",
-  "project",
+  "reminder",
+  "markdown",
   "sticky",
+  "project",
 ];
 
 export const BOARD_LANES: Array<{

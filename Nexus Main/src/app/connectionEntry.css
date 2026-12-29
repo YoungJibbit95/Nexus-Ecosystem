@@ -1,0 +1,11 @@
+.nx-workspace-home .nx-link-entry {
+  display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 14px;
+  color: #b8fff0; border: 1px solid #65dac84a; border-radius: 14px;
+  background: linear-gradient(110deg, #39d9c71c, #548fff0d);
+}
+.nx-workspace-home .nx-link-entry span { display: grid; text-align: left; gap: 4px; flex: 1; }
+.nx-workspace-home .nx-link-entry small { font-size: 12px; font-weight: 400; color: #b4c6da; }
+@media (prefers-reduced-motion:no-preference) {
+  .nx-link-entry svg { transition: transform 180ms ease-out; }
+  .nx-link-entry:is(:hover, :focus-visible) svg:last-child { transform: translateX(3px); }
+}

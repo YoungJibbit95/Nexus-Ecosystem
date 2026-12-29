@@ -10,6 +10,11 @@ export function WorkspacePicker() {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  if (import.meta.env.MODE === 'cloud-beta') return <section className="nx-workspaces">
+    <button className="nx-result" onClick={() => window.dispatchEvent(new Event('nexus-cloud-settings'))}>
+      <Folder size={19}/>{workspace.name} · Workspace und Konto verwalten
+    </button>
+  </section>
   let catalog
   try { catalog = readWorkspaces() } catch {
     return <p role="alert">Workspace-Liste nicht verfügbar. Die Daten bleiben gespeichert.</p>

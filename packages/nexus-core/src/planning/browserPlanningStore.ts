@@ -58,7 +58,9 @@ export function createBrowserPlanningStore(client: 'main' | 'mobile', tasks: Pla
   const owner = createPlanningCommandOwner({
     initialize,
     resolveEntity: tasks.resolveEntity,
-    capture: () => ({ tasks: structuredClone(tasks.getTasks()), planning: capturePlanning() }),
+    // The owner reads synchronously. preparePlanningSnapshot detaches the data
+    // before a command or recovery can retain or mutate it.
+    capture: () => ({ tasks: tasks.getTasks(), planning: document }),
     apply: snapshot => { tasks.applyTasks(snapshot.tasks); restorePlanning(snapshot.planning) },
     flush: () => persistenceRegistry.flush(),
     isFrozen: () => workspaceOperation.getSnapshot().kind === 'recovery' || (workspaceOperation.isActive() && !ownsWorkspaceOperation),

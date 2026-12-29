@@ -19,6 +19,30 @@ function fixture({ failFlush = [], interrupted, frozen = false, initial, failJou
   const command = (fields, key = `command-${id}-${state.planning.revision}`) => ({ key, expected: { generation: state.planning.generation, revision: state.planning.revision, ...('taskId' in fields || fields.kind === 'move-block' ? { taskRevision: taskRevision(state.tasks.find(task => task.id === fields.taskId) || state.tasks[0]) } : {}) }, ...fields })
   return { owner, command, get: () => state, saved: () => saved, pending: () => pending, mutate: fn => fn(state), recovery }
 }
+test('readiness validates borrowed task records and a failed commit restores their detached preimage', async () => {
+  const original = { tasks: [task()], planning: emptyPlanningDocument('workspace') }
+  let state = original, commits = 0
+  const owner = createPlanningCommandOwner({
+    initialize: async () => {}, capture: () => state, apply: value => { state = value },
+    isFrozen: () => false, flush: async () => ++commits > 1, id: () => 'new', now: () => '2026-10-01T10:00:00Z',
+    journal: {
+      read: async () => null, clear: async () => {},
+      write: async (before, after) => {
+        assert.notEqual(before.tasks[0].futureMetadata, original.tasks[0].futureMetadata)
+        assert.notEqual(after.tasks, before.tasks)
+      },
+    },
+  })
+  await owner.ready()
+  const result = await owner.execute({ kind: 'capture-task', key: 't', fields: { title: 'New' }, expected: { generation: 'workspace', revision: 0 } })
+  assert.equal(result.code, 'storage-failure')
+  assert.equal(commits, 2)
+  assert.deepEqual(state, original)
+  assert.notEqual(state.tasks, original.tasks)
+  const invalid = fixture({ initial: { ...original, tasks: [task(), task()] } })
+  await assert.rejects(invalid.owner.ready(), /tasks.id/)
+  assert.equal(invalid.recovery.length, 1)
+})
 test('half-open adjacency is not overlap; actual overlap is explicit', () => {
   assert.equal(intervalsOverlap({ start: '2026-10-01T08:00:00Z', end: '2026-10-01T09:00:00Z' }, { start: '2026-10-01T09:00:00Z', end: '2026-10-01T10:00:00Z' }), false)
   assert.equal(intervalsOverlap({ start: '2026-10-01T08:00:00Z', end: '2026-10-01T09:00:00Z' }, { start: '2026-10-01T08:30:00Z', end: '2026-10-01T10:00:00Z' }), true)

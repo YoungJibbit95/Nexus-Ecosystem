@@ -57,7 +57,7 @@ export function Acc({ title, icon: Icon, open, onToggle, children, badge }: AccP
           setHovered(false);
           setPressed(false);
         }}
-        onFocus={() => setFocused(true)}
+        onFocus={(event) => setFocused(event.target.matches(":focus-visible"))}
         onBlur={() => {
           setFocused(false);
           setPressed(false);
@@ -188,7 +188,7 @@ export function Card({ title, icon, desc, keys }: { title: string; icon?: string
       className="nx-motion-managed"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocusCapture={() => setFocused(true)}
+      onFocusCapture={(event) => setFocused(event.target.matches(":focus-visible"))}
       onBlurCapture={() => setFocused(false)}
       animate={interaction.content.animate}
       transition={interaction.content.transition}

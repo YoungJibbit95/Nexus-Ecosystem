@@ -145,6 +145,7 @@ interface Store {
     priority?: 'low' | 'mid' | 'high'
   ) => Task
   updateTask: (id: string, p: Partial<Task>) => void
+  changeTasks: (ids: ReadonlySet<string>, patch: ((task: Task) => Partial<Task>) | null) => void
   delTask: (id: string) => void
   moveTask: (id: string, s: 'todo' | 'doing' | 'done') => void
   addSubtask: (taskId: string, title: string) => void
@@ -462,6 +463,13 @@ export const useApp = create<Store>()(
           )
         })),
 
+      changeTasks: (ids, patch) => set(s => {
+        const updated = now()
+        return { tasks: patch
+          ? s.tasks.map(task => ids.has(task.id) ? { ...task, ...patch(task), updated } : task)
+          : s.tasks.filter(task => !ids.has(task.id)) }
+      }),
+
       delTask: id =>
         set(s => ({
           tasks: s.tasks.filter(t => t.id !== id)
@@ -596,6 +604,8 @@ export const useApp = create<Store>()(
         dbName: workspaceStorageKey('nexus-main-state-v1'),
         storeName: 'persist',
         debounceMs: 3_600,
+        shareHydration: true,
+        deferEncoding: true,
         idleTimeoutMs: 1_800,
         flushBudgetMs: 12,
         segmentStateKeys: [

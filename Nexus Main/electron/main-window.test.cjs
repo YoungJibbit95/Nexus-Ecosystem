@@ -53,3 +53,71 @@ test('external browsing accepts validated HTTPS only and rejects userinfo', () =
     assert.equal(isAllowedExternalUrl(url), false);
   }
 });
+
+function windowWithPendingLoad() {
+  const { EventEmitter } = require('node:events');
+  const events = [];
+  let rejectLoad;
+  class Window extends EventEmitter {
+    constructor() {
+      super();
+      this.webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {} });
+    }
+    isDestroyed() { return this.closed; }
+    show() { events.push('show'); }
+    loadFile() { return new Promise((_, reject) => { rejectLoad = reject; }); }
+    loadURL() {
+      if (this.closed) throw new Error('Object has been destroyed');
+      events.push('failure page');
+      return Promise.resolve();
+    }
+    close() { this.closed = true; this.emit('closed'); }
+  }
+  const api = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'main-window.cjs'), 'utf8'), {
+    module: api, __dirname, process, URL, setTimeout, clearTimeout,
+    console: { info() {}, error() {} },
+    require: name => name === 'electron' ? { app: { isPackaged: true }, BrowserWindow: Window } : sourceRequire(name),
+  });
+  const win = api.exports.createMainWindow();
+  return { win, events, rejectLoad };
+}
+
+test('closing during a pending load never navigates the destroyed window', async () => {
+  const { win, events, rejectLoad } = windowWithPendingLoad();
+  win.close();
+  rejectLoad(new Error('ERR_FAILED'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events, []);
+});
+
+test('a live window shows a single error page for duplicate failure callbacks', async t => {
+  const { win, events, rejectLoad } = windowWithPendingLoad();
+  t.after(() => win.close());
+  win.webContents.emit('did-fail-load', {}, -2, 'ERR_FAILED', 'file:///index.html', true);
+  rejectLoad(new Error('ERR_FAILED'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events, ['show', 'failure page']);
+});
+
+test('private account dialog survives delayed sign-in without exposing dialog text', () => {
+  const contents = fs.readFileSync(path.join(__dirname, 'main-window.cjs'), 'utf8');
+  const start = contents.indexOf('(() => {', contents.indexOf('.executeJavaScript('));
+  const end = contents.indexOf('})()', start);
+  assert.ok(start >= 0 && end > start);
+  const simulate = (beta, login) => {
+    const script = contents.slice(start, end + 4).replaceAll('${cloudBeta}', String(beta));
+    return vm.runInNewContext(script, {
+      document: {
+        getElementById: () => ({children: [], innerHTML: ''}),
+        querySelector: selector => login && selector.includes('dialog.nxb-account') ? {} : null,
+        body: {innerText: 'synthetic account'},
+      },
+      window: {location: {href: 'file:///local/index.html'}},
+    });
+  };
+  assert.equal(simulate(true, true).booted, true);
+  assert.equal(simulate(false, true).booted, false);
+  assert.equal(simulate(true, false).booted, false);
+  assert.equal(simulate(true, false).bodyText, '');
+});

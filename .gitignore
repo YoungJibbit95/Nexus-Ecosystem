@@ -69,3 +69,6 @@ docs/nexus-code-v2/evidence/**/*.gz
 
 # Runtime account state is never a source fixture.
 /API/nexus-control-plane/data/users.json
+
+# Local iPhone debug target, device assets and personal signing selection
+/Nexus Mobile/.nexus-iphone-*/

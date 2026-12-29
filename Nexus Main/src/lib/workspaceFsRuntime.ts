@@ -3,7 +3,8 @@ import { parseRuntimeExchange, type RuntimeExchange } from '@nexus/core/workspac
 import type { Note, CodeFile, Task, Reminder, Folder } from '../store/appStore'
 import type { Workspace } from '../store/workspaceStore'
 import type { Canvas } from '../store/canvasStore'
-import { WORKSPACE_EXPORT_DIRNAME } from './workspacePaths'
+import { joinFsPath, WORKSPACE_EXPORT_DIRNAME } from './workspacePaths'
+export { joinFsPath } from './workspacePaths'
 
 export const WORKSPACE_RUNTIME_FILE = 'state/runtime.json'
 
@@ -29,11 +30,6 @@ export type WorkspaceRuntimeState = {
 }
 export type WorkspaceRuntimeSnapshot = RuntimeExchange<WorkspaceRuntimeState>
 export type WorkspaceDiskState = { layout: 'root' | 'nested'; revision: string | null }
-
-const stripTrailingSeparators = (value: string) => value.replace(/[\\/]+$/, '')
-
-export const joinFsPath = (root: string, ...segments: string[]) =>
-  `${stripTrailingSeparators(root)}/${segments.join('/')}`
 
 export const resolveWorkspaceRootPath = (rootPath: string) =>
   joinFsPath(rootPath, WORKSPACE_EXPORT_DIRNAME)

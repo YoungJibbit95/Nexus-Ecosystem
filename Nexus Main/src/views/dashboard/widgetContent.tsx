@@ -18,7 +18,7 @@ import {
   Zap,
 } from "lucide-react";
 import { Glass } from "../../components/Glass";
-import { fmtDt, hexToRgb } from "../../lib/utils";
+import { createDateTimeFormatter, hexToRgb } from "../../lib/utils";
 import type { WidgetId } from "./dashboardLayout";
 import { QuickChip, Sparkline, StatCard } from "./dashboardUi";
 
@@ -67,9 +67,10 @@ export function buildDashboardWidgetContent({
   actColor,
   accentRgb: rgb,
 }: DashboardWidgetContentArgs): Record<WidgetId, React.ReactNode> {
+  const fmtDt = createDateTimeFormatter();
   return {
     stats: visible.has("stats") && (
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 12 }}>
+      <div className="nx-dashboard-stats">
         <StatCard
           icon={FileText}
           label="Notizen"
@@ -412,14 +413,14 @@ export function buildDashboardWidgetContent({
           <BarChart3 size={14} style={{ color: t.accent }} />
           <span style={{ fontSize: 12, fontWeight: 700 }}>Progress Pulse</span>
         </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <div className="nx-dashboard-trends">
           <div>
-            <div style={{ fontSize: 10, opacity: 0.45, marginBottom: 6 }}>Notizen (7 Tage)</div>
-            <Sparkline data={noteSpark} color={t.accent} height={36} />
+            <div style={{ fontSize: 12, opacity: 0.8, marginBottom: 6 }}>Notizen (7 Tage)</div>
+            <Sparkline data={noteSpark} color={t.accent} height={36} fluid />
           </div>
           <div>
-            <div style={{ fontSize: 10, opacity: 0.45, marginBottom: 6 }}>Tasks (7 Tage)</div>
-            <Sparkline data={taskSpark} color="#30D158" height={36} />
+            <div style={{ fontSize: 12, opacity: 0.8, marginBottom: 6 }}>Tasks (7 Tage)</div>
+            <Sparkline data={taskSpark} color="#30D158" height={36} fluid />
           </div>
         </div>
       </Glass>
@@ -431,11 +432,7 @@ export function buildDashboardWidgetContent({
           <span style={{ fontSize: 12, fontWeight: 700 }}>Heute & Morgen</span>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          {reminders
-            .filter((r) => !r.done)
-            .sort((a, b) => new Date(a.snoozeUntil || a.datetime).getTime() - new Date(b.snoozeUntil || b.datetime).getTime())
-            .slice(0, 4)
-            .map((r) => (
+          {urgentReminders.map((r) => (
               <div
                 key={r.id}
                 style={{
@@ -460,7 +457,7 @@ export function buildDashboardWidgetContent({
                 <div style={{ fontSize: 10, opacity: 0.52 }}>{fmtDt(r.snoozeUntil || r.datetime)}</div>
               </div>
             ))}
-          {!reminders.filter((r) => !r.done).length ? (
+          {!urgentReminders.length ? (
             <div style={{ fontSize: 12, opacity: 0.35, textAlign: "center" }}>Keine offenen Erinnerungen</div>
           ) : null}
         </div>

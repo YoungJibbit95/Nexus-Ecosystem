@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { cloudWorkspace } from './cloudProfile'
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { LayoutGrid } from 'lucide-react'
 import { PersistenceNotice } from '@nexus/core/storage/PersistenceNotice'
 import { WorkspaceMutationGuard } from '@nexus/core/storage/WorkspaceMutationGuard'
@@ -16,6 +17,11 @@ import { recoverWorkspaceRestore } from './workspaceRestore'
 import type { WorkspaceEntry } from './workspaceCatalog'
 import type { HomeWorkspaceImport } from './workspaceHomeFiles'
 import { createWorkspaceDiskSession } from './workspaceDiskSession'
+import { useAgent } from './useAgent'
+import { agentAction } from './agentActions'
+
+// Save progress only concerns session consumers (title bar and files).
+const WorkspaceApp = memo(App)
 
 export async function prepareWorkspaceSession(entry: WorkspaceEntry, incoming?: HomeWorkspaceImport) {
   const recovered = await recoverWorkspaceRestore()
@@ -40,8 +46,12 @@ export function WorkspaceSession({ entry, recovered }: { entry: WorkspaceEntry; 
     exitChecks.current.add(callback)
     return () => { exitChecks.current.delete(callback) }
   }
-  async function leaveWorkspace(localCopyOnly = false) {
-    if (workspaceOperation.isActive()) return
+  const agent = useAgent(false, request => agentAction(request, entry, disk, () => leaveWorkspace(false, true)))
+  async function leaveWorkspace(localCopyOnly = false, byAgent = false) {
+    if (workspaceOperation.isActive()) {
+      if (byAgent) throw Error('Workspace ist beschäftigt.')
+      return
+    }
     setLeavingError('')
     setCanLeaveWithLocalCopy(false)
     try {
@@ -55,18 +65,23 @@ export function WorkspaceSession({ entry, recovered }: { entry: WorkspaceEntry; 
           try { await disk.flush() }
           catch (error) { setCanLeaveWithLocalCopy(true); throw error }
         }
+        if (!byAgent) await window.api?.agent?.stop()
         await window.api?.fs.releaseWorkspace()
         // The next renderer selects its scope before any persisted store is created.
-        window.location.reload()
+        if (!byAgent) {
+          if (cloudWorkspace) window.setTimeout(() => window.dispatchEvent(new Event('nexus-cloud-switch')), 0)
+          else window.location.reload()
+        }
       }, 'Workspace wird gespeichert …')
     } catch (error) {
       setLeavingError(error instanceof Error ? error.message : 'Workspace konnte nicht geschlossen werden.')
+      if (byAgent) throw error
     }
   }
   const returnHome = () => { void leaveWorkspace() }
   const runtimeFile = entry.directory && entry.disk ? runtimeDiskPath(entry.directory, entry.disk) : undefined
   return <WorkspaceSessionContext.Provider value={{ name: entry.name, directory: entry.directory, runtimeFile, diskStatus,
-    saveDisk: disk.flush, beforeLeave, returnHome }}>
+    saveDisk: disk.flush, beforeLeave, returnHome, agent, syncDocuments: disk.syncDocuments, documentsEnabled: disk.documentsEnabled() }}>
     <button type="button" className="nx-workspace-session-home" onClick={returnHome}>
       <LayoutGrid size={15} aria-hidden="true" /> Workspace wechseln
     </button>
@@ -76,7 +91,7 @@ export function WorkspaceSession({ entry, recovered }: { entry: WorkspaceEntry; 
       {canLeaveWithLocalCopy && <button type="button" className="nx-workspace-session-error-action"
         onClick={() => void leaveWorkspace(true)}>Mit lokalem Stand zur Auswahl</button>}
     </div>}
-    <App />
+    <WorkspaceApp />
     <WorkspaceMutationGuard />
     <PersistenceNotice />
   </WorkspaceSessionContext.Provider>

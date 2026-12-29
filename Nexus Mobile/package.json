@@ -1,10 +1,11 @@
 {
   "name": "nexus-mobile",
-  "version": "6.0.0",
+  "version": "6.0.1",
   "type": "module",
   "description": "modern code editor, notepad, reminder system and todo list",
   "author": "youngjibbit95",
   "scripts": {
+    "build:cloud-beta": "tsc -b && vite build --mode cloud-beta",
     "dev": "npm run cap:android",
     "dev:web": "vite",
     "dev:android": "npm run cap:android",
