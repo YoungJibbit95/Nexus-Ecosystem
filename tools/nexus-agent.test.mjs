@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rmdir, writeFile, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createConnection } from 'node:net'
 import { once } from 'node:events'
@@ -30,7 +30,11 @@ test('Only safe immediate child directories containing existing runtimes can be 
   assert.equal(workspacePath(dir, 'Übersicht', false), target)
 })
 
-test('Local session limits actions, validates credentials and revokes discovery', async () => {
+test('Local session limits actions, validates credentials and revokes discovery', async t => {
+  // Unix socket names include the directory and must fit sockaddr_un.
+  // Keep the private descriptor beside a short, uniquely owned test socket.
+  const dir = await mkdtemp(join(process.platform === 'win32' ? output : '/tmp', 'nx-ipc-'))
+  t.after(() => rmdir(dir))
   let count = 0
   const stop = await listen(async request => { count++; return { ok: true, request } }, dir)
   try {
