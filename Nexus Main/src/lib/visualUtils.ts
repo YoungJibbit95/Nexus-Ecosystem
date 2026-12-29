@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { GlowConfig, GradientConfig, BlurConfig, BackgroundConfig, GlassmorphismConfig, AnimationsConfig, BgMode, Theme, PanelBgMode } from '../store/themeStore'
 import { hexToRgb } from './utils'
+import { backgroundLayers } from '../render/backgroundLayers'
 
 type ReactCSS = CSSProperties
 
@@ -93,7 +94,11 @@ export function getAnimatedGradient(gradient: GradientConfig): string {
 // BACKGROUND UTILITIES
 // ═══════════════════════════════════════════════════════════════
 
-export function buildBackground(bg: BackgroundConfig, solidColor: string, mode: 'dark' | 'light'): ReactCSS {
+export function buildBackgroundLayers(bg: BackgroundConfig, solidColor: string, mode: 'dark' | 'light') {
+  return backgroundLayers(buildBackgroundPaint(bg, solidColor, mode), bg)
+}
+
+function buildBackgroundPaint(bg: BackgroundConfig, solidColor: string, mode: 'dark' | 'light'): ReactCSS {
   switch (bg.mode) {
     case 'solid':
       return { backgroundColor: solidColor }
@@ -112,8 +117,6 @@ export function buildBackground(bg: BackgroundConfig, solidColor: string, mode: 
       return {
         backgroundColor: solidColor,
         backgroundImage: `linear-gradient(${bg.angle}deg, ${stops})`,
-        backgroundSize: '200% 200%',
-        animation: `nexus-gradient-shift ${bg.animationSpeed * 3}s ease infinite`,
       }
     }
 
@@ -153,8 +156,6 @@ export function buildBackground(bg: BackgroundConfig, solidColor: string, mode: 
           `radial-gradient(ellipse 80% 70% at 90% 20%, ${c2}${Math.round(o2 * 255).toString(16).padStart(2, '0')}, transparent 60%)`,
           `radial-gradient(ellipse 90% 80% at 50% 90%, ${c3}${Math.round(o3 * 255).toString(16).padStart(2, '0')}, transparent 60%)`,
         ].join(', '),
-        backgroundSize: bg.animated ? '200% 200%' : '100% 100%',
-        animation: bg.animated ? `nexus-aurora-shift ${bg.animationSpeed * 4}s ease-in-out infinite alternate` : undefined,
       }
     }
 
@@ -182,8 +183,6 @@ export function buildBackground(bg: BackgroundConfig, solidColor: string, mode: 
           `conic-gradient(from ${bg.angle}deg at 50% 50%, ${c1}24, ${c2}20, ${c3}18, ${c1}24)`,
           `radial-gradient(circle at 50% 120%, ${mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)'}, transparent 44%)`,
         ].join(', '),
-        backgroundSize: bg.animated ? '180% 180%' : '100% 100%',
-        animation: bg.animated ? `nexus-gradient-shift ${bg.animationSpeed * 5}s ease infinite` : undefined,
       }
     }
 

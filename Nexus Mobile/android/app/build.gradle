@@ -26,8 +26,8 @@ android {
         applicationId "com.youngjibbit95.nexus"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.0.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -46,6 +46,16 @@ android {
         }
     }
     buildTypes {
+        debug {
+            if (project.findProperty("nexusCloudBeta") == "true") {
+                if (project.findProperty("nexusCloudAcceptance") == "true") {
+                    throw new GradleException("Select one Cloud profile")
+                }
+                applicationIdSuffix ".cloudbeta"
+            } else if (project.findProperty("nexusCloudAcceptance") == "true") {
+                applicationIdSuffix ".cloudtest"
+            }
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -56,9 +66,49 @@ android {
     }
 }
 
+// Only the isolated debug package receives the disposable public lab certificate.
+// Never add a user-wide CA store or change TLS policy for the regular app.
+if (project.findProperty('nexusCloudBeta') == 'true') {
+    def publicFile = project.findProperty('nexusCloudLabCertificate')
+    if (!publicFile) throw new GradleException('Provide the public lab.crt for this beta session.')
+    def sourceCert = project.file(publicFile)
+    def resources = layout.buildDirectory.dir('generated/nexusCloudBeta/res')
+    def target = resources.map { it.file('raw/nexus_cloud_leaf.der') }
+    def prepareCert = tasks.register('prepareNexusBetaCertificate') {
+        inputs.file(sourceCert)
+        outputs.file(target)
+        outputs.upToDateWhen { false }
+        doLast {
+            if (sourceCert.name != 'lab.crt' || sourceCert.length() > 16384) {
+                throw new GradleException('Expected only the public lab.crt.')
+            }
+            def pem = sourceCert.getText('US-ASCII').trim()
+            if (!(pem ==~ /-----BEGIN CERTIFICATE-----[A-Za-z0-9+=\r\n\x2F]+-----END CERTIFICATE-----/)) {
+                throw new GradleException('Expected one public PEM certificate.')
+            }
+            def cert = java.security.cert.CertificateFactory.getInstance('X.509')
+                .generateCertificate(new ByteArrayInputStream(pem.getBytes('US-ASCII')))
+            cert.checkValidity()
+            if (cert.basicConstraints != -1 || !cert.subjectAlternativeNames?.any { it[0] == 7 && it[1] == '127.0.0.1' }) {
+                throw new GradleException('Certificate must be a current IP leaf for 127.0.0.1.')
+            }
+            def dest = target.get().asFile
+            dest.parentFile.mkdirs()
+            dest.bytes = cert.encoded
+        }
+    }
+    android.sourceSets.debug.manifest.srcFile('src/cloudBeta/AndroidManifest.xml')
+    android.sourceSets.debug.res.srcDir('src/cloudBeta/res')
+    android.sourceSets.debug.res.srcDir(resources)
+    tasks.matching { it.name == 'preDebugBuild' }.configureEach { dependsOn(prepareCert) }
+}
+
 gradle.taskGraph.whenReady { graph ->
     def requestsReleaseArtifact = graph.allTasks.any { task ->
         task.project == project && task.name.toLowerCase().contains('release')
+    }
+    if (requestsReleaseArtifact && project.findProperty('nexusCloudBeta') == 'true') {
+        throw new GradleException('The local Cloud beta only supports debug builds.')
     }
     if (requestsReleaseArtifact && !nexusReleaseSigningReady && !nexusUnsignedCandidate) {
         throw new GradleException('Release builds require the Nexus Android signing environment.')

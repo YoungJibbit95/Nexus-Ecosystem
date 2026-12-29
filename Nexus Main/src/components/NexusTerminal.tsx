@@ -256,8 +256,8 @@ export function NexusTerminal({ setView }: NexusTerminalProps) {
         style={{
           position: "fixed",
           bottom: 22,
-          left: "30%",
-          transform: "translateX(-50%)",
+          insetInline: 0,
+          marginInline: "auto",
           width: "min(calc(100vw - 40px), 920px)",
           zIndex: 1000,
         }}
@@ -265,6 +265,7 @@ export function NexusTerminal({ setView }: NexusTerminalProps) {
         <div
           style={{
             height: terminalHeight,
+            maxHeight: "calc(100dvh - 68px)",
             transition: "height 220ms cubic-bezier(0.2,0.8,0.2,1)",
             display: "flex",
             flexDirection: "column",
@@ -443,8 +444,8 @@ export function NexusTerminal({ setView }: NexusTerminalProps) {
                   padding: "14px 16px 8px",
                   fontFamily:
                     "'Fira Code', 'JetBrains Mono', 'SFMono-Regular', monospace",
-                  fontSize: 12,
-                  lineHeight: 1.64,
+                  fontSize: 13,
+                  lineHeight: 1.6,
                   background: isDark
                     ? "rgba(0,0,0,0.28)"
                     : "rgba(255,255,255,0.56)",
@@ -544,7 +545,9 @@ export function NexusTerminal({ setView }: NexusTerminalProps) {
                     display: "flex",
                     gap: 6,
                     marginBottom: 8,
-                    overflowX: "auto",
+                    flexWrap: "wrap",
+                    maxHeight: "24vh",
+                    overflowY: "auto",
                   }}
                 >
                   {QUICK_COMMANDS.map((cmd) => (
@@ -567,7 +570,7 @@ export function NexusTerminal({ setView }: NexusTerminalProps) {
                         color: "inherit",
                         cursor: "pointer",
                         whiteSpace: "nowrap",
-                        padding: "4px 9px",
+                        padding: "6px 10px",
                         display: "flex",
                         alignItems: "center",
                         gap: 5,
@@ -584,7 +587,9 @@ export function NexusTerminal({ setView }: NexusTerminalProps) {
                     display: "flex",
                     gap: 6,
                     marginBottom: 8,
-                    overflowX: "auto",
+                    flexWrap: "wrap",
+                    maxHeight: "24vh",
+                    overflowY: "auto",
                   }}
                 >
                   <button
@@ -612,7 +617,7 @@ export function NexusTerminal({ setView }: NexusTerminalProps) {
                       color: recordingMacro ? "#FF9F0A" : "inherit",
                       cursor: "pointer",
                       whiteSpace: "nowrap",
-                      padding: "4px 9px",
+                      padding: "6px 10px",
                     }}
                   >
                     {recordingMacro ? `Stop ${recordingMacro}` : "Start macro"}
@@ -632,7 +637,7 @@ export function NexusTerminal({ setView }: NexusTerminalProps) {
                       color: "inherit",
                       cursor: "pointer",
                       whiteSpace: "nowrap",
-                      padding: "4px 9px",
+                      padding: "6px 10px",
                     }}
                   >
                     Macros ({macroNames.length})
@@ -654,7 +659,7 @@ export function NexusTerminal({ setView }: NexusTerminalProps) {
                         color: "inherit",
                         cursor: "pointer",
                         whiteSpace: "nowrap",
-                        padding: "4px 9px",
+                        padding: "6px 10px",
                       }}
                     >
                       ▶ {name}

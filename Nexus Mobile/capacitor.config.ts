@@ -5,14 +5,20 @@ const enableDevelopmentWebViewDebugging =
   process.env.NEXUS_MOBILE_BUILD === 'development'
   && process.env.NEXUS_MOBILE_WEBVIEW_DEBUGGING === 'true';
 
+const cloudBeta = process.env.NEXUS_MOBILE_BUILD === 'cloud-beta';
+const deviceTarget = process.env.NEXUS_IOS_TARGET;
+if (deviceTarget !== undefined && (!cloudBeta || !/^\.nexus-iphone-[a-f0-9]{16}$/.test(deviceTarget))) {
+  throw new Error('Invalid iOS debug target');
+}
 const config: CapacitorConfig = {
-  appId: 'com.youngjibbit95.nexus',
-  appName: 'Nexus',
-  webDir: 'dist',
+  ...(cloudBeta ? { loggingBehavior: 'none' as const } : {}),
+  appId: deviceTarget ? 'com.youngjibbit95.nexus.clouddaily' : 'com.youngjibbit95.nexus',
+  appName: deviceTarget ? 'Nexus Daily' : 'Nexus',
+  webDir: deviceTarget ? deviceTarget + '/web' : 'dist',
   server: {
     androidScheme: 'https',
-    iosScheme: 'https',
-    allowNavigation: ['fonts.googleapis.com', 'fonts.gstatic.com'],
+    iosScheme: deviceTarget ? 'capacitor' : 'https',
+    allowNavigation: cloudBeta ? [] : ['fonts.googleapis.com', 'fonts.gstatic.com'],
   },
   plugins: {
     StatusBar: {
@@ -36,6 +42,7 @@ const config: CapacitorConfig = {
     webContentsDebuggingEnabled: enableDevelopmentWebViewDebugging,
   },
   ios: {
+    ...(deviceTarget ? { path: deviceTarget } : {}),
     contentInset: 'always',
     allowsLinkPreview: false,
   },

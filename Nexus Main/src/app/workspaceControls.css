@@ -1,0 +1,241 @@
+/* Shared desktop controls use the active workspace palette and density. */
+.nx-app-shell :is(button, [role="button"], summary, a, select, textarea, input):focus-visible {
+  outline: 2px solid color-mix(in srgb, rgb(var(--nx-shell-accent-rgb, 47, 142, 255)) 72%, var(--nx-v6-text)) !important;
+  outline-offset: -2px;
+}
+
+@media (min-width: 601px) {
+  .nx-app-shell .nx-v6-view-header {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    max-height: none;
+    overflow: visible;
+    gap: 6px 12px;
+    padding: 5px 9px;
+  }
+  .nx-app-shell .nx-v6-title-cluster { flex: 1 1 auto; width: auto; }
+  .nx-app-shell :is(.nx-v6-header-actions, .nx-v6-header-primary-actions, .nx-v6-header-utility-actions) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: auto;
+    max-width: 100%;
+    overflow: visible;
+  }
+  .nx-app-shell .nx-v6-header-actions { margin-inline-start: auto; flex: 0 1 auto; }
+  .nx-app-shell .nx-v6-view-header .nx-v6-title-cluster { flex: 1 1 90px; justify-content: flex-start; }
+  .nx-app-shell .nx-v6-view-header .nx-v6-title-row { flex: none; }
+  .nx-app-shell .nx-v6-header-actions .nx-v6-action { min-height: 32px; font-size: 12px; padding-inline: 11px; }
+}
+
+.nx-toolbar-island-frame { container: island / inline-size; }
+.nx-island-content .nx-toolbar-view-rail {
+  display: flex;
+  align-items: center;
+  justify-content: safe center;
+  gap: 3px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.nx-island-content .nx-toolbar-navchip { min-height: 30px; flex: none; }
+@container island (max-width: 714px) {
+  .nx-toolbar-island-dock { height: auto !important; }
+  .nx-island-content {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    padding-block: 4px;
+    row-gap: 3px;
+  }
+  .nx-island-content .nx-toolbar-view-rail { grid-area: 2 / 1 / 3 / -1; flex-wrap: wrap; }
+}
+
+.nx-app-shell .nx-sidebar-wordmark {
+  display: inline-block;
+  background-clip: text !important;
+  -webkit-background-clip: text !important;
+}
+.nx-app-shell .nx-task-card-actions button { min-width: 26px; min-height: 26px; }
+.nx-app-shell .nx-task-card-actions svg { width: 14px; height: 14px; }
+.nx-app-shell .nx-canvas-inspector-related > [tabindex="-1"]:focus-visible {
+  outline: 1px solid var(--nx-v6-line);
+  border-radius: 9px;
+  background: var(--nx-v6-control-bg);
+}
+/* A solid backing below the render layers keeps text behind dialogs illegible. */
+.nx-app-shell :is(.nx-entity-sheet, .nx-command-panel) {
+  background-color: #091224 !important;
+  color: var(--nx-v6-text);
+}
+.nx-app-shell[data-nx-color-mode="light"] :is(.nx-entity-sheet, .nx-command-panel) {
+  background-color: #f6f9ff !important;
+}
+.nx-entity-sheet .nx-entity-fields {
+  min-height: 0;
+  min-width: 0;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.nx-entity-fields :is(div, label, input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+.nx-entity-fields select { width: 100%; text-overflow: ellipsis; }
+.nx-entity-fields label { opacity: 1 !important; color: var(--nx-v6-muted); }
+.nx-dependency-search {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  font: inherit;
+  color: var(--nx-v6-text);
+  background: var(--nx-v6-control-bg);
+  border: 1px solid var(--nx-v6-line);
+  border-radius: 9px;
+}
+.nx-task-dependencies {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 6px;
+  max-height: 168px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.nx-task-dependencies button {
+  min-width: 0;
+  min-height: 32px;
+  font-size: 12px !important;
+  text-align: left;
+}
+
+.nx-app-shell .nx-reminders-stats {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 166px), 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+}
+.nx-reminders-stats button, .nx-reminders-empty button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 9px 12px;
+  min-height: 40px;
+  color: var(--nx-v6-text);
+  background: var(--nx-v6-control-bg);
+  border: 1px solid var(--nx-v6-line);
+  border-radius: 11px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.nx-reminders-stats button {
+  background: linear-gradient(110deg, color-mix(in srgb, var(--reminder-tone) 10%, transparent), transparent);
+}
+.nx-reminders-stats button[aria-pressed="true"] {
+  border-color: var(--reminder-tone);
+  background-color: color-mix(in srgb, var(--reminder-tone) 14%, transparent);
+}
+.nx-reminders-stats svg { color: color-mix(in srgb, var(--reminder-tone) 70%, currentColor); flex: none; }
+.nx-reminders-stats strong { margin-inline-start: auto; font-size: 19px; font-variant-numeric: tabular-nums; }
+.nx-reminders-empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  min-height: min(100%, 420px);
+  padding: 28px 12px;
+  text-align: center;
+  color: var(--nx-v6-text);
+}
+.nx-reminders-empty > svg {
+  color: rgb(var(--nx-shell-accent-rgb, 47, 142, 255));
+  filter: drop-shadow(0 3px 12px currentColor);
+}
+.nx-reminders-empty h2 { font-size: 18px; margin: 4px 0; }
+.nx-reminders-empty button:last-child {
+  border-color: rgba(var(--nx-shell-accent-rgb, 47, 142, 255), .55);
+  background-color: rgba(var(--nx-shell-accent-rgb, 47, 142, 255), .17);
+}
+@media (hover: hover) {
+  .nx-reminders-stats button:hover, .nx-reminders-empty button:hover { background-color: var(--nx-v6-control-bg-hover); }
+}
+
+.nx-app-shell .nx-notes-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  background: linear-gradient(110deg, rgba(var(--nx-shell-accent-rgb), .08), transparent 55%, rgba(var(--nx-shell-accent2-rgb), .08)), var(--notes-paper);
+}
+.nx-app-shell .nx-notes-title-row { flex: 1 1 220px; }
+.nx-app-shell .nx-notes-actions { flex: 0 1 auto; max-width: 100%; justify-content: flex-start; }
+.nx-note-commands { display: flex; flex-wrap: wrap; gap: 2px; }
+.nx-note-commands .nx-notes-icon-button { min-width: 31px; min-height: 32px; }
+.nx-note-commands button[aria-pressed="true"] { background: var(--notes-active); }
+.nx-app-shell .nx-notes-editable-prose .nx-notes-prose-edit { opacity: 1; background-color: var(--nx-v6-control-bg); }
+.nx-app-shell .nx-notes-footer { flex-wrap: wrap; height: auto; gap: 6px 12px; }
+.nx-app-shell .nx-info-hero h1 { font-size: clamp(22px, 2vw, 30px); line-height: 1.18; letter-spacing: -.025em; text-wrap: balance; }
+.nx-app-shell .nx-files-v7-columns { font-size: 12px; font-weight: 600; color: var(--files-ink); }
+.nx-app-shell .nx-files-v7-row > svg { color: color-mix(in srgb, var(--files-ink) 35%, rgb(var(--nx-shell-accent-rgb, 47, 142, 255))); }
+
+.nx-app-shell[data-nx-motion-reduced="1"] *,
+.nx-app-shell[data-nx-motion-reduced="1"] *::before,
+.nx-app-shell[data-nx-motion-reduced="1"] *::after {
+  transition-duration: 0s !important;
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  animation-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-app-shell *, .nx-app-shell *::before, .nx-app-shell *::after {
+    transition-duration: 0s !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.nx-dock-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 32px;
+  border-radius: 12px;
+  padding: 5px 10px;
+  font: inherit;
+  font-weight: 550;
+  color: inherit;
+  background: linear-gradient(110deg, rgba(var(--nx-shell-accent-rgb), .13), rgba(var(--nx-shell-accent2-rgb), .09));
+  border: 1px solid var(--nx-v6-line);
+  cursor: pointer;
+}
+.nx-dock-search svg { flex: none; color: rgb(var(--nx-shell-accent-rgb)); }
+.nx-dock-search span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (hover: hover) {
+  .nx-dock-search:hover { background-color: var(--nx-v6-control-bg-hover); border-color: rgb(var(--nx-shell-accent-rgb)); }
+}
+@container island (max-width: 714px) {
+  .nx-island-content:has(.nx-dock-search) { grid-template-columns: auto minmax(0, 1fr) auto !important; }
+}
+@container island (max-width: 510px) {
+  .nx-island-content:has(.nx-dock-search) { grid-template-columns: minmax(0, 1fr) auto !important; }
+  .nx-island-content:has(.nx-dock-search) > div:first-child { display: none !important; }
+}
+@container island (max-width: 390px) {
+  .nx-dock-search span { display: none; }
+}
+.nx-sidebar-captures > * { flex: 1; min-width: 0; }
+#root .nx-app-shell[data-navigation-visible="true"] .nx-v6-quick-nav { display: none; }
+#root .nx-app-shell .nx-v6-title-cluster { width: auto; flex: 1 1 74px; min-width: 0; }
+.nx-app-shell .nx-task-presets { flex-wrap: wrap; }
+.nx-app-shell .nx-task-presets button { min-height: 28px; }
+.nx-app-shell .nx-tasks-stats-bar { flex-wrap: wrap; }
+#root .nx-app-shell .nx-tasks-column-header > div:last-child {
+  flex-direction: row !important;
+  align-items: center;
+  justify-content: space-between;
+}

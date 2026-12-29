@@ -157,6 +157,7 @@ export const validateViewAccess = async (
   try {
     const response = await requestJsonWithPolicy<any>(`${client.baseUrl}/api/v1/views/validate`, {
       method: 'POST',
+      fetchImpl: client.fetchImpl,
       headers,
       body: JSON.stringify(body),
       timeoutMs: client.requestTimeoutMs,

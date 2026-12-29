@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-sdk android:minSdkVersion="34" />
+    <application android:allowBackup="false" android:usesCleartextTraffic="false"
+        android:dataExtractionRules="@xml/nexus_private_data" tools:replace="android:allowBackup" />
+</manifest>

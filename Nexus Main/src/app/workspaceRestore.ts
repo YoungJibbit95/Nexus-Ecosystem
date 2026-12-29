@@ -67,40 +67,50 @@ function apply(snapshot: WorkspaceBackupSnapshot, changedOnly = false) {
 async function captureRecovery(): Promise<WorkspaceRecoverySnapshot> {
   const reminderLedger = await reminderController.captureLocalLedger()
   const sources = captureWorkspaceSources()
-  return prepareWorkspaceRecovery({ format: 'nexus-main-workspace-recovery', version: 2, reminderLedger,
+  return { format: 'nexus-main-workspace-recovery', version: 2, reminderLedger,
     snapshot: createWorkspaceBackupSnapshot({ ...sources,
       reminderOccurrences: exportReminderPortable(reminderLedger, sources.app.reminders),
       label: `Before restore ${new Date().toLocaleString()}`, reason: 'before-restore',
     }),
-  })
+  }
 }
 async function applyRecovery(value: WorkspaceRecoverySnapshot, changedOnly = false) {
   apply(value.snapshot, changedOnly)
   if (value.reminderLedger) await reminderController.replaceLocalLedger(value.reminderLedger)
 }
-export async function captureWorkspaceBackup(label?: string) {
+export async function captureWorkspaceBackup(label?: string, message = 'Backup wird vorbereitet …') {
   return workspaceOperation.run(async () => {
     await hydrateWorkspaceSources()
     draftRegistry.flush()
     const reminderOccurrences = await reminderController.capturePortable()
     return createWorkspaceBackupSnapshot({ ...captureWorkspaceSources(), reminderOccurrences, label, reason: 'manual' })
-  }, 'Backup wird vorbereitet …')
+  }, message)
 }
-async function runWorkspaceReplacement(snapshot: WorkspaceBackupSnapshot | ((before: WorkspaceBackupSnapshot) => WorkspaceBackupSnapshot), retainRestoreBackup: boolean, message?: string) {
+type Replacement = WorkspaceBackupSnapshot | ((before: WorkspaceBackupSnapshot) => WorkspaceBackupSnapshot | Promise<WorkspaceBackupSnapshot>)
+async function runWorkspaceReplacement(snapshot: Replacement, retainRestoreBackup: boolean, message?: string) {
   return workspaceOperation.run(async () => {
     try {
       await hydrateWorkspaceSources()
-      const target = (before: WorkspaceRecoverySnapshot): WorkspaceRecoverySnapshot => {
-        const validated = prepare(typeof snapshot === 'function' ? snapshot(before.snapshot) : snapshot)
-        const after = typeof snapshot === 'function' ? validated : createWorkspaceBackupSnapshot({ ...validated.data,
-          planning: renewPlanningGeneration(validated.data.planning ?? before.snapshot.data.planning!, crypto.randomUUID()),
-          label: validated.label, reason: validated.reason,
-        })
+      const target = async (before: WorkspaceRecoverySnapshot): Promise<WorkspaceRecoverySnapshot> => {
+        let after: WorkspaceBackupSnapshot
+        if (typeof snapshot === 'function') {
+          // The transaction validates the builder's exact result before journaling.
+          after = await snapshot(before.snapshot)
+        } else {
+          // Verify external input before changing its planning generation and checksum.
+          const validated = prepare(snapshot)
+          after = createWorkspaceBackupSnapshot({ ...validated.data,
+            planning: renewPlanningGeneration(validated.data.planning ?? before.snapshot.data.planning!, crypto.randomUUID()),
+            label: validated.label, reason: validated.reason,
+          })
+        }
+        if (after.stats.bytes >= 512 * 1024) await new Promise<void>(resolve => setTimeout(resolve, 0))
         const reminders = after.data.app.reminders as ReminderSource[]
         const reminderLedger = after.data.reminderOccurrences
           ? importReminderPortable(before.reminderLedger!, after.data.reminderOccurrences, reminders)
           : reconcileReminderSources(before.reminderLedger!, reminders)
-        return prepareWorkspaceRecovery({ ...before, snapshot: after, reminderLedger })
+        // applySnapshotTransaction prepares this result before it journals or applies it.
+        return { ...before, snapshot: after, reminderLedger }
       }
       await applySnapshotTransaction<WorkspaceRecoverySnapshot>(target, {
         prepare: prepareWorkspaceRecovery,
@@ -120,13 +130,13 @@ async function runWorkspaceReplacement(snapshot: WorkspaceBackupSnapshot | ((bef
   }, message)
 }
 
-export async function restoreWorkspaceBackup(snapshot: WorkspaceBackupSnapshot | ((before: WorkspaceBackupSnapshot) => WorkspaceBackupSnapshot)) {
+export async function restoreWorkspaceBackup(snapshot: Replacement) {
   return runWorkspaceReplacement(snapshot, true)
 }
 
-/** Capture shares the recovery journal without consuming the user's manual backup archive. */
-export async function mutateMainWorkspaceSources(builder: (before: WorkspaceBackupSnapshot) => WorkspaceBackupSnapshot) {
-  return runWorkspaceReplacement(builder, false, 'Capture wird gespeichert …')
+/** Additive changes share the recovery journal without consuming the manual backup archive. */
+export async function mutateMainWorkspaceSources(builder: (before: WorkspaceBackupSnapshot) => WorkspaceBackupSnapshot, message = 'Capture wird gespeichert …') {
+  return runWorkspaceReplacement(builder, false, message)
 }
 
 /** Run before mounting any interactive UI. An interrupted restore rolls back all slices. */

@@ -1,0 +1,30 @@
+.nx-project { display:grid; grid-template-columns:clamp(170px,25%,310px) minmax(0,1fr); min-height:0; flex:1 }
+.nx-project aside,.nx-project-content { overflow:auto; padding:14px; min-height:0 }
+.nx-project aside { border-right:1px solid var(--files-line); background:var(--files-raised); padding:10px }
+.nx-project :is(button,input,select) { background:transparent; color:inherit; border:1px solid transparent; border-radius:7px; padding:7px; min-width:0; font:inherit }
+.nx-project :is(button,form,header,aside div,.nx-project-row) { display:flex; align-items:center; gap:7px }
+.nx-project :is(button,select) { cursor:pointer }
+.nx-project button:disabled { opacity:.5; cursor:default }
+.nx-project button:hover { background:var(--files-hover) }
+.nx-project button[aria-current=true] { background:var(--files-active) }
+.nx-project button span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.nx-project svg { flex:none }
+.nx-project aside button:last-child,.nx-project-row button { flex:1; text-align:left }
+.nx-project aside>button { width:100% }
+.nx-project aside small,.nx-project header input { margin-left:auto }
+.nx-project aside small { font-variant-numeric:tabular-nums }
+.nx-project header input { width:min(240px,100%) }
+.nx-project-row[draggable=true] { cursor:grab }
+.nx-project :is(input,select,form button) { border-color:var(--files-line); background:var(--files-raised) }
+.nx-project :is(form,header) { flex-wrap:wrap; margin-bottom:12px; overflow-wrap:anywhere }
+.nx-project :is(small,p) { color:var(--files-muted); font-size:12px }
+.nx-project p { margin:8px 0; overflow-wrap:anywhere }
+.nx-project-row { min-height:44px; border-bottom:1px solid var(--files-line) }
+.nx-project-row select { width:min(38%,230px) }
+.nx-project-row small { margin-left:auto }
+.nx-files-v7-areas .nx-agent-access { margin-left:auto }
+.nx-files-v7-areas .nx-agent-access small { font-size:11px; color:var(--files-muted) }
+@media (max-width:740px) {
+  .nx-project { grid-template-columns:1fr; grid-template-rows:minmax(60px,30%) 1fr }
+  .nx-project aside { border-bottom:1px solid var(--files-line) }
+}

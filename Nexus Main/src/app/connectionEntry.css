@@ -1,0 +1,63 @@
+.nx-workspace-home .nx-workspace-home-main .nx-workspace-cloud {
+  display: grid;
+  gap: 15px;
+  background:
+    radial-gradient(95% 70% at 20% 5%, #00d2ff29, transparent),
+    linear-gradient(150deg, #275ec42e, #965aff21),
+    var(--home-panel);
+  border-color: color-mix(in srgb, var(--home-accent) 30%, var(--home-line));
+}
+.nx-workspace-cloud .nx-workspace-route {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding-block: 4px;
+  color: var(--home-accent);
+}
+.nx-workspace-route > svg:nth-child(3) {
+  width: 58px;
+  height: 52px;
+  padding: 9px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  background: linear-gradient(140deg, #00aaff24, #3752ff1f);
+  box-shadow: 0 0 24px #00c8fa15;
+}
+.nx-workspace-route > svg:last-child { color: var(--home-violet); }
+.nx-workspace-route > span {
+  position: relative;
+  height: 1px;
+  flex: 1;
+  max-width: 74px;
+  background: linear-gradient(90deg, #00c4ec77, #987cff88);
+}
+.nx-workspace-route > span::before {
+  content: "";
+  position: absolute;
+  inset: -2px auto auto 50%;
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 9px currentColor;
+}
+.nx-workspace-route > span:last-of-type { color: var(--home-violet); }
+@media (prefers-reduced-motion: no-preference) {
+  .nx-workspace-route > span::before { animation: nx-home-route 1.55s ease-in-out 2; }
+  .nx-workspace-route > span:last-of-type::before { animation-delay: .35s; }
+  .nx-link-entry svg { transition: transform 180ms ease-out; }
+  .nx-link-entry:focus-visible svg { transform: translateX(3px); }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .nx-link-entry:hover:not(:disabled) svg { transform: translateX(3px); }
+}
+@keyframes nx-home-route {
+  0% { opacity: 0; transform: translateX(-20px); }
+  35%, 65% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(20px); }
+}
+@media (max-width: 760px) {
+  .nx-workspace-home-main .nx-workspace-cloud { order: -1; gap: 10px; }
+  .nx-workspace-cloud .nx-workspace-route { display: none; }
+}

@@ -39,9 +39,9 @@ function ToolBtn({
           ? `1px solid rgba(${rgb}, 0.3)`
           : "1px solid transparent",
         borderRadius: 7,
-        width: hasLabel ? "auto" : 29,
-        minWidth: hasLabel ? 0 : 29,
-        height: 29,
+        width: hasLabel ? "auto" : 32,
+        minWidth: hasLabel ? 0 : 32,
+        height: 32,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -54,7 +54,7 @@ function ToolBtn({
           "background 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease",
       }}
     >
-      <Icon aria-hidden="true" size={14} strokeWidth={2.2} />
+      <Icon aria-hidden="true" size={16} strokeWidth={1.85} />
       {label ? <span className="nx-canvas-tool-label">{label}</span> : null}
     </button>
   );

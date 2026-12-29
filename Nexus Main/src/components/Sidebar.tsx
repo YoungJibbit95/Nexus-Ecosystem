@@ -1,7 +1,8 @@
+import { useCloudHubAvailable } from '@nexus/core/cloud/hubAccess'
 import React from 'react'
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Terminal, Zap, Plus, Circle } from 'lucide-react'
+import { Cloud, Terminal, Zap, Plus, Circle } from 'lucide-react'
 import { Glass } from './Glass'
 import { useTheme } from '../store/themeStore'
 import { useTerminal } from '../store/terminalStore'
@@ -35,7 +36,7 @@ function NavRow({
   onClick,
   onPrefetch,
 }: {
-  id: View
+  id: View | 'cloud-hub'
   active: boolean
   icon: any
   label: string
@@ -103,6 +104,8 @@ function NavRow({
     <motion.button
       className="nx-sidebar-nav-row nx-bounce-target"
       onClick={onClick}
+      aria-label={label}
+      aria-current={active ? "page" : undefined}
       title={iconOnly ? label : undefined}
       style={{
         '--nx-row-hover-bg': `rgba(${rgb},0.1)`,
@@ -123,7 +126,7 @@ function NavRow({
           : active
             ? `rgba(${rgb},0.18)`
             : 'transparent',
-        color: active ? color : t.mode === 'dark' ? 'rgba(255,255,255,0.72)' : 'rgba(0,0,0,0.68)',
+        color: active ? `color-mix(in srgb, ${color} 52%, var(--nx-v6-text))` : t.mode === 'dark' ? 'rgba(255,255,255,0.72)' : 'rgba(0,0,0,0.68)',
         cursor: 'pointer',
         fontSize: 12,
         fontWeight: active ? 700 : 550,
@@ -141,8 +144,8 @@ function NavRow({
       onMouseLeave={() => {
         setHovered(false)
       }}
-      onFocus={() => {
-        setFocused(true)
+      onFocus={(event) => {
+        setFocused(event.currentTarget.matches(":focus-visible"))
         onPrefetch?.()
       }}
       onBlur={() => setFocused(false)}
@@ -320,6 +323,7 @@ export function Sidebar({
     Boolean(t.animations.entryAnimations) &&
     !((import.meta as any).env?.PROD) &&
     !(t.qol?.reducedMotion ?? false)
+  const showCloudHub = useCloudHubAvailable() && availableViews?.includes('settings')
   const allowedViews = new Set<View>(
     Array.isArray(availableViews) && availableViews.length > 0
       ? availableViews
@@ -419,11 +423,12 @@ export function Sidebar({
             >
               <div>
                 <div
+                  className="nx-sidebar-wordmark"
                   style={{
                     fontSize: 19,
                     fontWeight: 900,
                     letterSpacing: '-0.02em',
-                    background: `linear-gradient(135deg, ${t.accent}, ${t.accent2})`,
+                    background: `linear-gradient(110deg, color-mix(in srgb, ${t.accent} 54%, var(--nx-v6-text)), color-mix(in srgb, ${t.accent2} 60%, var(--nx-v6-text)))`,
                     WebkitBackgroundClip: 'text',
                     WebkitTextFillColor: 'transparent',
                   }}
@@ -448,19 +453,20 @@ export function Sidebar({
                 letterSpacing: '0.01em',
               }}
             >
-              <span>{notes.length} notes</span>
+              <span>{notes.length} {notes.length === 1 ? "Notiz" : "Notizen"}</span>
               <span style={{ opacity: 0.34 }}>•</span>
-              <span style={{ color: pendingTasks ? '#ff9f0a' : undefined }}>{pendingTasks} tasks</span>
+              <span style={{ color: pendingTasks ? '#ff9f0a' : undefined }}>{pendingTasks} offen</span>
               {overdueReminders ? (
                 <>
                   <span style={{ opacity: 0.34 }}>•</span>
-                  <span style={{ color: '#ff453a' }}>{overdueReminders} due</span>
+                  <span style={{ color: '#ff453a' }}>{overdueReminders} fällig</span>
                 </>
               ) : null}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 4 }}>
-              {isLiquidSidebar ? (
+            {view !== 'dashboard' && view !== 'flux' && (
+            <div className="nx-sidebar-captures" style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
+              {view !== 'notes' && allowedViews.has('notes') && (isLiquidSidebar ? (
                 <LiquidGlassButton
                   className="nx-bounce-target"
                   onClick={() => {
@@ -478,10 +484,10 @@ export function Sidebar({
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: 5,
-                    color: t.accent,
+                    color: `color-mix(in srgb, ${t.accent} 38%, var(--nx-v6-text))`,
                   }}
                 >
-                  <Plus size={11} /> Note
+                  <Plus size={11} /> Notiz
                 </LiquidGlassButton>
               ) : (
                 <button
@@ -493,7 +499,7 @@ export function Sidebar({
                     flex: 1,
                     border: `1px solid rgba(${rgb},0.32)`,
                     background: `rgba(${rgb},0.14)`,
-                    color: t.accent,
+                    color: `color-mix(in srgb, ${t.accent} 38%, var(--nx-v6-text))`,
                     borderRadius: 8,
                     cursor: 'pointer',
                     fontSize: 11,
@@ -505,10 +511,10 @@ export function Sidebar({
                     gap: 5,
                   }}
                 >
-                  <Plus size={11} /> Note
+                  <Plus size={11} /> Notiz
                 </button>
-              )}
-              {isLiquidSidebar ? (
+              ))}
+              {view !== 'tasks' && view !== 'calendar' && allowedViews.has('tasks') && allowedViews.has('calendar') && (isLiquidSidebar ? (
                 <LiquidGlassButton
                   className="nx-bounce-target"
                   onClick={() => {
@@ -529,7 +535,7 @@ export function Sidebar({
                     color: '#ffb340',
                   }}
                 >
-                  <Plus size={11} /> Task
+                  <Plus size={11} /> Aufgabe
                 </LiquidGlassButton>
               ) : (
                 <button
@@ -553,10 +559,10 @@ export function Sidebar({
                     gap: 5,
                   }}
                 >
-                  <Plus size={11} /> Task
+                  <Plus size={11} /> Aufgabe
                 </button>
-              )}
-            </div>
+              ))}
+            </div>)}
           </>
         )}
       </div>
@@ -598,6 +604,16 @@ export function Sidebar({
       <div style={{ height: 1, margin: '6px 2px', background: 'rgba(255,255,255,0.08)' }} />
 
       <div className="nx-sidebar-footer-nav" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {showCloudHub && <NavRow
+          id="cloud-hub"
+          active={false}
+          icon={Cloud}
+          label="Cloud & Agent"
+          color="#64D2FF"
+          iconOnly={iconOnly}
+          alignRight={isRight}
+          onClick={() => window.dispatchEvent(new Event('nexus-cloud-hub'))}
+        />}
         {visibleFooterItems.map((item: MainViewRegistryItem, idx) => {
           const row = (
             <NavRow
@@ -663,9 +679,9 @@ export function Sidebar({
           }}
           onMouseEnter={() => setTerminalHovered(true)}
           onMouseLeave={() => setTerminalHovered(false)}
-          onFocus={() => {
+          onFocus={(event) => {
             setTerminalHovered(true)
-            setTerminalFocused(true)
+            setTerminalFocused(event.currentTarget.matches(":focus-visible"))
           }}
           onBlur={() => {
             setTerminalHovered(false)

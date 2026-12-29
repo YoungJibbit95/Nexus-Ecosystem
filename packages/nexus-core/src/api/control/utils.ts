@@ -22,7 +22,7 @@ export const normalizeControlBaseUrl = (
   try {
     const parsed = new URL(raw)
     const hostname = parsed.hostname.toLowerCase()
-    const canonicalHosted = parsed.protocol === 'https:' && HOSTED_CONTROL_HOSTS.has(hostname)
+    const canonicalHosted = parsed.protocol === 'https:' && !parsed.port && HOSTED_CONTROL_HOSTS.has(hostname)
     const loopbackDev = (parsed.protocol === 'http:' || parsed.protocol === 'https:')
       && LOOPBACK_CONTROL_HOSTS.has(hostname)
     if (!canonicalHosted && !loopbackDev) return fallbackUrl
@@ -138,7 +138,12 @@ export const shouldSample = (sampleRate: number) => {
   return Math.random() <= sampleRate
 }
 
-export const abortableFetch = async (url: string, init: RequestInit, timeoutMs: number) => {
+export const abortableFetch = async (
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  fetchImpl: (url: string, init: RequestInit) => Promise<Response> = fetch,
+) => {
   const abort = typeof AbortController !== 'undefined' ? new AbortController() : null
   const timer = abort
     ? setTimeout(() => {
@@ -147,8 +152,9 @@ export const abortableFetch = async (url: string, init: RequestInit, timeoutMs: 
     : null
 
   try {
-    return await fetch(url, {
+    return await fetchImpl(url, {
       ...init,
+      redirect: 'error',
       signal: abort?.signal,
     })
   } finally {
@@ -208,6 +214,7 @@ export interface NexusRequestResult<T = unknown> {
 
 export interface NexusRequestPolicyInput {
   method?: string
+  fetchImpl?: (url: string, init: RequestInit) => Promise<Response>
   headers?: Record<string, string>
   body?: string
   timeoutMs: number
@@ -292,7 +299,7 @@ const requestJsonInternal = async <T = any>(url: string, input: NexusRequestPoli
         method,
         headers: input.headers,
         body: input.body,
-      }, input.timeoutMs)
+      }, input.timeoutMs, input.fetchImpl)
 
       if (!response.ok && shouldRetryStatus(method, response.status) && attempt < maxRetries) {
         const delayMs = computeRetryDelayMs(attempt, retryBaseMs, retryMaxMs)

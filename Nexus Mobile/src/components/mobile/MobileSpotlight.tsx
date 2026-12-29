@@ -1,5 +1,6 @@
+import { useCloudHubAvailable } from '@nexus/core/cloud/hubAccess'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, CircleX, Clock3, Layers, Moon, Palette, Pin, Plus, Search, Sparkles, Sun, Terminal, Waves, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, CircleX, Clock3, Cloud, Layers, Moon, Palette, Pin, Plus, Search, Sparkles, Sun, Terminal, Waves, type LucideIcon } from 'lucide-react'
 import { zonedDate } from '@nexus/core/planning/domain'
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
@@ -57,6 +58,7 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
     list.current?.scrollTo(0, 0)
   }
   useEffect(() => change(initialQuery), [initialQuery])
+  const cloudHub = useCloudHubAvailable()
   const hits = useMemo(() => {
     const { kind, title } = spotlightInput(query)
     const needle = searchText(title)
@@ -111,6 +113,11 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
         }
       }
     }
+    if (cloudHub && valid('settings')) {
+      command('cloud-hub', 'Cloud & Agent', Cloud, () => {
+        window.dispatchEvent(new Event('nexus-cloud-hub'))
+      }, 'cloud agent chatgpt assistent verbindungen geräte sync', 'ChatGPT im Workspace')
+    }
     for (const id of orderedViews) if (valid(id)) {
       const item = destinations[id]
       command('view-' + id, item.label, item.icon, () => navigate(id), id + ' ' + item.hint, 'Bereich öffnen')
@@ -143,7 +150,7 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
     for (const file of codes) add('code', file.name, () => { useApp.getState().openCode(file.id); navigate('code') })
     for (const preset of PRESETS) command('theme-' + preset, preset, Palette, () => useTheme.getState().preset(preset), 'theme farbe design', 'Design anwenden')
     return prioritized(results, pins, recent)
-  }, [query, notes, tasks, reminders, codes, canvases, events, authorize, available, view, dark, reduced, navigate, pins, recent])
+  }, [query, notes, tasks, reminders, codes, canvases, events, authorize, available, view, dark, reduced, navigate, pins, recent, cloudHub])
 
   const run = (item?: Hit) => {
     if (!item || workspaceOperation.isActive()) return

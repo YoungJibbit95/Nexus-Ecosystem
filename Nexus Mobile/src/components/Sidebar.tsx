@@ -1,3 +1,4 @@
+import { useCloudHubAvailable } from '@nexus/core/cloud/hubAccess'
 import React from 'react'
 import { Glass } from './Glass'
 import { LiquidGlassSurface } from './LiquidGlassSurface'
@@ -7,7 +8,7 @@ import { useTerminal } from '../store/terminalStore'
 import { hexToRgb } from '../lib/utils'
 import { buildMotionRuntime } from '../lib/motionEngine'
 import {
-  Bell, Calendar, Code2, Columns, FileText, GitBranch, HardDrive, Info,
+  Bell, Calendar, Cloud, Code2, Columns, FileText, GitBranch, HardDrive, Info,
   Settings, Terminal, Zap, BarChart3, Wrench
 } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -50,7 +51,8 @@ export function Sidebar({
   const motionRuntime = buildMotionRuntime(t)
   const terminal = useTerminal()
   const rgb = hexToRgb(t.accent)
-  const [hoveredId, setHoveredId] = React.useState<View | 'terminal' | null>(null)
+  const showCloudHub = useCloudHubAvailable() && availableViews?.includes('settings')
+  const [hoveredId, setHoveredId] = React.useState<View | 'cloud-hub' | 'terminal' | null>(null)
   const isLiquidSidebar = false
   const liquidPreset = ((t.glassmorphism as any).liquidPreset ?? 'performance') as 'fidelity' | 'performance' | 'no-shader'
   const liquidPresetDefaults = liquidPreset === 'fidelity'
@@ -134,7 +136,7 @@ export function Sidebar({
   const itemPad = iconOnly ? '8px 0' : t.visual.compactMode ? '6px 10px' : '8px 12px'
   const itemGap  = iconOnly ? 0 : 10
 
-  const renderItem = (item: { id: View; icon: any; label: string; color?: string }, idx: number) => {
+  const renderItem = (item: { id: View | 'cloud-hub'; icon: any; label: string; color?: string }, idx: number) => {
     const isActive = view === item.id
     const isHovered = hoveredId === item.id
     const itemColor = item.color ?? t.accent
@@ -157,7 +159,11 @@ export function Sidebar({
       }}>
         <motion.button
           className="nx-sidebar-nav-row nx-bounce-target"
-          onClick={() => onChange(item.id)}
+          aria-label={item.label}
+          onClick={() => {
+            if (item.id === 'cloud-hub') window.dispatchEvent(new Event('nexus-cloud-hub'))
+            else onChange(item.id)
+          }}
           title={iconOnly ? item.label : undefined}
           style={{
             display: 'flex', alignItems: 'center',
@@ -403,7 +409,8 @@ export function Sidebar({
 
       {/* Bottom items */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-        {visibleBottomItems.map((item, idx) => renderItem(item, visibleItems.length + idx))}
+        {showCloudHub && renderItem({ id: 'cloud-hub', label: 'Cloud & Agent', icon: Cloud, color: '#64D2FF' }, visibleItems.length)}
+        {visibleBottomItems.map((item, idx) => renderItem(item, visibleItems.length + idx + (showCloudHub ? 1 : 0)))}
       </div>
 
       {/* Terminal button */}

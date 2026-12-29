@@ -100,9 +100,9 @@ export const createUseRenderSurfaceBudget = (opts: {
       opacityOwnerHint,
     } = options;
 
-    const surfaceIdRef = useRef<string>(id || createId());
+    const [surfaceId] = useState(() => id || createId());
     const [decision, setDecision] = useState<RenderSurfaceDecision>(() =>
-      createDefaultDecision(surfaceIdRef.current),
+      createDefaultDecision(surfaceId),
     );
     const registrationRef = useRef<ReturnType<
       ReturnType<typeof opts.getRenderCoordinator>["registerSurface"]
@@ -111,7 +111,7 @@ export const createUseRenderSurfaceBudget = (opts: {
     useEffect(() => {
       const coordinator = opts.getRenderCoordinator();
       const registration = coordinator.registerSurface({
-        id: surfaceIdRef.current,
+        id: surfaceId,
         surfaceClass,
         effectClass,
         interactionState,

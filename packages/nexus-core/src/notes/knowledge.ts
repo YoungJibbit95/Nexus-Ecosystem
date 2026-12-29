@@ -61,20 +61,32 @@ const countOccurrences = (text: string, query: string) => {
     const idx = text.indexOf(query, cursor)
     if (idx === -1) break
     count += 1
+    // Occurrence scoring saturates at 48 + 6 * 12.
+    if (count === 6) break
     cursor = idx + query.length
   }
   return count
 }
 
-const buildPreview = (content: string, rawQuery: string, maxLength = 110) => {
-  const normalizedQuery = normalizeText(rawQuery)
-  const plain = String(content || '')
-    .replace(/\s+/g, ' ')
-    .trim()
+// Share the expensive parts between successive keystrokes, the toolbar and the
+// graph. A closed workspace is collectible and a changed body invalidates itself.
+type NoteBody = { source: string; targets?: string[]; normalized?: string; plain?: string }
+const noteBodies = new WeakMap<KnowledgeNoteLike, NoteBody>()
+function bodyOf(note: KnowledgeNoteLike): NoteBody {
+  const cached = noteBodies.get(note)
+  if (cached && cached.source === note.content) return cached
+  const body = { source: note.content }
+  noteBodies.set(note, body)
+  return body
+}
+
+const buildPreview = (note: KnowledgeNoteLike, normalizedQuery: string, maxLength = 110) => {
+  const body = bodyOf(note)
+  const plain = body.plain ??= String(body.source || '').replace(/\s+/g, ' ').trim()
   if (!plain) return 'Leer'
   if (!normalizedQuery) return plain.slice(0, maxLength)
 
-  const lc = normalizeText(plain)
+  const lc = body.normalized ??= normalizeText(plain)
   const idx = lc.indexOf(normalizedQuery)
   if (idx === -1) return plain.slice(0, maxLength)
 
@@ -131,6 +143,7 @@ export const rankNotesForQuery = <T extends KnowledgeNoteLike>(
   notes: T[],
   query: string,
   limit = 24,
+  includePreview = true,
 ): NoteSearchResult<T>[] => {
   const q = normalizeText(query)
   if (!q) {
@@ -146,7 +159,7 @@ export const rankNotesForQuery = <T extends KnowledgeNoteLike>(
         note,
         score: 0,
         reason: 'recent',
-        preview: buildPreview(note.content, ''),
+        preview: includePreview ? buildPreview(note, '') : '',
       }))
   }
 
@@ -154,8 +167,9 @@ export const rankNotesForQuery = <T extends KnowledgeNoteLike>(
     .map((note) => {
       const title = normalizeText(note.title)
       const tags = (note.tags || []).map(normalizeText)
-      const content = normalizeText(note.content)
-      const links = extractWikiTargets(note.content).map(normalizeText)
+      const body = bodyOf(note)
+      const content = body.normalized ??= normalizeText(note.content)
+      const links = (body.targets ??= extractWikiTargets(note.content)).map(normalizeText)
 
       let score = 0
       let reason = 'content'
@@ -199,14 +213,13 @@ export const rankNotesForQuery = <T extends KnowledgeNoteLike>(
         note,
         score,
         reason,
-        preview: buildPreview(note.content, query),
       }
     })
     .filter((entry) => entry.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
 
-  return ranked
+  return ranked.map(entry => ({ ...entry, preview: includePreview ? buildPreview(entry.note, q) : '' }))
 }
 
 export const buildNoteKnowledgeGraph = <T extends KnowledgeNoteLike>(notes: T[]): NoteKnowledgeGraph<T> => {
@@ -232,7 +245,7 @@ export const buildNoteKnowledgeGraph = <T extends KnowledgeNoteLike>(notes: T[])
   })
 
   ordered.forEach((note) => {
-    const targets = extractWikiTargets(note.content)
+    const targets = bodyOf(note).targets ??= extractWikiTargets(note.content)
     const edges: NoteLinkEdge[] = targets.map((targetTitle) => {
       const targetId = titleToId.get(normalizeText(targetTitle))
       return {

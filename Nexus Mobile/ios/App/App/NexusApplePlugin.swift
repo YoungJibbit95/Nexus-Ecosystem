@@ -2,13 +2,16 @@ import Capacitor
 import CryptoKit
 import EventKit
 import Foundation
+import Security
 import UIKit
+import WebKit
 
 final class NexusBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(NexusApplePlugin())
         bridge?.registerPluginInstance(NexusDisplayPlugin())
+        bridge?.registerPluginInstance(NexusCloudPlugin())
     }
 }
 
@@ -446,5 +449,1187 @@ public final class NexusApplePlugin: CAPPlugin, CAPBridgedPlugin {
         let binding = Binding(token: token, localID: identifier, externalID: item.calendarItemExternalIdentifier,
                               calendarID: calendar.calendarIdentifier)
         try binding.write(to: url)
+    }
+}
+
+// Internal native device binding. No method is exported to the WebView.
+// Only the native authenticated host may supply a confirmed device response.
+@MainActor final class NexusCloudDevice {
+    enum Failure: Error { case invalid, inactive, alreadyPaired, unavailable }
+    struct Issued: Decodable {
+        let id: String
+        let client: String
+        let name: String
+        let token: String
+        let expiresAt: String
+    }
+    private struct Secret: Codable {
+        let id: String
+        let token: String
+        let expiry: Date
+        let session: String?
+    }
+
+    private let account: String
+    private let workspace: String
+    private let scope: String
+    private let sessionEnd: Date
+    private var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "nexus.mobile.cloud.v1",
+         kSecAttrAccount as String: scope,
+         kSecAttrSynchronizable as String: false]
+    }
+
+    init(account: String, workspace: String, sessionEnd: Date) throws {
+        guard account.range(of: #"\A[A-Za-z0-9._:-]{1,128}\z"#, options: .regularExpression) != nil,
+              UUID(uuidString: workspace)?.uuidString.lowercased() == workspace else { throw Failure.invalid }
+        let bytes = Data("nexus.mobile.cloud.v1|\(account)|\(workspace)".utf8)
+        scope = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        self.account = account
+        self.workspace = workspace
+        self.sessionEnd = sessionEnd
+    }
+
+    @MainActor protocol AccountAPI {
+        var binding: String { get }
+        func isCurrent(account: String, workspace: String, sessionEnd: Date) -> Bool
+        func create(path: String, body: [String:String]) async throws -> Issued
+        func revoke(path: String) async throws
+    }
+
+    func pair(api: AccountAPI, consent: Bool) async throws -> String {
+        func current() -> Bool {
+            Date() < sessionEnd && api.isCurrent(account: account, workspace: workspace, sessionEnd: sessionEnd)
+        }
+        guard consent && current() else { throw Failure.inactive }
+        switch SecItemCopyMatching(query as CFDictionary, nil) {
+        case errSecSuccess: throw Failure.alreadyPaired
+        case errSecItemNotFound: break
+        default: throw Failure.unavailable
+        }
+        let path = "/api/cloud/v1/workspaces/\(workspace)/devices"
+        let item = try await api.create(path: path, body: ["client": "mobile", "name": "Nexus Mobile"])
+        guard UUID(uuidString: item.id)?.uuidString.lowercased() == item.id else { throw Failure.invalid }
+        do {
+            guard current(), item.name == "Nexus Mobile" else { throw Failure.inactive }
+            return try accept(item, binding: api.binding)
+        } catch {
+            if current() { try await api.revoke(path: "\(path)/\(item.id)") }
+            throw error
+        }
+    }
+
+    private func accept(_ item: Issued, binding: String) throws -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let now = Date()
+        guard item.client == "mobile", UUID(uuidString: item.id)?.uuidString.lowercased() == item.id,
+              item.token.range(of: #"\And_[A-Za-z0-9_-]{43}\z"#, options: .regularExpression) != nil,
+              let expiry = formatter.date(from: item.expiresAt),
+              expiry > now, expiry <= sessionEnd, expiry.timeIntervalSince(now) <= (NexusCloudWire.daily ? 91 : 1) * 86400 else {
+            throw Failure.invalid
+        }
+        let secret = Secret(id: item.id, token: item.token, expiry: expiry, session: binding)
+        var record = query
+        record[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        record[kSecValueData as String] = try JSONEncoder().encode(secret)
+        switch SecItemAdd(record as CFDictionary, nil) {
+        case errSecSuccess: return item.id
+        case errSecDuplicateItem: throw Failure.alreadyPaired
+        default: throw Failure.unavailable
+        }
+    }
+
+    private func existing(api: AccountAPI) throws -> Secret? {
+        guard Date() < sessionEnd else { throw Failure.inactive }
+        var fetch = query
+        fetch[kSecReturnData as String] = true
+        fetch[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(fetch as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let raw = item as? Data else { throw Failure.unavailable }
+        let secret = try JSONDecoder().decode(Secret.self, from: raw)
+        guard api.isCurrent(account: account, workspace: workspace, sessionEnd: sessionEnd) else { throw Failure.inactive }
+        guard secret.session == api.binding, Date() < secret.expiry else {
+            try forget()
+            return nil
+        }
+        return secret
+    }
+
+    func deviceID(api: AccountAPI) throws -> String? {
+        try existing(api: api)?.id
+    }
+
+    func journal<T>(api: AccountAPI, device: String, trustedCall: (String) throws -> T) throws -> T {
+        guard let secret = try existing(api: api), device == secret.id else { throw Failure.inactive }
+        return try trustedCall(secret.token)
+    }
+
+    func forgetIfBound(to device: String) throws -> Bool {
+        var request = query
+        request[kSecReturnData as String] = true
+        request[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary,&item)
+        if status == errSecItemNotFound { return false }
+        guard status == errSecSuccess, let raw = item as? Data else { throw Failure.unavailable }
+        guard try JSONDecoder().decode(Secret.self,from:raw).id == device else { return false }
+        try forget()
+        return true
+    }
+
+    func forget() throws {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.unavailable }
+    }
+}
+
+// The session belongs to the native host. No request parameter can supply
+// an origin, a bearer token, or arbitrary request headers from the WebView.
+private final class NexusNoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+@MainActor final class NexusCloudConnection: NexusCloudDevice.AccountAPI {
+    typealias Failure = NexusCloudDevice.Failure
+    @MainActor protocol Session: AnyObject {
+        var binding: String { get }
+        func active(account: String, workspace: String, end: Date) -> Bool
+        func accountBearer() throws -> String
+    }
+    private struct Reply<T: Decodable>: Decodable {
+        let ok: Bool
+        let item: T
+    }
+    private struct Receipt: Decodable {
+        let id: String
+        let revoked: Bool
+    }
+    private let account: String
+    private let workspace: String
+    private let end: Date
+    private let devices: String
+    private let login: Session
+    var binding: String { login.binding }
+    private let vault: NexusCloudDevice
+    private let session: URLSession
+
+    init(account: String, workspace: String, end: Date, login: Session) throws {
+        self.vault = try NexusCloudDevice(account: account, workspace: workspace, sessionEnd: end)
+        self.account = account
+        self.workspace = workspace
+        self.end = end
+        self.login = login
+        self.devices = "/api/cloud/v1/workspaces/\(workspace)/devices"
+        self.session = NexusCloudWire.isolated()
+    }
+
+    deinit { session.invalidateAndCancel() }
+
+    func isCurrent(account: String, workspace: String, sessionEnd: Date) -> Bool {
+        self.account == account && self.workspace == workspace && end == sessionEnd &&
+        Date() < end && login.active(account: account, workspace: workspace, end: end)
+    }
+    private func check() throws {
+        try Task.checkCancellation()
+        guard isCurrent(account: account, workspace: workspace, sessionEnd: end) else {
+            throw Failure.inactive
+        }
+    }
+
+    private func send(_ method: String, _ path: String, body: Data? = nil,
+                      device: String? = nil) async throws -> Data {
+        try check()
+        guard (body?.count ?? 0) <= 65536, (method == "POST") == (body != nil) else {
+            throw Failure.invalid
+        }
+        let bearer: String
+        if let device = device {
+            guard (path == "/api/cloud/v1/changes" && method == "POST") ||
+                  (path.hasPrefix("/api/cloud/v1/changes?cursor=") && method == "GET") else {
+                throw Failure.invalid
+            }
+            bearer = try vault.journal(api: self, device: device) { $0 }
+            guard bearer.range(of: #"\And_[A-Za-z0-9_-]{43}\z"#, options: .regularExpression) != nil
+                else { throw Failure.invalid }
+        } else {
+            guard (["GET","POST"].contains(method) && path == devices) ||
+                  (method == "DELETE" && path.hasPrefix(devices + "/")) else { throw Failure.invalid }
+            bearer = try login.accountBearer()
+            guard !bearer.hasPrefix("nd_"), !bearer.hasPrefix("ng_"),
+                  bearer.range(of: #"\A[a-zA-Z0-9._~+/=:-]{1,2048}\z"#, options: .regularExpression) != nil
+                else { throw Failure.inactive }
+        }
+        try check()
+        let data = try await NexusCloudWire.request(session, method, path, body: body,
+            bearer: bearer, limit: device != nil && method == "GET" ? 4194304 : 65536)
+        try check()
+        return data
+    }
+
+    func currentDevice() async throws -> String? {
+        try check()
+        guard let id = try vault.deviceID(api: self) else { return nil }
+        struct Device: Decodable { let id: String; let client: String }
+        let raw = try await send("GET", devices)
+        let reply = try JSONDecoder().decode(Reply<[Device]>.self, from: raw)
+        guard reply.ok else { throw Failure.invalid }
+        if reply.item.contains(where: { $0.id == id && $0.client == "mobile" }) { return id }
+        try check()
+        try vault.forget()
+        return nil
+    }
+
+    func create(path: String, body: [String:String]) async throws -> NexusCloudDevice.Issued {
+        guard path == devices, body == ["client": "mobile", "name": "Nexus Mobile"] else {
+            throw Failure.invalid
+        }
+        let raw = try await send("POST", devices, body: JSONEncoder().encode(body))
+        let reply = try JSONDecoder().decode(Reply<NexusCloudDevice.Issued>.self, from: raw)
+        guard reply.ok else { throw Failure.invalid }
+        return reply.item
+    }
+
+    func revoke(path: String) async throws {
+        let id = String(path.dropFirst(devices.count + 1))
+        guard UUID(uuidString: id)?.uuidString.lowercased() == id, path == devices + "/" + id
+            else { throw Failure.invalid }
+        let raw = try await send("DELETE", path)
+        let reply = try JSONDecoder().decode(Reply<Receipt>.self, from: raw)
+        guard reply.ok, reply.item.id == id, reply.item.revoked else { throw Failure.invalid }
+    }
+    func pair(consent: Bool) async throws -> String {
+        try await vault.pair(api: self, consent: consent)
+    }
+    func pull(device: String, cursor: String, limit: Int) async throws -> Data {
+        guard (1...50).contains(limit),
+              cursor.range(of: #"\A(0|[a-f0-9-]{36}:[1-9][0-9]{0,4}:[1-9][0-9]{0,4})\z"#,
+                           options: .regularExpression) != nil else { throw Failure.invalid }
+        return try await send("GET", "/api/cloud/v1/changes?cursor=\(cursor)&limit=\(limit)", device: device)
+    }
+    func push(device: String, mutation: Data) async throws -> Data {
+        try await send("POST", "/api/cloud/v1/changes", body: mutation, device: device)
+    }
+    func disconnect(id: String) async throws {
+        let _: Bool = try vault.journal(api: self, device: id) { _ in true }
+        try await revoke(path: devices + "/" + id)
+        try vault.forget()
+    }
+    func logout() throws {
+        session.invalidateAndCancel()
+        try vault.forget()
+    }
+}
+
+// The acceptance package has a distinct sandbox and no production URL override.
+private enum NexusBetaVault {
+    struct Saved: Codable {
+        let account: String
+        let token: String
+        let workspaces: Set<String>
+    }
+
+    private static let key = "nexus.mobile.beta.install.v1"
+    static let deviceID: String = {
+        if let id = UserDefaults.standard.string(forKey: key), UUID(uuidString: id) != nil { return id }
+        let id = UUID().uuidString.lowercased()
+        UserDefaults.standard.set(id, forKey: key)
+        return id
+    }()
+
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "nexus.mobile.cloud.beta.v1",
+         kSecAttrAccount as String: "native-login",
+         kSecAttrSynchronizable as String: false]
+    }
+
+    static func save(_ saved: Saved) throws {
+        let bytes = try JSONEncoder().encode(saved)
+        var record = query
+        record[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        record[kSecValueData as String] = bytes
+        let status = SecItemAdd(record as CFDictionary,nil)
+        if status == errSecSuccess { return }
+        guard status == errSecDuplicateItem,
+              SecItemUpdate(query as CFDictionary,[kSecValueData as String: bytes] as CFDictionary) == errSecSuccess
+            else { throw NexusCloudDevice.Failure.unavailable }
+    }
+
+    static func read() throws -> Saved? {
+        var request = query
+        request[kSecReturnData as String] = true
+        request[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = item as? Data else { throw NexusCloudDevice.Failure.unavailable }
+        return try JSONDecoder().decode(Saved.self,from:data)
+    }
+
+    static func clear() throws {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw NexusCloudDevice.Failure.unavailable }
+    }
+}
+
+private enum NexusCloudWire {
+    typealias Failure = NexusCloudDevice.Failure
+    struct Status: Error {
+        let value: Int
+        var code: String {
+            switch value {
+            case 400: return "invalid"
+            case 401: return "unauthorized"
+            case 403: return "forbidden"
+            case 404: return "missing"
+            case 409: return "conflict"
+            case 410: return "expired"
+            case 429: return "full"
+            default: return "unavailable"
+            }
+        }
+    }
+
+    static var daily: Bool {
+        #if DEBUG && NEXUS_DAILY && !NEXUS_CLOUD_ACCEPTANCE && !NEXUS_CLOUD_BETA
+        return Bundle.main.bundleIdentifier == "com.youngjibbit95.nexus.clouddaily"
+        #else
+        return false
+        #endif
+    }
+    static var beta: Bool {
+        if daily { return true }
+        #if DEBUG && targetEnvironment(simulator) && NEXUS_CLOUD_BETA && !NEXUS_CLOUD_ACCEPTANCE
+        return Bundle.main.bundleIdentifier == "com.youngjibbit95.nexus.cloudbeta"
+        #else
+        return false
+        #endif
+    }
+    static var enabled: Bool {
+        if beta { return true }
+        #if DEBUG && targetEnvironment(simulator) && NEXUS_CLOUD_ACCEPTANCE
+        return Bundle.main.bundleIdentifier == "com.youngjibbit95.nexus.cloudtest"
+        #else
+        return false
+        #endif
+    }
+
+    static func isolated() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.timeoutIntervalForRequest = 9
+        config.timeoutIntervalForResource = 20
+        return URLSession(configuration: config, delegate: NexusNoRedirect(), delegateQueue: nil)
+    }
+
+    static func request(_ session: URLSession, _ method: String, _ path: String, body: Data?,
+                        bearer: String, limit: Int) async throws -> Data {
+        if !daily { return try await exchange(session,method,path,body:body,bearer:bearer,limit:limit) }
+        let empty = Data("{}".utf8)
+        if path == "/auth/login" {
+            struct Initial: Decodable {
+                struct User: Decodable { let id: String }
+                let token: String
+                let deviceId: String
+                let user: User
+                let ok: Bool
+            }
+            let bytes = try await exchange(session,method,path,body:body,bearer:bearer,limit:limit)
+            let login = try JSONDecoder().decode(Initial.self,from:bytes)
+            guard login.ok, login.deviceId == NexusBetaVault.deviceID,
+                  login.token.range(of:#"\Anxt_[A-Za-z0-9_-]{32}\z"#,options:.regularExpression) != nil
+                else { throw Failure.invalid }
+            let result: Data
+            do {
+                result = try await exchange(session,"POST","/api/cloud/v1/enroll",body:empty,bearer:login.token,limit:65536)
+            } catch {
+                _ = try? await exchange(session,"POST","/auth/logout",body:empty,bearer:login.token,limit:65536)
+                throw error
+            }
+            _ = try? await exchange(session,"POST","/auth/logout",body:empty,bearer:login.token,limit:65536)
+            let bound = try JSONDecoder().decode(Initial.self,from:result)
+            guard bound.ok, bound.deviceId == login.deviceId, bound.user.id == login.user.id,
+                  bound.token.range(of:#"\Anxr_[A-Za-z0-9_-]{43}\z"#,options:.regularExpression) != nil
+                else { throw Failure.invalid }
+            return result
+        }
+        guard bearer.range(of:#"\A(nxr|nd)_[A-Za-z0-9_-]{43}\z"#,options:.regularExpression) != nil else { throw Status(value:401) }
+        let key = Data(SHA256.hash(data:Data(bearer.utf8)))
+        let access: String
+        if let cached = await cache.get(key) {
+            access = cached
+        } else {
+            struct Access: Decodable { let ok: Bool; let token: String; let expiresAt: Int64 }
+            let response = try await exchange(session,"POST","/api/cloud/v1/renew",body:empty,bearer:bearer,limit:65536)
+            let short = try JSONDecoder().decode(Access.self,from:response)
+            let pattern = bearer.hasPrefix("nd_") ? #"\And_[A-Za-z0-9_-]{43}\z"# : #"\Anxa_[A-Za-z0-9_-]{43}\z"#
+            guard short.ok, short.token.range(of:pattern,options:.regularExpression) != nil else { throw Failure.invalid }
+            access = short.token
+            await cache.keep(key,access,short.expiresAt)
+        }
+        if path == "/auth/logout" { await cache.clear() }
+        return try await exchange(session,method,path == "/auth/logout" ? "/api/cloud/v1/end" : path,
+                                  body:body,bearer:access,limit:limit)
+    }
+    private actor AccessCache {
+        var entries: [Data:(String,Date)] = [:]
+        func clear() { entries.removeAll() }
+        func keep(_ key: Data, _ token: String, _ expiry: Int64) {
+            if entries.count >= 24 { clear() }
+            entries[key] = (token, min(Date().addingTimeInterval(300),Date(timeIntervalSince1970:Double(expiry)/1000)))
+        }
+        func get(_ key: Data) -> String? {
+            guard let item = entries[key], item.1.timeIntervalSinceNow > 30 else { return nil }
+            return item.0
+        }
+    }
+    private static let cache = AccessCache()
+    private static func exchange(_ session: URLSession, _ method: String, _ path: String, body: Data?,
+                                 bearer: String, limit: Int) async throws -> Data {
+        let host = daily ? "nexus-api.cloud" : "127.0.0.1"
+        let route = daily && path == "/api/v1/session" ? "/api/cloud/v1/account" : path
+        let base = daily ? "https://nexus-api.cloud" : "https://127.0.0.1:8443"
+        guard enabled, let url = URL(string: base + route),
+              url.scheme == "https", url.host == host, url.port == (daily ? nil : 8443),
+              url.user == nil, url.password == nil, url.fragment == nil,
+              (body?.count ?? 0) <= 65536, (method == "POST") == (body != nil) else {
+            throw Failure.invalid
+        }
+        let journal = url.path == "/api/cloud/v1/changes" && ["GET","POST"].contains(method)
+        let accountRoute = (method == "GET" && path == "/api/v1/session") ||
+            (method == "POST" && path == "/auth/logout") ||
+            (["GET","POST"].contains(method) && path == "/api/cloud/v1/workspaces") ||
+            (["GET","POST"].contains(method) &&
+             path.range(of: #"\A/api/cloud/v1/workspaces/[a-f0-9-]{36}/devices\z"#, options: .regularExpression) != nil) ||
+            (method == "DELETE" &&
+             path.range(of: #"\A/api/cloud/v1/workspaces/[a-f0-9-]{36}/devices/[a-f0-9-]{36}\z"#, options: .regularExpression) != nil)
+        let betaLogin = beta && method == "POST" && path == "/auth/login" && bearer.isEmpty
+        let connection = beta && (
+            (["GET","POST"].contains(method) &&
+             path.range(of: #"\A/api/cloud/v1/workspaces/[a-f0-9-]{36}/connections\z"#, options:.regularExpression) != nil) ||
+            (method == "DELETE" &&
+             path.range(of: #"\A/api/cloud/v1/workspaces/[a-f0-9-]{36}/connections/[a-f0-9-]{36}\z"#, options:.regularExpression) != nil))
+        let lifecycle = daily && method == "POST" && ["/api/cloud/v1/enroll","/api/cloud/v1/renew","/api/cloud/v1/end"].contains(path)
+        if lifecycle {
+            guard bearer.range(of:#"\A(nxt|nxr|nd|nxa)_[A-Za-z0-9_-]{32,43}\z"#,options:.regularExpression) != nil
+                else { throw Failure.invalid }
+        } else if journal {
+            guard bearer.range(of: #"\And_[A-Za-z0-9_-]{43}\z"#, options: .regularExpression) != nil
+                else { throw Failure.invalid }
+        } else if !betaLogin {
+            guard accountRoute || connection, !bearer.hasPrefix("nd_"), !bearer.hasPrefix("ng_"),
+                  bearer.range(of: #"\A[a-zA-Z0-9._~+/=:-]{1,2048}\z"#, options: .regularExpression) != nil
+                else { throw Failure.invalid }
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.httpShouldHandleCookies = false
+        if !betaLogin { request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization") }
+        if beta && (betaLogin || path == "/api/v1/session") {
+            request.setValue(NexusBetaVault.deviceID, forHTTPHeaderField:"X-Nexus-Device-Id")
+            request.setValue("Nexus Mobile", forHTTPHeaderField:"X-Nexus-Device-Label")
+        }
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        if let body = body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        try Task.checkCancellation()
+        let (bytes, response) = try await session.bytes(for: request)
+        defer { bytes.task.cancel() }
+        guard let http = response as? HTTPURLResponse, http.url == url else { throw Failure.invalid }
+        guard http.statusCode == 200 else { throw Status(value: http.statusCode) }
+        guard http.mimeType == "application/json", http.expectedContentLength <= Int64(limit)
+            else { throw Failure.unavailable }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw Failure.invalid }
+            data.append(byte)
+        }
+        return data
+    }
+}
+
+@MainActor private final class NexusLabLogin {
+    typealias Failure = NexusCloudDevice.Failure
+    let account: String
+    let bearer: String
+    let binding: String
+    private var valid = true
+    private let network = NexusCloudWire.isolated()
+    private(set) var end = Date.distantPast
+    private(set) var expiresAt: Int64 = 0
+    var scope: NexusLabScope?
+    var opened: [String: NexusCloudConnection] = [:]
+    var current: Bool { valid && Date() < end && NexusCloudWire.enabled }
+    private static let workspaces = "/api/cloud/v1/workspaces"
+
+    struct Workspace: Decodable {
+        let id: String
+        let name: String
+        var agentEligible: Bool? = nil
+        var planTier: String? = nil
+        var kind: String? = nil
+        var teamName: String? = nil
+        var journalBytes: Int? = nil
+        var journalByteLimit: Int? = nil
+        var changeCount: Int? = nil
+        var changeLimit: Int? = nil
+        var workspaceLimit: Int? = nil
+        func value() throws -> [String: Any] {
+            guard UUID(uuidString: id)?.uuidString.lowercased() == id, !name.isEmpty,
+                  name.utf16.count <= 80 else { throw Failure.invalid }
+            var item: [String:Any] = ["id": id, "name": name]
+            if kind == "team", let team = teamName, !team.isEmpty, team.utf16.count <= 80 {
+                item["kind"] = "team"
+                item["teamName"] = team
+            } else if kind == "personal" { item["kind"] = "personal" }
+            if agentEligible == true, let tier = planTier, ["pro","lifetime","lifetime_pro"].contains(tier) {
+                item["agentEligible"] = true
+                item["planTier"] = tier
+                for (key,value) in ["journalBytes":journalBytes, "journalByteLimit":journalByteLimit,
+                                    "changeCount":changeCount, "changeLimit":changeLimit, "workspaceLimit":workspaceLimit] {
+                    if let n = value, n >= 0 { item[key] = n }
+                }
+            }
+            return item
+        }
+    }
+    private struct Reply<T: Decodable>: Decodable { let ok: Bool; let item: T }
+    private struct Login: Decodable {
+        struct Session: Decodable {
+            let userId: String
+            let cloudRole: String?
+            let cloudEligible: Bool
+            let username: String
+            let deviceId: String?
+            let expiresAt: Int64
+            let emailVerified: Bool
+            let deviceVerificationRequired: Bool
+            let deviceVerified: Bool
+        }
+        let ok: Bool
+        let session: Session
+    }
+
+    init(account: String, token: String) {
+        self.account = account
+        bearer = token
+        binding = Data(SHA256.hash(data: Data(token.utf8))).base64EncodedString()
+    }
+
+    deinit { network.invalidateAndCancel() }
+
+    func verify() async throws {
+        let data = try await NexusCloudWire.request(network,"GET","/api/v1/session",body:nil,bearer:bearer,limit:65536)
+        let response = try JSONDecoder().decode(Login.self,from:data)
+        let user = response.session
+        guard user.cloudEligible, let role = user.cloudRole, ["owner","admin","developer"].contains(role)
+            else { throw NexusCloudWire.Status(value:403) }
+        guard valid, response.ok, account == user.userId, user.emailVerified,
+              !NexusCloudWire.beta || user.deviceId == NexusBetaVault.deviceID,
+              !user.username.isEmpty, !user.deviceVerificationRequired || user.deviceVerified,
+              user.expiresAt <= 9007199254740991 else { throw Failure.inactive }
+        username = user.username
+        self.role = role
+        expiresAt = user.expiresAt
+        end = Date(timeIntervalSince1970: Double(user.expiresAt) / 1000)
+        guard current else { throw Failure.inactive }
+    }
+
+    func list() async throws -> [Workspace] {
+        guard current else { throw Failure.inactive }
+        let data = try await NexusCloudWire.request(network,"GET",Self.workspaces,body:nil,bearer:bearer,limit:65536)
+        let reply = try JSONDecoder().decode(Reply<[Workspace]>.self,from:data)
+        guard current, reply.ok else { throw Failure.inactive }
+        return reply.item
+    }
+
+    func create(_ raw: String) async throws -> [String: Any] {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard current, !name.isEmpty, raw.utf16.count <= 80 else { throw Failure.invalid }
+        let id = UUID().uuidString.lowercased()
+        let body = try JSONEncoder().encode(["id":id,"name":name])
+        let data = try await NexusCloudWire.request(network,"POST",Self.workspaces,body:body,bearer:bearer,limit:65536)
+        let reply = try JSONDecoder().decode(Reply<Workspace>.self,from:data)
+        guard current, reply.ok, reply.item.id == id, reply.item.name == name else { throw Failure.invalid }
+        return try reply.item.value()
+    }
+
+    private(set) var role = ""
+    private(set) var username = ""
+    var known = Set<String>()
+
+    func identity() throws -> [String: Any] {
+        guard current else { throw Failure.inactive }
+        return ["account":account,"username":username,"role":role,"expiresAt":expiresAt]
+    }
+
+    func persist() throws {
+        guard NexusCloudWire.beta else { return }
+        try NexusBetaVault.save(.init(account:account,token:bearer,workspaces:known))
+    }
+
+    static func signIn(identifier: String, password: String) async throws -> NexusLabLogin {
+        struct Created: Decodable {
+            struct User: Decodable { let id: String }
+            let user: User
+            let ok: Bool
+            let token: String
+            let deviceId: String
+        }
+        guard NexusCloudWire.beta, !identifier.isEmpty, identifier.utf16.count <= 320,
+              !password.isEmpty, password.utf16.count <= 1024, try NexusBetaVault.read() == nil
+            else { throw Failure.invalid }
+        let body = try JSONSerialization.data(withJSONObject:[
+            "identifier":identifier,"password":password,"rememberSession":false] as [String:Any])
+        let net = NexusCloudWire.isolated()
+        defer { net.invalidateAndCancel() }
+        let bytes = try await NexusCloudWire.request(net,"POST","/auth/login",body:body,bearer:"",limit:65536)
+        let result = try JSONDecoder().decode(Created.self,from:bytes)
+        guard result.ok, result.deviceId == NexusBetaVault.deviceID,
+              result.user.id.range(of:#"\A[A-Za-z0-9._:-]{1,128}\z"#,options:.regularExpression) != nil
+              else { throw Failure.inactive }
+        let instance = NexusLabLogin(account:result.user.id,token:result.token)
+        do {
+            try await instance.verify()
+            return instance
+        } catch {
+            try? await instance.finish()
+            throw error
+        }
+    }
+
+    private static func permissions(_ scopes: [String]) throws -> [String] {
+        let requested = Set(scopes)
+        guard !scopes.isEmpty, requested.count == scopes.count,
+              requested.isSubset(of:["drafts:write","notes:read","notes:write","notes:create","planning:propose"]),
+              !requested.contains("notes:write") || requested.contains("notes:read")
+            else { throw Failure.invalid }
+        return scopes
+    }
+
+    private struct Resource: Decodable {
+        struct Review: Decodable { let id: String; let summary: String }
+        let reviews: [Review]?
+        let agentEligible: Bool?
+        let id: String
+        let name: String
+        let expiresAt: String
+        let client: String?
+        let scopes: [String]?
+        let status: String?
+        let code: String?
+        @MainActor func project(connection: Bool, creation: Bool) throws -> [String: Any] {
+            var result = try Workspace(id:id,name:name).value()
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
+            guard formatter.date(from:expiresAt) != nil || ISO8601DateFormatter().date(from:expiresAt) != nil
+                else { throw Failure.invalid }
+            result["expiresAt"] = expiresAt
+            if !connection {
+                guard let client = client, ["main","mobile"].contains(client) else { throw Failure.invalid }
+                result["client"] = client
+            } else {
+                result["scopes"] = try NexusLabLogin.permissions(scopes ?? [])
+                if creation {
+                    guard let code = code, code.range(of:#"\A[a-f0-9]{32}\z"#,options:.regularExpression) != nil
+                        else { throw Failure.invalid }
+                    result["code"] = code
+                } else {
+                    guard let status = status, ["pending","connected"].contains(status) else { throw Failure.invalid }
+                    result["status"] = status
+                    if status == "connected", agentEligible == true { result["agentEligible"] = true }
+                    result["reviews"] = try (reviews ?? []).map { row -> [String:String] in
+                        guard UUID(uuidString:row.id)?.uuidString.lowercased() == row.id,
+                              row.summary.utf16.count <= 740 else { throw Failure.invalid }
+                        return ["id":row.id,"summary":row.summary]
+                    }
+                }
+            }
+            return result
+        }
+    }
+
+    func manage(_ call: CAPPluginCall, connection: Bool, method: String) async throws -> [String:Any] {
+        guard NexusCloudWire.beta, current, let ws = call.getString("workspace"),
+              UUID(uuidString:ws)?.uuidString.lowercased() == ws else { throw Failure.invalid }
+        var route = Self.workspaces + "/" + ws + (connection ? "/connections" : "/devices")
+        if connection, method == "GET", let action = call.getString("conversation") {
+            guard ["poll","send","clear"].contains(action), call.getString("decision") == nil,
+                  let link = call.getString("connectionId"), UUID(uuidString:link)?.uuidString.lowercased() == link
+                else { throw Failure.invalid }
+            var request = ["connectionId":link,"conversation":action]
+            if action == "send" {
+                guard let id = call.getString("messageId"), UUID(uuidString:id)?.uuidString.lowercased() == id,
+                      let text = call.getString("text"), !text.isEmpty, text.utf16.count <= 1200 else { throw Failure.invalid }
+                request["messageId"] = id
+                request["text"] = text
+            }
+            let bytes = try await NexusCloudWire.request(network,"POST",route,body:try JSONEncoder().encode(request),bearer:bearer,limit:65536)
+            struct Mail: Decodable {
+                struct Message: Decodable {
+                    let id, text: String
+                    let at: Int64
+                    let readAt, repliedAt: Int64?
+                    let reply: String?
+                }
+                struct Activity: Decodable { let name: String; let at: Int64 }
+                let messages: [Message]
+                let events: [Activity]
+            }
+            let ack = try JSONDecoder().decode(Reply<Mail>.self,from:bytes)
+            guard current, ack.ok, ack.item.messages.count <= 8, ack.item.events.count <= 12 else { throw Failure.invalid }
+            let messages: [[String:Any]] = try ack.item.messages.map { m in
+                guard UUID(uuidString:m.id)?.uuidString.lowercased() == m.id, m.text.utf16.count <= 1200, m.at > 0 else { throw Failure.invalid }
+                var item: [String:Any] = ["id":m.id, "text":m.text, "at":m.at]
+                if let time = m.readAt { item["readAt"] = time }
+                if let reply = m.reply {
+                    guard reply.utf16.count <= 1200, let time = m.repliedAt else { throw Failure.invalid }
+                    item["reply"] = reply
+                    item["repliedAt"] = time
+                }
+                return item
+            }
+            let events: [[String:Any]] = try ack.item.events.map { e in
+                guard e.name.utf16.count <= 48, e.at > 0 else { throw Failure.invalid }
+                return ["name":e.name, "at":e.at]
+            }
+            return ["items":[] as [[String:String]], "mail":["messages":messages, "events":events]]
+        }
+        if connection, method == "GET", let decision = call.getString("decision") {
+            guard ["accept","dismiss"].contains(decision),
+                  let request = call.getString("requestId"), let link = call.getString("connectionId"),
+                  UUID(uuidString:request)?.uuidString.lowercased() == request,
+                  UUID(uuidString:link)?.uuidString.lowercased() == link else { throw Failure.invalid }
+            let body = try JSONEncoder().encode(["requestId":request,"connectionId":link,"decision":decision])
+            let bytes = try await NexusCloudWire.request(network,"POST",route,body:body,bearer:bearer,limit:65536)
+            struct Approval: Decodable { let decided: Bool }
+            let ack = try JSONDecoder().decode(Reply<Approval>.self,from:bytes)
+            guard current, ack.ok, ack.item.decided else { throw Failure.invalid }
+            return ["items":[] as [[String:String]]]
+        }
+        var data: Data?
+        var id = ""
+        if method == "POST" {
+            let scopes = try Self.permissions(call.getArray("scopes",String.self) ?? [])
+            guard connection, let ids = call.getArray("noteIds",String.self), ids.count <= 32,
+                  Set(ids).count == ids.count, (!ids.isEmpty) == scopes.contains("notes:read"),
+                  ids.allSatisfy({ !$0.isEmpty && $0.utf16.count <= 128 }) else { throw Failure.invalid }
+            data = try JSONEncoder().encode(["scopes":scopes,"noteIds":ids])
+        } else if method == "DELETE" {
+            id = call.getString("id") ?? ""
+            guard UUID(uuidString:id)?.uuidString.lowercased() == id else { throw Failure.invalid }
+            route += "/" + id
+        }
+        let bytes = try await NexusCloudWire.request(network,method,route,body:data,bearer:bearer,limit:65536)
+        guard current else { throw Failure.inactive }
+        if method == "DELETE" {
+            struct Receipt: Decodable { let id: String; let revoked: Bool }
+            let ack = try JSONDecoder().decode(Reply<Receipt>.self,from:bytes)
+            guard ack.ok, ack.item.id == id, ack.item.revoked else { throw Failure.invalid }
+            if !connection {
+                let vault = try NexusCloudDevice(account:account,workspace:ws,sessionEnd:end)
+                if try vault.forgetIfBound(to:id), scope?.workspace == ws { scope = nil }
+            }
+            return [:]
+        }
+        if method == "POST" {
+            let ack = try JSONDecoder().decode(Reply<Resource>.self,from:bytes)
+            guard ack.ok else { throw Failure.invalid }
+            return try ack.item.project(connection:true,creation:true)
+        }
+        let rows = try JSONDecoder().decode(Reply<[Resource]>.self,from:bytes)
+        guard rows.ok else { throw Failure.invalid }
+        return ["items":try rows.item.map { try $0.project(connection:connection,creation:false) }]
+    }
+
+    func finish(remote: Bool = true) async throws {
+        valid = false
+        scope = nil
+        var cleared = true
+        if NexusCloudWire.beta {
+            do { try NexusBetaVault.clear() } catch { cleared = false }
+            for workspace in known {
+                do { try NexusCloudDevice(account:account,workspace:workspace,sessionEnd:end).forget() }
+                catch { cleared = false }
+            }
+        }
+        for connection in opened.values {
+            do { try connection.logout() } catch { cleared = false }
+        }
+        opened.removeAll()
+        defer { network.invalidateAndCancel() }
+        if !remote {
+            guard cleared else { throw Failure.unavailable }
+            return
+        }
+        do {
+            struct Ack: Decodable { let ok: Bool }
+            let data = try await NexusCloudWire.request(network, "POST", "/auth/logout",
+                body: Data("{}".utf8), bearer: bearer, limit: 65536)
+            guard try JSONDecoder().decode(Ack.self, from: data).ok else { throw Failure.unavailable }
+        } catch let error as NexusCloudWire.Status where error.value == 401 {
+            // The upstream session has already been invalidated.
+        }
+        guard cleared else { throw Failure.unavailable }
+    }
+}
+
+// The login owns the native connections. No bearer crosses the Capacitor bridge.
+@MainActor private final class NexusLabScope: NexusCloudConnection.Session {
+    weak var owner: NexusLabLogin?
+    let id = UUID().uuidString.lowercased()
+    let workspace: String
+    var binding: String { owner?.binding ?? "" }
+    init(owner: NexusLabLogin, workspace: String) {
+        self.owner = owner
+        self.workspace = workspace
+    }
+    func active(account: String, workspace: String, end: Date) -> Bool {
+        guard let login = owner else { return false }
+        return login.current && login.scope === self && login.account == account &&
+            login.end == end && self.workspace == workspace
+    }
+    func accountBearer() throws -> String {
+        guard let login = owner, login.current, login.scope === self else { throw NexusCloudDevice.Failure.inactive }
+        return login.bearer
+    }
+    func connection() throws -> NexusCloudConnection {
+        guard let login = owner, login.current, login.scope === self, let conn = login.opened[workspace]
+            else { throw NexusCloudDevice.Failure.inactive }
+        return conn
+    }
+}
+
+@objc(NexusCloudPlugin)
+public final class NexusCloudPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "NexusCloudPlugin"
+    public let jsName = "NexusCloud"
+    public let pluginMethods: [CAPPluginMethod] = [
+        "profile", "login", "refresh", "current", "devices", "revokeDevice",
+        "connections", "createConnection", "revokeConnection",
+        "authenticate", "workspaces", "createWorkspace", "open", "pair", "pull",
+        "push", "disconnect", "close", "signOut"
+    ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+
+    private typealias Failure = NexusCloudDevice.Failure
+    @MainActor private var login: NexusLabLogin?
+    @MainActor private var generation = UUID()
+    @MainActor private var busy = false
+    @MainActor private var waiting: Task<Void,Never>?
+
+    @MainActor private var trustedView: Bool {
+        guard NexusCloudWire.enabled, let url = bridge?.webView?.url else { return false }
+        if NexusCloudWire.beta && bridge?.config.loggingEnabled != false { return false }
+        return url.scheme == "capacitor" && url.host == "localhost" && url.port == nil &&
+            url.user == nil && url.password == nil
+    }
+
+    @MainActor private func owner(_ call: CAPPluginCall) throws -> NexusLabLogin {
+        guard let login = login, login.current, call.getString("account") == login.account
+            else { throw Failure.inactive }
+        return login
+    }
+
+    @MainActor private func scopeFor(_ call: CAPPluginCall) throws -> NexusLabScope {
+        guard let login = login, login.current, let scope = login.scope,
+              scope.id == call.getString("session") else { throw Failure.inactive }
+        return scope
+    }
+
+    // One operation at a time. Close/logout deliberately bypass this queue
+    // and invalidate any in-flight response before it can reach JavaScript.
+    private func run(_ call: CAPPluginCall, journal: Bool = false,
+                     _ operation: @escaping @MainActor () async throws -> [String: Any]?) {
+        Task { @MainActor in
+            guard self.trustedView else { call.reject("Cloud disabled","disabled"); return }
+            let epoch = self.generation
+            let previous = self.waiting
+            self.waiting = Task { @MainActor in
+                await previous?.value
+                guard self.generation == epoch, self.trustedView else {
+                    call.reject("unauthorized","unauthorized")
+                    return
+                }
+                self.busy = true
+                defer { self.busy = false }
+                do {
+                    let value = try await operation()
+                    guard self.generation == epoch, self.trustedView else { throw Failure.inactive }
+                    if let value = value { call.resolve(value) } else { call.resolve() }
+                } catch let error as NexusCloudWire.Status {
+                    if !journal && [401,403].contains(error.value) && epoch == self.generation {
+                        let prior = self.login
+                        self.login = nil
+                        self.generation = UUID()
+                        try? await prior?.finish(remote:false)
+                    }
+                    if journal {
+                        let status = error.code == "unavailable" ? 503 : error.value
+                        call.resolve(["status": status, "body": ["ok": false, "error": ["code": error.code]] as [String: Any]])
+                    } else { call.reject(error.code,error.code) }
+                } catch Failure.inactive {
+                    if journal {
+                        call.resolve(["status": 401, "body": ["ok": false, "error": ["code": "unauthorized"]] as [String: Any]])
+                    } else { call.reject("unauthorized","unauthorized") }
+                } catch is URLError { call.reject("offline","offline") }
+                catch { call.reject("Cloud unavailable","unavailable") }
+            }
+        }
+    }
+
+    @objc public func profile(_ call: CAPPluginCall) {
+        Task { @MainActor in call.resolve(["beta":self.trustedView && NexusCloudWire.beta,"daily":NexusCloudWire.daily]) }
+    }
+
+    @objc(login:) public func beginBeta(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard self.trustedView, NexusCloudWire.beta, !self.busy, self.login == nil,
+                  let vc = self.bridge?.viewController, vc.presentedViewController == nil else {
+                call.reject("disabled","disabled")
+                return
+            }
+            let epoch = self.generation
+            let dialog = UIAlertController(title:"Mit Nexus anmelden",
+                message:NexusCloudWire.daily ? "Privates Konto · nexus-api.cloud" : "Interne Beta · 127.0.0.1 · Nur Testkonten",preferredStyle:.alert)
+            dialog.addTextField { field in
+                field.placeholder = "E-Mail oder Benutzername"
+                field.autocorrectionType = .no
+                field.autocapitalizationType = .none
+            }
+            dialog.addTextField { field in
+                field.placeholder = "Passwort"
+                field.isSecureTextEntry = true
+                field.textContentType = .oneTimeCode
+            }
+            dialog.addAction(UIAlertAction(title:"Abbrechen", style:.cancel) { _ in
+                call.reject("cancelled","cancelled")
+            })
+            dialog.addAction(UIAlertAction(title:"Anmelden", style:.default) { [weak dialog] _ in
+                let identifier = dialog?.textFields?.first?.text?.trimmingCharacters(in:.whitespacesAndNewlines) ?? ""
+                let password = dialog?.textFields?.last?.text ?? ""
+                dialog?.textFields?.forEach { $0.text = nil }
+                self.run(call) {
+                    guard epoch == self.generation, self.login == nil else { throw Failure.inactive }
+                    let candidate = try await NexusLabLogin.signIn(identifier:identifier,password:password)
+                    guard self.generation == epoch, self.login == nil else {
+                        try? await candidate.finish()
+                        throw Failure.inactive
+                    }
+                    do { try candidate.persist() }
+                    catch { try? await candidate.finish(); throw error }
+                    self.login = candidate
+                    return try candidate.identity()
+                }
+            })
+            vc.present(dialog, animated:true)
+        }
+    }
+
+    @objc(current:) public func restoreBeta(_ call: CAPPluginCall) {
+        run(call) {
+            guard NexusCloudWire.beta else { throw Failure.invalid }
+            if self.login == nil {
+                guard let saved = try NexusBetaVault.read() else { return nil }
+                let candidate = NexusLabLogin(account:saved.account,token:saved.token)
+                candidate.known = saved.workspaces
+                self.login = candidate
+            }
+            guard let login = self.login else { throw Failure.inactive }
+            try await login.verify()
+            return try login.identity()
+        }
+    }
+
+    @objc public func refresh(_ call: CAPPluginCall) {
+        run(call) {
+            let login = try self.owner(call)
+            try await login.verify()
+            return try login.identity()
+        }
+    }
+
+    @objc public func devices(_ call: CAPPluginCall) {
+        run(call) { try await self.owner(call).manage(call,connection:false,method:"GET") }
+    }
+    @objc public func connections(_ call: CAPPluginCall) {
+        run(call) { try await self.owner(call).manage(call,connection:true,method:"GET") }
+    }
+    @objc public func createConnection(_ call: CAPPluginCall) {
+        run(call) { try await self.owner(call).manage(call,connection:true,method:"POST") }
+    }
+    @objc public func revokeDevice(_ call: CAPPluginCall) {
+        run(call) { try await self.owner(call).manage(call,connection:false,method:"DELETE") }
+    }
+    @objc public func revokeConnection(_ call: CAPPluginCall) {
+        run(call) { try await self.owner(call).manage(call,connection:true,method:"DELETE") }
+    }
+
+    @objc public func authenticate(_ call: CAPPluginCall) {
+        if NexusCloudWire.beta { refresh(call); return }
+        Task { @MainActor in
+            guard self.trustedView else { call.reject("Cloud disabled","disabled"); return }
+            guard let account = call.getString("account"),
+                  account.range(of: #"\A[A-Za-z0-9._:-]{1,128}\z"#, options: .regularExpression) != nil
+                else { call.reject("Invalid account","invalid"); return }
+            if let login = self.login {
+                guard login.current, login.account == account else {
+                    call.reject("Cloud authorization required","unauthorized")
+                    return
+                }
+                call.resolve(["account": account, "expiresAt": login.expiresAt])
+                return
+            }
+            guard let vc = self.bridge?.viewController, vc.presentedViewController == nil, !self.busy else {
+                call.reject("Authentication unavailable","unavailable")
+                return
+            }
+            let epoch = self.generation
+            let dialog = UIAlertController(title: "Nexus Cloud · Lokaler Test",
+                message: "Nur den kurzlebigen synthetischen Testzugang für 127.0.0.1 eingeben.", preferredStyle: .alert)
+            dialog.addTextField { field in
+                field.isSecureTextEntry = true
+                field.autocorrectionType = .no
+                field.autocapitalizationType = .none
+                field.textContentType = .oneTimeCode
+            }
+            dialog.addAction(UIAlertAction(title: "Abbrechen", style: .cancel) { _ in
+                call.reject("Authentication cancelled","cancelled")
+            })
+            dialog.addAction(UIAlertAction(title: "Prüfen", style: .default) { [weak dialog] _ in
+                let token = dialog?.textFields?.first?.text ?? ""
+                dialog?.textFields?.first?.text = nil
+                self.run(call) {
+                    guard self.generation == epoch, self.login == nil else { throw Failure.inactive }
+                    let candidate = NexusLabLogin(account: account, token: token)
+                    try await candidate.verify()
+                    guard self.generation == epoch, self.login == nil else { throw Failure.inactive }
+                    self.login = candidate
+                    return ["account": account, "expiresAt": candidate.expiresAt]
+                }
+            })
+            vc.present(dialog, animated: true)
+        }
+    }
+
+    @objc public func workspaces(_ call: CAPPluginCall) {
+        run(call) {
+            let items = try await self.owner(call).list()
+            return ["items": try items.map { try $0.value() }]
+        }
+    }
+
+    @objc public func createWorkspace(_ call: CAPPluginCall) {
+        run(call) { try await self.owner(call).create(call.getString("name") ?? "") }
+    }
+
+    @objc public func open(_ call: CAPPluginCall) {
+        run(call) {
+            let login = try self.owner(call)
+            guard let id = call.getString("workspace"), UUID(uuidString: id)?.uuidString.lowercased() == id
+                else { throw Failure.invalid }
+            let rows = try await login.list()
+            guard rows.contains(where: { $0.id == id }), login.current else { throw Failure.inactive }
+            let scope = NexusLabScope(owner: login, workspace: id)
+            let connection = try NexusCloudConnection(account: login.account, workspace: id, end: login.end, login: scope)
+            login.scope = scope
+            login.opened[id] = connection
+            do {
+                if login.known.insert(id).inserted { try login.persist() }
+                let device = try await connection.currentDevice()
+                _ = try scope.connection()
+                return ["session": scope.id, "device": (device as Any?) ?? NSNull()]
+            } catch {
+                if login.scope === scope { login.scope = nil }
+                throw error
+            }
+        }
+    }
+
+    @objc public func pair(_ call: CAPPluginCall) {
+        run(call) {
+            let scope = try self.scopeFor(call)
+            let device = try await scope.connection().pair(consent: call.getBool("consent") == true)
+            _ = try scope.connection()
+            return ["device": device]
+        }
+    }
+
+    private func journal(_ call: CAPPluginCall, write: Bool) {
+        run(call, journal: true) {
+            let scope = try self.scopeFor(call)
+            let connection = try scope.connection()
+            guard let device = call.getString("device") else { throw Failure.invalid }
+            let data: Data
+            if write {
+                guard let change = call.getObject("mutation") else { throw Failure.invalid }
+                data = try await connection.push(device: device, mutation: JSONSerialization.data(withJSONObject: change))
+            } else {
+                data = try await connection.pull(device: device, cursor: call.getString("cursor") ?? "", limit: call.getInt("limit") ?? 0)
+            }
+            _ = try scope.connection()
+            guard let value = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  value["ok"] as? Bool == true, let item = value["item"] as? [String: Any]
+                else { throw Failure.invalid }
+            return ["status": 200, "body": ["ok": true, "item": item] as [String: Any]]
+        }
+    }
+
+    @objc public func pull(_ call: CAPPluginCall) { journal(call, write: false) }
+    @objc public func push(_ call: CAPPluginCall) { journal(call, write: true) }
+
+    @objc public func disconnect(_ call: CAPPluginCall) {
+        run(call) {
+            guard let device = call.getString("device") else { throw Failure.invalid }
+            try await self.scopeFor(call).connection().disconnect(id: device)
+            return [:]
+        }
+    }
+
+    @objc public func close(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            if let scope = self.login?.scope, scope.id == call.getString("session") {
+                self.generation = UUID()
+                self.login?.scope = nil
+            }
+            call.resolve()
+        }
+    }
+
+    @objc public func signOut(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            if let login = self.login, login.account != call.getString("account") {
+                call.reject("Account mismatch","invalid")
+                return
+            }
+            self.generation = UUID()
+            var prior = self.login
+            self.login = nil
+            do {
+                if NexusCloudWire.beta, prior == nil, let saved = try NexusBetaVault.read() {
+                    guard saved.account == call.getString("account") else { throw Failure.inactive }
+                    prior = NexusLabLogin(account:saved.account,token:saved.token)
+                    prior?.known = saved.workspaces
+                }
+                try await prior?.finish()
+                call.resolve()
+            }
+            catch { call.reject("Remote logout unconfirmed","unavailable") }
+        }
     }
 }

@@ -138,7 +138,7 @@ export function PlanningPanel(props: PlanningPanelProps) {
     {(message || props.storageError) && <p role={result?.ok === false || props.storageError || ((props.dayFirst || props.editorOnly) && messageError) ? 'alert' : 'status'}>{messageText(props.storageError || message)}</p>}
     {result?.ok === false && result.issues?.map((issue, index) => <p className="nx-planning-issue" key={index}>{messageText(issue.message)}</p>)}
     {result?.ok && result.issues.map((issue, index) => <p className="nx-planning-issue" key={index}>{props.editorOnly ? 'Gespeichert mit Hinweis: ' : 'Gespeichert mit sichtbarem Hinweis: '}{messageText(issue.message)}</p>)}
-    {result?.ok && result.reminderStops?.map(stop => <p key={stop.id} role={stop.result.ok ? 'status' : 'alert'}>{stop.result.ok ? 'Ausgewählte verbundene Erinnerung wurde zusätzlich gestoppt.' : `Aufgabe dauerhaft abgeschlossen; Erinnerungsstopp noch unbestätigt: ${stop.result.message}`}</p>)}
+    {result?.ok && result.reminderStops?.map(stop => <p key={stop.id} role={stop.result.ok ? 'status' : 'alert'}>{stop.result.ok === true ? 'Ausgewählte verbundene Erinnerung wurde zusätzlich gestoppt.' : `Aufgabe dauerhaft abgeschlossen; Erinnerungsstopp noch unbestätigt: ${stop.result.message}`}</p>)}
     {result?.ok && result.reminderStops?.some(stop => stop.result.ok === false) && <button type="button" disabled={pending} onClick={() => { if (lastCompletion.current) void execute(lastCompletion.current) }}>Ausgewählte Erinnerungsstopps erneut versuchen</button>}
   </>
   const renderEditor = (content: React.ReactNode) => props.dayFirst

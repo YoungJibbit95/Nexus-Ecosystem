@@ -6,6 +6,7 @@ import { useApp } from '../../store/appStore'
 import { useTerminal } from '../../store/terminalStore'
 import { useTheme } from '../../store/themeStore'
 import { resetThemeSettingsSection } from './settingsBridge'
+import { MobileCloudEntry, TransferGuide } from '../../components/mobile/MobileCloudEntry'
 import { Action, Group } from './SettingsPrimitives'
 import type { PanelActions } from './settingsTypes'
 
@@ -35,12 +36,14 @@ export function SettingsWorkspaceModule({ onOpenWalkthrough, notify, confirm }: 
   }
 
   return <>
+    {import.meta.env.MODE === 'cloud-beta' && <MobileCloudEntry/>}
     <Group title="Erste Schritte">
       {onOpenWalkthrough && <Action label="Einführung starten" icon={CircleHelp} onClick={onOpenWalkthrough} next />}
       <Action label="Workspace durchsuchen" icon={Search} next
         onClick={() => window.dispatchEvent(new CustomEvent('nx-open-spotlight', { detail: { query: '' } }))} />
     </Group>
-    <Group title="Dieser Workspace">
+    <TransferGuide reset/>
+    <Group title="Werkzeuge und Verlauf">
       <Action label="Widgets zurücksetzen" icon={LayoutGrid} onClick={() => confirm({
         title: 'Widgets zurücksetzen?', message: 'Auf „Heute“ erscheint wieder die ursprüngliche Auswahl und Reihenfolge der Widgets.',
         action: 'Zurücksetzen', run: resetDashboardLayout,

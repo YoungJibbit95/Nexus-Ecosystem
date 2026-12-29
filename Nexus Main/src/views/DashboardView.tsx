@@ -55,6 +55,7 @@ export function DashboardView({ setView, prefetch }: { setView?: (v: string) => 
     dragWidgetId,
     beginPointerDrag,
     setSpan,
+    setWidgetGrid,
     toggleWidget,
     resetLayout,
     undoLayoutChange,
@@ -130,43 +131,45 @@ export function DashboardView({ setView, prefetch }: { setView?: (v: string) => 
     noteSpark, taskSpark, pinnedNotes, doneTasks, pendingTasks, overdueReminders, tasksByStatus, actIcon, actColor, rgb]);
 
   return (
-    <div
-      className="nx-dashboard-v6 nx-release-view h-full overflow-y-auto custom-scrollbar"
-      style={{ padding: "10px 14px 16px", position: "relative" }}
-    >
+    <div className="nx-dashboard-layout">
       <div
-        style={{
-          maxWidth: 1440,
-          margin: "0 auto",
-        }}
+        className="nx-dashboard-v6 nx-release-view h-full overflow-y-auto custom-scrollbar"
+        style={{ padding: "10px 14px 16px", position: "relative" }}
       >
-        <DashboardOverview prefetch={prefetch} navigate={setView} editLayout={editLayout} onEditLayout={() => setEditLayout(value => !value)} />
-        {widgetContentBuildError && <div role="alert"><p>Widgets konnten nicht vollständig angezeigt werden.</p><button type="button" onClick={resetLayout}>Widget-Layout zurücksetzen</button></div>}
+        <div
+          style={{
+            maxWidth: 1440,
+            margin: "0 auto",
+          }}
+        >
+          <DashboardOverview prefetch={prefetch} navigate={setView} editLayout={editLayout} onEditLayout={() => setEditLayout(value => !value)} />
+          {widgetContentBuildError && <div role="alert"><p>Widgets konnten nicht vollständig angezeigt werden.</p><button type="button" onClick={resetLayout}>Widget-Layout zurücksetzen</button></div>}
 
-        <DashboardWidgetGridSection
-          gridRef={gridRef}
-          visibleWidgets={visibleWidgets}
-          hiddenWidgets={hiddenWidgets}
-          snapRowHeight={SNAP_ROW_HEIGHT}
-          contentMotion={contentMotion}
-          contentFramerEase={contentFramerEase}
-          widgetEntryDelayMs={widgetEntryDelayMs}
-          dragState={dragState as any}
-          dragWidgetId={dragWidgetId}
-          dropCell={dropCell}
-          draggedWidget={draggedWidget}
-          editLayout={editLayout}
-          layoutLocked={layoutLocked}
-          beginPointerDrag={beginPointerDrag as any}
-          setSpan={setSpan}
-          toggleWidget={toggleWidget}
-          t={t}
-          rgb={rgb}
-          widgetContent={widgetContent}
-          resetLayout={resetLayout}
-        />
+          <DashboardWidgetGridSection
+            gridRef={gridRef}
+            visibleWidgets={visibleWidgets}
+            hiddenWidgets={hiddenWidgets}
+            snapRowHeight={SNAP_ROW_HEIGHT}
+            contentMotion={contentMotion}
+            contentFramerEase={contentFramerEase}
+            widgetEntryDelayMs={widgetEntryDelayMs}
+            dragState={dragState as any}
+            dragWidgetId={dragWidgetId}
+            dropCell={dropCell}
+            draggedWidget={draggedWidget}
+            editLayout={editLayout}
+            layoutLocked={layoutLocked}
+            beginPointerDrag={beginPointerDrag as any}
+            swapWidgets={(source, target) => setWidgetGrid(source.id, target, source, target.id)}
+            setSpan={setSpan}
+            toggleWidget={toggleWidget}
+            t={t}
+            rgb={rgb}
+            widgetContent={widgetContent}
+            resetLayout={resetLayout}
+          />
+        </div>
       </div>
-
       <AnimatePresence>
         <DashboardEditActionBar
           editLayout={editLayout}

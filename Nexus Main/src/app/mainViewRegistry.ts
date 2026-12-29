@@ -1,3 +1,4 @@
+import { mainViewLabel } from "./mainViewLabel";
 import type { LucideIcon } from "lucide-react";
 import {
   BarChart3,
@@ -98,7 +99,7 @@ const buildCoreRegistryItem = (viewId: NexusViewId): MainViewRegistryItem => {
   return {
     id: viewId,
     icon: MAIN_VIEW_ICON_MAP[viewId],
-    label: manifest?.navLabel ?? viewId,
+    label: mainViewLabel(viewId, manifest?.navLabel ?? viewId),
     color: manifest?.accent ?? "#64d2ff",
     group: toRegistryGroup(viewId),
     category: manifest?.category ?? "workspace",

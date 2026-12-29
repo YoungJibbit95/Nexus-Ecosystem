@@ -1,32 +1,40 @@
-import { useContext, useEffect, useRef, useState } from 'react';
-import { ChevronRight, File, Folder, Plus, RefreshCw, Save, X } from 'lucide-react';
+import { useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronRight, File, Folder, FolderOutput, Plus, RefreshCw, Save, X } from 'lucide-react';
+import { draftRegistry } from '@nexus/core/storage/draftRegistry';
+import { workspaceOperation } from '@nexus/core/storage/workspaceOperation';
+import { useApp } from '../../store/appStore';
+import { useCanvas } from '../../store/canvasStore';
+import { exportProjectFiles } from '../../app/projectFiles';
 import { WorkspaceSessionContext } from '../../app/WorkspaceSessionContext';
 import { joinFsPath, workspaceFileRevision } from '../../lib/workspaceFsRuntime';
-import { WORKSPACE_EXPORT_DIRNAME } from '../../lib/workspacePaths';
 
 type FilesApi = NonNullable<Window['api']>['fs'];
 type Entry = NonNullable<Awaited<ReturnType<FilesApi['readDir']>>['entries']>[number];
 type Editor = { path: string; text: string; saved: string; revision: string };
 const normalized = (value: string) => value.replace(/\\/g, '/').replace(/\/+$/, '');
 const filename = (value: string) => normalized(value).split('/').pop() || value;
-const textFiles = /\.(?:txt|md|markdown|json|jsonc|csv|ts|tsx|js|jsx|mjs|cjs|css|scss|html|xml|yml|yaml|toml|ini|py|rb|rs|go|java|cpp|c|h|sql|sh|ps1|log)$/i;
-const sizeLabel = (size: number) => size < 1024 ? `${size} B` : `${new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(size / 1024)} KB`;
+const textFiles = /\.(?:txt|md|nxtask|nxreminder|nxcanvas|nxevent|nxblock|markdown|json|jsonc|csv|ts|tsx|js|jsx|mjs|cjs|css|scss|html|xml|yml|yaml|toml|ini|py|rb|rs|go|java|cpp|c|h|sql|sh|ps1|log)$/i;
+const sizes = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
+const names = new Intl.Collator('de', { numeric: true });
+const sizeLabel = (size: number) => size < 1024 ? `${size} B` : `${sizes.format(size / 1024)} KB`;
+const pageSize = 100;
 
 export function WorkspaceFolderView({ root, active }: { root: string; active: boolean }) {
   const session = useContext(WorkspaceSessionContext);
   const [segments, setSegments] = useState<string[]>([]);
   const [query, setQuery] = useState('');
+  const search = useDeferredValue(query.trim().toLocaleLowerCase('de'));
+  const [limit, setLimit] = useState(pageSize);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [selected, setSelected] = useState<Entry>();
   const [editor, setEditor] = useState<Editor>();
   const [creation, setCreation] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [exportMessage, setExportMessage] = useState('');
   const [busy, setBusy] = useState('');
   const [refresh, refreshList] = useState(0);
   const saving = useRef<Promise<void> | null>(null);
   const directory = segments.length ? joinFsPath(root, ...segments) : root;
-  const internalDirectory = session?.runtimeFile && normalized(session.runtimeFile) === normalized(joinFsPath(root, WORKSPACE_EXPORT_DIRNAME, 'state/runtime.json'))
-    ? normalized(joinFsPath(root, WORKSPACE_EXPORT_DIRNAME)) : null;
   const fs = window.api?.fs;
 
   useEffect(() => {
@@ -34,18 +42,27 @@ export function WorkspaceFolderView({ root, active }: { root: string; active: bo
     let cancelled = false;
     setBusy('Ordner wird geladen …');
     setEntries([]);
-    fs.readDir(directory, false).then(result => {
-      if (cancelled) return;
-      if (!result.ok || !result.entries) throw new Error(result.error || 'Der Ordner konnte nicht gelesen werden.');
-      setEntries(result.entries.filter(entry => {
-        const path = normalized(entry.path);
-        return path !== internalDirectory && path !== (session?.runtimeFile && normalized(session.runtimeFile))
-          && !filename(path).startsWith('.nexus-write-');
-      }).sort((left, right) => Number(right.isDirectory) - Number(left.isDirectory) || filename(left.path).localeCompare(filename(right.path), 'de', { numeric: true })));
-    }).catch(error => { if (!cancelled) setError(error.message); })
+    setLimit(pageSize);
+    async function readPages(fs: FilesApi) {
+      const all = new Map<string, Entry>();
+      const runtime = session?.runtimeFile && normalized(session.runtimeFile).toLowerCase();
+      let result = await fs.readDir(directory, false);
+      while (!cancelled) {
+        if (!result.ok || !result.entries) throw new Error(result.error || 'Der Ordner konnte nicht gelesen werden.');
+        for (const entry of result.entries) {
+          const path = normalized(entry.path);
+          if (path.toLowerCase() !== runtime && filename(path) !== '.nexus-index.json' && !filename(path).startsWith('.nexus-write-')) all.set(path, entry);
+        }
+        if (result.nextOffset === undefined) break;
+        result = await fs.readDir(directory, false, result.nextOffset);
+      }
+      if (!cancelled) setEntries(Array.from(all.values()).sort((left, right) =>
+        Number(right.isDirectory) - Number(left.isDirectory) || names.compare(filename(left.path), filename(right.path))));
+    }
+    readPages(fs).catch(error => { if (!cancelled) setError(error.message); })
       .finally(() => { if (!cancelled) setBusy(''); });
     return () => { cancelled = true; };
-  }, [active, directory, fs, internalDirectory, refresh, session?.runtimeFile]);
+  }, [active, directory, fs, refresh, session?.runtimeFile]);
 
   async function saveEditor() {
     if (saving.current) return saving.current;
@@ -99,11 +116,14 @@ export function WorkspaceFolderView({ root, active }: { root: string; active: bo
     if (!fs || creation === null) return;
     const name = creation.trim();
     await perform('Datei wird erstellt …', async () => {
-      if (!name || /[<>:"/\\|?*\x00-\x1f]/.test(name) || /[. ]$/.test(name) || name.startsWith('.nexus-write-')) {
+      if (!name || /[<>:"/\\|?*\x00-\x1f]/.test(name) || /[. ]$/.test(name) || name.startsWith('.nexus-write-') || name.toLowerCase() === '.nexus-index.json') {
         throw new Error('Gib einen gültigen Dateinamen ohne Ordnerpfad ein.');
       }
       await saveEditor();
       const path = joinFsPath(directory, name);
+      if (session?.runtimeFile && normalized(path).toLowerCase() === normalized(session.runtimeFile).toLowerCase()) {
+        throw new Error('Diese Datei ist für den Workspace reserviert.');
+      }
       const result = await fs.writeWorkspaceFile(path, '', null);
       if (!result.ok || !result.revision) throw new Error(result.error || 'Die Datei konnte nicht erstellt werden.');
       setCreation(null);
@@ -113,7 +133,22 @@ export function WorkspaceFolderView({ root, active }: { root: string; active: bo
     });
   }
 
-  const visible = entries.filter(entry => filename(entry.path).toLocaleLowerCase('de').includes(query.trim().toLocaleLowerCase('de')));
+  function exportFiles() {
+    if (!fs || workspaceOperation.isActive()) return;
+    setExportMessage('');
+    void perform('Projektdateien werden exportiert …', () => workspaceOperation.run(async () => {
+      draftRegistry.flush();
+      const { notes, codes, tasks, reminders, folders } = useApp.getState();
+      const { canvases } = useCanvas.getState();
+      const result = await exportProjectFiles(root, { notes, codes, tasks, reminders, folders, canvases }, fs.writeWorkspaceFile);
+      setExportMessage(`${result.count} Dateien als Kopie in ${result.directory} gespeichert.`);
+      refreshList(value => value + 1);
+    }, 'Projektdateien werden exportiert …'));
+  }
+
+  const visible = useMemo(() => search
+    ? entries.filter(entry => filename(entry.path).toLocaleLowerCase('de').includes(search))
+    : entries, [entries, search]);
   const dirty = Boolean(editor && editor.text !== editor.saved);
   return <section className="nx-files-folder" aria-label="Workspace-Ordner" hidden={!active}>
     <div className="nx-files-v7-toolbar">
@@ -134,14 +169,19 @@ export function WorkspaceFolderView({ root, active }: { root: string; active: bo
       <button type="button" className="nx-files-v7-button" onClick={() => setCreation(null)} aria-label="Dateierstellung abbrechen"><X size={16} /></button>
     </form>}
     <div className="nx-files-v7-toolbar">
-      <label className="nx-files-v7-search"><input type="search" aria-label="Ordner durchsuchen" placeholder="In diesem Ordner suchen" value={query} onChange={event => setQuery(event.target.value)} /></label>
+      <label className="nx-files-v7-search"><input type="search" aria-label="Ordner durchsuchen" placeholder="In diesem Ordner suchen" value={query} onChange={event => { setQuery(event.target.value); setLimit(pageSize); }} /></label>
       {busy && <span role="status">{busy}</span>}
+      {!segments.length && <button className="nx-files-v7-button" type="button" disabled={Boolean(busy)}
+        title="Erstellt eine neue Kopie in Nexus Exports. Bestehende Dateien bleiben erhalten." onClick={exportFiles}>
+        <FolderOutput size={16} /> Projektdateien exportieren
+      </button>}
     </div>
+    {!busy && exportMessage && <p role="status">{exportMessage}</p>}
     {error && <p className="nx-files-v7-error" role="alert">{error}</p>}
     <div className="nx-files-v7-content" data-details={Boolean(selected)}>
       <div className="nx-files-v7-scroll">
         <ul className="nx-files-v7-list">
-          {visible.map(entry => <li key={entry.path}>
+          {visible.slice(0, limit).map(entry => <li key={entry.path}>
             <button type="button" className="nx-files-v7-row" aria-pressed={selected?.path === entry.path} disabled={Boolean(busy)}
               onClick={() => entry.isDirectory ? void changeDirectory([...segments, filename(entry.path)]) : void openFile(entry)}>
               {entry.isDirectory ? <Folder size={18} /> : <File size={18} />}
@@ -149,6 +189,8 @@ export function WorkspaceFolderView({ root, active }: { root: string; active: bo
             </button>
           </li>)}
         </ul>
+        {limit < visible.length && <button type="button" className="nx-files-v7-button nx-files-v7-more"
+          onClick={() => setLimit(count => count + pageSize)}>Weitere anzeigen ({visible.length - limit})</button>}
         {!visible.length && !busy && <p className="nx-files-v7-empty">{query ? 'Keine passenden Dateien in diesem Ordner.' : 'Dieser Ordner ist leer.'}</p>}
       </div>
       {selected && <aside className="nx-files-v7-details" aria-label="Dateidetails">

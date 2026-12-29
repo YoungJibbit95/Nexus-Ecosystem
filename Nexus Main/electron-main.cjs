@@ -33,7 +33,20 @@ if (shouldEnableGpuSwitches) {
   app.commandLine.appendSwitch('enable-native-gpu-memory-buffers');
 }
 
-if (isDevInstance) {
+const cloudLab = !app.isPackaged && process.argv.includes('--cloud-acceptance');
+const mode = require('./electron/main-cloud-mode.cjs').mainCloudMode(app.isPackaged, require('./package.json'), process.argv);
+const cloudBeta = app.isPackaged ? ['nexus-private-daily', 'nexus-internal-cloud-beta'].includes(require('./package.json').name) : process.argv.includes('--cloud-beta');
+if ((mode.hub || cloudBeta) && (isDevInstance || cloudLab)) throw Error('Conflicting Cloud build modes');
+let testSession;
+if (cloudLab) {
+  // Operator supplies only a disposable fixture session. Never inherit it in Chromium.
+  testSession = process.env.NEXUS_SYNTHETIC_SESSION;
+  delete process.env.NEXUS_SYNTHETIC_SESSION;
+  app.setPath('userData', path.join(app.getPath('appData'), 'nexus-cloud-acceptance'));
+} else if (cloudBeta) {
+  delete process.env.NEXUS_SYNTHETIC_SESSION;
+  app.setPath('userData', path.join(app.getPath('appData'), require('./package.json').name==='nexus-private-daily' ? 'nexus-cloud-daily' : 'nexus-cloud-beta'));
+} else if (isDevInstance) {
   app.setPath('userData', path.join(app.getPath('appData'), 'nexus-dev'));
 }
 
@@ -57,7 +70,16 @@ if (!gotLock) {
 } else {
   app.whenReady().then(() => {
     applySecurityHeaders({ isDev: isDevInstance || !app.isPackaged });
-    registerIpcHandlers(() => mainWindow);
+    registerIpcHandlers(() => mainWindow, require('./electron/agent-bridge.cjs').registerAgentBridge);
+    if (cloudBeta || mode.hub) {
+      require('./electron/cloud-beta.cjs').registerBeta(() => mainWindow,
+        require('./electron/ipc-handlers.cjs').registerTrustedHandler, require('electron'));
+    }
+    if (cloudLab) {
+      require('./electron/cloud-acceptance.cjs').registerLab(() => mainWindow,
+        require('./electron/ipc-handlers.cjs').registerTrustedHandler, require('electron'), testSession);
+      testSession = undefined;
+    }
     bootMainWindow();
   });
 

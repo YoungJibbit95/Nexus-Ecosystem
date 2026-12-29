@@ -1,16 +1,47 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
+    ...(process.argv.includes('--nexus-main-hub') ? {
+        integratedCloud: true,
+    } : {}),
+    ...(process.argv.includes('--nexus-cloud-lab') ? {
+        cloudAcceptance: Object.fromEntries([
+            'authenticate','workspaces','createWorkspace','open','pair','pull','push','disconnect','close','signOut'
+        ].map(op => [op, input => ipcRenderer.invoke('cloud:acceptance',op,input)]))
+    } : {}),
+    ...(process.argv.includes('--nexus-cloud-beta') ? {
+        cloudBeta: Object.fromEntries([
+            'profile','current','login','authenticate','refresh','workspaces','createWorkspace',
+            'open','pair','pull','push','disconnect','close','signOut','devices','connections',
+            'createConnection','revokeDevice','revokeConnection'
+        ].map(op => [op, async input => {
+            const result = await ipcRenderer.invoke('cloud:beta', op, input);
+            if (result.error) throw Error(result.error);
+            return result.value;
+        }]))
+    } : {}),
+    agent: {
+        status: () => ipcRenderer.invoke('agent:status'),
+        start: home => ipcRenderer.invoke('agent:start', home),
+        stop: () => ipcRenderer.invoke('agent:stop'),
+        reply: (id, result) => ipcRenderer.invoke('agent:reply', id, result),
+        subscribe: callback => {
+            const listener = (_event, data) => callback(data);
+            ipcRenderer.on('agent:request', listener);
+            return () => ipcRenderer.removeListener('agent:request', listener);
+        },
+    },
     window: {
         minimize: () => ipcRenderer.invoke('window:minimize'),
         maximize: () => ipcRenderer.invoke('window:maximize'),
         close: () => ipcRenderer.invoke('window:close'),
     },
     fs: {
+        organizeDocuments: (target, previous, revision) => ipcRenderer.invoke('fs:organizeDocuments', target, previous, revision),
         pickDirectory: (suggestedPath) => ipcRenderer.invoke('fs:pickDirectory', suggestedPath),
         activateWorkspace: (p) => ipcRenderer.invoke('fs:activateWorkspace', p),
         releaseWorkspace: () => ipcRenderer.invoke('fs:releaseWorkspace'),
         read: (p) => ipcRenderer.invoke('fs:read', p),
-        readDir: (p, recursive = true) => ipcRenderer.invoke('fs:readDir', p, recursive),
+        readDir: (p, recursive = true, offset = 0) => ipcRenderer.invoke('fs:readDir', p, recursive, offset),
         write: (p, c, exclusive = false) => ipcRenderer.invoke('fs:write', p, c, exclusive),
         writeWorkspaceFile: (p, c, revision) => ipcRenderer.invoke('fs:writeWorkspaceFile', p, c, revision),
     },

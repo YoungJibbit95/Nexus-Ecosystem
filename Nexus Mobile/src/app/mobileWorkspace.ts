@@ -1,3 +1,4 @@
+import { betaScope } from '../../../packages/nexus-core/src/cloud/betaScope.ts'
 export type MobileWorkspace = { id: string; name: string }
 type Catalog = { active: string; items: MobileWorkspace[] }
 const catalogKey = 'nx-mobile-catalog-v1'
@@ -17,6 +18,8 @@ export function parseCatalog(raw: string | null): Catalog {
   return value
 }
 export function readWorkspaces() {
+  const beta = betaScope()
+  if (beta) return { active: beta.id, items: [beta] }
   return parseCatalog(typeof window === 'undefined' ? null : window.localStorage.getItem(catalogKey))
 }
 
@@ -28,10 +31,11 @@ function initialWorkspace() {
     return catalog.items.find(item => item.id === catalog.active)!
   } catch { return local }
 }
-export const workspace = initialWorkspace()
+export const workspace = betaScope() ?? initialWorkspace()
 export const localWorkspace = workspace.id === local.id
 export const scopedKey = (name: string) => localWorkspace ? name : name + ':workspace:' + workspace.id
 export function activateWorkspace(id: string | null, name: string) {
+  if (betaScope()) throw new Error('Workspace im Cloud-Konto wechseln.')
   const catalog = readWorkspaces()
   if (id === null) {
     if (!name.trim() || name.length > 72) throw new Error('Bitte einen Namen mit bis zu 72 Zeichen eingeben.')

@@ -129,7 +129,7 @@ export function SettingsShell({
         kind: "error",
         title: "Import fehlgeschlagen",
         fileName: file.name,
-        details: ["Datei ist groesser als 2MB und wurde nicht geladen."],
+        details: ["Datei ist grösser als 2MB und wurde nicht geladen."],
       });
       toast("Theme-Datei zu gross");
       return;
@@ -177,7 +177,7 @@ export function SettingsShell({
             fileName: file.name,
             details: [
               "Alle erkannten Einstellungen wurden uebernommen.",
-              "Geschuetzte App-Bereiche bleiben unveraendert.",
+              "Geschuetzte App-Bereiche bleiben unverändert.",
             ],
           });
         }
@@ -237,7 +237,7 @@ export function SettingsShell({
         kind: "error",
         title: "Settings Import fehlgeschlagen",
         fileName: file.name,
-        details: ["Datei ist groesser als 2MB und wurde nicht geladen."],
+        details: ["Datei ist grösser als 2MB und wurde nicht geladen."],
       });
       toast("Settings-Datei zu gross");
       return;
@@ -356,14 +356,13 @@ export function SettingsShell({
   };
 
   const activeModule = MODULES.find((m) => m.id === module);
-  const normalizedModuleQuery = moduleQuery.trim().toLowerCase();
+  const normalizedModuleQuery = normalizeSearch(moduleQuery);
   const visibleModules = useMemo(
     () =>
       normalizedModuleQuery
         ? MODULES.filter((item) =>
-            `${item.id} ${item.title} ${item.desc}`
-              .toLowerCase()
-              .includes(normalizedModuleQuery),
+            normalizedModuleQuery.split(/\s+/).every(term =>
+              normalizeSearch(`${item.id} ${item.title} ${item.desc} ${searchTerms[item.id]}`).includes(term)),
           )
         : MODULES,
     [normalizedModuleQuery],
@@ -396,15 +395,19 @@ export function SettingsShell({
         ? "Farbverlauf"
         : t.background?.mode === "animated-gradient"
           ? "Animiert"
-          : t.background?.mode ?? "solid";
-  const settingsSummary = [
-    { label: "Farben", value: friendlyMode },
-    { label: "Dichte", value: friendlyDensity },
-    { label: "Bewegung", value: friendlyMotion },
-    { label: "Fenster", value: friendlyPanel },
-    { label: "Hintergrund", value: friendlyBackground },
-    { label: "Sichtbarkeit", value: `${Math.round((t.background?.overlayOpacity ?? 0.7) * 100)}%` },
-  ];
+          : ({
+              mesh: "Farbnetz", noise: "Körnung", aurora: "Polarlicht", spotlight: "Spotlight",
+              prism: "Prisma", horizon: "Horizont", constellation: "Sternbild",
+            })[t.background.mode];
+  const content = useRef<HTMLElement>(null);
+  const openModule = (id: ModuleId) => {
+    setModule(id);
+    if (!content.current) return;
+    content.current.scrollTop = 0;
+    if (window.matchMedia("(max-width: 1120px)").matches) {
+      content.current.scrollIntoView({block: "start"});
+    }
+  };
 
   return (
     <div
@@ -440,78 +443,19 @@ export function SettingsShell({
           minHeight: 0,
         }}
       >
-        <div
-          className="nx-settings-sidebar-heading"
-          style={{
-            padding: "4px 8px 10px",
-            borderBottom: "1px solid rgba(255,255,255,0.08)",
-            marginBottom: 8,
-          }}
-        >
-          <div
-            style={{
-              fontSize: 10,
-              opacity: 0.5,
-              textTransform: "uppercase",
-              letterSpacing: 1,
-            }}
-          >
-            Einstellungen
-          </div>
-          <div style={{ fontSize: 16, fontWeight: 800, marginTop: 2 }}>
-            Nexus Einstellungen
-          </div>
-          <div style={{ fontSize: 11, opacity: 0.55, marginTop: 2 }}>
-            Erst eine Richtung waehlen, danach Details feinjustieren.
-          </div>
-        </div>
-
-        <div
-          className="nx-settings-summary"
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-            gap: 6,
-            marginBottom: 8,
-          }}
-        >
-          {settingsSummary.map((entry) => (
-            <div
-              key={entry.label}
-              style={{
-                minWidth: 0,
-                borderRadius: 9,
-                border: "1px solid rgba(255,255,255,0.1)",
-                background: "rgba(255,255,255,0.035)",
-                padding: "6px 7px",
-              }}
-            >
-              <div
-                style={{
-                  fontSize: 9,
-                  opacity: 0.45,
-                  textTransform: "uppercase",
-                  letterSpacing: 0.6,
-                }}
-              >
-                {entry.label}
-              </div>
-              <div
-                style={{
-                  marginTop: 2,
-                  fontSize: 11,
-                  fontWeight: 780,
-                  color: entry.label === "Farben" ? t.accent : "inherit",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {entry.value}
-              </div>
+        <header className="nx-settings-sidebar-heading">
+          <strong>Nexus Einstellungen</strong>
+          <div className="nx-settings-summary">
+            <span aria-hidden="true" style={{
+              background: `linear-gradient(140deg, ${t.accent}, ${t.accent2})`,
+              boxShadow: `0 0 16px rgba(${rgb}, .22)`,
+            }} />
+            <div>
+              <b>{friendlyMode} · {friendlyPanel} · {friendlyDensity}</b>
+              <div>{friendlyBackground} {Math.round((t.background?.overlayOpacity ?? 0.7) * 100)} % · Bewegung {friendlyMotion}</div>
             </div>
-          ))}
-        </div>
+          </div>
+        </header>
 
         <label
           className="nx-settings-module-search"
@@ -530,7 +474,14 @@ export function SettingsShell({
           <input
             value={moduleQuery}
             onChange={(event) => setModuleQuery(event.target.value)}
-            placeholder="Settings suchen..."
+            type="search"
+            aria-label="Einstellungsbereich suchen"
+            placeholder="Bereich oder Einstellung suchen…"
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Escape") {event.stopPropagation(); setModuleQuery("");}
+              if (event.key === "Enter" && visibleModules[0]) openModule(visibleModules[0].id);
+            }}
             style={{
               width: "100%",
               minWidth: 0,
@@ -560,7 +511,7 @@ export function SettingsShell({
             return (
               <button
                 key={item.id}
-                onClick={() => setModule(item.id)}
+                onClick={() => openModule(item.id)}
                 className="nx-settings-module-button"
                 aria-current={active ? "page" : undefined}
                 style={{
@@ -570,7 +521,7 @@ export function SettingsShell({
                   borderRadius: 11,
                   border: `1px solid ${active ? `rgba(${rgb},0.34)` : "transparent"}`,
                   background: active ? `rgba(${rgb},0.14)` : "transparent",
-                  color: active ? t.accent : "inherit",
+                  color: active ? `color-mix(in srgb, ${t.accent} 40%, currentColor)` : "inherit",
                   padding: "9px 9px",
                   textAlign: "left",
                   cursor: "pointer",
@@ -591,7 +542,7 @@ export function SettingsShell({
                   <span style={{ fontSize: 13, fontWeight: 700 }}>
                     {item.title}
                   </span>
-                  <span style={{ fontSize: 10, opacity: active ? 0.78 : 0.5 }}>
+                  <span style={{ fontSize: 11.5, opacity: active ? 0.96 : 0.76, marginTop: 2 }}>
                     {item.desc}
                   </span>
                 </span>
@@ -610,7 +561,7 @@ export function SettingsShell({
                 opacity: 0.62,
               }}
             >
-              Kein Settings-Modul passt zur Suche.
+              Kein passender Bereich. Probiere „Schrift“ oder „Backup“.
             </div>
           ) : null}
         </div>
@@ -701,7 +652,7 @@ export function SettingsShell({
               padding: "7px 9px",
             }}
           >
-            Import uebernimmt Design, Toolbar und Sichtbarkeit. Geschuetzte App-Bereiche bleiben unveraendert.
+            Import uebernimmt Design, Toolbar und Sichtbarkeit. Geschuetzte App-Bereiche bleiben unverändert.
           </div>
           {transferFeedback ? (
             <div
@@ -827,6 +778,7 @@ export function SettingsShell({
       </aside>
 
       <section
+        ref={content}
         className="nx-settings-content"
         style={{
           flex: 1,
@@ -865,97 +817,29 @@ export function SettingsShell({
               flexWrap: "wrap",
             }}
           >
-            <div>
-              <div
-                style={{
-                  fontSize: 10,
-                  opacity: 0.5,
-                  textTransform: "uppercase",
-                  letterSpacing: 1,
-                }}
-              >
-                Aktueller Bereich
-              </div>
-              <div style={{ fontSize: 16, fontWeight: 800 }}>
-                {activeModule?.title}
-              </div>
-              <div style={{ fontSize: 11, opacity: 0.62, marginTop: 2 }}>
-                {activeModule?.desc}
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  gap: 6,
-                  flexWrap: "wrap",
-                  marginTop: 8,
-                  fontSize: 10,
-                  opacity: 0.72,
-                }}
-              >
-                <span>Preset zuerst, Detailregler danach</span>
-                <span style={{ opacity: 0.38 }}>/</span>
-                <span>
-                  {showAdvancedSettings ? "Detailregler sichtbar" : "Einfacher Modus"}
-                </span>
+            <div className="nx-settings-page-title">
+              <span>{activeModule?.icon}</span>
+              <div>
+                <h2>{activeModule?.title}</h2>
+                <div>{activeModule?.desc}</div>
               </div>
             </div>
-            <div
-              style={{
-                display: "flex",
-                gap: 8,
-                fontSize: 11,
-                flexWrap: "wrap",
-              }}
-            >
-              <button
-                className="nx-settings-guide-chip"
-                type="button"
-                onClick={toggleAdvancedSettings}
-                style={{
-                  borderRadius: 8,
-                  border: `1px solid ${showAdvancedSettings ? `rgba(${rgb},0.32)` : "rgba(255,255,255,0.16)"}`,
-                  background: showAdvancedSettings
-                    ? `rgba(${rgb},0.16)`
-                    : "rgba(255,255,255,0.06)",
-                  color: showAdvancedSettings ? t.accent : "inherit",
-                  fontSize: 11,
-                  fontWeight: 700,
-                  padding: "6px 10px",
-                  cursor: "pointer",
-                }}
-              >
-                {showAdvancedSettings ? "Details ausblenden" : "Details anzeigen"}
-              </button>
-              <button
-                className="nx-settings-guide-chip"
-                type="button"
-                onClick={toggleExperimentalSettings}
-                title={!showAdvancedSettings ? "Zeigt auch die Detailregler" : undefined}
-                style={{
-                  borderRadius: 8,
-                  border: `1px solid ${showExperimentalSettings ? "rgba(255,159,10,0.38)" : "rgba(255,255,255,0.16)"}`,
-                  background: showExperimentalSettings
-                    ? "rgba(255,159,10,0.16)"
-                    : "rgba(255,255,255,0.06)",
-                  color: showExperimentalSettings ? "#ff9f0a" : "inherit",
-                  fontSize: 11,
-                  fontWeight: 700,
-                  padding: "6px 10px",
-                  cursor: "pointer",
-                }}
-              >
-                {showExperimentalSettings ? "Showcase-Optionen an" : "Showcase-Optionen"}
-              </button>
-              <span className="nx-settings-guide-chip">
-                Farben: <strong style={{ color: t.accent }}>{friendlyMode}</strong>
-              </span>
-              <span className="nx-settings-guide-chip">
-                Fenster: <strong>{friendlyPanel}</strong>
-              </span>
-              <span className="nx-settings-guide-chip">
-                Bewegung: <strong>{friendlyMotion}</strong>
-              </span>
-            </div>
+            {["appearance", "panel", "motion"].includes(module) && (
+              <div className="nx-settings-detail-controls">
+                <button className="nx-settings-guide-chip" type="button" aria-pressed={showAdvancedSettings}
+                  onClick={toggleAdvancedSettings}>
+                  {module === "appearance"
+                    ? showAdvancedSettings ? "Weniger Themes" : "Alle Themes"
+                    : showAdvancedSettings ? "Details ausblenden" : "Details anzeigen"}
+                </button>
+                {module === "panel" && (
+                  <button className="nx-settings-guide-chip" type="button" aria-pressed={showExperimentalSettings}
+                    onClick={toggleExperimentalSettings} title="Zeigt die zusätzlichen Regler für Showcase Glas">
+                    Showcase-Optionen
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           {msg ? (
             <div
@@ -992,7 +876,7 @@ export function SettingsShell({
                 : motionRuntime.pageExit || { opacity: 0, y: -6, scale: 1.004 }
             }
             transition={t.qol?.reducedMotion ? { duration: 0 } : motionRuntime.pageTransition}
-            style={{ maxWidth: 920, margin: "0 auto" }}
+            style={{ maxWidth: 1080, margin: "0 auto" }}
           >
             <SettingsModulePanels
               module={module}
@@ -1020,3 +904,14 @@ export function SettingsShell({
     </div>
   );
 }
+
+const normalizeSearch = (s: string) => s.trim().toLowerCase().replace(/ä/g,"ae").replace(/ö/g,"oe").replace(/ü/g,"ue").replace(/ß/g,"ss");
+const searchTerms: Record<ModuleId, string> = {
+  appearance: "themes design farbmodus dunkel hell dark light font system akzent presets",
+  accessibility: "bewegung reduzieren reduzierte animationen lesbarkeit schrift textgröße kontrast",
+  panel: "unschärfe transparenz fensterstil weichzeichnung leistung performance sichtbarkeit farbverlauf glass glas shader",
+  layout: "sidebar toolbar position links rechts oben unten breite dichte abstände rundung schatten spotlight",
+  motion: "animationen effekte geschwindigkeit hover klick profile",
+  editor: "code schriftgröße zeilenhöhe einrückung umbruch autosave automatisch speichern cursor",
+  workspace: "rundgang guide walkthrough sicherung export import wiederherstellen reset spotlight terminal makros verlauf daten assistent chatgpt codex planung",
+};

@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Check, Edit3, GripVertical, Plus, Trash2 } from "lucide-react";
-import React, { createContext, memo, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useDocumentSections } from "./useDocumentSections";
 import type { Components } from "react-markdown";
 import { NexusMarkdown } from "../../components/NexusMarkdown";
 import { NexusCodeBlock, NexusInlineCode, type NotesMagicPlanningActions } from "./NotesMagicRenderers";
@@ -14,8 +15,21 @@ type MarkdownNode = NonNullable<PositionedNode> & {
   children?: MarkdownNode[];
 };
 
-function documentPositions() {
+function documentPositions(offset = 0, nextHeading?: SourceRange) {
   return (tree: MarkdownNode) => {
+    // Editing and drag/drop use UTF-16 offsets into the complete source, even
+    // for inline badges and nested list items inside a later section.
+    function rebase(node: MarkdownNode) {
+      const range = sourceRange(node);
+      if (range && node.position) {
+        node.position = {
+          start: { ...node.position.start, offset: offset + range.start },
+          end: { ...node.position.end, offset: offset + range.end },
+        };
+      }
+      node.children?.forEach(rebase);
+    }
+    if (offset) rebase(tree);
     const blocks = tree.children ?? [];
     blocks.forEach((block, index) => {
       const current = sourceRange(block);
@@ -24,7 +38,7 @@ function documentPositions() {
       block.data.hProperties = { ...block.data.hProperties, "data-notes-root": "true" };
       if (block.type !== "code" || !block.lang?.startsWith("nexus-")) return;
       const before = sourceRange(blocks[index - 1]);
-      const after = sourceRange(blocks[index + 1]);
+      const after = index + 1 === blocks.length ? nextHeading : sourceRange(blocks[index + 1]);
       block.data.hProperties = {
         ...block.data.hProperties,
         "data-notes-range": [current.start, current.end].join(","),
@@ -35,7 +49,7 @@ function documentPositions() {
   };
 }
 
-const documentPlugins = [documentPositions];
+const documentPlugins = [() => documentPositions()];
 const magicLabels = new Map(NOTES_MAGIC_DEFINITIONS_WITH_PLANNING.map(entry => [entry.id, entry.label]));
 const rowColumns: Record<string, string[]> = {
   "nexus-list": ["Eintrag", "Detail"],
@@ -353,6 +367,52 @@ const components: Components = {
   h6: prose("h6", "Überschrift"),
 };
 
+const SectionMarkdown = memo(function SectionMarkdown({ content, offset, nextEnd }: {
+  content: string; offset: number; nextEnd?: number;
+}) {
+  const plugins = useMemo(() => [
+    () => documentPositions(offset, nextEnd === undefined ? undefined : { start: offset + content.length, end: nextEnd }),
+  ], [offset, content.length, nextEnd]);
+  return <NexusMarkdown content={content} components={components} remarkPlugins={plugins} />;
+});
+
+const DocumentSections = memo(function DocumentSections({ source }: { source: string }) {
+  const { sections, container, shown, showAll, show } = useDocumentSections(source, "note");
+
+  if (!sections || typeof IntersectionObserver === "undefined") {
+    return <NexusMarkdown content={source} components={components} remarkPlugins={documentPlugins} />;
+  }
+  return <div ref={container} className="nx-notes-sections" style={{ display: "contents" }}>
+    {sections.map(({ start, end, nextHeading, height }, index) => shown.has(index) || showAll
+      ? <SectionMarkdown key={index} content={source.slice(start, end)} offset={start} nextEnd={nextHeading?.end} />
+      : <button key={index} type="button" aria-label="Notizabschnitt anzeigen"
+          data-notes-section={index} data-section-start={start} data-section-end={end}
+          style={{ display: "block", width: "100%", height, border: 0, background: "transparent" }}
+          onClick={() => show(index)} />)}
+  </div>;
+});
+
+export function scrollToNoteHeading(root: HTMLElement | null, index: number) {
+  if (!root) return;
+  const selector = '[data-notes-heading="' + index + '"]';
+  if (!root.querySelector(selector)) {
+    for (const placeholder of root.querySelectorAll<HTMLButtonElement>("[data-notes-section]")) {
+      if (Number(placeholder.dataset.sectionStart) <= index && index < Number(placeholder.dataset.sectionEnd)) {
+        placeholder.click();
+        break;
+      }
+    }
+  }
+  const heading = root.querySelector(selector);
+  if (!heading) return;
+  // Keep the jump local to the preview. The menu closes during this same
+  // click, so measure after its final layout instead of scrolling the shell.
+  requestAnimationFrame(() => {
+    if (!heading.isConnected) return;
+    root.scrollTop += heading.getBoundingClientRect().top - root.getBoundingClientRect().top - root.clientTop;
+  });
+}
+
 export const NotesDocument = memo(function NotesDocument({
   content, accent, getDraft, subscribe, onChange, onSave, selection, planning, onPromoteMagic,
 }: DocumentProps) {
@@ -410,7 +470,7 @@ export const NotesDocument = memo(function NotesDocument({
   };
   const appending = editRef.current?.block.start === source.length && editRef.current?.block.end === source.length;
   return <DocumentContext.Provider value={model}>
-    <NexusMarkdown content={source} components={components} remarkPlugins={documentPlugins} />
+    <DocumentSections source={source} />
     {appending ? <InlineEditor edit={editRef.current!} /> : <button type="button" className="nx-notes-button nx-notes-add-paragraph"
       onClick={() => {
         const separator = source.trim() && !/\n\s*\n$/.test(source) ? source.endsWith("\n") ? "\n" : "\n\n" : "";

@@ -50,6 +50,9 @@ function createMainWindow(onClosed) {
   const hasDistIndex = fs.existsSync(distIndexPath);
   const forceDev = process.argv.includes('--dev') || process.env.ELECTRON_DEV === 'true';
   const isDev = !app.isPackaged && (forceDev || !hasDistIndex);
+  const mode = require('./main-cloud-mode.cjs').mainCloudMode(app.isPackaged, require('../package.json'), process.argv);
+  const cloudBeta = app.isPackaged ? ['nexus-private-daily', 'nexus-internal-cloud-beta'].includes(require('../package.json').name) : process.argv.includes('--cloud-beta');
+  if ((mode.hub || cloudBeta) && isDev) throw Error('Build the internal beta before starting Nexus Main');
   const win = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -65,6 +68,8 @@ function createMainWindow(onClosed) {
       contextIsolation: true,
       webSecurity: true,
       sandbox: true,
+      additionalArguments: mode.hub ? ['--nexus-main-hub', '--nexus-cloud-beta'] : cloudBeta ? ['--nexus-cloud-beta'] :
+        !app.isPackaged && process.argv.includes('--cloud-acceptance') ? ['--nexus-cloud-lab'] : [],
       backgroundThrottling: false,
       devTools: isDev,
       allowRunningInsecureContent: false,
@@ -89,6 +94,7 @@ function createMainWindow(onClosed) {
   }, WINDOW_SHOW_FALLBACK_MS);
 
   const reportRendererFailure = (reason, details) => {
+    if (rendererFailed || win.isDestroyed()) return;
     rendererFailed = true;
     if (rendererBootTimer) {
       clearTimeout(rendererBootTimer);
@@ -112,7 +118,9 @@ function createMainWindow(onClosed) {
             const root = document.getElementById('root');
             const booted = Boolean(
               root?.children?.length ||
-              document.querySelector('.nx-app-shell, [data-nexus-boot-ready]')
+              document.querySelector('.nx-app-shell, [data-nexus-boot-ready]') ||
+              // The account dialog mounts outside #root until a device is paired.
+              (${cloudBeta} && document.querySelector('dialog.nxb-account, main.nxb-account[role="alert"]'))
             );
             if (booted) return { booted: true };
             return {
@@ -121,13 +129,13 @@ function createMainWindow(onClosed) {
               href: window.location.href,
               title: document.title,
               rootLength: root?.innerHTML?.length || 0,
-              bodyText: (document.body?.innerText || '').slice(0, 220)
+              bodyText: ${cloudBeta} ? '' : (document.body?.innerText || '').slice(0, 220)
             };
           })()`,
           true,
         )
         .then((status) => {
-          if (status?.booted) return;
+          if (win.isDestroyed() || rendererFailed || status?.booted) return;
           const details = `reason=${reason} status=${JSON.stringify(status || {})}`;
           if (!isDev && !emptyRendererReloaded) {
             emptyRendererReloaded = true;
@@ -148,6 +156,7 @@ function createMainWindow(onClosed) {
 
   if (isDev) {
     win.loadURL(DEV_URL).catch((error) => {
+      if (win.isDestroyed() || rendererFailed) return;
       if (hasDistIndex) {
         void win.loadFile(distIndexPath).catch((fallbackError) => {
           reportRendererFailure(
@@ -166,7 +175,7 @@ function createMainWindow(onClosed) {
   }
 
   win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-    if (!isMainFrame) return;
+    if (!isMainFrame || win.isDestroyed() || rendererFailed) return;
 
     if (isDev && hasDistIndex) {
       const isDevMainUrl = typeof validatedURL === 'string'

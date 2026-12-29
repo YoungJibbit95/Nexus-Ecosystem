@@ -109,7 +109,7 @@ export function createBrowserReminderController(options:{client:'main'|'mobile';
   function ReminderOverlay() {
     const status=useStatus()
     if(typeof document==='undefined')return null
-    const alert=status.alerts.at(-1)
+    const alert=status.alerts[status.alerts.length - 1]
     const issue=status.error||status.ownerError
     if(!alert&&!issue&&!status.transferred)return null
     return createPortal(<aside aria-label="Reminder delivery" style={{position:'fixed',right:16,top:16,zIndex:9999,maxWidth:360,padding:16,borderRadius:12,background:'#171827',color:'#fff',boxShadow:'0 8px 35px #0008'}}>

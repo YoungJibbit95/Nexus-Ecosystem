@@ -64,7 +64,7 @@ function ArtifactRow({
         setHovered(false);
         setPressed(false);
       }}
-      onFocusCapture={() => setFocused(true)}
+      onFocusCapture={(event) => setFocused(event.target.matches(":focus-visible"))}
       onBlurCapture={() => setFocused(false)}
       onMouseDown={() => setPressed(true)}
       onMouseUp={() => setPressed(false)}

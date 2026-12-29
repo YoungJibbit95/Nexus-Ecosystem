@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, CalendarDays, LayoutGrid, Palette, PenLine, Sparkles, SwatchBook, Wrench,
+  ArrowLeftRight, CalendarDays, CircleUserRound, LayoutGrid, Palette, PenLine, Sparkles, SwatchBook, Wrench,
   type LucideIcon,
 } from 'lucide-react'
 import { applyMotionProfile, type MotionProfile } from '../../lib/motionEngine'
@@ -12,6 +12,8 @@ export const MODULES: {
   title: string
   terms: string
 }[] = [
+  { id: 'account', group: 'Verbindungen', icon: CircleUserRound, title: 'Nexus-Konto',
+    terms: 'anmelden login abmelden logout cloud profil e-mail benutzer passwort' },
   { id: 'dots', group: 'Verbindungen', icon: Sparkles, title: 'ChatGPT Dots',
     terms: 'gpt openai assistent dotmail auftrag übergabe nachricht e-mail ki' },
   { id: 'apple', group: 'Verbindungen', icon: CalendarDays, title: 'Apple Kalender & Erinnerungen',

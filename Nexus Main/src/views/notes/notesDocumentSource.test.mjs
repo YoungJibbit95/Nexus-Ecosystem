@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { moveDocumentBlock, readMagicFence, replaceSource } from "./notesDocumentSource.ts";
+import { moveDocumentBlock, noteExcerpt, readMagicFence, replaceSource } from "./notesDocumentSource.ts";
+
+test("the sidebar excerpt retains the same text after long markup prefixes", () => {
+  for (const text of ["", "## Short *heading*", "#*`".repeat(9000) + "🙂".repeat(50), "Hello".repeat(30000)]) {
+    assert.equal(noteExcerpt(text), text.replace(/[#*`]/g, "").slice(0, 64));
+  }
+});
 
 test("editing a duplicate Magic fence updates only the selected source range", () => {
   const first = "~~~nexus-progress\r\nNotes | 30\r\n~~~~";

@@ -1,0 +1,206 @@
+.nxb-account {
+  --nxb-line: #ffffff24;
+  --nxb-dim: #bcc7d7;
+  --nxb-cyan: #7eeaff;
+  --nxb-panel: linear-gradient(160deg,#ffffff0e,transparent 60%),#101219;
+  --nxb-aurora: radial-gradient(ellipse at 86% 115%,#6032aa42,transparent 65%),linear-gradient(112deg,#0f3443,#121823 65%,#211b36);
+  box-sizing:border-box; width:min(660px,96vw); max-width:none;
+  margin:auto; padding:18px; max-height:min(90dvh,850px); color-scheme:dark;
+  border:1px solid #a7dbff42; border-radius:24px;
+  background:radial-gradient(ellipse at 0% 0%,#00d9ff0e,transparent 48%),#090b10;
+  box-shadow:inset 0 1px #ffffff10,0 30px 90px #000a;
+  color:#f5f8ff; font:500 14px/1.5 var(--font-sans,system-ui),sans-serif;
+  text-align:left; overflow:auto; overflow-wrap:anywhere; overscroll-behavior:contain;
+  scrollbar-width:thin; scrollbar-color:#556579 transparent; -webkit-app-region:no-drag;
+}
+.nxb-account *, .nxb-sync-panel * { box-sizing:border-box; min-width:0 }
+.nxb-account svg { flex:none }
+.nxb-account[open] { animation:nxb-appear .24s cubic-bezier(.16,1,.3,1) }
+main.nxb-account { position:fixed; inset:0; height:fit-content; z-index:12000 }
+.nxb-account::backdrop { background:radial-gradient(ellipse at 13% 12%,#02354657,transparent 55%),radial-gradient(ellipse at 90% 80%,#37235344,transparent 55%),#020307ce }
+.nxb-account .nxb-head,.nxb-account .nxb-row,.nxb-account .nxb-pair,.nxb-account .nxb-live {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+}
+.nxb-account .nxb-flex { flex:1 }
+.nxb-account .nxb-head { background:var(--nxb-aurora); padding:14px; border:1px solid #71ceff38; border-radius:17px }
+.nxb-account .nxb-head small { margin:0; color:#bbeeff }
+.nxb-account h2,.nxb-account h3 { margin:0; font-family:inherit; font-weight:750; font-size:22px; line-height:1.25; letter-spacing:-.03em; color:#fafcff }
+.nxb-account h3 { font-size:17px; letter-spacing:-.02em }
+.nxb-account p,.nxb-account small { color:var(--nxb-dim); display:block; margin:9px 0 }
+.nxb-account p { line-height:1.5 }
+.nxb-account p strong { color:white }
+.nxb-account small { font-size:13px; font-weight:450; line-height:1.45; margin:4px 0 }
+.nxb-account ul,.nxb-account ol { margin:10px 0; padding-left:20px }
+.nxb-account li { margin:5px 0 }
+.nxb-account .nxb-tile,.nxb-bridge span {
+  width:38px; height:38px; flex:none; display:grid; place-items:center;
+  color:var(--nxb-cyan); border-radius:12px; background:#00c1ff1f; border:1px solid #00c8ff6b;
+}
+.nxb-account .nxb-head .nxb-tile { width:46px; height:46px; border-radius:14px }
+.nxb-account .nxb-edit { color:#dfbaff; background:#ac48ff20; border-color:#ac48ff66 }
+.nxb-account .nxb-add.nxb-tile { color:#75f5c2; background:#29ffad18; border-color:#29ffad55 }
+.nxb-account .nxb-plan { color:#ffc66d; background:#f49d2622; border-color:#ffb95455 }
+.nxb-account button,.nxb-account a,.nxb-account summary,.nxb-account label,.nxb-sync-panel button {
+  touch-action:manipulation; -webkit-tap-highlight-color:transparent; cursor:pointer;
+}
+.nxb-account button,.nxb-account a,.nxb-account input:not([type=checkbox]),.nxb-sync-panel button {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  padding:10px 14px; min-height:44px; margin:0; border-radius:11px; max-width:100%;
+  color:#f3f6ff; font:inherit; font-weight:650; line-height:1.4; white-space:normal;
+  background:#ffffff0b; border:1px solid var(--nxb-line); text-decoration:none;
+  transition:background-color .16s,border-color .16s,transform .15s;
+}
+.nxb-account button:active:not(:disabled),.nxb-sync-panel button:active { transform:scale(.975) }
+.nxb-account button:disabled { opacity:.55; cursor:default }
+.nxb-account button.nxb-primary,.nxb-account .nxb-link {
+  color:#daffff; background:linear-gradient(105deg,#00779169,#006ff654),#073047;
+  border-color:#2edfffba; box-shadow:inset 0 1px #ffffff16;
+}
+.nxb-account button.nxb-danger { color:#ffb5c3; border-color:#f9738d50; background:#f9738d0f }
+.nxb-account a { color:var(--nxb-cyan) }
+.nxb-account :focus-visible,.nxb-sync-panel :focus-visible { outline:2px solid #64e7ff; outline-offset:2px }
+.nxb-account .nxb-segments { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; background:#050609; border:1px solid var(--nxb-line); border-radius:15px; padding:4px; margin:14px 0 }
+.nxb-account .nxb-segments button { padding:8px 4px; background:transparent; border-color:transparent; color:var(--nxb-dim) }
+.nxb-account button[aria-pressed=true] { border-color:#00bfff68; background:#0b92d22b; color:var(--nxb-cyan) }
+.nxb-account .nxb-num,.nxb-account .nxb-count { display:inline-block; padding:2px 8px; border-radius:20px; color:var(--nxb-cyan); background:#00cbff20; font-size:12px; font-weight:700; font-variant-numeric:tabular-nums }
+.nxb-account .nxb-count { flex:none }
+.nxb-account .nxb-page { animation:nxb-appear .19s ease-out }
+.nxb-account .nxb-pair,.nxb-account .nxb-live,.nxb-account .nxb-code,.nxb-account .nxb-welcome,.nxb-account details {
+  background:var(--nxb-panel); border:1px solid var(--nxb-line); border-radius:17px;
+  margin:12px 0; padding:15px;
+}
+.nxb-account .nxb-pair { justify-content:flex-start; background:linear-gradient(115deg,#07344c61,transparent 55%,#5f32883b),var(--nxb-panel) }
+.nxb-account .nxb-pair h3 { font-size:20px }
+.nxb-account .nxb-welcome { background:radial-gradient(ellipse at 100% 0,#4f398d3b,transparent 57%),var(--nxb-panel) }
+.nxb-account .nxb-welcome small { margin-top:12px }
+.nxb-bridge { display:flex; align-items:center; color:#4cdffc }
+.nxb-bridge span:last-child { color:#b3a5ff; background:#8a60fc1c; border-color:#a577ff80 }
+.nxb-bridge > svg { width:clamp(34px,10vw,76px); opacity:.8; stroke-dasharray:125; animation:nxb-draw .9s ease-out }
+.nxb-account .nxb-device { padding:13px 0; border-bottom:1px solid var(--nxb-line) }
+.nxb-account .nxb-device > div { flex:1 }
+.nxb-account .nxb-device small,.nxb-account .nxb-live small,.nxb-account .nxb-pair small { margin-bottom:0 }
+.nxb-account .nxb-wizard { padding:0; margin:0; border:0 }
+.nxb-account .nxb-wizard legend { padding:0; font-weight:650; color:var(--nxb-dim); font-size:13px }
+.nxb-account .nxb-steps { display:flex; padding:0; gap:8px; list-style:none }
+.nxb-account .nxb-steps li { flex:1; font-size:13px; color:var(--nxb-dim); padding:7px 0 0; border-top:3px solid #303844; margin:0 }
+.nxb-account .nxb-steps li[aria-current] { border-color:#43dfff; color:var(--nxb-cyan) }
+.nxb-account .nxb-steps li[data-done=true] { border-color:#67ecd7; color:#67ecd7 }
+.nxb-account .nxb-options { display:grid; gap:7px; margin:12px 0 }
+.nxb-account label { display:flex; align-items:center; gap:10px; min-height:48px }
+.nxb-account .nxb-options label,.nxb-account .nxb-choices button { border-radius:13px; padding:11px; border:1px solid var(--nxb-line); background:var(--nxb-panel); text-align:left }
+.nxb-account .nxb-options label > span:nth-child(2) { flex:1 }
+.nxb-account .nxb-options label small { margin:2px 0 0 }
+.nxb-account .nxb-options label:has(:checked),.nxb-account .nxb-choices button[aria-pressed=true] { background:#09364b80; border-color:#00cfff95 }
+.nxb-account input[type=checkbox] { width:19px; height:19px; flex:none; accent-color:#4fe3ff; margin:0 }
+.nxb-account input:not([type=checkbox]) { background:#05070a; font-size:16px; width:100%; margin-top:8px; font-weight:500; cursor:text }
+.nxb-account input[type=file]::file-selector-button { background:#103d53; color:#adf2ff; border:0; padding:10px; border-radius:8px; cursor:pointer }
+.nxb-account .nxb-notes { max-height:190px; overflow:auto; margin:6px 0; padding:0 6px }
+.nxb-account .nxb-notes label { border-bottom:1px solid var(--nxb-line) }
+.nxb-account .nxb-notes small { display:inline }
+.nxb-account .nxb-rights { list-style:none; padding:0 }
+.nxb-account .nxb-rights li { display:flex; gap:9px; align-items:center }
+.nxb-rights svg { color:#6deec0 }
+.nxb-account .nxb-actions { position:sticky; bottom:-18px; padding:12px 0 16px; border-top:1px solid var(--nxb-line); background:#0a0c11 }
+.nxb-account .nxb-code output { display:block; text-align:center; padding:12px 4px; letter-spacing:.04em; font:600 16px/1.55 ui-monospace,monospace; color:#bef4ff; background:#030711; border:1px solid #3c6171; border-radius:12px; user-select:all; -webkit-user-select:all; margin:12px 0 }
+.nxb-account .nxb-warning,.nxb-account p[role=status] { color:#ffd598 }
+.nxb-account .nxb-wait { margin:12px 0; font-size:13px; color:var(--nxb-cyan) }
+.nxb-wait span,.nxb-account progress { display:block; width:100%; overflow:hidden; appearance:none; border:none; height:4px; background:#ffffff24; border-radius:9px; margin:10px 0 }
+.nxb-account progress::-webkit-progress-bar { background:transparent }
+.nxb-account progress::-webkit-progress-value { background:#35daff }
+.nxb-account progress::-moz-progress-bar { background:#35daff }
+.nxb-wait span::after { content:""; display:block; width:50%; height:100%; background:linear-gradient(90deg,transparent,#57edff,#af96fc,transparent); animation:nxb-wait 1.3s ease-in-out infinite }
+.nxb-account details { padding:0 12px }
+.nxb-account details[open] { padding-bottom:12px }
+.nxb-account summary { min-height:46px; padding:12px 0; font-weight:650; color:#ecf2ff }
+.nxb-account summary::marker { color:#70e1ff }
+.nxb-account details > button,.nxb-account details > a { margin:5px 6px 0 0 }
+.nxb-account .nxb-profile { background:transparent; margin-bottom:0 }
+.nxb-account .nxb-profile summary { font-size:13px; color:var(--nxb-dim) }
+.nxb-account .nxb-example { text-align:left; justify-content:flex-start; width:100%; font-size:13px; user-select:text; -webkit-user-select:text }
+.nxb-account .nxb-choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:8px; margin:10px 0; max-height:38dvh; overflow:auto; padding:4px }
+.nxb-account > button { margin:4px 8px 4px 0 }
+.nxb-account .nxb-sync-page details { margin-bottom:0 }
+.nxb-account button.nxb-add { margin-top:12px; color:var(--nxb-cyan) }
+.nxb-sync-panel {
+  position:fixed; z-index:10000; right:14px; bottom:48px;
+  border-radius:14px; padding:0 8px; border:1px solid #51caff54; background:#0a101df5;
+  color:#b5efff; font:600 13px/1.35 system-ui,sans-serif; max-width:min(330px,86vw);
+  max-height:36dvh; overflow:auto; overflow-wrap:anywhere; box-shadow:0 5px 22px #0004;
+}
+.nxb-sync-panel[data-client=mobile] { bottom:calc(76px + env(safe-area-inset-bottom)) }
+.nxb-sync-panel > span { display:flex; align-items:center; min-height:44px; gap:9px; padding:7px 6px; touch-action:manipulation }
+.nxb-sync-panel > span::before { content:""; width:8px; height:8px; flex:none; background:#57eab6; border-radius:50%; box-shadow:0 0 8px #57eab677 }
+.nxb-sync-panel[data-state=warning] > span::before { background:#ffbe61 }
+.nxb-sync-panel[data-state=working] > span::before { background:#6ae4ff; animation:nxb-pulse .8s alternate infinite }
+.nxb-sync-panel button { display:flex; font-size:13px; margin:5px 0 9px; width:100% }
+@media(hover:hover) and (pointer:fine) {
+  .nxb-account button:not(:disabled):hover,.nxb-account a:hover,.nxb-account label:hover,.nxb-sync-panel button:hover { border-color:#60dfff99; background-color:#103244 }
+  .nxb-account summary:hover { color:var(--nxb-cyan) }
+}
+@media(max-width:560px) {
+  .nxb-account { width:100%; max-height:calc(100dvh - env(safe-area-inset-top,0px) - 6px); padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); margin:auto 0 0; border-radius:22px 22px 0 0 }
+  .nxb-account .nxb-head { padding:12px }
+  .nxb-account .nxb-head h2 { font-size:19px }
+  .nxb-account .nxb-bridge > svg { width:30px }
+  .nxb-account .nxb-bridge span { width:31px; height:31px; border-radius:10px }
+  .nxb-account .nxb-pair { gap:9px; padding:12px; flex-wrap:wrap }
+  .nxb-account .nxb-pair h3 { font-size:16px }
+  .nxb-account .nxb-segments { gap:2px; padding:3px; margin:10px 0 }
+  .nxb-account .nxb-segments button { font-size:13px; gap:4px; padding-inline:1px }
+  .nxb-account .nxb-wide { display:none }
+  .nxb-account .nxb-row { flex-wrap:wrap; gap:8px }
+  .nxb-account .nxb-row > div { flex-basis:65% }
+  .nxb-account .nxb-actions { bottom:calc(-1 * max(12px,env(safe-area-inset-bottom))); padding:10px 0 max(12px,env(safe-area-inset-bottom)) }
+  .nxb-account .nxb-actions button { padding-inline:10px }
+  .nxb-account .nxb-welcome button,.nxb-account > button { width:100% }
+  .nxb-account .nxb-welcome small { font-size:12px }
+  .nxb-account .nxb-options label { padding:10px; gap:9px }
+  .nxb-account .nxb-device button { flex:auto }
+  .nxb-account .nxb-code output { font-size:clamp(12px,3.8vw,16px); letter-spacing:0 }
+  .nxb-account .nxb-code,.nxb-account .nxb-welcome { padding:12px }
+  .nxb-account .nxb-live { flex-wrap:wrap }
+  .nxb-account .nxb-live > div { flex:1 1 155px }
+}
+@media(max-width:360px) {
+  .nxb-account .nxb-segments svg,.nxb-account .nxb-pair:has(button) .nxb-bridge { display:none }
+  .nxb-account .nxb-actions button { font-size:13px; padding-inline:8px }
+}
+@keyframes nxb-appear { from { opacity:0; transform:translateY(7px) } }
+@keyframes nxb-wait { from { transform:translateX(-100%) } to { transform:translateX(200%) } }
+@keyframes nxb-draw { from { stroke-dashoffset:125 } }
+@keyframes nxb-pulse { to { opacity:.45 } }
+@media(prefers-reduced-motion:reduce) {
+  .nxb-account[open],.nxb-account *,.nxb-account *::after,.nxb-sync-panel *::before { animation:none!important; transition:none!important; transform:none!important }
+}
+.nxb-account .nxb-name { display:block; font-weight:650 }
+.nxb-account .nxb-project button { margin:6px 6px 0 0 }
+.nxb-account .nxb-consent { padding:9px 0; font-weight:600 }
+.nxb-account .nxb-transfer { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr)); gap:9px; margin:12px 0 }
+.nxb-account .nxb-transfer > div { background:var(--nxb-panel); border:1px solid var(--nxb-line); border-radius:14px; padding:14px }
+.nxb-account .nxb-transfer h3 { font-size:15px; display:flex; align-items:center; gap:7px }
+.nxb-account .nxb-transfer svg { color:var(--nxb-cyan) }
+.nxb-account .nxb-transfer p { font-size:13px; margin-bottom:0 }
+.nxb-account.nxb-integrated,.nxb-offline {
+  --nxb-line:color-mix(in srgb,var(--nxb-ink) 18%,transparent);
+  --nxb-dim:color-mix(in srgb,var(--nxb-ink) 80%,var(--nxb-surface));
+  --nxb-panel:linear-gradient(160deg,#ffffff0e,transparent 58%),color-mix(in srgb,var(--nxb-ink) 5%,var(--nxb-surface));
+  color-scheme:inherit; font-family:var(--nxb-font,system-ui),system-ui,sans-serif;
+  background:radial-gradient(ellipse at 0% 0%,color-mix(in srgb,var(--nxb-accent) 9%,transparent),transparent 52%),var(--nxb-surface);
+  color:var(--nxb-ink); border-color:var(--nxb-line);
+}
+.nxb-account.nxb-integrated button.nxb-primary { border-color:var(--nxb-accent); background:color-mix(in srgb,var(--nxb-accent) 23%,var(--nxb-surface)); color:inherit }
+.nxb-account.nxb-integrated :focus-visible { outline-color:var(--nxb-accent) }
+.nxb-account.nxb-integrated input[type=checkbox] { accent-color:var(--nxb-accent) }
+.nxb-offline {
+  position:fixed; bottom:48px; right:16px; max-width:min(320px,86vw);
+  border:1px solid var(--nxb-line); border-radius:12px; min-height:44px; padding:10px 14px;
+  z-index:10000; cursor:pointer; -webkit-app-region:no-drag;
+}
+[style*="color-scheme: light"] .nxb-account.nxb-integrated {
+  --nxb-cyan:#006282;
+  --nxb-aurora:linear-gradient(110deg,#cdf7ff,#e6e9ff 72%,#eedfff);
+}
+[style*="color-scheme: light"] .nxb-integrated :is(h2,h3,small,p strong,button,summary,a,output,input:not([type=checkbox]),.nxb-warning) { color:var(--nxb-ink) }
+[style*="color-scheme: light"] .nxb-integrated :is(.nxb-segments,.nxb-actions,.nxb-welcome,.nxb-pair,.nxb-options label,.nxb-choices button,a,output,input:not([type=checkbox])) { background:var(--nxb-surface) }
+[style*="color-scheme: light"] .nxb-integrated :is(.nxb-options label:has(:checked),button[aria-pressed=true],button:hover) { background:#00bcff1c; border-color:#0483ad }
+[style*="color-scheme: light"] .nxb-integrated :is(.nxb-tile,.nxb-bridge span,.nxb-rights svg) { color:#006282 }
