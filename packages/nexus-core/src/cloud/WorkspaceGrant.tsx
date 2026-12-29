@@ -1,0 +1,32 @@
+import React from 'react'
+import { Glyph } from './CloudGuide'
+
+export function WorkspaceGrant({name,busy,back,grant}:{name:string,busy:boolean,back:()=>void,grant:()=>void}) {
+  return <section className="nxb-page nxb-wide-review" aria-label="Workspace-Freigabe">
+    <div className="nxb-grant-title"><span className="nxb-tile"><Glyph name="spark" size={23}/></span>
+      <div><small>Freigabe für ChatGPT</small><h3>{name}</h3></div></div>
+    <p>Die Freigabe gilt für den gesamten Workspace, einschließlich künftiger synchronisierter Inhalte.</p>
+    <ul className="nxb-grant-list">
+      <li><Glyph name="search"/><div><strong>Inhalte lesen und durchsuchen</strong><small>Auch Code, Canvas, Termine, Aufgaben und Erinnerungen.</small></div></li>
+      <li><Glyph name="edit"/><div><strong>Notizen direkt erstellen und bearbeiten</strong><small>Änderungen erscheinen auf deinen verbundenen Geräten.</small></div></li>
+      <li><Glyph name="plan"/><div><strong>Änderungen zur Prüfung vorlegen</strong><small>Du bestätigst Aufgaben, Erinnerungen und Termine sowie neue Namen für Ordner, Canvases und Sammlungen oder eine geänderte Sammlungsbeschreibung.</small></div></li>
+    </ul>
+    <p className="nxb-warning">Der Zugriff beginnt erst nach deiner Bestätigung auf der Nexus-Seite. Lokale Dateien außerhalb von Nexus, Systembefehle und Kontoeinstellungen bleiben gesperrt.</p>
+    <div className="nxb-row nxb-actions">
+      <button disabled={busy} onClick={back}>Zurück</button>
+      <button className="nxb-primary" disabled={busy} onClick={grant}>Einmalcode erstellen <Glyph name="arrow"/></button>
+    </div>
+  </section>
+}
+
+export function ChangePreview({summary}:{summary:string}) {
+  const [title,before,after,...extra]=summary.split('\n')
+  if (extra.length || !before?.startsWith('Bisher · ') || !after?.startsWith('Neu · ')) {
+    return <p style={{whiteSpace:'pre-wrap',unicodeBidi:'plaintext'}}>{summary}</p>
+  }
+  return <div className="nxb-change">
+    <strong>{title}</strong>
+    <div><small>Bisher</small><bdi>{before.slice('Bisher · '.length)}</bdi></div>
+    <div><small>Neu</small><bdi>{after.slice('Neu · '.length)}</bdi></div>
+  </div>
+}

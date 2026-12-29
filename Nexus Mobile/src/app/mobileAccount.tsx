@@ -16,6 +16,7 @@ type AccountSession = {
     username: string
     email: string | null
     emailVerified: boolean
+    role?: string
     paymentTier?: string
   }
   deviceApprovalPending: boolean
@@ -40,6 +41,7 @@ export function parseMobileAccountSession(payload: unknown): AccountSession | nu
       username: user.username,
       email: typeof user.email === 'string' ? user.email : null,
       emailVerified: user.emailVerified === true,
+      ...(typeof user.role==='string'?{role:user.role}:{}),
       paymentTier: typeof user.paymentTier === 'string' ? user.paymentTier : undefined,
     },
     deviceApprovalPending: item.deviceApprovalPending === true ||

@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
+import { betaScope } from '@nexus/core/cloud/betaScope'
 import { MobileCloudEntry } from '../components/mobile/MobileCloudEntry'
-import { Check, Folder, Plus } from 'lucide-react'
+import { mobileProjectMode } from '@nexus/core/cloud/cloudControl'
+import { Check, Cloud, Folder, Plus } from 'lucide-react'
 import { draftRegistry } from '@nexus/core/storage/draftRegistry'
 import { persistenceRegistry } from '@nexus/core/storage/browserPersistence'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
@@ -11,12 +13,12 @@ export function WorkspacePicker() {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  if (import.meta.env.MODE === 'cloud-beta') return <MobileCloudEntry name={workspace.name}/>
+  if (import.meta.env.MODE === 'cloud-beta' && betaScope()) return <MobileCloudEntry name={workspace.name}/>
   let catalog
   try { catalog = readWorkspaces() } catch {
     return <p role="alert">Workspace-Liste nicht verfügbar. Die Daten bleiben gespeichert.</p>
   }
-  const change = async (id: string | null) => {
+  const change = async (id: string | null, remote=false) => {
     if (busy || workspaceOperation.isActive()) return
     if (!window.confirm('Workspace wechseln und Nexus neu laden? Noch nicht bestätigte Formulare werden geschlossen.')) return
     setBusy(true)
@@ -26,7 +28,8 @@ export function WorkspacePicker() {
         await hydrateMobileSources()
         draftRegistry.flush()
         if (!await persistenceRegistry.flush()) throw new Error('Speichern fehlgeschlagen. Der aktuelle Workspace bleibt geöffnet.')
-        activateWorkspace(id, name)
+        if (remote) localStorage.removeItem(mobileProjectMode)
+        else activateWorkspace(id, name)
         window.location.reload()
       }, 'Workspace wird gewechselt …')
     } catch (error) {
@@ -35,6 +38,9 @@ export function WorkspacePicker() {
     }
   }
   return <section className="nx-workspaces nx-mc-local">
+    {import.meta.env.MODE==='cloud-beta' && <button className="nx-result" disabled={busy} onClick={()=>void change(null,true)}>
+      <Cloud size={19}/><span>Cloud-Workspaces öffnen</span>
+    </button>}
     {catalog.items.map(item => <button disabled={busy || item.id === workspace.id} key={item.id} className="nx-result"
       aria-current={item.id === workspace.id} onClick={() => void change(item.id)}>
       <Folder size={19}/><span>{item.name}</span>{item.id === workspace.id && <Check size={18}/>}

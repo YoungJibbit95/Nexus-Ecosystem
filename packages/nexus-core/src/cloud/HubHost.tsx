@@ -2,23 +2,24 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { Connection, Workspace } from './betaAccount'
 import type { BetaSession, Linked } from './betaSession'
 import { setHubAccess } from './hubAccess'
-import { activeAgents } from './hubGate'
+import { activeAgents, authorizedWorkspace } from './hubGate'
 import { localRoute } from './localNavigation'
 
 const Hub = lazy(() => import('./CloudHub'))
-export type Snapshot = { workspaces: Workspace[], active: Workspace, agents: Connection[] }
+export type Snapshot = { workspaces: Workspace[], active: Workspace, agents: Connection[], pending:boolean, unavailable:boolean }
 
 // Mounted only for the current linked account, never by a standalone local shell.
 // A UI event can request a recheck, never supply membership, a tier or identities.
-export function HubHost({ session, linked }: { session:BetaSession, linked:Linked }) {
+export function HubHost({ session, linked, launch=false }: { session:BetaSession, linked:Linked, launch?:boolean }) {
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [visible, setVisible] = useState(false)
+  const [issue, setIssue] = useState('')
   const [loading, setLoading] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
-  const opened = useRef(false)
+  const opened = useRef(launch)
   const drafts = useRef(new Map<string,string>())
   const recheck = useRef<() => void>(() => {})
-  const close = () => { opened.current=false; setVisible(false); setLoading(false) }
+  const close = () => { opened.current=false; setIssue(''); setVisible(false); setLoading(false) }
   useEffect(() => {
     const owner = {}
     const { auth, signal, workspace } = linked
@@ -28,6 +29,11 @@ export function HubHost({ session, linked }: { session:BetaSession, linked:Linke
       setHubAccess(owner,false)
       close()
       setSnapshot(undefined)
+    }
+    const unavailable = (message:string) => {
+      const notify=opened.current && !document.hidden && !signal.aborted
+      hide()
+      if (notify) setIssue(message)
     }
     const check = async () => {
       if (running) { requested = true; return }
@@ -39,23 +45,27 @@ export function HubHost({ session, linked }: { session:BetaSession, linked:Linke
         const { items }: { items: Workspace[] } = await session.native.workspaces({ account:auth.account })
         if (disposed || signal.aborted || document.hidden) return
         const active = items.find(w => w.id === workspace.id)
-        if (!active?.agentEligible) return hide()
+        if (!active || !authorizedWorkspace(auth,active)) {
+          return unavailable('Nexus konnte die Berechtigung für diesen Workspace nicht bestätigen. Prüfe Konto, Tarif und Gerätefreigabe.')
+        }
         const grants = await session.native.connections({ account:auth.account, workspace:workspace.id })
+          .catch(() => undefined)
         if (disposed || signal.aborted || document.hidden) return
         if (!navigator.onLine) return hide()
-        const agents = activeAgents(auth, active, grants.items)
-        if (!agents.length || (opened.current && !localRoute('settings'))) return hide()
+        const agents = activeAgents(auth, active, grants?.items ?? [])
+        if (opened.current && !localRoute('settings')) return hide()
         const until = Math.min(auth.expiresAt, ...agents.map(link => Date.parse(link.expiresAt)))
         for (const id of drafts.current.keys()) {
           if (!agents.some(a=>a.id===id)) drafts.current.delete(id)
         }
         setHubAccess(owner,true)
-        setSnapshot({workspaces:items, active, agents})
+        setSnapshot({workspaces:items, active, agents, unavailable:!grants,
+          pending:!!grants?.items.some(a=>a.status==='pending')})
         setVisible(opened.current)
         setLoading(false)
         delay = Math.min(opened.current ? 15000 : 45000, Math.max(100,until-Date.now()))
       } catch {
-        if (!disposed) hide()
+        if (!disposed) unavailable('Die Cloud antwortet gerade nicht. Deine lokalen Inhalte bleiben verfügbar.')
       } finally {
         running=false
         if (!disposed && !signal.aborted && !document.hidden) {
@@ -65,22 +75,26 @@ export function HubHost({ session, linked }: { session:BetaSession, linked:Linke
       }
     }
     const open = () => {
-      if (!localRoute('settings') || document.hidden || signal.aborted) return
+      if (document.hidden || signal.aborted) return
       opened.current=true
+      setIssue('')
+      if (!navigator.onLine) return unavailable('Du bist offline. Verbinde dieses Gerät mit dem Internet und versuche es erneut.')
+      if (!localRoute('settings')) return unavailable('Der Workspace wird noch geladen. Versuche es gleich erneut.')
       setLoading(true)
       void check()
     }
     const resume = () => {
-      if (document.hidden) { clearTimeout(timer); setHubAccess(owner,false); setVisible(false); setLoading(false); setSnapshot(undefined) }
+      if (document.hidden) { clearTimeout(timer); setIssue(''); setHubAccess(owner,false); setVisible(false); setLoading(false); setSnapshot(undefined) }
       else void check()
     }
-    recheck.current=check
+    recheck.current=()=>{ if (opened.current) void check(); else open() }
     window.addEventListener('nexus-cloud-hub', open)
     window.addEventListener('online',check)
     window.addEventListener('offline',hide)
     document.addEventListener('visibilitychange',resume)
     signal.addEventListener('abort',hide)
-    void check()
+    if (opened.current) open()
+    else void check()
     return () => {
       disposed=true
       drafts.current.clear()
@@ -93,7 +107,7 @@ export function HubHost({ session, linked }: { session:BetaSession, linked:Linke
       signal.removeEventListener('abort',hide)
     }
   }, [session,linked])
-  const ready = !!snapshot && (visible || loading)
+  const ready = !!issue || loading || (!!snapshot && visible)
   useEffect(() => {
     const panel = dialog.current
     if (!ready || !panel) return
@@ -101,10 +115,17 @@ export function HubHost({ session, linked }: { session:BetaSession, linked:Linke
     return () => panel.close()
   }, [ready])
   if (!ready) return null
+  if (issue || !snapshot) return <dialog ref={dialog} className="nxb-account" aria-label="Cloud und Agent"
+    onCancel={e=>{ e.preventDefault(); close() }}>
+    <header className="nxb-head"><h2>Cloud &amp; Agent</h2><button onClick={close}>Schließen</button></header>
+    {issue ? <><p role="status">{issue}</p>
+      <button className="nxb-primary" onClick={()=>recheck.current()}>Erneut prüfen</button></> :
+      <p role="status">Berechtigungen werden geprüft … <progress aria-label="Verbindung"/></p>}
+  </dialog>
   const load = <div role="status" style={{padding:24,color:'#c4f1ff'}}>Verbindung wird geprüft … <progress aria-label="Verbindung"/></div>
   return <dialog ref={dialog} className="nx-hub" data-mode={session.main && getComputedStyle(document.querySelector('.nxb-account') ?? document.body).colorScheme==='light'?'light':'dark'} aria-label="Cloud und Agent" onCancel={e=>{ e.preventDefault(); close() }}>
     {loading ? load : <Suspense fallback={load}>
-      <Hub drafts={drafts.current} session={session} linked={linked} snapshot={snapshot} close={close} refresh={()=>recheck.current()}/>
+      <Hub focusChat={launch} drafts={drafts.current} session={session} linked={linked} snapshot={snapshot} close={close} refresh={()=>recheck.current()}/>
     </Suspense>}
   </dialog>
 }

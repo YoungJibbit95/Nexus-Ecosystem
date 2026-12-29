@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import './index.css'
+import { installProject, mobileProjectMode, observeNativeAccount } from '@nexus/core/cloud/cloudControl'
 
 const root = ReactDOM.createRoot(document.getElementById('root')!)
 async function launch() {
@@ -35,9 +36,29 @@ async function start() {
   await lifecycle.addListener('appStateChange', ({ isActive }) => {
     if (isActive) window.dispatchEvent(new Event('nexus-cloud-sync'))
   })
-  startCloudBeta(native, 'mobile', async scope => {
-    bindBetaScope(scope)
-    await launch()
+  const { ProjectLinks } = await import('@nexus/core/cloud/projectLinks')
+  const links = new ProjectLinks(localStorage)
+  const ios = Capacitor.getPlatform()==='ios'
+  const local = ios && localStorage.getItem(mobileProjectMode)==='local' && !sessionStorage.getItem('nx-pick-cloud')
+  // Do not load stores before the immutable local or remote scope has been chosen.
+  const project = local ? (await import('./app/mobileWorkspace')).workspace : undefined
+  let active=false
+  const onDevice = (id?:string) => {
+    localStorage.setItem(mobileProjectMode,'local')
+    if (!id) { window.location.reload(); return }
+    void import('./app/mobileWorkspace').then(({activateWorkspace})=>{
+      activateWorkspace(id,'')
+      window.location.reload()
+    }).catch(()=>window.location.reload())
+  }
+  function connect(auto:boolean,preferAgent=false) {
+    if (active) { window.dispatchEvent(new Event('nexus-cloud-settings')); return }
+    active=true
+    startCloudBeta(native, 'mobile', async scope => {
+    if (!project) {
+      bindBetaScope(scope)
+      await launch()
+    }
     const { betaRuntime } = await import('@nexus/core/cloud/betaRuntime')
     const { useApp } = await import('./store/appStore')
     const { useCanvas: canvas } = await import('./store/canvasStore')
@@ -45,7 +66,27 @@ async function start() {
     const { planningStore } = await import('./store/planningStore')
     const { mobileReminderController: reminders } = await import('./lib/mobileReminderService')
     return betaRuntime(scope.id, useApp, planningStore, { canvas, collections, reminders })
-  })
+    },ios ? {
+      project, links, auto, mobile:true, preferAgent, openLocal:onDevice,
+      openOnDevice:()=>onDevice(),
+      dismiss(message,renew) {
+        active=false
+        if(project && !renew) void native.current().then(observeNativeAccount).catch(()=>{})
+        if(message) window.alert(message)
+        if(renew && !message) connect(true)
+      },
+    } : undefined)
+  }
+  if (project) {
+    const row=links.get(project.id)
+    installProject(project.id,project.name,!row,agent=>connect(false,agent))
+    await launch()
+    if(row && !row.paused) connect(true)
+    else void native.current().then(observeNativeAccount).catch(()=>{})
+  } else {
+    if (ios) localStorage.removeItem(mobileProjectMode)
+    connect(false)
+  }
 }
 
 start().catch(error => root.render(

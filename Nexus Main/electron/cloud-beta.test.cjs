@@ -48,7 +48,7 @@ const fixture=(role='developer')=>{
         api.last=body
         return ok(api.mail)
       }
-      const row={id:grant,name:'ChatGPT',status:'pending',code,expiresAt,scopes:body.scopes,token}
+      const row={id:grant,name:'ChatGPT',status:'pending',code,expiresAt,scopes:body.scopes,workspaceWide:body.workspaceWide,token}
       connections.push(row)
       return ok(row)
     }
@@ -132,6 +132,26 @@ test('only explicit notes and delegated scopes, code on creation only',async()=>
   assert.equal(JSON.stringify(list).includes(code),false)
   await host('revokeConnection',{...scope,id:grant})
   assert.ok(calls.at(-1).path.endsWith('/connections/'+grant))
+})
+
+test('admin setup and full workspace sharing require the complete explicit permission set',async()=>{
+  const {host,scope,session,api}=fixture('admin')
+  session.agentPlanTier='admin'
+  assert.equal((await host('login')).agentPlanTier,'admin')
+  api.usage={agentEligible:true,planTier:'admin',accountJournalBytes:72,accountJournalByteLimit:1073741824}
+  const {items:[workspace]}=await host('workspaces',{account:scope.account})
+  assert.equal(workspace.planTier,'admin')
+  assert.equal(workspace.accountJournalBytes,72)
+  assert.equal(workspace.accountJournalByteLimit,1073741824)
+  const scopes=['notes:read','notes:write','planning:propose','notes:create']
+  const all={...scope,scopes,noteIds:[],workspaceWide:true}
+  for(const patch of [{workspaceWide:false},{workspaceWide:'true'},{noteIds:['x']},{scopes:scopes.slice(1)}])
+    await assert.rejects(host('createConnection',{...all,...patch}),/invalid/)
+  const grant=await host('createConnection',all)
+  assert.equal(grant.workspaceWide,true)
+  const {items:[saved]}=await host('connections',scope)
+  assert.equal(saved.workspaceWide,true)
+  assert.equal(saved.code,undefined)
 })
 
 test('hub projects only plan counters and validated messages for the selected connection',async()=>{

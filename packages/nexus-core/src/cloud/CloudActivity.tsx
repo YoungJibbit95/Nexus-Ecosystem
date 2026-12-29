@@ -36,6 +36,10 @@ export function Activity({ connections, notes, open }: {
   ] as const
   const planning = connections.some(c => c.status === 'connected' && c.scopes.includes('planning:propose'))
   const prompts = connections.filter(c => c.status === 'connected').flatMap(c => [
+    ...(c.workspaceWide ? [
+      'Erstelle eine Übersicht über den Workspace. Gleiche die aktuellen Aufgaben mit Terminen und Notizen ab und belege offene Punkte mit Titeln und Daten.',
+      'Finde unklare Namen für Ordner, Sammlungen und Canvases. Lege mir gezielte Änderungen zur Prüfung in Nexus vor.',
+    ] : []),
     ...(c.scopes.includes('notes:read') ? ['Fasse meine freigegebenen Nexus-Notizen zusammen. Nenne pro Entscheidung und offener Frage den Notiztitel.'] : []),
     ...(c.scopes.includes('notes:write') ? ['Lies zuerst die aktuelle Version meiner freigegebenen Notiz. Zeig mir eine kürzere Fassung und warte vor dem Ändern auf mein Okay.'] : []),
     ...(c.scopes.includes('notes:create') ? ['Erstelle in Nexus eine neue Notiz mit dem Titel „Gesprächsprotokoll“ und den vereinbarten nächsten Schritten aus diesem Chat.'] : []),

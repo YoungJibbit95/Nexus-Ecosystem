@@ -7,6 +7,7 @@ export type ModuleId =
   | "layout"
   | "motion"
   | "editor"
+  | "account"
   | "workspace";
 
 export type RendererMode = Theme["glassmorphism"]["panelRenderer"];

@@ -985,6 +985,8 @@ private enum NexusCloudWire {
         var planTier: String? = nil
         var kind: String? = nil
         var teamName: String? = nil
+        var accountJournalBytes: Int? = nil
+        var accountJournalByteLimit: Int? = nil
         var journalBytes: Int? = nil
         var journalByteLimit: Int? = nil
         var changeCount: Int? = nil
@@ -998,10 +1000,11 @@ private enum NexusCloudWire {
                 item["kind"] = "team"
                 item["teamName"] = team
             } else if kind == "personal" { item["kind"] = "personal" }
-            if agentEligible == true, let tier = planTier, ["pro","lifetime","lifetime_pro"].contains(tier) {
+            if agentEligible == true, let tier = planTier, ["pro","lifetime","lifetime_pro","admin"].contains(tier) {
                 item["agentEligible"] = true
                 item["planTier"] = tier
-                for (key,value) in ["journalBytes":journalBytes, "journalByteLimit":journalByteLimit,
+                for (key,value) in ["accountJournalBytes":accountJournalBytes,"accountJournalByteLimit":accountJournalByteLimit,
+                                    "journalBytes":journalBytes, "journalByteLimit":journalByteLimit,
                                     "changeCount":changeCount, "changeLimit":changeLimit, "workspaceLimit":workspaceLimit] {
                     if let n = value, n >= 0 { item[key] = n }
                 }
@@ -1014,6 +1017,7 @@ private enum NexusCloudWire {
         struct Session: Decodable {
             let userId: String
             let cloudRole: String?
+            let agentPlanTier: String?
             let cloudEligible: Bool
             let username: String
             let deviceId: String?
@@ -1046,6 +1050,7 @@ private enum NexusCloudWire {
               user.expiresAt <= 9007199254740991 else { throw Failure.inactive }
         username = user.username
         self.role = role
+        self.plan = user.agentPlanTier
         expiresAt = user.expiresAt
         end = Date(timeIntervalSince1970: Double(user.expiresAt) / 1000)
         guard current else { throw Failure.inactive }
@@ -1070,13 +1075,18 @@ private enum NexusCloudWire {
         return try reply.item.value()
     }
 
+    private var plan: String?
     private(set) var role = ""
     private(set) var username = ""
     var known = Set<String>()
 
     func identity() throws -> [String: Any] {
         guard current else { throw Failure.inactive }
-        return ["account":account,"username":username,"role":role,"expiresAt":expiresAt]
+        var result: [String:Any] = ["account":account,"username":username,"role":role,"expiresAt":expiresAt]
+        if let tier = plan, ["pro","lifetime","lifetime_pro"].contains(tier) || (tier == "admin" && role != "developer") {
+            result["agentPlanTier"] = tier
+        }
+        return result
     }
 
     func persist() throws {
@@ -1127,6 +1137,7 @@ private enum NexusCloudWire {
         struct Review: Decodable { let id: String; let summary: String }
         let reviews: [Review]?
         let agentEligible: Bool?
+        let workspaceWide: Bool?
         let id: String
         let name: String
         let expiresAt: String
@@ -1146,6 +1157,7 @@ private enum NexusCloudWire {
                 result["client"] = client
             } else {
                 result["scopes"] = try NexusLabLogin.permissions(scopes ?? [])
+                if workspaceWide == true { result["workspaceWide"] = true }
                 if creation {
                     guard let code = code, code.range(of:#"\A[a-f0-9]{32}\z"#,options:.regularExpression) != nil
                         else { throw Failure.invalid }
@@ -1228,9 +1240,17 @@ private enum NexusCloudWire {
         if method == "POST" {
             let scopes = try Self.permissions(call.getArray("scopes",String.self) ?? [])
             guard connection, let ids = call.getArray("noteIds",String.self), ids.count <= 32,
-                  Set(ids).count == ids.count, (!ids.isEmpty) == scopes.contains("notes:read"),
+                  Set(ids).count == ids.count,
                   ids.allSatisfy({ !$0.isEmpty && $0.utf16.count <= 128 }) else { throw Failure.invalid }
-            data = try JSONEncoder().encode(["scopes":scopes,"noteIds":ids])
+            if call.getBool("workspaceWide") == true {
+                guard ids.isEmpty, Set(scopes) == Set(["notes:read","notes:write","planning:propose","notes:create"])
+                    else { throw Failure.invalid }
+                struct WorkspaceAccess: Encodable { let scopes, noteIds: [String]; let workspaceWide: Bool }
+                data = try JSONEncoder().encode(WorkspaceAccess(scopes:scopes,noteIds:ids,workspaceWide:true))
+            } else {
+                guard (!ids.isEmpty) == scopes.contains("notes:read") else { throw Failure.invalid }
+                data = try JSONEncoder().encode(["scopes":scopes,"noteIds":ids])
+            }
         } else if method == "DELETE" {
             id = call.getString("id") ?? ""
             guard UUID(uuidString:id)?.uuidString.lowercased() == id else { throw Failure.invalid }

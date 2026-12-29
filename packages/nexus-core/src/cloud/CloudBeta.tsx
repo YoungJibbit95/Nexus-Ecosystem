@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { connectionRequest, errorCode, localScope, permissions, type BetaCloud, type Client, type Connection, type DeviceInfo, type Identity, type Permission, type Workspace } from './betaAccount'
+import { mobileProjectMode, registerCloudControl } from './cloudControl'
+import { useAccountEntry } from './hubAccess'
+import { eligibleEntry } from './hubGate'
+import { ChangePreview, WorkspaceGrant } from './WorkspaceGrant'
+import { connectionRequest, wholeWorkspaceRequest, errorCode, localScope, permissions, type BetaCloud, type Client, type Connection, type DeviceInfo, type Identity, type Permission, type Workspace } from './betaAccount'
 import { BetaSession, type Linked, type OpenWorkspace } from './betaSession'
 import { Bridge, Glyph, PairCode, SetupGuide, Waiting } from './CloudGuide'
 import { followUntil, onFollowChange } from './syncCadence'
@@ -27,7 +31,7 @@ function explain(error: unknown) {
 
 type Tab = 'chat'|'devices'|'sync'
 
-function Connections({ session, linked, daily, sync, open, initial }: { initial: Tab, session: BetaSession, linked: Linked, daily: boolean, sync: React.ReactNode, open: (target:Destination) => void }) {
+function Connections({ session, linked, daily, sync, open, initial, whole, chat }: { chat:()=>void, initial: Tab, whole: boolean, session: BetaSession, linked: Linked, daily: boolean, sync: React.ReactNode, open: (target:Destination) => void }) {
   const { workspace, auth, device, signal } = linked
   const { native } = session
   const target = { account: auth.account, workspace: workspace.id }
@@ -35,7 +39,8 @@ function Connections({ session, linked, daily, sync, open, initial }: { initial:
   const [available, setAvailable] = useState(false)
   const [connections, setConnections] = useState<Connection[]>([])
   const [section, setSection] = useState<Tab>(initial)
-  const [step, setStep] = useState(0)
+  const canShareAll=eligibleEntry(auth.role,auth.agentPlanTier) || workspace.agentEligible===true
+  const [step, setStep] = useState(whole && canShareAll ? 3 : 0)
   const [loading, setLoading] = useState(true)
   const [silent, setSilent] = useState(false)
   const [scopes, setScopes] = useState<Permission[]>([])
@@ -117,7 +122,8 @@ function Connections({ session, linked, daily, sync, open, initial }: { initial:
     setScopes([...next])
   }
   const grant = async () => {
-    const request = connectionRequest(scopes, selected, linked.runtime.notes())
+    const request = step===3 && canShareAll ? wholeWorkspaceRequest() :
+      connectionRequest(scopes, selected, linked.runtime.notes())
     const reply = await native.createConnection({ ...target, ...request })
     if (!active.current || signal.aborted || document.hidden) return
     const expiry = Date.parse(reply.expiresAt)
@@ -169,22 +175,29 @@ function Connections({ session, linked, daily, sync, open, initial }: { initial:
       </div>}
       {code && <PairCode code={code} daily={daily} hide={() => setCode(undefined)}/>}
       {step > 0 && !available && <button disabled={pending} onClick={() => void perform()}>Verbindung erneut prüfen</button>}
-      {step > 0 && <SetupGuide daily={daily} workspace={workspace.name} scopes={scopes} selected={selected}
+      {step===3 && <WorkspaceGrant name={workspace.name} busy={pending || !available || !canShareAll}
+        back={()=>setStep(0)} grant={()=>void perform(grant)}/>}
+      {(step===1 || step===2) && <SetupGuide daily={daily} workspace={workspace.name} scopes={scopes} selected={selected}
         notes={notes} toggle={toggle} select={setSelected} review={step === 2} busy={pending || !available}
         back={() => { if (step === 1) { setScopes([]); setSelected([]) } setStep(step - 1) }}
         next={() => { if (step === 1) setStep(2); else void perform(grant) }}/>}
       {available && !step && !code && !connected && !waiting && <div className="nxb-welcome">
-        <h3>Wobei soll ChatGPT helfen?</h3>
-        <p>Fasse Notizen zusammen, plane Aufgaben oder halte Ideen direkt in Nexus fest. Du entscheidest, welche Inhalte ChatGPT sehen und ändern darf.</p>
-        <button disabled={pending} className="nxb-primary" onClick={() => setStep(1)}>ChatGPT verbinden <Glyph name="arrow"/></button>
-        <small>1 · Rechte wählen &nbsp; 2 · Prüfen &nbsp; 3 · Code in ChatGPT einlösen</small>
+        <h3>Wie soll ChatGPT mitarbeiten?</h3>
+        <small>Wähle die Freigabe für „{workspace.name}“. Du kannst sie jederzeit wieder trennen.</small>
+        {canShareAll && <button className="nxb-grant-choice nxb-primary" disabled={pending} onClick={()=>setStep(3)}>
+          <Glyph name="spark"/><span>Gesamter Workspace<small>Alle verfügbaren Projektfunktionen, auch für neue Inhalte</small></span><Glyph name="arrow"/></button>}
+        <button disabled={pending} className="nxb-grant-choice" onClick={() => setStep(1)}>
+          <Glyph name="note"/><span>Einzelne Notizen und Rechte<small>Lege selbst fest, was ChatGPT lesen und ändern darf.</small></span><Glyph name="arrow"/></button>
       </div>}
+      {available && !step && !code && connections.some(item=>item.status==='connected' && item.agentEligible) &&
+        <button className="nxb-grant-choice nxb-primary" onClick={chat}><Glyph name="spark"/>
+          <span>Agentenchat öffnen<small>Nachrichten, Antworten und letzte Aktionen in diesem Workspace</small></span><Glyph name="arrow"/></button>}
       {connected && !step && !code && available && <Activity connections={connections} notes={notes} open={open}/>}
       {!code && waiting && !step && <p>Der Code ist nur einmal sichtbar. Fehlt er, trenne die ausstehende Freigabe und erstelle einen neuen.</p>}
       {!step && <>
     {connections.map(item => <div key={item.id} className="nxb-row nxb-device">
       <div><strong>{item.name}</strong> · {item.status === 'pending' ? 'Freigabe ausstehend' : 'Verbunden'}
-        <small>{item.scopes.map(s => permissions[s as Permission] ?? s).join(' · ')}</small>
+        <small>{item.workspaceWide ? 'Gesamter Workspace · einschließlich künftiger Inhalte' : item.scopes.map(s => permissions[s as Permission] ?? s).join(' · ')}</small>
         <small>{item.status === 'pending' ? 'Einmalcode gültig bis ' : 'Freigabe gültig bis '}{expires(item.expiresAt)}</small></div>
       <button disabled={pending} onClick={() => {
         if (window.confirm('ChatGPT den Zugriff auf diese Inhalte entziehen?')) void perform(async () => {
@@ -200,14 +213,17 @@ function Connections({ session, linked, daily, sync, open, initial }: { initial:
       })
       return <section className="nxb-code" key={review.id}>
         <strong>Vorschlag von ChatGPT</strong>
-        <p style={{whiteSpace:'pre-wrap',unicodeBidi:'plaintext'}}>{review.summary}</p>
-        <small>Erst nach deiner Bestätigung wird die Änderung synchronisiert. Zeiten mit Z sind UTC.</small>
+        <ChangePreview summary={review.summary}/>
+        <small>Erst nach deiner Bestätigung wird die Änderung synchronisiert.{/\d:\d\dZ/.test(review.summary) && ' Zeiten mit Z sind UTC.'}</small>
         <div className="nxb-row">
           <button disabled={pending} onClick={() => decide('dismiss')}>Ablehnen</button>
           <button disabled={pending} className="nxb-primary" onClick={() => decide('accept')}>In Nexus übernehmen</button>
         </div>
       </section>
     }))}
+      {available && !code && (connected || waiting) && canShareAll && !connections.some(item=>item.workspaceWide) &&
+        <button className="nxb-grant-choice nxb-primary" disabled={pending} onClick={()=>setStep(3)}><Glyph name="spark"/>
+          <span>Gesamten Workspace verbinden<small>Neue Freigabe mit allen Projektfunktionen</small></span><Glyph name="arrow"/></button>}
       {available && !code && (connected || waiting) && <button className="nxb-add" disabled={pending} onClick={() => setStep(1)}>
         <Glyph name="add"/>Weitere Verbindung einrichten</button>}
       </>}
@@ -232,6 +248,17 @@ function Account({ session }: { session: BetaSession }) {
   const project = main?.project
   const [name, setName] = useState(project?.name.slice(0, 72) ?? '')
   const [consent, setConsent] = useState(false)
+  const [prepareAgent,setPrepareAgent]=useState(!!main?.preferAgent)
+  const [launchChat,setLaunchChat]=useState(false)
+  const [whole,setWhole]=useState(false)
+  useAccountEntry(auth?.role,auth?.agentPlanTier,auth?.expiresAt)
+  useEffect(()=>{
+    if (!linked) return
+    return registerCloudControl({name:linked.workspace.name,username:linked.auth.username,connected:true,
+      open:chat=>window.dispatchEvent(new CustomEvent('nexus-cloud-settings',{detail:chat?'chat':'sync'})),
+      stop:()=>{ void session.exit(project?'pause':'workspace') },
+    })
+  },[linked,project,session])
   const [loaded, setLoaded] = useState(false)
   const binding = project && main?.links.get(project.id)
   const [message, setMessage] = useState('')
@@ -257,7 +284,11 @@ function Account({ session }: { session: BetaSession }) {
     if (main?.openLocal && await session.openOriginal(w)) return
     const next = await session.connect(w, explicit)
     setLinked(next)
-    setShow(false)
+    if (prepareAgent && project && explicit) {
+      setTab('chat')
+      setWhole(true)
+      setShow(true)
+    } else setShow(false)
   }
   async function list(resume = false) {
     setStage('Deine Workspaces werden geladen …')
@@ -274,7 +305,7 @@ function Account({ session }: { session: BetaSession }) {
       (await localScope(session.client,owner,w.id))===hint ? w : undefined
     ))).find(Boolean)
     setSelected(requested ? requested.id : selected?.id ?? (project ? '' : items[0]?.id ?? ''))
-    if (!requested && resume && selected && (!main || (project && !main.links.get(project.id)?.paused))) {
+    if (!requested && resume && selected && (!main || (main.mobile && !project) || (project && !main.links.get(project.id)?.paused))) {
       await open(selected, false)
     }
   }
@@ -289,6 +320,8 @@ function Account({ session }: { session: BetaSession }) {
     void perform(() => login())
     const manage = (event: Event) => {
       const section = (event as CustomEvent<unknown>).detail
+      setWhole(false)
+      setLaunchChat(false)
       setTab(section === 'devices' || section === 'sync' ? section : 'chat')
       setShow(true)
     }
@@ -339,15 +372,15 @@ function Account({ session }: { session: BetaSession }) {
     }
   }, [auth])
   const close = () => {
-    if (linked) setShow(false)
-    else if (main && !locked.current) void session.exit('dismiss')
+    if (linked) { setShow(false); setWhole(false) }
+    else if (main && (!main.mobile || main.project) && !locked.current) void session.exit('dismiss')
   }
   return <>
-    {linked && !show && <HubHost session={session} linked={linked}/>}
+    {linked && !show && <HubHost session={session} linked={linked} launch={launchChat}/>}
     {main?.auto && !show && !linked && !busy && <button className="nxb-offline" onClick={() => setShow(true)}>
       Cloud pausiert · {message || 'Verbindung prüfen'}
     </button>}
-    <dialog ref={modal} className={main ? 'nxb-account nxb-integrated' : 'nxb-account'} aria-labelledby="nxb-title"
+    <dialog ref={modal} className={main?.applyTheme ? 'nxb-account nxb-integrated' : 'nxb-account'} aria-labelledby="nxb-title"
     onCancel={e => { e.preventDefault(); close() }}>
     <header className="nxb-head">
       <span className="nxb-tile"><Glyph name="cloud" size={25}/></span>
@@ -355,11 +388,13 @@ function Account({ session }: { session: BetaSession }) {
         <small>Nexus Cloud {auth && <> · {auth.username}</>}</small>
         <h2 id="nxb-title">{linked ? linked.workspace.name : auth ? project?.name ?? 'Workspace wählen' : 'Bei Nexus anmelden'}</h2>
       </div>
-      {(main || linked) && <button aria-label="Schließen" disabled={busy && !linked} onClick={close}><Glyph name="close"/></button>}
+      {((main && (!main.mobile || project)) || linked) && <button aria-label="Schließen" disabled={busy && !linked} onClick={close}><Glyph name="close"/></button>}
     </header>
     {busy && <Waiting>{stage}</Waiting>}
     {message && <p role="status">{message}</p>}
     {!linked && suffix && <small>Dieses Gerät · …{suffix}</small>}
+    {main?.mobile && !project && !linked && !busy && <button className="nxb-grant-choice" onClick={()=>main.openOnDevice?.()}>
+      <Glyph name="phone"/><span>Lokale Workspaces öffnen<small>Auf dem iPhone arbeiten oder ein Projekt mit der Cloud verbinden</small></span><Glyph name="arrow"/></button>}
     {!auth && !busy && <>
       <div className="nxb-pair"><Bridge/><div className="nxb-flex"><h3>Ein Workspace auf deinen Geräten</h3><small>Wähle nach der Anmeldung auf jedem Gerät denselben Workspace. ChatGPT verbindest du separat.</small></div></div>
       <p>{daily ? 'Melde dich als Developer, Admin oder Owner an. Die Kopplung gilt bis zu 90 Tage und ist jederzeit widerrufbar.' : 'Interne Testumgebung. Nur synthetische Konten und Inhalte verwenden.'}</p>
@@ -390,17 +425,18 @@ function Account({ session }: { session: BetaSession }) {
               <div><h3><Glyph name="desktop"/>Bleibt lokal</h3>
                 <p>Dateien außerhalb von Nexus, deine Einstellungen und das Design.</p></div>
             </div>
-            <p>ChatGPT hat zunächst keinen Zugriff. Du wählst später einzelne Notizen und Rechte aus.</p>
+            <p>Deine ChatGPT-Freigabe ist unabhängig vom automatischen Abgleich.</p>
             <label className="nxb-consent"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} />
               Dieses Projekt mit dem Konto {auth.username} automatisch synchronisieren</label>
+            <label className="nxb-consent"><input type="checkbox" checked={prepareAgent} disabled={busy} onChange={e=>setPrepareAgent(e.target.checked)}/>
+              Anschließend ChatGPT für dieses Projekt einrichten</label>
             <button className="nxb-primary" disabled={busy || !consent || !name.trim()} onClick={() => void perform(async () => {
               setStage('Das Projekt wird mit deinem Konto verknüpft …')
               const created = await session.createProject(name)
               setWorkspaces([...workspaces, created])
               setSelected(created.id)
               await open(created, true)
-              setShow(true)
-            })}>Cloud für dieses Projekt aktivieren</button>
+            })}>{prepareAgent?'Cloud aktivieren und Freigabe prüfen':'Cloud für dieses Projekt aktivieren'}</button>
           </>}
       </section>}
       {!linked && !project && <>
@@ -429,7 +465,7 @@ function Account({ session }: { session: BetaSession }) {
         </details>
       </>}
       {linked && show && <>
-        <Connections initial={tab} session={session} linked={linked} daily={daily} open={target => {
+        <Connections initial={tab} whole={whole} chat={()=>{ setLaunchChat(true); setWhole(false); setShow(false) }} session={session} linked={linked} daily={daily} open={target => {
           if (linked.signal.aborted) return
           setShow(false)
           requestAnimationFrame(() => {
@@ -478,6 +514,11 @@ function Account({ session }: { session: BetaSession }) {
         {linked && (project
           ? <button disabled={busy} onClick={() => void session.exit('pause')}>Synchronisierung auf diesem Gerät pausieren</button>
           : <button disabled={busy} onClick={() => void session.exit('workspace')}>Workspace wechseln</button>)}
+        {main?.mobile && linked && !project && <button disabled={busy} onClick={()=>{
+          if (!window.confirm('Workspace sichern und zu den lokalen Projekten auf diesem Gerät wechseln?')) return
+          localStorage.setItem(mobileProjectMode,'local')
+          void session.exit('workspace')
+        }}>Lokale Workspaces auf diesem Gerät</button>}
         <button disabled={busy} onClick={() => void session.exit('logout')}>Abmelden und Konto wechseln</button>
         <a href="https://nexusproject.dev/?page=account" target="_blank" rel="noopener noreferrer">Nexus-Kontoseite öffnen</a>
       </details>
@@ -501,6 +542,7 @@ export function startCloudBeta(native: BetaCloud, client: Client, enter: OpenWor
       <button onClick={() => window.location.reload()}>Zur Anmeldung</button></main>)
   }, window.localStorage, main && { ...main, dismiss(message, renew) {
     resetTheme?.()
+    window.dispatchEvent(new Event('nexus-cloud-account-change'))
     root.unmount()
     node.remove()
     main.dismiss(message, renew)

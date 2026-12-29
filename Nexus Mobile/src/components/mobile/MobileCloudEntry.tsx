@@ -1,14 +1,22 @@
 import React from 'react'
 import { Cloud, MonitorSmartphone, RefreshCw, Sparkles } from 'lucide-react'
+import { openProjectCloud, useCloudControl } from '@nexus/core/cloud/cloudControl'
 import './mobileCloudEntry.css'
 
 export function MobileCloudEntry({ name }: { name?:string }) {
+  const control=useCloudControl()
   const open = (section: 'chat' | 'devices' | 'sync') =>
-    window.dispatchEvent(new CustomEvent('nexus-cloud-settings', { detail: section }))
+    control?.connected ? window.dispatchEvent(new CustomEvent('nexus-cloud-settings', { detail: section })) : openProjectCloud(section==='chat')
+  if (control && !control.connected) return <section className="nx-mobile-cloud" aria-label="Nexus Cloud">
+    <div><span className="nx-mc-mark"><Cloud aria-hidden size={24}/></span><div><strong>{control.name}</strong>
+      <small>Lokaler Workspace</small></div></div>
+    <div className="nx-mc-grid"><button onClick={()=>open('sync')}><RefreshCw size={18}/>Cloud einrichten</button>
+    <button onClick={()=>open('chat')}><Sparkles size={18}/>Mit ChatGPT nutzen</button></div>
+  </section>
   return <section className="nx-mobile-cloud" aria-label="Nexus Cloud">
     <div><span className="nx-mc-mark"><Cloud aria-hidden size={24}/></span>
       <div><strong>{name || 'Nexus Cloud'}</strong>
-        <small>{name ? 'Aktueller Cloud-Workspace' : 'Notizen gezielt teilen und Vorschläge prüfen'}</small></div>
+        <small>{name ? 'Aktueller Cloud-Workspace' : 'Freigaben, Geräte und Abgleich'}</small></div>
     </div>
     <div className="nx-mc-grid">
       <button onClick={() => open('chat')} aria-haspopup="dialog"><Sparkles size={18} aria-hidden/>ChatGPT</button>
