@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { LogOut } from 'lucide-react'
 import { useMobileAccount } from '../../app/mobileAccount'
 import { useTheme } from '../../store/themeStore'
+import { MobileCloudEntry } from './MobileCloudEntry'
 import { Action, Group } from '../../views/settings/SettingsPrimitives'
 import './mobileAccount.css'
 
@@ -56,11 +57,7 @@ export function MobileAccountScreen() {
 
 export function MobileAccountSettings() {
   const { session, notice, signOut } = useMobileAccount()
-  if (import.meta.env.MODE === 'cloud-beta') return <Group title="Nexus Cloud">
-    <button className="nx-account-primary" onClick={() => window.dispatchEvent(new Event('nexus-cloud-settings'))}>
-      Konto, Geräte und ChatGPT verwalten
-    </button>
-  </Group>
+  if (import.meta.env.MODE === 'cloud-beta') return <MobileCloudEntry/>
   if (!session) return <SignInForm />
   const { user, deviceApprovalPending } = session
   return <>

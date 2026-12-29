@@ -1,0 +1,31 @@
+.nx-mobile-cloud {
+  margin:12px 0; border-radius:18px; border:1px solid #6ab7f857; padding:14px;
+  color:#f7fbff; background:radial-gradient(ellipse at 92% 120%,#6342af63,transparent 58%),linear-gradient(120deg,#0e3947,#0e141f 68%,#1d1b32);
+  overflow-wrap:anywhere; text-align:left; font-family:var(--font-family, -apple-system, system-ui, sans-serif); font-size:15px; line-height:1.35;
+}
+.nx-mobile-cloud>div { display:flex; align-items:center; gap:11px }
+.nx-mobile-cloud .nx-mc-mark { display:grid; place-items:center; width:42px; height:42px; flex:none; border-radius:13px; color:#7eeaff; border:1px solid #00c8ff6b; background:#00c1ff1f }
+.nx-mobile-cloud strong { font-size:1.05em; letter-spacing:-.02em }
+.nx-mobile-cloud small { display:block; font-size:.9em; margin-top:3px; color:#ccdaee }
+.nx-mobile-cloud .nx-mc-grid { display:grid; gap:6px; margin-top:14px; grid-template-columns:repeat(auto-fit,minmax(min(88px,100%),1fr)) }
+.nx-mobile-cloud .nx-mc-grid button {
+  display:flex; flex-direction:column; padding:10px 4px; justify-content:center; align-items:center; gap:6px;
+  border:1px solid #ffffff25; background:#ffffff0b; color:#f1f8ff; border-radius:12px;
+  font:inherit; font-weight:650; font-size:14px; min-height:48px; touch-action:manipulation;
+}
+.nx-mobile-cloud .nx-mc-grid button:first-child { border-color:#28daff84; background:#00cdff1a; color:#9fefff }
+.nx-mobile-cloud button:focus-visible { outline:2px solid #80eeff; outline-offset:2px }
+.nx-mobile-cloud button:active { background:#3cbdec42 }
+.nx-mc-explain .nx-mc-mark { color:#b3fadc; border-color:#65f4cb44; background:#32ffba12 }
+.nx-mc-busy { display:grid; gap:9px; color:var(--nx-ink); padding:10px 2px; font-size:.9em }
+.nx-mc-busy progress { width:100%; height:5px; accent-color:var(--nx-accent) }
+.nx-workspaces.nx-mc-local .nx-result { min-height:48px; align-items:center; border-radius:12px; padding:12px; gap:10px; white-space:normal; overflow-wrap:anywhere }
+.nx-workspaces.nx-mc-local .nx-result[aria-current=true] { border:1px solid #08cfff78; background:#08cfff14; opacity:1 }
+.nx-workspaces.nx-mc-local .nx-result svg { flex:none; color:var(--nx-accent) }
+.nx-workspaces.nx-mc-local .nx-new-canvas input { min-height:46px; font-size:max(16px,1em); min-width:0 }
+@media(prefers-reduced-motion:no-preference) {
+  .nx-mobile-cloud .nx-mc-mark svg { animation:nx-mc-rise .4s ease-out }
+  .nx-mobile-cloud button { transition:transform .15s,background-color .15s }
+  .nx-mobile-cloud button:active { transform:scale(.97) }
+}
+@keyframes nx-mc-rise { from { opacity:.25; transform:translateY(4px) } }

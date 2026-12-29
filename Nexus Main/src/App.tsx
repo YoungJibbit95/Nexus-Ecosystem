@@ -1,3 +1,4 @@
+import { bindCloudNavigation } from '@nexus/core/cloud/localNavigation';
 import { cloudWorkspace } from './app/cloudProfile'
 import { bindAgentNavigation } from "./app/agentNavigation";
 import React, {
@@ -1049,6 +1050,7 @@ export default function App() {
   }, [bootFailure, bootReady]);
 
   useEffect(() => bindAgentNavigation(view, requestViewChange), [view, requestViewChange]);
+  useEffect(() => bindCloudNavigation(availableViews, requestViewChange), [availableViews, requestViewChange]);
 
 
   const handleOpenWalkthrough = useCallback(() => {

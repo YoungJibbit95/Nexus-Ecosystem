@@ -1,31 +1,12 @@
 import { cloudWorkspace, openMainCloud } from "../../app/cloudProfile";
-import React from "react";
+import React, { useRef, useState } from "react";
 import {
-  Command,
-  Download,
-  LayoutGrid,
-  RotateCcw,
-  Sparkles,
-  TerminalSquare,
-  Upload,
+  ArrowRight, BookOpen, ChevronDown, Cloud, Command, Download, FileCog, LayoutGrid,
+  Monitor, Palette, RotateCcw, Sparkles, TerminalSquare, Upload, Waves, Wrench,
 } from "lucide-react";
-import { ModuleCard, Row } from "./SettingsPrimitives";
 import { SettingsBackupRestorePanel } from "./SettingsBackupRestorePanel";
 import { SettingsAssistantPlanningPanel } from "./SettingsAssistantPlanningPanel";
-
-const actionButtonStyle = (accent?: string): React.CSSProperties => ({
-  borderRadius: 11,
-  border: accent ? `1px solid ${accent}55` : "1px solid rgba(255,255,255,0.12)",
-  background: accent ? `${accent}18` : "rgba(255,255,255,0.04)",
-  color: accent || "inherit",
-  padding: "10px 11px",
-  cursor: "pointer",
-  fontSize: 12,
-  fontWeight: 700,
-  display: "flex",
-  alignItems: "center",
-  gap: 7,
-});
+import "./workspaceTools.css";
 
 type SettingsWorkspaceModuleProps = {
   onOpenWalkthrough?: () => void;
@@ -59,228 +40,123 @@ export function SettingsWorkspaceModule({
     action();
   };
 
-  return (
-    <>
-      {(cloudWorkspace || openMainCloud) && <ModuleCard title="Nexus Cloud & ChatGPT"
-        desc={cloudWorkspace ? "Verwalte Geräte, prüfe Vorschläge und ändere Freigaben." :
-          "Dieses Projekt auf deinen Geräten synchronisieren. Für ChatGPT wählst du Notizen und Rechte separat aus."}>
-        <button type="button" style={actionButtonStyle("#61dfcb")} onClick={() => {
-          if (cloudWorkspace) window.dispatchEvent(new Event('nexus-cloud-settings'))
-          else void openMainCloud?.()
-            .catch(() => toast("Cloud-Einstellungen konnten nicht geöffnet werden."))
-        }}>{cloudWorkspace ? "ChatGPT und Geräte verwalten" : "Cloud und ChatGPT für dieses Projekt"}</button>
-      </ModuleCard>}
-      <ModuleCard
-        title="Einstiegshilfe"
-        desc="Oeffnet den Guide erneut, ohne Daten zu veraendern."
-      >
-        <div
-          style={{
-            marginBottom: 8,
-            fontSize: 11,
-            opacity: 0.7,
-            lineHeight: 1.45,
-          }}
-        >
-          Sicher: Oeffnet nur den Guide, kein Reset.
-        </div>
-        <button
-          onClick={() => onOpenWalkthrough?.()}
-          style={{
-            borderRadius: 11,
-            border: "1px solid rgba(255,255,255,0.12)",
-            background: "rgba(255,255,255,0.04)",
-            padding: "10px 11px",
-            cursor: "pointer",
-            color: "inherit",
-            fontSize: 12,
-            fontWeight: 700,
-            display: "flex",
-            alignItems: "center",
-            gap: 7,
-          }}
-        >
-          <Sparkles size={13} /> Guide erneut öffnen
-        </button>
-      </ModuleCard>
+  const settingsFile = useRef<HTMLInputElement>(null);
+  const [opening, setOpening] = useState(false);
 
-      <SettingsAssistantPlanningPanel />
+  const openConnections = async () => {
+    if (cloudWorkspace) {
+      window.dispatchEvent(new Event("nexus-cloud-settings"));
+      return;
+    }
+    if (!openMainCloud || opening) return;
+    setOpening(true);
+    try {
+      if (!await openMainCloud()) toast("Die Cloud-Auswahl wird bereits geöffnet.");
+    } catch {
+      toast("Cloud-Workspace konnte nicht geöffnet werden.");
+    } finally { setOpening(false); }
+  };
+
+  return (
+    <div className="nx-safe">
+      {(cloudWorkspace || openMainCloud) && (
+        <section className="nx-safe-card nx-safe-cloud">
+          <div className="nx-safe-connect" aria-hidden="true">
+            <Monitor size={21} />
+            <span />
+            <Cloud size={29} />
+            <span />
+            <Sparkles size={20} />
+          </div>
+          <div>
+            <h3>Nexus Cloud &amp; ChatGPT</h3>
+            <p>{cloudWorkspace
+              ? "Verbinde ChatGPT, prüfe Vorschläge und wähle aus, welche Notizen du teilst."
+              : "Synchronisiere dieses Projekt mit deinen Geräten. Für ChatGPT wählst du Notizen und Rechte separat aus."}</p>
+          </div>
+          <button type="button" className="nx-safe-primary" disabled={opening} onClick={() => void openConnections()}>
+            {cloudWorkspace ? "ChatGPT und Geräte verwalten" : opening ? "Cloud wird geöffnet …" : "Cloud und ChatGPT für dieses Projekt"}
+            <ArrowRight size={16} aria-hidden="true" />
+          </button>
+          {opening && <progress aria-label="Cloud-Workspace wird geöffnet" />}
+        </section>
+      )}
+
       <SettingsBackupRestorePanel toast={toast} />
 
-      <ModuleCard
-        title="Einstellungen sichern"
-        desc="Design, Layout und Leistungsoptionen als Datei sichern oder wieder laden."
-      >
-        <Row>
-          <button onClick={onExportSettings} style={actionButtonStyle()}>
-            <Download size={13} /> Settings exportieren
-          </button>
-          <label style={actionButtonStyle()}>
-            <Upload size={13} /> Settings importieren
-            <input
-              type="file"
-              accept="application/json,.json"
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) onImportSettings(file);
-                event.currentTarget.value = "";
-              }}
-            />
-          </label>
-        </Row>
-      </ModuleCard>
+      <details className="nx-safe-card nx-safe-plans">
+        <summary>
+          <span className="nx-safe-icon"><Sparkles size={19} /></span>
+          <span><strong>Planen mit ChatGPT oder Codex</strong>
+            <small>Vorlage kopieren, Kontext auswählen oder einen Entwurf als JSON laden.</small>
+          </span>
+          <ChevronDown size={18} />
+        </summary>
+        <SettingsAssistantPlanningPanel />
+      </details>
 
-      <ModuleCard
-        title="Einstellungen zurücksetzen"
-        desc="Gezielte Resets, ohne Workspace-Daten oder Backups anzufassen."
-      >
-        <div style={{ display: "grid", gap: 8 }}>
-          <button onClick={() => runWithConfirm("Appearance wirklich zurücksetzen?", onResetAppearanceSettings)} style={actionButtonStyle()}>
-            <RotateCcw size={13} /> Appearance zurücksetzen
-          </button>
-          <button onClick={() => runWithConfirm("Layout wirklich zurücksetzen?", onResetLayoutSettings)} style={actionButtonStyle()}>
-            <LayoutGrid size={13} /> Layout zurücksetzen
-          </button>
-          <button onClick={() => runWithConfirm("Motion wirklich zurücksetzen?", onResetMotionSettings)} style={actionButtonStyle()}>
-            <RotateCcw size={13} /> Motion zurücksetzen
-          </button>
-          <button onClick={() => runWithConfirm("Alle Settings wirklich zurücksetzen?", onResetAllSettings)} style={actionButtonStyle("#ff453a")}>
-            <RotateCcw size={13} /> Alle Settings zurücksetzen
-          </button>
+      <section className="nx-safe-card">
+        <div className="nx-safe-heading">
+          <span className="nx-safe-icon"><FileCog size={19} /></span>
+          <div><h3>Einstellungen sichern</h3><p>Design, Layout und Leistung als separate Datei.</p></div>
         </div>
-      </ModuleCard>
-      <ModuleCard
-        title="Support"
-        desc="Suchverlauf und Schnellzugriffe pruefen oder bereinigen."
-      >
-        <div
-          style={{
-            marginBottom: 8,
-            fontSize: 11,
-            opacity: 0.7,
-            lineHeight: 1.45,
-          }}
-        >
-          Betrifft nur Spotlight-Pins und zuletzt genutzte Suchbegriffe.
+        <div className="nx-safe-actions">
+          <button type="button" onClick={onExportSettings}><Download size={16} /> Einstellungen exportieren</button>
+          <button type="button" onClick={() => settingsFile.current?.click()}><Upload size={16} /> Einstellungen importieren</button>
+          <input ref={settingsFile} type="file" accept="application/json,.json" hidden onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) onImportSettings(file);
+          }} />
         </div>
-        <Row>
-          <button
-            onClick={() => {
-              window.dispatchEvent(
-                new CustomEvent("nx-open-spotlight", {
-                  detail: { query: "" },
-                }),
-              );
-            }}
-            style={{
-              borderRadius: 11,
-              border: "1px solid rgba(255,255,255,0.12)",
-              background: "rgba(255,255,255,0.04)",
-              padding: "10px 11px",
-              cursor: "pointer",
-              color: "inherit",
-              fontSize: 12,
-              fontWeight: 700,
-              display: "flex",
-              alignItems: "center",
-              gap: 7,
-            }}
-          >
-            <Command size={13} /> Spotlight öffnen
-          </button>
-          <button
-            onClick={() =>
-              runWithConfirm(
-                "Spotlight-Pins und Recents wirklich löschen?",
-                clearSpotlight,
-              )
-            }
-            style={{
-              borderRadius: 11,
-              border: "1px solid rgba(255,255,255,0.12)",
-              background: "rgba(255,255,255,0.04)",
-              padding: "10px 11px",
-              cursor: "pointer",
-              color: "inherit",
-              fontSize: 12,
-              fontWeight: 700,
-              display: "flex",
-              alignItems: "center",
-              gap: 7,
-            }}
-          >
-            <RotateCcw size={13} /> Spotlight Cache löschen
-          </button>
-        </Row>
-      </ModuleCard>
+      </section>
 
-      <ModuleCard
-        title="Maintenance"
-        desc="Aktionen mit klarer Auswirkung auf gespeicherte Arbeitszustaende."
-      >
-        <div
-          style={{
-            marginBottom: 8,
-            borderRadius: 10,
-            border: "1px solid rgba(255,159,10,0.34)",
-            background: "rgba(255,159,10,0.08)",
-            padding: "8px 10px",
-            fontSize: 11,
-            lineHeight: 1.45,
-          }}
-        >
-          Achtung: Diese Aktionen setzen gespeicherte Arbeitszustände zurück.
+      <section className="nx-safe-card nx-safe-shortcuts" aria-label="Einstiegshilfe und Suche">
+        <button type="button" onClick={onOpenWalkthrough} disabled={!onOpenWalkthrough}>
+          <BookOpen size={16} /> Guide erneut öffnen
+        </button>
+        <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("nx-open-spotlight", { detail: { query: "" } }))}>
+          <Command size={16} /> Spotlight öffnen
+        </button>
+      </section>
+
+      <details className="nx-safe-card nx-safe-maintenance">
+        <summary>
+          <span className="nx-safe-icon"><Wrench size={18} /></span>
+          <span><strong>Wartung und Zurücksetzen</strong>
+            <small>Jede Änderung erfordert eine Bestätigung. Deine Backups bleiben erhalten.</small></span>
+          <ChevronDown size={18} />
+        </summary>
+        <div className="nx-safe-group">
+          <h4>Arbeitsbereich aufräumen</h4>
+          <div className="nx-safe-actions">
+            <button type="button" onClick={() => runWithConfirm("Angeheftete Suchen und zuletzt verwendete Suchbegriffe wirklich löschen?", clearSpotlight)}>
+              <Command size={16} /> Spotlight-Verlauf und Pins löschen
+            </button>
+            <button type="button" onClick={() => runWithConfirm("Terminal-Verlauf, Makros sowie Undo/Redo wirklich zurücksetzen?", clearTerminalWorkspace)}>
+              <TerminalSquare size={16} /> Terminal-Verlauf und Makros löschen
+            </button>
+            <button type="button" onClick={() => runWithConfirm("Dashboard-Layout wirklich auf die Standardwerte zurücksetzen?", resetDashboardLayout)}>
+              <LayoutGrid size={16} /> Dashboard-Layout zurücksetzen
+            </button>
+          </div>
+          <h4>Einstellungen zurücksetzen</h4>
+          <div className="nx-safe-actions">
+            <button type="button" onClick={() => runWithConfirm("Aussehen wirklich zurücksetzen?", onResetAppearanceSettings)}>
+              <Palette size={16} /> Aussehen
+            </button>
+            <button type="button" onClick={() => runWithConfirm("Layout wirklich zurücksetzen?", onResetLayoutSettings)}>
+              <LayoutGrid size={16} /> Layout
+            </button>
+            <button type="button" onClick={() => runWithConfirm("Animationen wirklich zurücksetzen?", onResetMotionSettings)}>
+              <Waves size={16} /> Animationen
+            </button>
+            <button type="button" className="nx-safe-danger" onClick={() => runWithConfirm("Alle Einstellungen wirklich zurücksetzen?", onResetAllSettings)}>
+              <RotateCcw size={16} /> Alle Einstellungen zurücksetzen
+            </button>
+          </div>
         </div>
-        <div style={{ display: "grid", gap: 8 }}>
-          <button
-            onClick={() =>
-              runWithConfirm(
-                "Terminal-Verlauf, Makros sowie Undo/Redo wirklich zurücksetzen?",
-                clearTerminalWorkspace,
-              )
-            }
-            style={{
-              borderRadius: 11,
-              border: "1px solid rgba(255,255,255,0.12)",
-              background: "rgba(255,255,255,0.04)",
-              padding: "10px 11px",
-              cursor: "pointer",
-              color: "inherit",
-              fontSize: 12,
-              fontWeight: 700,
-              display: "flex",
-              alignItems: "center",
-              gap: 7,
-            }}
-          >
-            <TerminalSquare size={13} /> Terminal Verlauf & Makros zurücksetzen
-          </button>
-          <button
-            onClick={() =>
-              runWithConfirm(
-                "Dashboard-Layout wirklich auf Default zurücksetzen?",
-                resetDashboardLayout,
-              )
-            }
-            style={{
-              borderRadius: 11,
-              border: "1px solid rgba(255,255,255,0.12)",
-              background: "rgba(255,255,255,0.04)",
-              padding: "10px 11px",
-              cursor: "pointer",
-              color: "inherit",
-              fontSize: 12,
-              fontWeight: 700,
-              display: "flex",
-              alignItems: "center",
-              gap: 7,
-            }}
-          >
-            <LayoutGrid size={13} /> Dashboard Layout zurücksetzen
-          </button>
-        </div>
-      </ModuleCard>
-    </>
+      </details>
+    </div>
   );
 }

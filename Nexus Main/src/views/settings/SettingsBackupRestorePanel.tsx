@@ -1,16 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { safeJsonParse } from "@nexus/core/settings";
-import { Download, RotateCcw, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { Download, History, RotateCcw, ShieldCheck, Trash2, Upload, X } from "lucide-react";
 import { useApp } from "../../store/appStore";
 import { useCanvas } from "../../store/canvasStore";
 import { useTerminal } from "../../store/terminalStore";
 import { captureWorkspaceBackup, captureWorkspaceSources, restoreWorkspaceBackup } from "../../app/workspaceRestore";
-import { draftRegistry } from "@nexus/core/storage/draftRegistry";
-import { useTheme } from "../../store/themeStore";
 import { useWorkspaces } from "../../store/workspaceStore";
 import {
   createWorkspaceBackupPreview,
-  createWorkspaceBackupSnapshot,
+  WORKSPACE_BACKUP_MAX_LOCAL,
   deleteWorkspaceBackup,
   downloadWorkspaceBackup,
   listWorkspaceBackups,
@@ -21,7 +19,6 @@ import {
   type WorkspaceBackupPreview,
   type WorkspaceBackupSnapshot,
 } from "../../app/workspaceBackup";
-import { ModuleCard, Row } from "./SettingsPrimitives";
 
 type PreviewState = {
   source: "file" | "local";
@@ -33,38 +30,14 @@ type SettingsBackupRestorePanelProps = {
   toast: (text: string) => void;
 };
 
-const buttonStyle = (accent?: string): React.CSSProperties => ({
-  borderRadius: 11,
-  border: accent ? `1px solid ${accent}55` : "1px solid rgba(255,255,255,0.12)",
-  background: accent ? `${accent}20` : "rgba(255,255,255,0.04)",
-  color: accent || "inherit",
-  padding: "10px 11px",
-  cursor: "pointer",
-  fontSize: 12,
-  fontWeight: 780,
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 7,
-});
-
 const miniStat = (label: string, value: number | string) => (
-  <div
-    key={label}
-    style={{
-      borderRadius: 11,
-      border: "1px solid rgba(255,255,255,0.1)",
-      background: "rgba(255,255,255,0.035)",
-      padding: "8px 9px",
-      minWidth: 92,
-    }}
-  >
-    <div style={{ fontSize: 10, opacity: 0.55, textTransform: "uppercase", letterSpacing: 0.6 }}>
-      {label}
-    </div>
-    <div style={{ fontSize: 16, fontWeight: 900 }}>{value}</div>
-  </div>
+  <div key={label}><strong>{value}</strong><small>{label}</small></div>
 );
+
+function localTime(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
+}
 
 const formatBytes = (bytes: number) => {
   if (bytes < 1024) return `${bytes} B`;
@@ -73,7 +46,6 @@ const formatBytes = (bytes: number) => {
 };
 
 export function SettingsBackupRestorePanel({ toast }: SettingsBackupRestorePanelProps) {
-  const t = useTheme();
   const counts = {
     notes: useApp((state) => state.notes.length),
     codes: useApp((state) => state.codes.length),
@@ -84,295 +56,191 @@ export function SettingsBackupRestorePanel({ toast }: SettingsBackupRestorePanel
     macros: useTerminal((state) => Object.keys(state.macros).length),
   };
   const [backups, setBackups] = useState<WorkspaceBackupMeta[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState("");
   const [previewState, setPreviewState] = useState<PreviewState | null>(null);
   const [labelDraft, setLabelDraft] = useState("");
 
-  const currentSources = captureWorkspaceSources;
+  const [history, setHistory] = useState<"loading" | "ready" | "failed">("loading");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const review = useRef<HTMLDivElement>(null);
+  const requested = useRef(0);
 
   const reloadBackups = async () => {
+    const id = ++requested.current;
     try {
-      setBackups(await listWorkspaceBackups());
-    } catch (error) {
-      console.warn("[backup] list failed", error);
+      const items = await listWorkspaceBackups();
+      if (id !== requested.current) return;
+      setBackups(items);
+      setHistory("ready");
+    } catch {
+      if (id === requested.current) setHistory("failed");
     }
   };
 
-  useEffect(() => {
-    void reloadBackups();
-  }, []);
+  useEffect(() => { void reloadBackups(); }, []);
+  useEffect(() => { if (previewState) review.current?.focus(); }, [previewState]);
 
-  const currentStats = useMemo(
-    () => [
-      miniStat("Notes", counts.notes),
-      miniStat("Tasks", counts.tasks),
-      miniStat("Reminders", counts.reminders),
-      miniStat("Code", counts.codes),
-      miniStat("Canvas", counts.canvases),
-      miniStat("Workspaces", counts.workspaces),
-      miniStat("Macros", counts.macros),
-    ],
-    [counts.notes, counts.tasks, counts.reminders, counts.codes, counts.canvases, counts.workspaces, counts.macros],
-  );
-
-  const createBackup = async (download: boolean) => {
-    setBusy(true);
-    try {
-      const snapshot = await captureWorkspaceBackup(labelDraft || undefined);
-      await saveWorkspaceBackup(snapshot);
-      if (download) downloadWorkspaceBackup(snapshot);
-      setLabelDraft("");
-      await reloadBackups();
-      toast(download ? "Backup gespeichert und exportiert" : "Lokales Backup gespeichert");
-    } catch (error) {
-      console.error("[backup] create failed", error);
-      toast("Backup fehlgeschlagen");
-    } finally {
-      setBusy(false);
-    }
+  const run = async (label: string, action: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(label);
+    try { await action(); }
+    catch (error) { toast(error instanceof Error ? error.message : "Vorgang fehlgeschlagen"); }
+    finally { setBusy(""); }
   };
 
-  const showPreview = (snapshot: WorkspaceBackupSnapshot, source: PreviewState["source"]) => {
-    const parsed = parseWorkspaceBackupSnapshot(snapshot);
+  const createBackup = (download: boolean) => run("Workspace wird gesichert …", async () => {
+    const snapshot = await captureWorkspaceBackup(labelDraft || undefined);
+    await saveWorkspaceBackup(snapshot);
+    setLabelDraft("");
+    await reloadBackups();
+    if (download) downloadWorkspaceBackup(snapshot);
+    toast(download ? "Backup gespeichert und exportiert" : "Lokales Backup gespeichert");
+  });
+
+  const showPreview = (data: unknown, source: PreviewState["source"]) => {
+    const parsed = parseWorkspaceBackupSnapshot(data);
     if (!parsed.ok) { toast(parsed.message); return; }
     setPreviewState({
       source,
       snapshot: parsed.snapshot,
-      preview: createWorkspaceBackupPreview(parsed.snapshot, currentSources()),
+      preview: createWorkspaceBackupPreview(parsed.snapshot, captureWorkspaceSources()),
     });
   };
 
-  const importBackupFile = (file: File) => {
-    if (!file.name.toLowerCase().endsWith(".json")) {
-      toast("Nur JSON-Backups erlaubt");
-      return;
-    }
-    if (file.size > 25 * 1024 * 1024) {
-      toast("Backup ist groesser als 25MB");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const data = safeJsonParse<unknown>(String(reader.result || "{}"), null);
-      if (!data) {
-        toast("Backup JSON konnte nicht gelesen werden");
-        return;
-      }
-      const parsed = parseWorkspaceBackupSnapshot(data);
-      if (!parsed.ok) {
-        toast(parsed.message);
-        return;
-      }
-      showPreview(parsed.snapshot, "file");
-      toast("Import kann geprueft werden");
-    };
-    reader.readAsText(file);
-  };
+  const importBackupFile = (file: File) => run("Backup wird geprüft …", async () => {
+    setPreviewState(null);
+    if (!file.name.toLowerCase().endsWith(".json")) throw new Error("Nur JSON-Backups erlaubt");
+    if (file.size > 25 * 1024 * 1024) throw new Error("Die Datei darf höchstens 25 MB groß sein.");
+    const data = safeJsonParse<unknown>(await file.text(), null);
+    if (!data) throw new Error("Die Backup-Datei konnte nicht gelesen werden.");
+    showPreview(data, "file");
+  });
 
-  const applySnapshot = async (snapshot: WorkspaceBackupSnapshot) => {
-    if (!window.confirm("Workspace wirklich aus Backup wiederherstellen? Vorher wird automatisch ein Safety-Backup erstellt.")) {
-      return;
-    }
-    setBusy(true);
-    try {
+  const applySnapshot = (snapshot: WorkspaceBackupSnapshot) => {
+    if (!window.confirm("Workspace durch dieses Backup ersetzen? Vorher wird automatisch ein Sicherheitsbackup erstellt.")) return;
+    return run("Sicherheitsbackup und Wiederherstellung laufen …", async () => {
       await restoreWorkspaceBackup(snapshot);
       setPreviewState(null);
       await reloadBackups();
       toast("Workspace wiederhergestellt");
-    } catch (error) {
-      console.error("[backup] restore failed", error);
-      toast(error instanceof Error ? error.message : "Wiederherstellung fehlgeschlagen");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
-  const openLocalPreview = async (id: string) => {
+  const readLocal = (id: string, download: boolean) => run("Backup wird geladen …", async () => {
+    if (!download) setPreviewState(null);
     const snapshot = await readWorkspaceBackup(id);
-    if (!snapshot) {
-      toast("Backup nicht gefunden");
+    if (!snapshot) { await reloadBackups(); throw new Error("Backup nicht gefunden"); }
+    if (download) downloadWorkspaceBackup(snapshot);
+    else showPreview(snapshot, "local");
+  });
+
+  const removeLocalBackup = (id: string) => {
+    if (!window.confirm("Lokales Backup wirklich löschen?")) return;
+    return run("Backup wird gelöscht …", async () => {
+      await deleteWorkspaceBackup(id);
+      if (previewState?.source === "local" && previewState.snapshot.id === id) setPreviewState(null);
       await reloadBackups();
-      return;
-    }
-    showPreview(snapshot, "local");
-  };
-
-  const exportLocalBackup = async (id: string) => {
-    const snapshot = await readWorkspaceBackup(id);
-    if (!snapshot) {
-      toast("Backup nicht gefunden");
-      return;
-    }
-    downloadWorkspaceBackup(snapshot);
-  };
-
-  const removeLocalBackup = async (id: string) => {
-    if (!window.confirm("Lokales Backup wirklich loeschen?")) return;
-    await deleteWorkspaceBackup(id);
-    await reloadBackups();
-    toast("Backup geloescht");
+      toast("Backup gelöscht");
+    });
   };
 
   return (
-    <ModuleCard
-      title="Backup und Restore"
-      desc="Workspace sichern, lokale Versionen behalten und Importe vor dem Anwenden pruefen."
-    >
-      <div
-        style={{
-          borderRadius: 12,
-          border: "1px solid rgba(48,209,88,0.26)",
-          background: "rgba(48,209,88,0.07)",
-          padding: "9px 10px",
-          fontSize: 11,
-          lineHeight: 1.45,
-          marginBottom: 10,
-        }}
-      >
-        <strong>Sicherheit:</strong> Backups enthalten Workspace-Daten, Canvas,
-        Workspaces, Terminal-Makros und Theme. Login-Tokens, Passwoerter und
-        API-Secrets werden nicht exportiert.
-      </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-        {currentStats}
-      </div>
-      <Row>
-        <input
-          value={labelDraft}
-          onChange={(event) => setLabelDraft(event.target.value)}
-          placeholder="Optionaler Backup-Name"
-          style={{
-            minWidth: 220,
-            borderRadius: 11,
-            border: "1px solid rgba(255,255,255,0.14)",
-            background: "rgba(255,255,255,0.05)",
-            color: "inherit",
-            fontSize: 12,
-            padding: "10px 11px",
-            outline: "none",
-          }}
-        />
-        <button disabled={busy} onClick={() => void createBackup(false)} style={buttonStyle(t.accent)}>
-          <ShieldCheck size={13} /> Lokal sichern
-        </button>
-        <button disabled={busy} onClick={() => void createBackup(true)} style={buttonStyle()}>
-          <Download size={13} /> Backup exportieren
-        </button>
-        <label style={buttonStyle()}>
-          <Upload size={13} /> Backup importieren
-          <input
-            type="file"
-            accept=".json"
-            style={{ display: "none" }}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) importBackupFile(file);
-              event.currentTarget.value = "";
-            }}
-          />
-        </label>
-      </Row>
-
-      {previewState ? (
-        <div
-          style={{
-            marginTop: 12,
-            borderRadius: 14,
-            border: `1px solid ${t.accent}55`,
-            background: `${t.accent}12`,
-            padding: 12,
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-            <div>
-              <div style={{ fontSize: 10, fontWeight: 850, color: t.accent, textTransform: "uppercase" }}>
-                Import Preview
-              </div>
-              <div style={{ fontSize: 13, fontWeight: 900 }}>{previewState.snapshot.label}</div>
-              <div style={{ fontSize: 10, opacity: 0.62 }}>
-                {previewState.source === "file" ? "Datei-Import" : "Lokales Backup"} · {previewState.snapshot.createdAt} · {previewState.snapshot.checksum}
-              </div>
-            </div>
-            <button disabled={busy} onClick={() => void applySnapshot(previewState.snapshot)} style={buttonStyle("#30d158")}>
-              <RotateCcw size={13} /> Restore anwenden
-            </button>
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-            {miniStat("Incoming Notes", previewState.preview.incoming.notes)}
-            {miniStat("Incoming Tasks", previewState.preview.incoming.tasks)}
-            {miniStat("Canvas Nodes", previewState.preview.incoming.canvasNodes)}
-            {miniStat("New IDs", previewState.preview.newItems)}
-            {miniStat("Conflicts", previewState.preview.conflicts.length)}
-            {miniStat("Size", formatBytes(previewState.snapshot.stats.bytes))}
-          </div>
-          <div style={{ display: "grid", gap: 4, marginTop: 10, fontSize: 11, opacity: 0.74 }}>
-            {previewState.preview.replaceWarnings.map((warning) => (
-              <div key={warning}>- {warning}</div>
-            ))}
-          </div>
-          {previewState.preview.conflicts.length > 0 ? (
-            <div style={{ marginTop: 10, display: "grid", gap: 6 }}>
-              {previewState.preview.conflicts.slice(0, 8).map((conflict) => (
-                <div
-                  key={`${conflict.type}-${conflict.id}`}
-                  style={{
-                    borderRadius: 10,
-                    border: "1px solid rgba(255,159,10,0.28)",
-                    background: "rgba(255,159,10,0.07)",
-                    padding: "7px 9px",
-                    fontSize: 11,
-                  }}
-                >
-                  <strong>{conflict.type}</strong> · {conflict.title}
-                  <span style={{ opacity: 0.55 }}> · {conflict.id}</span>
-                </div>
-              ))}
-            </div>
-          ) : null}
+    <section className="nx-safe-card nx-safe-backups" aria-label="Backup und Restore">
+      <div className="nx-safe-heading">
+        <span className="nx-safe-icon"><ShieldCheck size={21} /></span>
+        <div>
+          <h3>Workspace sichern</h3>
+          <p>Speichere eine lokale Version oder exportiere sie zusätzlich als Datei.</p>
         </div>
-      ) : null}
-
-      <div style={{ marginTop: 14, display: "grid", gap: 8 }}>
-        <div style={{ fontSize: 12, fontWeight: 850 }}>Lokale Backup-Versionen</div>
-        {backups.length === 0 ? (
-          <div style={{ fontSize: 11, opacity: 0.62 }}>Noch keine lokalen Backups vorhanden.</div>
-        ) : (
-          backups.map((backup) => (
-            <div
-              key={backup.id}
-              style={{
-                borderRadius: 12,
-                border: "1px solid rgba(255,255,255,0.1)",
-                background: "rgba(255,255,255,0.035)",
-                padding: "8px 9px",
-                display: "flex",
-                gap: 8,
-                alignItems: "center",
-                justifyContent: "space-between",
-                flexWrap: "wrap",
-              }}
-            >
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 800 }}>{backup.label}</div>
-                <div style={{ fontSize: 10, opacity: 0.58 }}>
-                  {backup.reason} · {backup.createdAt} · {backup.stats.notes} notes · {backup.stats.tasks} tasks · {backup.stats.canvases} canvases
-                </div>
+      </div>
+      <div className="nx-safe-stats">
+        {miniStat("Notizen", counts.notes)}
+        {miniStat("Aufgaben", counts.tasks)}
+        {miniStat("Erinnerungen", counts.reminders)}
+        {miniStat("Code", counts.codes)}
+        {miniStat("Canvas", counts.canvases)}
+        {miniStat("Workspaces", counts.workspaces)}
+        {miniStat("Makros", counts.macros)}
+      </div>
+      <fieldset disabled={Boolean(busy)} className="nx-safe-actions" aria-label="Backup erstellen oder importieren">
+        <input aria-label="Optionaler Backup-Name" placeholder="Optionaler Backup-Name"
+          value={labelDraft} onChange={(event) => setLabelDraft(event.target.value)} />
+        <button type="button" className="nx-safe-primary" onClick={() => void createBackup(false)}>
+          <ShieldCheck size={16} /> Lokal sichern
+        </button>
+        <button type="button" onClick={() => void createBackup(true)}><Download size={16} /> Backup exportieren</button>
+        <button type="button" onClick={() => fileInput.current?.click()}><Upload size={16} /> Backup importieren</button>
+        <input ref={fileInput} type="file" accept=".json" hidden onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) void importBackupFile(file);
+        }} />
+      </fieldset>
+      <small>Dein Design ist enthalten. Nexus exportiert keine Anmeldedaten. Bewahre die Datei sicher auf.</small>
+      {busy && <div role="status">{busy}<progress aria-label={busy} /></div>}
+      {previewState && (
+        <div className="nx-safe-review" ref={review} tabIndex={-1} role="region" aria-label="Import Preview">
+          <div className="nx-safe-heading">
+            <div>
+              <h4>Vorschau · {previewState.snapshot.label}</h4>
+              <small>{previewState.source === "file" ? "Datei" : "Lokale Version"} · {localTime(previewState.snapshot.createdAt)} · {previewState.snapshot.checksum}</small>
+            </div>
+            <button type="button" aria-label="Vorschau schließen" disabled={!!busy} onClick={() => setPreviewState(null)}><X size={16} /></button>
+          </div>
+          <div className="nx-safe-stats">
+            {miniStat("Notizen", previewState.preview.incoming.notes)}
+            {miniStat("Aufgaben", previewState.preview.incoming.tasks)}
+            {miniStat("Canvas-Knoten", previewState.preview.incoming.canvasNodes)}
+            {miniStat("Neue IDs", previewState.preview.newItems)}
+            {miniStat("Konflikte", previewState.preview.conflicts.length)}
+            {miniStat("Größe", formatBytes(previewState.snapshot.stats.bytes))}
+          </div>
+          <div className="nx-safe-warning">
+            <strong>Der aktuelle Workspace wird ersetzt.</strong>
+            <p>Nexus legt vorher automatisch eine Sicherheitskopie an.</p>
+            <details><summary>Alle Hinweise zur Wiederherstellung</summary>
+              {previewState.preview.replaceWarnings.map(warning => <p key={warning}>{warning}</p>)}
+            </details>
+            {previewState.preview.conflicts.length > 0 && (
+              <div className="nx-safe-conflicts">
+                {previewState.preview.conflicts.map(conflict => (
+                  <p key={conflict.type + conflict.id}><strong>{conflict.type}</strong> · {conflict.title} · {conflict.id}</p>
+                ))}
               </div>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                <button onClick={() => void openLocalPreview(backup.id)} style={buttonStyle(t.accent)}>
-                  Pruefen
-                </button>
-                <button onClick={() => void exportLocalBackup(backup.id)} style={buttonStyle()}>
-                  <Download size={12} /> Export
-                </button>
-                <button onClick={() => void removeLocalBackup(backup.id)} style={buttonStyle("#ff453a")}>
-                  <Trash2 size={12} /> Delete
-                </button>
+            )}
+          </div>
+          <button type="button" className="nx-safe-danger" disabled={!!busy}
+            onClick={() => void applySnapshot(previewState.snapshot)}><RotateCcw size={16} /> Restore anwenden</button>
+        </div>
+      )}
+      <div className="nx-safe-history">
+        <h4><History size={16} /> Lokale Backup-Versionen</h4>
+        {history === "ready" && <div className="nx-safe-meter">
+          <meter min={0} max={WORKSPACE_BACKUP_MAX_LOCAL} value={backups.length} aria-label="Gespeicherte Versionen" />
+          {backups.length} / {WORKSPACE_BACKUP_MAX_LOCAL}
+        </div>}
+      </div>
+      {history === "loading" && <progress aria-label="Lokale Versionen laden" />}
+      {history === "failed" && <div role="alert">Versionen konnten nicht geladen werden. <button type="button" disabled={!!busy} onClick={() => void reloadBackups()}>Erneut versuchen</button></div>}
+      {history === "ready" && (
+        <>
+          {!backups.length && <small>Dein erstes Backup erscheint nach dem Sichern hier.</small>}
+          {backups.length >= WORKSPACE_BACKUP_MAX_LOCAL && <small>Die nächste Sicherung ersetzt die älteste Version.</small>}
+          {backups.map(backup => (
+            <div className="nx-safe-version" key={backup.id}>
+              <div>
+                <strong>{backup.label}</strong>
+                <small>{backup.reason === "before-restore" ? "Sicherheitskopie" : "Backup"} · {localTime(backup.createdAt)} · {backup.stats.notes} Notizen · {backup.stats.tasks} Aufgaben · {backup.stats.canvases} Canvas</small>
+              </div>
+              <div className="nx-safe-actions">
+                <button type="button" disabled={!!busy} onClick={() => void readLocal(backup.id, false)}>Prüfen</button>
+                <button type="button" disabled={!!busy} onClick={() => void readLocal(backup.id, true)}><Download size={15} /> Export</button>
+                <button type="button" disabled={!!busy} aria-label={backup.label + " löschen"} className="nx-safe-danger" onClick={() => void removeLocalBackup(backup.id)}><Trash2 size={15} /></button>
               </div>
             </div>
-          ))
-        )}
-      </div>
-    </ModuleCard>
+          ))}
+        </>
+      )}
+    </section>
   );
 }

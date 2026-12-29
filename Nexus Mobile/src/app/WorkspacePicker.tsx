@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { MobileCloudEntry } from '../components/mobile/MobileCloudEntry'
 import { Check, Folder, Plus } from 'lucide-react'
 import { draftRegistry } from '@nexus/core/storage/draftRegistry'
 import { persistenceRegistry } from '@nexus/core/storage/browserPersistence'
@@ -10,11 +11,7 @@ export function WorkspacePicker() {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  if (import.meta.env.MODE === 'cloud-beta') return <section className="nx-workspaces">
-    <button className="nx-result" onClick={() => window.dispatchEvent(new Event('nexus-cloud-settings'))}>
-      <Folder size={19}/>{workspace.name} · Workspace und Konto verwalten
-    </button>
-  </section>
+  if (import.meta.env.MODE === 'cloud-beta') return <MobileCloudEntry name={workspace.name}/>
   let catalog
   try { catalog = readWorkspaces() } catch {
     return <p role="alert">Workspace-Liste nicht verfügbar. Die Daten bleiben gespeichert.</p>
@@ -37,7 +34,7 @@ export function WorkspacePicker() {
       setMessage(error instanceof Error ? error.message : 'Wechsel fehlgeschlagen.')
     }
   }
-  return <section className="nx-workspaces">
+  return <section className="nx-workspaces nx-mc-local">
     {catalog.items.map(item => <button disabled={busy || item.id === workspace.id} key={item.id} className="nx-result"
       aria-current={item.id === workspace.id} onClick={() => void change(item.id)}>
       <Folder size={19}/><span>{item.name}</span>{item.id === workspace.id && <Check size={18}/>}
@@ -46,6 +43,6 @@ export function WorkspacePicker() {
       <input maxLength={72} required aria-label="Neuer Workspace" value={name} onChange={event => setName(event.target.value)} placeholder="Neuer Workspace"/>
       <button className="nx-touch-icon" aria-label="Workspace erstellen" disabled={!name.trim() || busy}><Plus/></button>
     </form>
-    {message && <p role="status">{message}</p>}
+    {message && <div className="nx-mc-busy" role="status">{busy && <progress aria-label="Speichern"/>}{message}</div>}
   </section>
 }

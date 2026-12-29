@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { Copy, FileUp, ListFilter } from 'lucide-react'
 import { assistantDraftInstructions, ASSISTANT_DRAFT_MAX_BYTES, parseAssistantDraft, type AssistantDraft } from '@nexus/core/assistant-planning/draft'
 import { writeClipboardTextSafely } from '@nexus/core/canvas/markdownSafety'
 import { assistantContextChoices, serializeAssistantContext, type AssistantContext } from '../../app/assistantContext'
 import { commitAssistantPlan, previewAssistantPlan } from '../../app/assistantPlan'
 import { captureWorkspaceBackup } from '../../app/workspaceRestore'
 import { useWorkspaces } from '../../store/workspaceStore'
-import { ModuleCard } from './SettingsPrimitives'
 import './assistantPlanning.css'
 
 const labels = {
@@ -79,6 +79,7 @@ function DraftPreview({ preview, draft }: { preview: Extract<Preview, { status: 
 export function SettingsAssistantPlanningPanel() {
   const workspaces = useWorkspaces(state => state.workspaces)
   const activeWorkspace = useWorkspaces(state => state.activeWorkspaceId)
+  const fileInput = useRef<HTMLInputElement>(null)
   const [target, setTarget] = useState(activeWorkspace ?? '')
   const [draft, setDraft] = useState<AssistantDraft | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -125,8 +126,9 @@ export function SettingsAssistantPlanningPanel() {
   })
 
   return (
-    <ModuleCard title="Planen mit ChatGPT oder Codex" desc="Entwürfe für Notizen, Aufgaben, Erinnerungen, Kalender und Canvas prüfen und in Nexus übernehmen.">
       <div className="nx-assistant-planning">
+        <p>Für die Planung per Datei brauchst du keine Cloud-Verbindung. Teile nur die Inhalte, die ChatGPT oder Codex verwenden darf.</p>
+        <h4><span className="nx-safe-step">1</span> Vorlage in den Chat einfügen</h4>
         <div className="nx-assistant-actions">
           <button type="button" disabled={busy} onClick={() => void run(async () => {
             const text = assistantDraftInstructions()
@@ -135,9 +137,9 @@ export function SettingsAssistantPlanningPanel() {
               download('nexus-planung-vorlage.txt', text, 'text/plain;charset=utf-8')
               setMessage('Vorlage gespeichert. Hänge sie in ChatGPT an und beschreibe deinen Plan.')
             }
-          })}>ChatGPT-Vorlage kopieren</button>
+          })}><Copy size={16} /> ChatGPT-Vorlage kopieren</button>
           <button type="button" disabled={busy} onClick={() => context ? setContext(null) : void openContext()}>
-            {context ? 'Kontextauswahl schließen' : 'Kontext auswählen'}
+            <ListFilter size={16} /> {context ? 'Kontextauswahl schließen' : 'Kontext auswählen'}
           </button>
         </div>
         {context && (
@@ -170,6 +172,8 @@ export function SettingsAssistantPlanningPanel() {
             })}>Kontextdatei speichern ({selected.size})</button>
           </div>
         )}
+        <h4><span className="nx-safe-step">2</span> Antwort als JSON-Datei prüfen</h4>
+        <div className="nx-safe-actions">
         <label>
           Ziel für neue Einträge
           <select value={target} disabled={busy} onChange={event => {
@@ -182,15 +186,16 @@ export function SettingsAssistantPlanningPanel() {
             {workspaces.map(workspace => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
           </select>
         </label>
-        {target && <div>Kalendertermine und Arbeitsblöcke erscheinen in der gemeinsamen Agenda.</div>}
-        <label>
-          Nexus-Entwurf aus JSON laden
-          <input type="file" accept=".json,application/json" disabled={busy || missingTarget} onChange={event => {
+        <button type="button" disabled={busy || missingTarget} onClick={() => fileInput.current?.click()}>
+          <FileUp size={16} /> Nexus-Entwurf aus JSON laden
+        </button>
+          <input ref={fileInput} hidden type="file" accept=".json,application/json" disabled={busy || missingTarget} onChange={event => {
             const file = event.currentTarget.files?.[0]
             event.currentTarget.value = ''
             if (file) void loadDraft(file)
           }} />
-        </label>
+        </div>
+        {target && <small>Kalendertermine und Arbeitsblöcke erscheinen in der gemeinsamen Agenda.</small>}
         {draft && <div className="nx-assistant-preview">
           <strong>{draft.title}</strong>
           {preview?.status === 'imported' && <p>Dieser Entwurf wurde bereits übernommen.</p>}
@@ -211,10 +216,9 @@ export function SettingsAssistantPlanningPanel() {
           )}
           {!preview && <button type="button" disabled={busy || missingTarget} onClick={() => void run(() => review(draft))}>Entwurf prüfen</button>}
         </div>}
-        {busy && <div role="status">Bitte warten …</div>}
+        {busy && <div role="status">Bitte warten …<progress aria-label="Planung wird bearbeitet" /></div>}
         {message && <div role="status">{message}</div>}
         {error && <div role="alert">{error}</div>}
       </div>
-    </ModuleCard>
   )
 }

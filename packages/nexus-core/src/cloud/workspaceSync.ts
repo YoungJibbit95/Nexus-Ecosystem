@@ -1,3 +1,4 @@
+import { followChanges, idleDelay, onFollowChange } from './syncCadence.ts'
 import { workspaceOperation } from '../storage/workspaceOperation'
 import type { createBrowserPlanningStore } from '../planning/browserPlanningStore'
 import { createReplica, type Journal, type Store } from './replica'
@@ -65,7 +66,8 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     channel.remote === remote && channel.device === device && channel.client === client && Date.now() < session.expiresAt
   const panel = document.createElement('aside')
   panel.setAttribute('aria-label','Nexus Cloud')
-  panel.style.cssText = 'position:fixed;bottom:max(16px,env(safe-area-inset-bottom));right:16px;z-index:10000;max-width:min(360px,90vw);border-radius:12px;padding:10px 14px;background:#172333;color:#fff;font:14px system-ui;box-shadow:0 2px 12px #0003'
+  panel.className = 'nxb-sync-panel'
+  panel.dataset.client = client
   const status = document.createElement('span')
   status.setAttribute('role','status')
   panel.append(status)
@@ -73,16 +75,10 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
   const button = (label:string, fn:()=>void) => {
     const b = document.createElement('button')
     b.type = 'button'
-    b.style.cssText='display:block;color:inherit;text-decoration:underline;padding:6px;cursor:pointer'
+    b.className = 'nxb-sync-action'
     b.textContent = label
     b.onclick = fn
     panel.append(b)
-  }
-  if (channel.openSettings) {
-    panel.style.bottom = client === 'mobile' ? 'calc(74px + env(safe-area-inset-bottom))' : '48px'
-    panel.style.maxWidth = 'min(320px,86vw)'
-    panel.style.maxHeight = '36vh'
-    panel.style.overflow = 'auto'
   }
   const scope = JSON.stringify([client,workspace])
   let timer:number, busy=false, again=false, failures=0, stopped=false
@@ -120,6 +116,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
   const wake = () => schedule(0)
   const offline = () => {
     clearTimeout(timer)
+    panel.dataset.state='warning'
     if (!stopped) status.textContent='Cloud offline · lokale Änderungen bleiben erhalten'
   }
   async function tick(decision?: {key:string,version:number,keepLocal:boolean}, recover=false) {
@@ -127,6 +124,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     if (busy) { again=true; return }
     busy=true
     clearTimeout(timer)
+    panel.dataset.state='working'
     panel.replaceChildren(status)
     status.textContent='Nexus Cloud · Abgleich läuft'
     try {
@@ -139,6 +137,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
       })
       if (!valid()) throw new Error('unauthorized')
       failures=0
+      panel.dataset.state=result.conflicts.length ? 'warning' : 'ready'
       status.textContent = result.conflicts.length ? 'Konflikt · '+result.conflicts[0].title
         : result.waiting ? 'Nexus Cloud · Zugehörige Erinnerung steht aus'
         : result.pending || result.more ? 'Nexus Cloud · Änderungen ausstehend' : 'Nexus Cloud · Synchronisiert'
@@ -147,9 +146,11 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
         button('Lokale Fassung behalten',()=>void tick({key,version,keepLocal:true}))
         button('Cloud-Fassung übernehmen',()=>void tick({key,version,keepLocal:false}))
       }
-      schedule(result.more || (result.pending && !result.conflicts.length) ? 250 : 30000)
+      schedule(result.more || (result.pending && !result.conflicts.length) ? 250 :
+        idleDelay(document.hidden, Boolean(result.conflicts.length || result.waiting)))
     } catch (e) {
       if (!active) return
+      panel.dataset.state='warning'
       const code = e instanceof Error ? e.message : ''
       const denied = ['unauthorized','forbidden','owner'].includes(code)
       stopped = denied || ['expired','protocol','invalid','storage','full'].includes(code)
@@ -190,6 +191,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
         previous.availabilityRows?.[0]?.updatedAt !== next.availabilityRows?.[0]?.updatedAt) schedule()
     previous = next
   })
+  const stopFollowing = onFollowChange(() => { if (!failures && !document.hidden) wake() })
   window.addEventListener('nexus-cloud-sync',wake)
   window.addEventListener('offline',offline)
   window.addEventListener('online',wake)
@@ -198,6 +200,8 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
   void tick()
   return () => {
     active=false
+    stopFollowing()
+    followChanges(false)
     clearTimeout(timer)
     unsubscribe()
     window.removeEventListener('nexus-cloud-sync',wake)

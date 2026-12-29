@@ -6,6 +6,7 @@ import { downloadCodeArchiveFile } from '../codeArchive'
 import { EXPERIENCE_PRESETS } from './settingsConstants'
 import { exportSettingsSnapshotFromTheme, importSettingsSnapshotIntoTheme, isSettingsSnapshot } from './settingsBridge'
 import { applyThemeTransferPayload, buildThemeTransferPayload, parseThemeTransferPayload } from './themeTransfer'
+import { TransferGuide } from '../../components/mobile/MobileCloudEntry'
 import { Action, Group } from './SettingsPrimitives'
 import type { PanelActions } from './settingsTypes'
 
@@ -167,6 +168,8 @@ function Exchange({ confirm }: PanelActions) {
         {feedback.notes.map((note, index) => <p key={index}>{note}</p>)}
       </details>}
     </div>}
+    <TransferGuide/>
+    {reading && <div className="nx-mc-busy" role="status"><progress aria-label="Dateiprüfung"/>Die Datei wird geprüft …</div>}
     {(['settings', 'theme'] as const).map(format => {
       const settings = format === 'settings'
       const label = settings ? 'Einstellungen' : 'Design'

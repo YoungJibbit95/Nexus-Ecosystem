@@ -1,3 +1,4 @@
+import { bindCloudNavigation } from '@nexus/core/cloud/localNavigation'
 import { MobileWalkthrough } from './components/MobileWalkthrough'
 import { loadMobileFont } from './app/mobileFonts'
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
@@ -997,6 +998,7 @@ export default function App() {
       reason: access.reason || 'PAYWALL_BLOCKED',
     })
   }, [availableViews, expireSession, preloadViewChunk, view, viewAccessContext])
+  useEffect(() => bindCloudNavigation(availableViews, requestViewChange), [availableViews, requestViewChange])
 
   useEffect(() => {
     if (!bootReady || motionSafetyLowPower || lagPressure !== 'low' || document.hidden) return
