@@ -13,7 +13,7 @@ import './cloudHub.css'
 const format = new Intl.NumberFormat('de-DE',{maximumFractionDigits:1})
 const number = (value:number) => format.format(value)
 function bytes(value:number) {
-  return value>=1048576 ? number(value/1048576)+' MiB' : value>=1024 ? number(value/1024)+' KiB' : value+' B'
+  return value>=1073741824 ? number(value/1073741824)+' GiB' : value>=1048576 ? number(value/1048576)+' MiB' : value>=1024 ? number(value/1024)+' KiB' : value+' B'
 }
 function Meter({value,max,label,unit=number}:{value?:number,max?:number,label:string,unit?:(n:number)=>string}) {
   if (typeof value !== 'number' || !max) return null
@@ -34,21 +34,22 @@ function Emblem() {
 }
 function Usage({workspace:w,own}:{workspace:Workspace,own:number}) {
   return <div className="nh-meters">
-    <Meter label="Speicher" value={w.journalBytes} max={w.journalByteLimit} unit={bytes}/>
+    <Meter label="Konto gesamt" value={w.accountJournalBytes} max={w.accountJournalByteLimit} unit={bytes}/>
+    <Meter label="Dieser Workspace" value={w.journalBytes} max={w.journalByteLimit} unit={bytes}/>
     <Meter label="Änderungen" value={w.changeCount} max={w.changeLimit}/>
     <Meter label="Eigene Workspaces" value={own} max={w.workspaceLimit}/>
-    <small>Speicher und Änderungen gelten für diesen Workspace, einschließlich früherer Versionen.</small>
+    <small>Inklusive früherer Versionen. Das Änderungslimit gilt pro Workspace.</small>
   </div>
 }
 type Props = {drafts:Map<string,string>,session:BetaSession,linked:Linked,snapshot:Snapshot,close:()=>void,refresh:()=>void}
 const tabs = [['summary','Übersicht','cloud'],['agent','Agent','spark'],['files','Dateien','folder'],['spaces','Workspaces','desktop']] as const
 type Section = typeof tabs[number][0]
 
-export default function CloudHub({session,linked,snapshot,close,refresh,drafts}:Props) {
+export default function CloudHub({session,linked,snapshot,close,refresh,drafts,focusChat}:Props & { focusChat?:boolean }) {
   const { workspaces,active,agents }=snapshot
-  const [tab,setTab]=useState<Section>(drafts.size ? 'agent' : 'summary')
+  const [tab,setTab]=useState<Section>(focusChat || drafts.size || (!agents.length && session.client==='mobile') ? 'agent' : 'summary')
   const [selected,setSelected]=useState(agents.length===1 ? agents[0].id : '')
-  const agent=agents.find(a=>a.id===selected)
+  const agent=agents.length===1 ? agents[0] : agents.find(a=>a.id===selected)
   const [query,setQuery]=useState('')
   const [notice,setNotice]=useState('')
   const [moving,setMoving]=useState(false)
@@ -94,12 +95,13 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts}:
       <button disabled={moving} onClick={()=>void jump(w)}>Öffnen <Glyph name="arrow" size={15}/></button>}
   </div>)
   const files=React.useMemo(()=>tab==='files' ? linked.runtime.hubFiles?.() ?? [] : [],[linked,tab,v,snapshot])
-  const tier=active.planTier==='lifetime_pro'?'Lifetime Pro':active.planTier==='lifetime'?'Lifetime':'Pro'
+  const status=agents.length ? 'ChatGPT verbunden' : snapshot.unavailable ? 'Verbindung prüfen' : snapshot.pending ? 'Bestätigung ausstehend' : 'ChatGPT verbinden'
+  const tier=active.planTier==='admin'?'Admin':active.planTier==='lifetime_pro'?'Lifetime Pro':active.planTier==='lifetime'?'Lifetime':'Pro'
   return <div className="nh-shell" data-page={tab}>
     <header className="nh-head">
       <Emblem/>
       <div className="nh-title"><h2>Cloud &amp; Agent</h2><small>{active.name} · {linked.auth.username}</small></div>
-      <span className="nh-pill"><i/>ChatGPT verbunden</span>
+      <span className="nh-pill" data-ready={!!agents.length}><i/>{status}</span>
       <button className="nh-square" aria-label="Geräte verwalten" title="Geräte verwalten" onClick={()=>openSettings('devices')}><Glyph name="phone"/></button>
       <button className="nh-square" aria-label="Zurück zum Workspace" onClick={close}><Glyph name="close"/></button>
     </header>
@@ -113,7 +115,7 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts}:
         {tab==='summary' && <div className="nh-stack">
           <button className="nh-mobile-status" onClick={()=>setTab('agent')}>
             <span className="nh-icon violet"><Glyph name="spark"/></span>
-            <span>ChatGPT verbunden<small>{agent?.reviews?.length ? agent.reviews.length+(agent.reviews.length===1?' Vorschlag':' Vorschläge')+' prüfen' : 'Aktivität und Nachrichten'}</small></span>
+            <span>{status}<small>{agent?.reviews?.length ? agent.reviews.length+(agent.reviews.length===1?' Vorschlag':' Vorschläge')+' prüfen' : agents.length ? 'Aktivität und Nachrichten' : 'Zur Einrichtung'}</small></span>
             <Glyph name="arrow"/>
           </button>
           <section className="nh-card nh-usage">
@@ -132,10 +134,25 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts}:
           </section>
         </div>}
         <div key={agent?.id??'choose'} className="nh-agent" hidden={tab!=='summary'&&tab!=='agent'}>
-          {(agents.length>1 || !agent) && <label className="nh-choose">Verbindung auswählen
+          {agents.length===0 && <section className="nh-card nh-setup">
+            <div className="nh-orbit-mark"><Emblem/></div>
+            <small>{active.name}</small>
+            <h3>{status}</h3>
+            <p>{snapshot.unavailable ? 'Nexus kann die Freigabe gerade nicht prüfen. Dein Workspace bleibt verfügbar.' :
+              snapshot.pending ? 'Schließe die Freigabe in ChatGPT ab. Nach der Bestätigung erscheint hier dein Chat.' :
+              'Finde Informationen aus deinem Projekt, bearbeite Notizen und lass dir Aufgaben und Termine vorschlagen.'}</p>
+            <div className="nh-start-steps">
+              <div><Glyph name="check"/>Workspace verknüpft</div>
+              <div><Glyph name="spark"/>{snapshot.pending?'Verbindung mit Code bestätigen':'Umfang der Freigabe wählen'}</div>
+              <div><Glyph name="plan"/>Anweisungen und Antworten im Chat</div>
+            </div>
+            <button onClick={()=>openSettings('chat')}><Glyph name="spark"/>{snapshot.pending?'Freigabe verwalten':'ChatGPT einrichten'} <Glyph name="arrow"/></button>
+            <button className="nh-plain" onClick={refresh}><Glyph name="sync"/>Verbindung prüfen</button>
+          </section>}
+          {agents.length>1 && <label className="nh-choose">Verbindung auswählen
             <select value={agent?.id??''} onChange={e=>setSelected(e.target.value)}>
               <option value="" disabled>ChatGPT-Verbindung …</option>
-              {agents.map(a=><option key={a.id} value={a.id}>ChatGPT · …{a.id.slice(-6)} · {a.scopes.length} Rechte</option>)}
+              {agents.map(a=><option key={a.id} value={a.id}>ChatGPT · …{a.id.slice(-6)} · {a.workspaceWide?'Gesamter Workspace':a.scopes.length+' Rechte'}</option>)}
             </select>
           </label>}
           {agent && <HubChat drafts={drafts} linked={linked} session={session} agent={agent} check={refresh}

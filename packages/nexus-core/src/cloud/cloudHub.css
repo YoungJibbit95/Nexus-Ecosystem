@@ -184,3 +184,42 @@ dialog.nx-hub {
 .nx-hub .nh-retrieve{font-size:13px;width:100%;margin-bottom:9px;color:var(--hub-accent);background:#48caff0c}
 @media(min-width:851px) and (max-height:820px) {.nh-stack .nh-space:nth-of-type(4){display:none}}
 @media(max-width:850px) {.nh-stack .nh-space:nth-of-type(4){display:none}}
+
+.nh-pill[data-ready=false]{background:#ab7bff12;border-color:#a78bf552;color:var(--nh-purple)}
+.nh-meter:nth-child(4):not([data-alert=true]){color:var(--hub-accent)}
+.nh-card.nh-setup{
+  text-align:center;flex:1;align-content:center;
+  background:radial-gradient(ellipse at 50% 0%,#34649536,transparent 58%),linear-gradient(148deg,#00def30a,transparent 58%,#8751ff0d),var(--hub-surface);
+}
+.nh-setup h3{display:block;font-size:clamp(20px,3vw,26px);margin:7px 0 10px}
+.nh-setup p{max-width:45ch;margin:auto;line-height:1.55;font-size:14px}
+.nh-setup .nh-orbit-mark{display:grid;place-items:center;margin:0 auto 12px;width:104px;aspect-ratio:1;border-radius:50%;background:radial-gradient(#49d5ff21,transparent 74%);border:1px solid #65d8ff2b;box-shadow:0 0 0 10px #49cdff06}
+.nh-setup .nh-emblem{display:block;width:75%}
+.nh-start-steps{max-width:390px;margin:18px auto;text-align:left;background:var(--nh-soft);border-radius:16px;border:1px solid var(--hub-line);padding:4px 14px}
+.nh-start-steps div{display:flex;gap:12px;align-items:center;padding:11px 0;font-weight:600}
+.nh-start-steps div+div{border-top:1px solid var(--hub-line)}
+.nh-start-steps svg{color:var(--hub-accent)}
+.nh-start-steps div:first-child svg{color:var(--nh-positive)}
+.nh-start-steps div:last-child{color:var(--hub-sub)}
+.nh-start-steps div:last-child svg{color:var(--nh-purple)}
+.nh-setup button:not(.nh-plain){background:#00cbff1c;color:var(--hub-accent);border-color:#00bfff80;margin:2px 7px 2px 0}
+@keyframes nh-hover-cloud{50%{transform:translateY(-4px)}}
+@media(prefers-reduced-motion:no-preference){
+  .nh-setup .nh-emblem{animation:nh-hover-cloud 3s ease-in-out infinite}
+  .nh-start-steps div{animation:nh-in .3s ease-out both}
+  .nh-start-steps div:nth-child(2){animation-delay:.09s}
+  .nh-start-steps div:nth-child(3){animation-delay:.18s}
+}
+@media(max-width:850px),(max-height:690px){
+  .nh-setup .nh-orbit-mark{width:64px;margin:4px auto 10px}
+  .nh-start-steps{margin:12px auto;font-size:13px}
+}
+@media(max-width:490px){.nh-setup button{width:100%}}
+
+.nh-prompts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(176px,100%),1fr));gap:7px;width:100%}
+.nh-prompts button{justify-content:flex-start;background:#27cfff0a;line-height:1.35}
+.nh-prompts svg{color:var(--hub-accent)}
+.nh-prompts button:nth-child(2) svg{color:var(--nh-purple)}
+.nh-prompts button:nth-child(3) svg{color:var(--nh-orange)}
+.nh-prompts button:nth-child(4) svg{color:var(--nh-positive)}
+@media(prefers-reduced-motion:no-preference){.nh-prompts button{animation:nh-in .25s ease-out backwards}.nh-prompts button:nth-child(2){animation-delay:.06s}.nh-prompts button:nth-child(3){animation-delay:.12s}.nh-prompts button:nth-child(4){animation-delay:.18s}}

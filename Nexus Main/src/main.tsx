@@ -1,4 +1,5 @@
 import { cloudWorkspace, integratedCloud, nativeCloud, registerCloud, selectRemoteWorkspace, type OpenLocal } from './app/cloudProfile'
+import { installProject, observeNativeAccount } from '@nexus/core/cloud/cloudControl'
 import { ProjectLinks } from '@nexus/core/cloud/projectLinks'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
@@ -32,6 +33,12 @@ async function enter(entry: WorkspaceEntry, incoming?: HomeWorkspaceImport) {
     if (!cloudWorkspace) saveWorkspaceEntry(window.localStorage, { ...entry, pendingImport: undefined })
     root.render(<React.StrictMode><WorkspaceSession entry={entry} recovered={recovered} /></React.StrictMode>)
     if (integratedCloud && !cloudWorkspace) {
+      const row = new ProjectLinks(window.localStorage).get(entry.id)
+      installProject(entry.id,entry.name,!row,agent=>{
+        void openCloud(undefined,false,agent).catch(()=>window.alert('Die Cloud-Einrichtung konnte nicht geöffnet werden.'))
+      })
+      // Only a previously signed-in account can provide an entry hint. No workspace contents are sent.
+      if ((!row || row.paused) && nativeCloud) void nativeCloud.current().then(observeNativeAccount).catch(()=>{})
       // A local workspace must remain usable without a network or a cloud login.
       void openCloud(undefined, true).catch(() => {
         window.alert('Cloud pausiert. Dein lokaler Workspace bleibt verfügbar.')
@@ -47,7 +54,7 @@ async function enter(entry: WorkspaceEntry, incoming?: HomeWorkspaceImport) {
   }
 }
 
-async function openCloud(openLocal?: OpenLocal, auto = false) {
+async function openCloud(openLocal?: OpenLocal, auto = false, preferAgent = false) {
   if (!nativeCloud || opening) return false
   if (managing) {
     if (!auto) window.dispatchEvent(new Event('nexus-cloud-settings'))
@@ -81,7 +88,7 @@ async function openCloud(openLocal?: OpenLocal, auto = false) {
       const { reminderController: reminders } = await import('./lib/reminderService')
       return betaRuntime(scope.id, useApp, planningStore, { canvas, collections, reminders })
     }, integratedCloud ? {
-      project, links, auto, openLocal,
+      project, links, auto, openLocal, preferAgent,
       applyTheme(node) {
         const update = () => {
           const theme = useTheme.getState()
@@ -96,6 +103,7 @@ async function openCloud(openLocal?: OpenLocal, auto = false) {
       },
       dismiss(message, renew) {
         managing = false
+        if (project && !renew) void nativeCloud?.current().then(observeNativeAccount).catch(()=>{})
         if (message) window.alert(message)
         if (renew && project && !message) void openCloud(undefined, true).catch(() => window.alert('Cloud pausiert.'))
       },

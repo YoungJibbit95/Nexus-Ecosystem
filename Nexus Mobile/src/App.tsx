@@ -1,3 +1,5 @@
+import { useAccountEntry } from '@nexus/core/cloud/hubAccess'
+import { useProjectInvitation } from '@nexus/core/cloud/cloudControl'
 import { bindCloudNavigation } from '@nexus/core/cloud/localNavigation'
 import { MobileWalkthrough } from './components/MobileWalkthrough'
 import { loadMobileFont } from './app/mobileFonts'
@@ -113,6 +115,8 @@ export default function App() {
   const [bootStage, setBootStage] = useState('Nexus Runtime wird gestartet...')
   const [bootFailure, setBootFailure] = useState<string | null>(null)
 
+  useAccountEntry(cloudSession?.user.role,cloudSession?.user.paymentTier,cloudSession?.expiresAt)
+  useProjectInvitation(bootReady && !bootFailure && !showSignIn)
   useEffect(() => {
     if (import.meta.env.MODE !== 'cloud-acceptance' || !bootReady || bootFailure || cloudSession) return
     const operation=new AbortController()

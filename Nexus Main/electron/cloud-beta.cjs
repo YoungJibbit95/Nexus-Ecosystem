@@ -25,8 +25,14 @@ function scopes(value) {
     (!value.includes('notes:write') || value.includes('notes:read')))
   return [...value]
 }
-function grant({scopes:permissions,noteIds}) {
+function grant({scopes:permissions,noteIds,workspaceWide}) {
   const selected=scopes(permissions)
+  if(workspaceWide!==undefined) {
+    ensure(workspaceWide===true && selected.length===4 &&
+      ['notes:read','notes:write','planning:propose','notes:create'].every(scope=>selected.includes(scope)) &&
+      Array.isArray(noteIds) && !noteIds.length)
+    return {scopes:selected,noteIds:[],workspaceWide:true}
+  }
   ensure(Array.isArray(noteIds) && noteIds.length<=32 && noteIds.every(id=>text(id,128)) &&
     noteIds.length===new Set(noteIds).size && (noteIds.length>0)===selected.includes('notes:read'))
   return {scopes:selected,noteIds:[...noteIds]}
@@ -39,10 +45,10 @@ function workspaceInfo(v) {
   const item=workspace(v)
   if (v.kind==='team' && text(v.teamName,80)) Object.assign(item,{kind:'team',teamName:v.teamName})
   else if (v.kind==='personal') item.kind='personal'
-  if (v.agentEligible===true && ['pro','lifetime','lifetime_pro'].includes(v.planTier)) {
+  if (v.agentEligible===true && ['pro','lifetime','lifetime_pro','admin'].includes(v.planTier)) {
     item.agentEligible=true
     item.planTier=v.planTier
-    for (const k of ['journalBytes','journalByteLimit','changeCount','changeLimit','workspaceLimit']) {
+    for (const k of ['journalBytes','journalByteLimit','accountJournalBytes','accountJournalByteLimit','changeCount','changeLimit','workspaceLimit']) {
       if(Number.isSafeInteger(v[k]) && v[k]>=0)item[k]=v[k]
     }
   }
@@ -69,7 +75,7 @@ function device(v) {
 }
 function connection(v,created=false) {
   ensure(typeof v?.expiresAt==='string' && Number.isFinite(Date.parse(v.expiresAt)))
-  const info={...workspace(v),scopes:scopes(v.scopes),expiresAt:v.expiresAt}
+  const info={...workspace(v),scopes:scopes(v.scopes),expiresAt:v.expiresAt,...(v.workspaceWide===true?{workspaceWide:true}:{})}
   if (created) {
     ensure(typeof v.code==='string' && /^[a-f0-9]{32}$/.test(v.code))
     return {...info,code:v.code}
@@ -260,7 +266,9 @@ function createBetaHost(vault,prompt,send=request) {
     ensure(eligible(s),'forbidden')
     ensure(account(s.userId) && s.userId===expected && text(s.username,160) && s.deviceId===get().deviceId &&
       Number.isSafeInteger(s.expiresAt) && s.expiresAt>Date.now(),'unauthorized')
-    return {account:s.userId,role:s.cloudRole,username:s.username,expiresAt:s.expiresAt}
+    const tier=s.agentPlanTier
+    const plan=['pro','lifetime','lifetime_pro'].includes(tier) || (tier==='admin' && s.cloudRole!=='developer')
+    return {account:s.userId,role:s.cloudRole,username:s.username,expiresAt:s.expiresAt,...(plan?{agentPlanTier:tier}:{})}
   }
   async function call(g,method,path,body) {
     live(g)
@@ -338,7 +346,7 @@ function createBetaHost(vault,prompt,send=request) {
       if (op==='createWorkspace') {
         ensure(text(input.name,80))
         const body={id:randomUUID(),name:input.name.trim()}
-        const item=workspace(await call(g,'POST','/workspaces',body))
+        const item=workspaceInfo(await call(g,'POST','/workspaces',body))
         ensure(item.id===body.id && item.name===body.name)
         return item
       }

@@ -4,11 +4,13 @@ export type Identity = {
   account: string
   username: string
   role: 'developer' | 'admin' | 'owner'
+  agentPlanTier?: PlanTier
   expiresAt: number
 }
+export type PlanTier = 'pro'|'lifetime'|'lifetime_pro'|'admin'
 export type Workspace = {
   id: string, name: string, kind?: 'personal'|'team', teamName?: string,
-  planTier?: 'pro'|'lifetime'|'lifetime_pro', agentEligible?: boolean, journalBytes?: number,
+  planTier?: PlanTier, accountJournalBytes?:number, accountJournalByteLimit?:number, agentEligible?: boolean, journalBytes?: number,
   journalByteLimit?: number, changeCount?: number, changeLimit?: number, workspaceLimit?: number
 }
 export type AgentMail = {
@@ -28,6 +30,7 @@ export const permissions = {
 export type Permission = keyof typeof permissions
 export type Connection = {
   agentEligible?: boolean
+  workspaceWide?: boolean
   reviews?: { id: string, summary: string }[]
   id: string, name: string, scopes: string[], expiresAt: string, status: 'pending' | 'connected'
 }
@@ -43,7 +46,7 @@ export interface BetaCloud extends NativeCloud {
   revokeDevice(input: Target & { id: string }): Promise<void>
   connections(input: Target & { decision?: 'accept'|'dismiss', requestId?: string, connectionId?: string,
     conversation?: 'poll'|'send'|'clear', messageId?: string, text?: string }): Promise<{ items: Connection[], mail?: AgentMail }>
-  createConnection(input: Target & { scopes: string[], noteIds: string[] }): Promise<Grant>
+  createConnection(input: Target & { scopes: string[], noteIds: string[], workspaceWide?: true }): Promise<Grant>
   revokeConnection(input: Target & { id: string }): Promise<void>
 }
 
@@ -54,7 +57,9 @@ export function identity(value: Identity, expected?: string): Identity {
       typeof username !== 'string' || !username.trim() ||
       !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) throw new Error('unauthorized')
   if (role !== 'developer' && role !== 'admin' && role !== 'owner') throw new Error('forbidden')
-  return { account, username, role, expiresAt }
+  const tier=value.agentPlanTier
+  const allowed=tier && (['pro','lifetime','lifetime_pro'].includes(tier) || (tier==='admin' && role!=='developer'))
+  return { account, username, role, expiresAt, ...(allowed ? {agentPlanTier:tier} : {}) }
 }
 
 // The same account can return to its own offline journal. Different accounts
@@ -67,6 +72,13 @@ export async function localScope(client: Client, account: string, remote: string
   digest[8] = 0x80 | (digest[8] & 63)
   const hex = Array.from(digest.subarray(0, 16), x => x.toString(16).padStart(2, '0')).join('')
   return [hex.slice(0,8), hex.slice(8,12), hex.slice(12,16), hex.slice(16,20), hex.slice(20)].join('-')
+}
+
+// A broad grant is a separate, explicit user action. A missing selection
+// in the per-note wizard must never silently become workspace-wide.
+export function wholeWorkspaceRequest() {
+  const scopes:Permission[]=['notes:read','notes:write','planning:propose','notes:create']
+  return {scopes,noteIds:[] as string[],workspaceWide:true as const}
 }
 
 export function connectionRequest(scopes: Permission[], selected: string[], notes: NoteLabel[]) {

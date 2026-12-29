@@ -2,7 +2,7 @@ import { ProjectLinks } from '../../packages/nexus-core/src/cloud/projectLinks.t
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BetaSession } from '../../packages/nexus-core/src/cloud/betaSession.ts'
-import { connectionRequest, identity, localScope } from '../../packages/nexus-core/src/cloud/betaAccount.ts'
+import { connectionRequest, identity, localScope, wholeWorkspaceRequest } from '../../packages/nexus-core/src/cloud/betaAccount.ts'
 
 const space = { id: crypto.randomUUID(), name: 'Synthetische Inhalte' }
 const auth = (role = 'developer', account = 'test-A') => ({ account, username: 'test', role, expiresAt: Date.now() + 600000 })
@@ -127,6 +127,15 @@ test('ChatGPT approval projects explicit notes, enforces limits and grants no im
   assert.throws(()=>connectionRequest(['admin'],[],notes),/permissions/)
 })
 
+test('full workspace sharing is explicit and never inferred from an empty selection',()=>{
+  const {scopes,workspaceWide,noteIds}=wholeWorkspaceRequest()
+  assert.equal(workspaceWide,true)
+  assert.deepEqual(noteIds,[])
+  assert.deepEqual(new Set(scopes),new Set(['notes:read','notes:write','planning:propose','notes:create']))
+  assert.throws(()=>connectionRequest(scopes,[],[]),/selection/)
+  assert.equal(connectionRequest(scopes,['ok'],[{id:'ok',title:'test'}]).workspaceWide,undefined)
+})
+
 const local = { id: 'local', name: space.name }
 function projectFixture(cache = new Map(), initial = auth(), options = { project:local }) {
   const x = fixture(initial,cache,'main',{ auto:false, dismiss: () => x.calls.push('dismiss'), ...options })
@@ -197,6 +206,27 @@ test('cloud selection routes linked entries to the original instead of a second 
   assert.equal(await chooser.session.openOriginal(space),true)
   assert.deepEqual(selected,['local'])
   assert.deepEqual(chooser.calls,['dismiss'])
+})
+
+test('iOS local workspace keeps its store on pause and the picker returns to that original',async()=>{
+  const cache=new Map()
+  const user={...auth('admin'),agentPlanTier:'admin'}
+  const x=fixture(user,cache,'mobile',{mobile:true,project:local,dismiss:()=>x.calls.push('dismiss')})
+  x.native.workspaces=async()=>({items:[]})
+  x.native.createWorkspace=async()=>space
+  assert.equal((await x.session.begin()).agentPlanTier,'admin')
+  await assert.rejects(x.session.connect(space,true),/unpaired/)
+  await x.session.connect(await x.session.createProject(space.name),true)
+  assert.equal(x.session.main.links.get('local').paused,false)
+  await x.session.exit('pause')
+  assert.deepEqual(x.calls.slice(-4),['stop','close','save','dismiss'])
+  assert.equal(x.session.main.links.get('local').paused,true)
+  const selected=[]
+  const picker=fixture(user,cache,'mobile',{mobile:true,openLocal:id=>selected.push(id),dismiss:()=>{}})
+  await picker.session.begin()
+  await assert.rejects(picker.session.connect(space,true),/unpaired/)
+  assert.equal(await picker.session.openOriginal(space),true)
+  assert.deepEqual(selected,['local'])
 })
 
 test('same-name remote never merges, damaged or unwritable association blocks sync', async () => {

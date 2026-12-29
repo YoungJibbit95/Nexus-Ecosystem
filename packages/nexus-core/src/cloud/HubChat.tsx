@@ -5,6 +5,8 @@ import { Glyph } from './CloudGuide'
 
 const labels: Record<string,string> = {
   read_agent_messages:'Nachrichten abgerufen', reply_agent_message:'Eine Antwort gesendet',
+  workspace_overview:'Projektüberblick abgerufen', search_workspace:'Workspace durchsucht',
+  read_workspace_item:'Eintrag gelesen', suggest_workspace_change:'Änderung vorgeschlagen',
   list_shared_notes:'Freigegebene Notizen durchsucht', read_note:'Eine Notiz gelesen',
   create_note:'Notiz erstellt', edit_note:'Notiz bearbeitet', suggest_task:'Aufgabe vorgeschlagen',
   suggest_subtask:'Teilaufgabe vorgeschlagen', suggest_reminder:'Erinnerung vorgeschlagen',
@@ -81,7 +83,7 @@ export function HubChat({drafts,agent,linked,session,check,review,focused,expand
   const full = messages.length>=8 && !messages.some(m=>m.reply)
   useEffect(()=>{
     const list=scroll.current
-    if (list) list.scrollTop=list.scrollHeight
+    if (list) list.scrollTop=mostRecent ? list.scrollHeight : 0
   },[mostRecent?.id,messages.filter(m=>m.reply).length])
   const send = () => {
     const value=draft.trim()
@@ -90,12 +92,16 @@ export function HubChat({drafts,agent,linked,session,check,review,focused,expand
     void update('send')
   }
   const action = events[events.length-1]
-  const suggestions = [
-    ...(agent.scopes.includes('notes:read')?['Fasse meine freigegebenen Notizen zusammen und nenne die nächsten Schritte.']:[]),
-    ...(agent.scopes.includes('planning:propose')?['Schlage eine Aufgabe für den nächsten Schritt vor.']:[]),
-    ...(agent.scopes.includes('notes:create')?['Erstelle eine Notiz mit den Ergebnissen unseres Gesprächs.']:[]),
-    'Was hast du in diesem Workspace zuletzt erledigt?',
-  ]
+  const suggestions: {label:string,text:string,icon:'search'|'plan'|'note'|'spark'|'folder'}[]=[]
+  if(agent.workspaceWide) {
+    suggestions.push({label:'Projektstand zusammenfassen',icon:'search',text:'Fasse den Projektstand anhand von Aufgaben, Notizen und Terminen zusammen. Nenne Quellen, Blocker und die nächsten drei Schritte.'})
+    suggestions.push({label:'Workspace aufräumen',icon:'folder',text:'Prüfe Ordner, Sammlungen und Canvases auf unklare Namen. Lege mir bis zu drei konkrete Umbenennungen zur Bestätigung vor.'})
+  } else if(agent.scopes.includes('notes:read')){
+    suggestions.push({label:'Notizen zusammenfassen',icon:'note',text:'Fasse meine freigegebenen Notizen zusammen und nenne die nächsten Schritte.'})
+  }
+  if(agent.scopes.includes('planning:propose')) suggestions.push({label:'Nächste Aufgabe planen',icon:'plan',text:'Schlage eine Aufgabe für den nächsten Schritt vor.'})
+  if(agent.scopes.includes('notes:create')) suggestions.push({label:'Ergebnisse festhalten',icon:'note',text:'Erstelle eine Notiz mit den Ergebnissen unseres Gesprächs.'})
+  if(!suggestions.length) suggestions.push({label:'Letzte Aktionen',icon:'spark',text:'Was hast du in diesem Workspace zuletzt erledigt?'})
   return <section className="nh-card nh-chat" aria-label="Agentenchat">
     <div className="nh-row">
       <h3><span className="nh-icon violet"><Glyph name="spark"/></span>ChatGPT</h3>
@@ -103,7 +109,7 @@ export function HubChat({drafts,agent,linked,session,check,review,focused,expand
       {!focused && <button className="nh-square" aria-label="Chat vergrößern" onClick={expand}><Glyph name="arrow"/></button>}
     </div>
     {help && <div className="nh-tip">
-      <strong>Dein Postfach für diese Verbindung</strong>
+      <strong>{agent.workspaceWide?'Gesamter Workspace · auch neue Inhalte':'Individuelle Freigabe'}</strong>
       <p>Nur gesendete Nachrichten gehen an diesen Agenten. Bitte ChatGPT bei aktivem Nexus-Plugin, deine Agentennachrichten abzurufen und in Nexus zu beantworten. Eine Nachricht startet keinen ChatGPT-Lauf.</p>
       <p>Bis zu acht Nachrichten mit Antworten sind 24 Stunden lang sichtbar. Beim Neustart oder Trennen endet der Verlauf.</p>
       {!!messages.length && <button className="nh-warn" disabled={sending} onClick={()=>{
@@ -124,8 +130,10 @@ export function HubChat({drafts,agent,linked,session,check,review,focused,expand
     <div className="nh-history" role="log" aria-label="Nachrichten" ref={scroll}>
       {!messages.length && history && <div className="nh-empty">
         <Glyph name="spark" size={28}/><strong>Wobei soll ich helfen?</strong>
-        <p>Schreibe eine Anweisung oder wähle eine Vorlage aus deinen Freigaben.</p>
-        {suggestions.slice(0,focused?4:2).map(text=><button key={text} onClick={()=>{setDraft(text);box.current?.focus()}}>{text}<Glyph name="arrow" size={16}/></button>)}
+        <p>{agent.workspaceWide?'Gesamter Workspace freigegeben. ':''}Wähle einen Entwurf oder schreibe selbst.</p>
+        <div className="nh-prompts">{suggestions.slice(0,focused?4:2).map(({label,text,icon})=><button key={label} onClick={()=>{setDraft(text);box.current?.focus()}}>
+          <Glyph name={icon} size={16}/>{label}
+        </button>)}</div>
       </div>}
       {messages.flatMap(m=>[
         <div key={m.id} className="nh-msg mine">
@@ -149,7 +157,7 @@ export function HubChat({drafts,agent,linked,session,check,review,focused,expand
           onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();send()}}}/>
         <button className="nh-send" aria-label="Nachricht senden" disabled={!draft.trim()||sending||full||!history}><Glyph name={sending?'sync':'arrow'} size={21}/></button>
       </form>
-      <small>{draft.length>950 && draft.length+' / 1200 · '}{awaiting?awaiting+' zum Abruf bereit. Bitte ChatGPT, deine Nexus-Nachrichten abzurufen.':read?read+' abgerufen. Antwort steht aus.':'ChatGPT ruft Nachrichten im aktiven Chat ab · 24 Std. Verlauf'}</small>
+      <small>{draft.length>950 && draft.length+' / 1200 · '}{awaiting?awaiting+' zum Abruf bereit. Bitte ChatGPT, deine Nexus-Nachrichten abzurufen.':read?read+' abgerufen. Antwort steht aus.':'Zum Abrufen das Nexus-Plugin in ChatGPT aufrufen · 24 Std. Verlauf'}</small>
     </div>
   </section>
 }

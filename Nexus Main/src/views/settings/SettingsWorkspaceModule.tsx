@@ -71,8 +71,8 @@ export function SettingsWorkspaceModule({
           <div>
             <h3>Nexus Cloud &amp; ChatGPT</h3>
             <p>{cloudWorkspace
-              ? "Verbinde ChatGPT, prüfe Vorschläge und wähle aus, welche Notizen du teilst."
-              : "Synchronisiere dieses Projekt mit deinen Geräten. Für ChatGPT wählst du Notizen und Rechte separat aus."}</p>
+              ? "Verwalte den ganzen Workspace oder teile einzelne Notizen."
+              : "Abgleich und Freigaben findest du auch unter Konto & Cloud."}</p>
           </div>
           <button type="button" className="nx-safe-primary" disabled={opening} onClick={() => void openConnections()}>
             {cloudWorkspace ? "ChatGPT und Geräte verwalten" : opening ? "Cloud wird geöffnet …" : "Cloud und ChatGPT für dieses Projekt"}

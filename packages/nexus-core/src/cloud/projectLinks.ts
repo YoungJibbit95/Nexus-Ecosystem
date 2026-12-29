@@ -53,6 +53,9 @@ export class ProjectLinks {
 export type MainCloud = {
   links: ProjectLinks
   project?: Workspace
+  mobile?: boolean
+  preferAgent?: boolean
+  openOnDevice?: () => void
   openLocal?: (local: string) => void
   auto: boolean
   applyTheme?: (node: HTMLElement) => () => void

@@ -1,3 +1,5 @@
+import { useAccountEntry } from '@nexus/core/cloud/hubAccess'
+import { useProjectInvitation } from '@nexus/core/cloud/cloudControl'
 import { bindCloudNavigation } from '@nexus/core/cloud/localNavigation';
 import { cloudWorkspace } from './app/cloudProfile'
 import { bindAgentNavigation } from "./app/agentNavigation";
@@ -352,6 +354,8 @@ export default function App() {
     (import.meta.env.MODE === 'cloud-acceptance' || cloudWorkspace) ? null : readStoredMainAuthSession(),
   );
 
+  useAccountEntry(authSession?.user.role,authSession?.user.paymentTier,authSession?.expiresAt)
+  useProjectInvitation(bootReady && !bootFailure)
   useEffect(() => {
     if (import.meta.env.MODE !== 'cloud-acceptance' || !bootReady || bootFailure || authSession) return
     const operation=new AbortController()

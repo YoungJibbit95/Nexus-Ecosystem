@@ -13,6 +13,7 @@ import {
   ThemeLibraryGrid,
   Toggle,
 } from "./SettingsPrimitives";
+import { CloudAccount } from "@nexus/core/cloud/CloudAccountPanel";
 import { SettingsWorkspaceModule } from "./SettingsWorkspaceModule";
 import {
   GlowRendererMode,
@@ -2070,6 +2071,7 @@ export function SettingsModulePanels({
               </>
             ) : null}
 
+            {module === "account" && <CloudAccount />}
             {module === "workspace" ? (
               <SettingsWorkspaceModule
                 onOpenWalkthrough={onOpenWalkthrough}

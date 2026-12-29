@@ -7,6 +7,7 @@ import {
   Sparkles,
   Type,
   TerminalSquare,
+  Cloud,
 } from "lucide-react";
 import { applyMotionProfile, type MotionProfile } from "../../lib/motionEngine";
 import { ExperiencePreset, ModuleId } from "./settingsTypes";
@@ -52,6 +53,12 @@ export const MODULES: {
     icon: <Type size={14} />,
     title: "Editor und Notizen",
     desc: "Schrift, Zeilen, Speichern",
+  },
+  {
+    id: "account",
+    icon: <Cloud size={14} />,
+    title: "Konto & Cloud",
+    desc: "Sync, ChatGPT und Geräte",
   },
   {
     id: "workspace",

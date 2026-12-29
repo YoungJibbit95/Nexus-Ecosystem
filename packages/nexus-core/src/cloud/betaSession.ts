@@ -48,7 +48,7 @@ export class BetaSession {
     storage: Pick<Storage,'getItem'|'setItem'|'removeItem'>,
     main?: MainCloud,
   ) {
-    if (main && client !== 'main') throw new Error('scope')
+    if (main && (main.mobile === true) !== (client === 'mobile')) throw new Error('scope')
     this.main = main
     this.native = native
     this.client = client
@@ -76,7 +76,7 @@ export class BetaSession {
     const { items } = await this.native.workspaces({ account: auth.account })
     this.ensure(auth)
     const project = this.main?.project
-    const remembered = this.main
+    const remembered = this.main && (!this.main.mobile || project)
       ? project && this.main.links.get(project.id)?.scope
       : this.storage.getItem(profileKey)
     const selected = remembered ? (await Promise.all(items.map(async item =>
@@ -133,7 +133,7 @@ export class BetaSession {
       const main = this.main
       const local = main?.project?.id
       if (main && local) main.links.check(local, id, explicit)
-      else if (main ? !explicit || main.links.owner(id) : !explicit && id !== this.storage.getItem(profileKey)) {
+      else if (main?.links.owner(id) || (!explicit && ((main && !main.mobile) || id !== this.storage.getItem(profileKey)))) {
         throw new Error('unpaired')
       }
       const signal = this.operation.signal
@@ -148,7 +148,7 @@ export class BetaSession {
         main.links.pause(local, id, false)
       }
       this.stop = this.runtime.start(channel, auth)
-      if (!main) this.storage.setItem(profileKey, id)
+      if (!main || (main.mobile && !local)) this.storage.setItem(profileKey, id)
       this.linked = { auth, workspace, runtime: this.runtime, device: channel.device, signal }
       return this.linked
     } catch (e) {
@@ -168,6 +168,7 @@ export class BetaSession {
         void this.exit('renew')
         throw new Error('expired')
       }
+      if (!next.agentPlanTier) delete current.agentPlanTier
       Object.assign(current, next)
       return current
     } catch (e) {
@@ -181,14 +182,15 @@ export class BetaSession {
     this.exiting = true
     this.stop?.()
     this.operation.abort()
-    const keepEditor = reason !== 'switch' && this.main && (this.main.project || !this.scopeLocked)
+    const keepEditor = reason !== 'switch' && this.main &&
+      (this.main.project || (!this.scopeLocked && (!this.main.mobile || reason==='dismiss')))
     if (!keepEditor) this.lock()
     const auth = this.previous
     this.previous = undefined
     const logout = reason === 'logout' || reason === 'revoked'
     let saved = true, confirmed = true
     try {
-      if (!this.main && reason !== 'renew') this.storage.removeItem(profileKey)
+      if ((!this.main || this.main.mobile) && reason !== 'renew') this.storage.removeItem(profileKey)
       const project = this.main?.project
       if (project && this.main && (reason === 'pause' || (logout && this.linked))) {
         const scope = this.main.links.get(project.id)?.scope

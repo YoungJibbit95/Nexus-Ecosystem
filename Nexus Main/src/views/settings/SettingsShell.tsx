@@ -913,5 +913,6 @@ const searchTerms: Record<ModuleId, string> = {
   layout: "sidebar toolbar position links rechts oben unten breite dichte abstände rundung schatten spotlight",
   motion: "animationen effekte geschwindigkeit hover klick profile",
   editor: "code schriftgröße zeilenhöhe einrückung umbruch autosave automatisch speichern cursor",
+  account: "konto cloud account sync synchronisierung chatgpt agent geräte verbinden workspace pro freigabe",
   workspace: "rundgang guide walkthrough sicherung export import wiederherstellen reset spotlight terminal makros verlauf daten assistent chatgpt codex planung",
 };

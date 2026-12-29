@@ -1,6 +1,43 @@
 # Nexus Cloud für Main und Mobile
 
-Stand 27.12.2026 · Phase 2 lokal geprüft · kein Produktionsbetrieb
+## Konto, Workspace und Agent in der Cloud-Ausgabe
+
+Die private Main-Ausgabe mit integrierter Cloud und [Nexus Daily auf dem iPhone](../../Nexus%20Mobile/IPHONE-BETA.md)
+können einen lokalen Workspace mit einem neuen Cloud-Projekt verknüpfen.
+Bei einem noch nicht verknüpften Projekt fragt Nexus einmal nach. Wer lokal
+bleibt, kann die Wahl später unter **Konto & Cloud** ändern. Der Upload startet
+erst nach Bestätigung von Konto und Projekt. Gleiche Namen führen nie zu einer
+automatischen Zusammenführung. Auf dem zweiten Gerät das bereits erstellte
+Cloud-Projekt öffnen. Bei einer vorhandenen lokalen Zuordnung kehrt Nexus zum
+ursprünglichen Projekt zurück. Ein pausierter Abgleich erfordert eine Bestätigung.
+
+**Cloud & Agent** öffnet die Übersicht auch ohne abgeschlossene ChatGPT-Kopplung.
+Der Einstieg ist für Admins, Owner und berechtigte Abonnenten vorgesehen.
+Die private Cloud prüft außerdem Sitzung, aktivierte Cloud-Rolle
+(Developer, Admin oder Owner), Gerätefreigabe und Workspace-Zugehörigkeit.
+Ein gewöhnlicher Client ohne native Cloud-Anbindung kann keine Daten übertragen.
+Die Speicheranzeige zählt alle Versionen im Änderungsjournal. Es gelten
+1 GiB pro Konto, 256 MiB und 10.000 Änderungen pro Workspace sowie 32 KiB pro Änderung.
+
+1. Unter **ChatGPT** zwischen einzelnen Rechten und **Gesamter Workspace** wählen.
+   Letzteres umfasst aktuelle und zukünftige synchronisierte Inhalte einschließlich Code.
+   Den Einmalcode ausschließlich in der Nexus-Autorisierung eingeben und dort bestätigen.
+   Eine bestehende Einzelfreigabe erweitert sich nie automatisch.
+2. ChatGPT kann Projektinhalte suchen und lesen sowie Notizen erstellen und bearbeiten.
+   Planungsänderungen, Umbenennungen von Ordnern, Sammlungen und Canvases sowie
+   Änderungen der Sammlungsbeschreibung benötigen eine Bestätigung in Nexus.
+   Betriebssystem, externe Dateien, Kontoverwaltung und die Ausführung von Code
+   gehören nicht zur Freigabe.
+3. **Agentenchat öffnen** zeigt nur den Verlauf der gewählten aktiven Verbindung.
+   Eine Nachricht löst keinen Modellaufruf aus. In ChatGPT bei aktivem Nexus-Plugin
+   um Abruf und Antwort bitten. Eine kopierbare Anweisung erscheint nach dem Senden.
+4. Zum Widerrufen unter **Freigaben** die Verbindung trennen. Der Cloud-Schalter
+   beendet nur den Abgleich auf diesem Gerät. Bereits gespeicherte Inhalte und
+   Freigaben bleiben erhalten.
+
+## Historischer Pilot
+
+Stand 27.12.2026 · Die folgenden Abschnitte dokumentieren den damaligen Plan und die lokale Pilotphase.
 
 [Lokalen Pilot starten und testen](../../tools/cloud-pilot/README.md)
 

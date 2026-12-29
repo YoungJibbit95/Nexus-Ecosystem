@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { LogOut } from 'lucide-react'
+import { CloudAccount } from '@nexus/core/cloud/CloudAccountPanel'
+import { useCloudHubAvailable } from '@nexus/core/cloud/hubAccess'
 import { useMobileAccount } from '../../app/mobileAccount'
 import { useTheme } from '../../store/themeStore'
-import { MobileCloudEntry } from './MobileCloudEntry'
+
 import { Action, Group } from '../../views/settings/SettingsPrimitives'
 import './mobileAccount.css'
 
@@ -56,8 +58,9 @@ export function MobileAccountScreen() {
 }
 
 export function MobileAccountSettings() {
+  const eligible=useCloudHubAvailable()
   const { session, notice, signOut } = useMobileAccount()
-  if (import.meta.env.MODE === 'cloud-beta') return <MobileCloudEntry/>
+  if (import.meta.env.MODE === 'cloud-beta') return <CloudAccount/>
   if (!session) return <SignInForm />
   const { user, deviceApprovalPending } = session
   return <>
@@ -69,6 +72,7 @@ export function MobileAccountSettings() {
       Die Freigabe dieses Geräts steht aus. Melde dich nach der Gerätefreigabe erneut an.
     </p>}
     {notice && <p className="nx-account-notice" role="status">{notice}</p>}
+    {eligible && !deviceApprovalPending && <CloudAccount compact/>}
     <Group title="Sitzung">
       <Action label="Abmelden" icon={LogOut} onClick={() => { void signOut() }} />
     </Group>
