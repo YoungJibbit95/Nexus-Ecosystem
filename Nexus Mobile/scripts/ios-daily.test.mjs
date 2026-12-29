@@ -17,7 +17,9 @@ test('unexpected signing setup or missing Debug configuration stops generation',
   assert.throws(() => projectForDevice(source.replace('CONDITIONS = DEBUG;', 'CONDITIONS = OTHER;')))
 })
 test('private app discovery does not embed an account-specific plugin id', () => {
-  const ui = readFileSync(new URL('../../packages/nexus-core/src/cloud/CloudBeta.tsx', import.meta.url), 'utf8')
+  const ui = ['CloudBeta', 'CloudGuide', 'CloudActivity'].map(component =>
+    readFileSync(new URL('../../packages/nexus-core/src/cloud/' + component + '.tsx', import.meta.url), 'utf8')
+  ).join('\n')
   assert.ok(ui.includes('href="https://chatgpt.com/plugins"'))
   assert.ok(!ui.includes('plugin_asdk_app_'))
 })
