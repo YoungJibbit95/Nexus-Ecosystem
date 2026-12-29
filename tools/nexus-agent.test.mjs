@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createConnection } from 'node:net'
 import { once } from 'node:events'
-import { parseDesktop, desktop } from '../.agents/skills/nexus-planning/scripts/desktop.mjs'
+import { parseDesktop, desktop } from './nexus-desktop-client.mjs'
 import { listen, safeName, workspacePath } from '../Nexus Main/electron/agent-bridge.cjs'
 import { cleanSegment, ensureFolder, folderPaths, encodeDocument, decodeDocument, patchItem } from '../packages/nexus-core/src/workspace/documents.ts'
 

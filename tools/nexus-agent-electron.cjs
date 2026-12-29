@@ -26,7 +26,7 @@ async function until(check) {
 }
 
 async function test() {
-  const { desktop, parseDesktop } = await import('../.agents/skills/nexus-planning/scripts/desktop.mjs')
+  const { desktop, parseDesktop } = await import('./nexus-desktop-client.mjs')
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['https://*/*', 'http://*/*'] }, (_, done) => done({ cancel: true }))
   const win = new BrowserWindow({ show: false, width: 1400, height: 900, webPreferences: {
     preload: resolve(__dirname, '../Nexus Main/preload.cjs'), nodeIntegration: false,
@@ -67,7 +67,7 @@ async function test() {
     await until(() => ui("!!document.querySelector('.nx-workspace-session-home')"))
     const send = (action, data) => call({ action, workspace, ...data })
     assert.equal((await status()).workspace, workspace)
-    const client = resolve(__dirname, '../.agents/skills/nexus-planning/scripts/desktop.mjs')
+    const client = resolve(__dirname, './nexus-desktop-client.mjs')
     const { stdout } = await runNode('node', [client, 'status'], {
       cwd: proof, windowsHide: true, env: { ...process.env, HOME: proof, USERPROFILE: proof },
     })
