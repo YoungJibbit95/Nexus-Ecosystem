@@ -1,8 +1,20 @@
-// A Main cloud workspace has its own Electron storage partition and native session.
-// Do not infer identity or access from URL parameters, local settings or the presence of a note.
+import type { BetaCloud } from '@nexus/core/cloud/betaAccount'
+
 const bridge = (window as Window & { api?: {
-  openMainCloud?: () => Promise<boolean>
-  cloudBeta?: unknown
+  integratedCloud?: boolean
+  cloudBeta?: BetaCloud
 } }).api
-export const cloudWorkspace = import.meta.env.MODE === 'cloud-beta' || Boolean(bridge?.cloudBeta)
-export const openMainCloud = bridge?.openMainCloud
+
+// Availability is not consent. The normal renderer boots the local selector,
+// and only a remote-only selection skips the local catalog and account UI.
+export const nativeCloud = bridge?.cloudBeta
+export const integratedCloud = !!nativeCloud && bridge?.integratedCloud === true
+export let cloudWorkspace = !integratedCloud && (import.meta.env.MODE === 'cloud-beta' || !!nativeCloud)
+export function selectRemoteWorkspace() { cloudWorkspace = true }
+
+export type OpenLocal = (id: string) => void
+let launch: ((openLocal?: OpenLocal) => Promise<boolean>) | undefined
+export function registerCloud(action: NonNullable<typeof launch>) { launch = action }
+export const openMainCloud = integratedCloud
+  ? (openLocal?: OpenLocal) => launch?.(openLocal) ?? Promise.resolve(false)
+  : undefined

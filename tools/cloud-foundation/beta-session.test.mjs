@@ -1,3 +1,4 @@
+import { ProjectLinks } from '../../packages/nexus-core/src/cloud/projectLinks.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BetaSession } from '../../packages/nexus-core/src/cloud/betaSession.ts'
@@ -5,9 +6,9 @@ import { connectionRequest, identity, localScope } from '../../packages/nexus-co
 
 const space = { id: crypto.randomUUID(), name: 'Synthetische Inhalte' }
 const auth = (role = 'developer', account = 'test-A') => ({ account, username: 'test', role, expiresAt: Date.now() + 600000 })
-function fixture(initial = auth(), cache = new Map(), client = 'mobile') {
+function fixture(initial = auth(), cache = new Map(), client = 'mobile', options) {
   const calls = []
-  const storage = { getItem: key => cache.get(key), setItem: (key, value) => cache.set(key, value), removeItem: key => cache.delete(key) }
+  const storage = { getItem: key => cache.get(key) ?? null, setItem: (key, value) => cache.set(key, value), removeItem: key => cache.delete(key) }
   const done = Promise.withResolvers()
   const native = {
     profile: async () => ({ beta: true }),
@@ -33,7 +34,7 @@ function fixture(initial = auth(), cache = new Map(), client = 'mobile') {
       },
       async save() { calls.push('save'); return true },
     }
-  }, () => calls.push('lock'), done.resolve, storage)
+  }, () => calls.push('lock'), done.resolve, storage, options && { ...options, links: new ProjectLinks(storage) })
   return { session, calls, native, done: done.promise, cache }
 }
 
@@ -124,4 +125,88 @@ test('ChatGPT approval projects explicit notes, enforces limits and grants no im
   assert.throws(()=>connectionRequest(['notes:read'],['deleted'],notes),/selection/)
   assert.throws(()=>connectionRequest(['notes:write'],['n0'],notes),/permissions/)
   assert.throws(()=>connectionRequest(['admin'],[],notes),/permissions/)
+})
+
+const local = { id: 'local', name: space.name }
+function projectFixture(cache = new Map(), initial = auth(), options = { project:local }) {
+  const x = fixture(initial,cache,'main',{ auto:false, dismiss: () => x.calls.push('dismiss'), ...options })
+  x.native.workspaces = async () => ({items:[]})
+  x.native.createWorkspace = async ({account,name}) => {
+    assert.equal(account,initial.account)
+    assert.equal(name,space.name)
+    x.calls.push('create')
+    return space
+  }
+  return x
+}
+
+test('existing local project stays local until a new destination is explicitly created', async () => {
+  const x = projectFixture()
+  await x.session.begin()
+  await assert.rejects(x.session.connect(space,true),/unpaired/)
+  assert.deepEqual(x.calls,[])
+  const created = await x.session.createProject(local.name)
+  await assert.rejects(x.session.createProject(local.name),/scope/)
+  await assert.rejects(x.session.connect(created,false),/unpaired/)
+  await x.session.connect(created,true)
+  const scope = await localScope('main','test-A',space.id)
+  assert.deepEqual(x.calls,['create','pair',scope,'start'])
+  const stored = JSON.stringify([...x.cache])
+  for (const secret of ['test-A',space.id,space.name]) assert.ok(!stored.includes(secret))
+  await x.session.exit('pause')
+  assert.deepEqual(x.calls.slice(-4),['stop','close','save','dismiss'])
+  const next = projectFixture(x.cache)
+  await next.session.begin()
+  await assert.rejects(next.session.connect(space,false),/unpaired/)
+  await next.session.connect(space,true)
+  assert.equal(next.calls.at(-1),'start')
+})
+
+test('verified paired device resumes the same project, account and project changes fail closed', async () => {
+  const x = projectFixture()
+  await x.session.begin()
+  await x.session.connect(await x.session.createProject(space.name),true)
+  const next = projectFixture(x.cache)
+  next.native.workspaces = async () => ({items:[space]})
+  next.native.open = async () => ({session:'fixture',device:crypto.randomUUID()})
+  await next.session.begin()
+  await next.session.connect((await next.session.list()).selected,false)
+  assert.equal(next.calls.at(-1),'start')
+  assert.ok(!next.calls.includes('pair'))
+  for (const other of [projectFixture(x.cache,auth('owner','test-B')),
+    projectFixture(x.cache,auth(),{project:{id:crypto.randomUUID(),name:space.name}})]) {
+    other.native.workspaces = next.native.workspaces
+    await other.session.begin()
+    assert.equal((await other.session.list()).selected,undefined)
+    await assert.rejects(other.session.connect(space,true),/unpaired/)
+    assert.deepEqual(other.calls,[])
+  }
+  await next.session.exit('revoked')
+  assert.equal(next.session.main.links.get(local.id).paused,true)
+  assert.ok(!next.calls.includes('lock'))
+})
+
+test('cloud selection routes linked entries to the original instead of a second replica', async () => {
+  const x = projectFixture()
+  await x.session.begin()
+  await x.session.createProject(space.name)
+  const selected = []
+  const chooser = projectFixture(x.cache,auth(),{ openLocal: id => selected.push(id) })
+  await chooser.session.begin()
+  await assert.rejects(chooser.session.connect(space,true),/unpaired/)
+  assert.equal(await chooser.session.openOriginal(space),true)
+  assert.deepEqual(selected,['local'])
+  assert.deepEqual(chooser.calls,['dismiss'])
+})
+
+test('same-name remote never merges, damaged or unwritable association blocks sync', async () => {
+  const x = projectFixture()
+  await x.session.begin()
+  x.native.workspaces = async () => ({items:[space]})
+  await assert.rejects(x.session.createProject(space.name),/scope/)
+  assert.ok(!x.calls.includes('start'))
+  const damaged = new ProjectLinks({getItem: () => '[{}]'})
+  assert.throws(() => damaged.get('local'),/storage/)
+  const full = new ProjectLinks({getItem: () => null, setItem: () => { throw Error('full') }})
+  assert.throws(() => full.reserve('local',crypto.randomUUID()),/full/)
 })

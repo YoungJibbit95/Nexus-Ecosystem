@@ -98,3 +98,31 @@ dialog.nxb-account {
 }
 @keyframes nxb-enter { from { opacity: .35; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes nxb-send { 0% { opacity: 0; transform: translateX(0); } 25%,75% { opacity: 1; } 100% { opacity: 0; transform: translateX(31px); } }
+
+/* The integrated dialog is a sibling of the editor. Use its live Main palette. */
+.nxb-account.nxb-integrated, .nxb-offline {
+  --nxb-line: color-mix(in srgb, var(--nxb-ink) 18%, transparent);
+  color-scheme: inherit;
+  color: var(--nxb-ink);
+  background: var(--nxb-surface);
+  font-family: var(--nxb-font), system-ui, sans-serif;
+  border-color: var(--nxb-line);
+}
+.nxb-integrated :is(p, small, [role=status], summary, output, a) { color: inherit; }
+.nxb-integrated :is(p, small) { opacity: .84; }
+.nxb-integrated :is(input:not([type=checkbox]), select, button, button.nxb-primary) {
+  min-width: 0;
+  color: inherit;
+  background: color-mix(in srgb, var(--nxb-ink) 8%, var(--nxb-surface));
+}
+.nxb-integrated button.nxb-primary {
+  border-color: var(--nxb-accent);
+  background: color-mix(in srgb, var(--nxb-accent) 24%, var(--nxb-surface));
+}
+.nxb-integrated input[type=checkbox] { accent-color: var(--nxb-accent); }
+.nxb-integrated :focus-visible { outline: 2px solid var(--nxb-accent); outline-offset: 3px; }
+.nxb-offline {
+  position: fixed; bottom: 48px; right: 16px; max-width: min(320px,86vw);
+  border: 1px solid var(--nxb-line); border-radius: 12px; padding: 10px 14px;
+  z-index: 10000; cursor: pointer; -webkit-app-region: no-drag;
+}

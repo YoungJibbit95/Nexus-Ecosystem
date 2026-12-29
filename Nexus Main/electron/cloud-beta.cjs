@@ -58,7 +58,7 @@ function connection(v,created=false) {
 // A normal build cannot opt into this using a renderer flag or user input.
 function mainWorkspace() {
   return !!process.versions.electron && require('./main-cloud-mode.cjs').mainCloudMode(
-    require('electron').app.isPackaged, require('../package.json'), process.argv).workspace
+    require('electron').app.isPackaged, require('../package.json'), process.argv).hub
 }
 function dailyBuild() {
   return (!!process.versions.electron && require('../package.json').name==='nexus-private-daily') || mainWorkspace()

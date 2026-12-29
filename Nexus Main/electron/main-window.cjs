@@ -51,8 +51,8 @@ function createMainWindow(onClosed) {
   const forceDev = process.argv.includes('--dev') || process.env.ELECTRON_DEV === 'true';
   const isDev = !app.isPackaged && (forceDev || !hasDistIndex);
   const mode = require('./main-cloud-mode.cjs').mainCloudMode(app.isPackaged, require('../package.json'), process.argv);
-  const cloudBeta = app.isPackaged ? mode.workspace || ['nexus-private-daily', 'nexus-internal-cloud-beta'].includes(require('../package.json').name) : process.argv.includes('--cloud-beta');
-  if (cloudBeta && isDev) throw Error('Build the internal beta before starting Nexus Main');
+  const cloudBeta = app.isPackaged ? ['nexus-private-daily', 'nexus-internal-cloud-beta'].includes(require('../package.json').name) : process.argv.includes('--cloud-beta');
+  if ((mode.hub || cloudBeta) && isDev) throw Error('Build the internal beta before starting Nexus Main');
   const win = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -68,7 +68,7 @@ function createMainWindow(onClosed) {
       contextIsolation: true,
       webSecurity: true,
       sandbox: true,
-      additionalArguments: mode.hub ? ['--nexus-main-hub'] : cloudBeta ? ['--nexus-cloud-beta'] :
+      additionalArguments: mode.hub ? ['--nexus-main-hub', '--nexus-cloud-beta'] : cloudBeta ? ['--nexus-cloud-beta'] :
         !app.isPackaged && process.argv.includes('--cloud-acceptance') ? ['--nexus-cloud-lab'] : [],
       backgroundThrottling: false,
       devTools: isDev,

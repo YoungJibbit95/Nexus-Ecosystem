@@ -131,10 +131,15 @@ export function WorkspaceHome({ onEnter }: {
             {!fs && <p>Ordner lassen sich in der Desktop-App öffnen.</p>}
             {openMainCloud && <button className="nx-link-entry" type="button" disabled={Boolean(busy)}
               onClick={() => void perform('Cloud-Workspace wird geöffnet …', async () => {
-                if (!await openMainCloud?.()) throw new Error('Das Cloud-Fenster wird bereits geöffnet.')
+                await openMainCloud?.(id => {
+                  const target = [localWorkspace, ...catalog.entries].find(entry => entry.id === id)
+                  if (!target) { setError('Öffne das verknüpfte Projekt über seinen ursprünglichen Ordner.'); return }
+                  if (target.directory) void openFolder(target)
+                  else void perform('Workspace wird geladen …', () => enter(target))
+                })
               })}>
               <Cloud size={21} aria-hidden="true" />
-              <span><strong>Nexus Cloud &amp; ChatGPT</strong><small>Geräte verbinden und Notizen einzeln teilen</small></span>
+              <span><strong>Cloud-Workspace öffnen</strong><small>Vorhandenes Projekt wählen · ChatGPT ist optional</small></span>
               <ArrowRight size={17} aria-hidden="true" />
             </button>}
             <AgentButton agent={agent} />

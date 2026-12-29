@@ -1,3 +1,4 @@
+import type { MainCloud } from './projectLinks'
 import { identity, errorCode, localScope, type BetaCloud, type Client, type Identity, type Workspace, type NoteLabel } from './betaAccount.ts'
 import { connectDevice } from './nativeChannel.ts'
 import type { Channel } from './workspaceSync'
@@ -29,6 +30,7 @@ export class BetaSession {
   private previous?: Identity
   private busy = false
   private linked?: Linked
+  readonly main?: MainCloud
   readonly native: BetaCloud
   readonly client: Client
   private readonly enter: OpenWorkspace
@@ -42,7 +44,10 @@ export class BetaSession {
     lock: () => void,
     finish: (message: string) => void,
     storage: Pick<Storage,'getItem'|'setItem'|'removeItem'>,
+    main?: MainCloud,
   ) {
+    if (main && client !== 'main') throw new Error('scope')
+    this.main = main
     this.native = native
     this.client = client
     this.enter = enter
@@ -68,12 +73,47 @@ export class BetaSession {
     this.ensure(auth)
     const { items } = await this.native.workspaces({ account: auth.account })
     this.ensure(auth)
-    const remembered = this.storage.getItem(profileKey)
+    const project = this.main?.project
+    const remembered = this.main
+      ? project && this.main.links.get(project.id)?.scope
+      : this.storage.getItem(profileKey)
     const selected = remembered ? (await Promise.all(items.map(async item =>
       (await localScope(this.client, auth.account, item.id)) === remembered ? item : undefined
     ))).find(Boolean) : undefined
     this.ensure(auth)
     return { items, selected }
+  }
+
+  async createProject(name: string) {
+    const main = this.main
+    const local = main?.project?.id
+    if (!main || !local || this.busy || this.scopeLocked || main.links.get(local) ||
+        !name.trim() || name.trim().length > 72) throw new Error('scope')
+    this.busy = true
+    try {
+      const auth = await this.refresh()
+      const before = await this.native.workspaces({ account: auth.account })
+      this.ensure(auth)
+      const created = await this.native.createWorkspace({ account: auth.account, name: name.trim() })
+      const scope = await localScope(this.client, auth.account, created.id)
+      this.ensure(auth)
+      if (before.items.some(item => item.id === created.id)) throw new Error('scope')
+      main.links.reserve(local, scope)
+      return created
+    } finally { this.busy = false }
+  }
+
+  async openOriginal(workspace: Workspace) {
+    const main = this.main
+    if (!main?.openLocal || main.project) return false
+    const auth = await this.refresh()
+    const scope = await localScope(this.client, auth.account, workspace.id)
+    this.ensure(auth)
+    const local = main.links.owner(scope)
+    if (!local) return false
+    await this.exit('dismiss')
+    main.openLocal(local)
+    return true
   }
 
   private ensure(auth: Identity) {
@@ -88,7 +128,12 @@ export class BetaSession {
       const auth = await this.refresh()
       const id = await localScope(this.client, auth.account, workspace.id)
       this.ensure(auth)
-      if (!explicit && id !== this.storage.getItem(profileKey)) throw new Error('unpaired')
+      const main = this.main
+      const local = main?.project?.id
+      if (main && local) main.links.check(local, id, explicit)
+      else if (main ? !explicit || main.links.owner(id) : !explicit && id !== this.storage.getItem(profileKey)) {
+        throw new Error('unpaired')
+      }
       const signal = this.operation.signal
       const { channel } = await connectDevice(this.native, id, workspace.id, auth, signal,
         () => { void this.exit('revoked') }, this.client, explicit)
@@ -96,8 +141,12 @@ export class BetaSession {
       this.scopeLocked = true
       this.runtime = await this.enter({ id, name: workspace.name })
       this.ensure(auth)
+      if (main && local) {
+        main.links.check(local, id, explicit)
+        main.links.pause(local, id, false)
+      }
       this.stop = this.runtime.start(channel, auth)
-      this.storage.setItem(profileKey, id)
+      if (!main) this.storage.setItem(profileKey, id)
       this.linked = { auth, workspace, runtime: this.runtime, device: channel.device, signal }
       return this.linked
     } catch (e) {
@@ -125,18 +174,24 @@ export class BetaSession {
     }
   }
 
-  async exit(reason: 'logout'|'workspace'|'revoked'|'renew') {
+  async exit(reason: 'dismiss'|'pause'|'logout'|'workspace'|'revoked'|'renew') {
     if (this.exiting) return
     this.exiting = true
     this.stop?.()
     this.operation.abort()
-    this.lock()
+    const keepEditor = this.main && (this.main.project || !this.scopeLocked)
+    if (!keepEditor) this.lock()
     const auth = this.previous
     this.previous = undefined
     const logout = reason === 'logout' || reason === 'revoked'
     let saved = true, confirmed = true
     try {
-      if (reason !== 'renew') this.storage.removeItem(profileKey)
+      if (!this.main && reason !== 'renew') this.storage.removeItem(profileKey)
+      const project = this.main?.project
+      if (project && this.main && (reason === 'pause' || (logout && this.linked))) {
+        const scope = this.main.links.get(project.id)?.scope
+        if (scope) this.main.links.pause(project.id, scope, true)
+      }
       if (logout) this.storage.setItem(signedOut, '1')
     } catch { saved = false }
     if (this.runtime) {
@@ -147,8 +202,10 @@ export class BetaSession {
       try { await this.native.signOut({ account: auth.account }) }
       catch { confirmed = false }
     }
-    this.finish(!saved ? 'Speichern nicht bestätigt. Lokalen Stand vor dem Neustart prüfen.'
+    const message = !saved ? 'Speichern nicht bestätigt. Lokalen Stand vor dem Neustart prüfen.'
       : !confirmed ? 'Lokal getrennt. Die Abmeldung beim Server wurde nicht bestätigt.'
-      : reason === 'revoked' ? 'Zugriff beendet. Bitte Sitzung, Rolle und Gerätefreigabe prüfen.' : '')
+      : reason === 'revoked' ? 'Zugriff beendet. Bitte Sitzung, Rolle und Gerätefreigabe prüfen.' : ''
+    if (keepEditor && this.main) this.main.dismiss(message, reason === 'renew')
+    else this.finish(message)
   }
 }

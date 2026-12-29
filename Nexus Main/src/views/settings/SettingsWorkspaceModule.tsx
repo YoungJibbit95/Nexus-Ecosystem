@@ -63,12 +63,12 @@ export function SettingsWorkspaceModule({
     <>
       {(cloudWorkspace || openMainCloud) && <ModuleCard title="Nexus Cloud & ChatGPT"
         desc={cloudWorkspace ? "Verwalte Geräte, prüfe Vorschläge und ändere Freigaben." :
-          "Öffnet einen eigenen Cloud-Workspace in Nexus Main. Deine lokalen Notizen bleiben auf diesem PC."}>
+          "Dieses Projekt auf deinen Geräten synchronisieren. Für ChatGPT wählst du Notizen und Rechte separat aus."}>
         <button type="button" style={actionButtonStyle("#61dfcb")} onClick={() => {
           if (cloudWorkspace) window.dispatchEvent(new Event('nexus-cloud-settings'))
-          else void openMainCloud?.().then(opened => { if (!opened) toast("Das Cloud-Fenster öffnet sich bereits.") })
-            .catch(() => toast("Cloud-Workspace konnte nicht geöffnet werden."))
-        }}>{cloudWorkspace ? "ChatGPT und Geräte verwalten" : "Cloud-Workspace öffnen"}</button>
+          else void openMainCloud?.()
+            .catch(() => toast("Cloud-Einstellungen konnten nicht geöffnet werden."))
+        }}>{cloudWorkspace ? "ChatGPT und Geräte verwalten" : "Cloud und ChatGPT für dieses Projekt"}</button>
       </ModuleCard>}
       <ModuleCard
         title="Einstiegshilfe"

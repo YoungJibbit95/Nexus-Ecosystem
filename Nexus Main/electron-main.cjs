@@ -35,8 +35,8 @@ if (shouldEnableGpuSwitches) {
 
 const cloudLab = !app.isPackaged && process.argv.includes('--cloud-acceptance');
 const mode = require('./electron/main-cloud-mode.cjs').mainCloudMode(app.isPackaged, require('./package.json'), process.argv);
-const cloudBeta = app.isPackaged ? mode.workspace || ['nexus-private-daily', 'nexus-internal-cloud-beta'].includes(require('./package.json').name) : process.argv.includes('--cloud-beta');
-if (cloudBeta && (isDevInstance || cloudLab)) throw Error('Conflicting Cloud build modes');
+const cloudBeta = app.isPackaged ? ['nexus-private-daily', 'nexus-internal-cloud-beta'].includes(require('./package.json').name) : process.argv.includes('--cloud-beta');
+if ((mode.hub || cloudBeta) && (isDevInstance || cloudLab)) throw Error('Conflicting Cloud build modes');
 let testSession;
 if (cloudLab) {
   // Operator supplies only a disposable fixture session. Never inherit it in Chromium.
@@ -45,7 +45,7 @@ if (cloudLab) {
   app.setPath('userData', path.join(app.getPath('appData'), 'nexus-cloud-acceptance'));
 } else if (cloudBeta) {
   delete process.env.NEXUS_SYNTHETIC_SESSION;
-  app.setPath('userData', path.join(app.getPath('appData'), mode.workspace || require('./package.json').name==='nexus-private-daily' ? 'nexus-cloud-daily' : 'nexus-cloud-beta'));
+  app.setPath('userData', path.join(app.getPath('appData'), require('./package.json').name==='nexus-private-daily' ? 'nexus-cloud-daily' : 'nexus-cloud-beta'));
 } else if (isDevInstance) {
   app.setPath('userData', path.join(app.getPath('appData'), 'nexus-dev'));
 }
@@ -71,24 +71,7 @@ if (!gotLock) {
   app.whenReady().then(() => {
     applySecurityHeaders({ isDev: isDevInstance || !app.isPackaged });
     registerIpcHandlers(() => mainWindow, require('./electron/agent-bridge.cjs').registerAgentBridge);
-    if (mode.hub) {
-      // No renderer-controlled executable, flags, profile path, or endpoint.
-      let opening = false;
-      const index = require('node:url').pathToFileURL(path.resolve(__dirname, 'dist/index.html')).href;
-      require('./electron/ipc-handlers.cjs').registerTrustedHandler('main:open-cloud', () => mainWindow, async event => {
-        if (event.senderFrame.url.split('#')[0] !== index || opening) return false;
-        opening = true;
-        try {
-          const child = require('node:child_process').spawn(process.execPath, ['--nexus-main-cloud'], {
-            cwd: path.dirname(process.execPath), detached: true, stdio: 'ignore', windowsHide: true,
-          });
-          await require('node:events').once(child, 'spawn');
-          child.unref();
-          return true;
-        } finally { setTimeout(() => { opening = false }, 1200) }
-      });
-    }
-    if (cloudBeta) {
+    if (cloudBeta || mode.hub) {
       require('./electron/cloud-beta.cjs').registerBeta(() => mainWindow,
         require('./electron/ipc-handlers.cjs').registerTrustedHandler, require('electron'));
     }

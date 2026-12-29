@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
     ...(process.argv.includes('--nexus-main-hub') ? {
-        openMainCloud: () => ipcRenderer.invoke('main:open-cloud'),
+        integratedCloud: true,
     } : {}),
     ...(process.argv.includes('--nexus-cloud-lab') ? {
         cloudAcceptance: Object.fromEntries([
