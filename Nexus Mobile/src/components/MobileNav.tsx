@@ -1,5 +1,6 @@
+import { useCloudHubAvailable } from '@nexus/core/cloud/hubAccess'
 import React, { useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, Check, Ellipsis, Pin, Terminal, Search, Sparkles, Layers, Plus, MinusCircle } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronRight, Cloud, Ellipsis, Pin, Terminal, Search, Sparkles, Layers, Plus, MinusCircle } from 'lucide-react'
 import { MobileSheet } from './mobile/MobileViewContract'
 import { destinations, orderedViews, isAvailable } from './mobile/destinations'
 import { haptic } from '../lib/haptics'
@@ -26,6 +27,7 @@ function readPins(): View[] {
 export function MobileNav({ view, onChange, safeBottom, availableViews, top = false }: {
   view: View; onChange: (v: View) => void; safeBottom: number; availableViews?: View[]; top?: boolean
 }) {
+  const showCloudHub = useCloudHubAvailable() && availableViews?.includes('settings')
   const [more, setMore] = useState(false)
   const [edit, setEdit] = useState(false)
   const [pins, setPins] = useState(readPins)
@@ -100,6 +102,16 @@ export function MobileNav({ view, onChange, safeBottom, availableViews, top = fa
             </div>
           })}
         </section>}
+        {!edit && showCloudHub && <button type="button" className="nv-cloud-hub" data-id="cloud-hub"
+          aria-haspopup="dialog" onClick={() => {
+            close()
+            void haptic('light')
+            window.dispatchEvent(new Event('nexus-cloud-hub'))
+          }}>
+          <span className="nv-icon"><Cloud size={19} aria-hidden /></span>
+          <span>Cloud &amp; Agent<small>ChatGPT im Workspace</small></span>
+          <ChevronRight size={17} aria-hidden />
+        </button>}
         {groups.map(group => {
           const items = group.views.filter(id => visible.includes(id) && (!edit || id !== 'dashboard'))
           const terminal = !edit && group.terminal

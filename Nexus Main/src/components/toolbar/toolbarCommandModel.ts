@@ -3,6 +3,7 @@ import {
   Bell,
   CalendarDays,
   CheckSquare,
+  Cloud,
   Code2,
   FileText,
   GitBranch,
@@ -56,6 +57,7 @@ type ToolbarAppLike = {
 };
 
 type BuildToolbarCommandsInput = {
+  cloudHub?: boolean;
   t: ThemeLike;
   terminal: TerminalLike;
   app: ToolbarAppLike;
@@ -67,6 +69,7 @@ type BuildToolbarCommandsInput = {
 };
 
 export function buildToolbarCommands({
+  cloudHub = false,
   t,
   terminal,
   app,
@@ -293,6 +296,16 @@ export function buildToolbarCommands({
       action: () =>
         t.setSidebarPosition(t.sidebarPosition === "left" ? "right" : "left"),
     },
+    ...(cloudHub ? [{
+      id: "cloud-hub",
+      label: "Cloud & Agent",
+      type: "command" as const,
+      color: "#64D2FF",
+      icon: Cloud,
+      hint: "ChatGPT im Workspace öffnen",
+      keywords: ["cloud", "agent", "chatgpt", "assistent", "verbindungen", "geräte", "sync"],
+      action: () => { window.dispatchEvent(new Event("nexus-cloud-hub")); },
+    }] : []),
     ...viewItems.map((v) => ({
       id: `goto-${v.id}`,
       label: mainViewLabel(v.id, v.label),
@@ -316,6 +329,7 @@ export function buildToolbarCommands({
   ];
   const allowed = new Set<string>(viewItems.map(item => item.id));
   const destination: Record<string,string> = {
+    "cloud-hub": "settings",
     "new-note":"notes", "new-task":"tasks", "new-reminder":"reminders", "new-event":"calendar", "new-canvas":"canvas",
   };
   return commands.filter(({id}) => {

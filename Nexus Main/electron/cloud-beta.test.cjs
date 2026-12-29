@@ -35,7 +35,7 @@ const fixture=(role='developer')=>{
     }
     if(path==='/auth/logout')return {status:api.logout||200,body:{ok:true}}
     const ok=item=>({status:200,body:{ok:true,item}})
-    if(path===cloud+'/workspaces')return ok([{id:workspace,name:'Test'}])
+    if(path===cloud+'/workspaces')return ok([{id:workspace,name:'Test',...api.usage}])
     if(path===prefix+'/devices') {
       if(method==='GET')return ok(devices)
       const row={...body,id:randomUUID(),token:'nd_'+randomBytes(32).toString('base64url'),expiresAt}
@@ -44,6 +44,10 @@ const fixture=(role='developer')=>{
     }
     if(path===prefix+'/connections'){
       if(method==='GET')return ok(connections)
+      if(body.conversation) {
+        api.last=body
+        return ok(api.mail)
+      }
       const row={id:grant,name:'ChatGPT',status:'pending',code,expiresAt,scopes:body.scopes,token}
       connections.push(row)
       return ok(row)
@@ -128,6 +132,27 @@ test('only explicit notes and delegated scopes, code on creation only',async()=>
   assert.equal(JSON.stringify(list).includes(code),false)
   await host('revokeConnection',{...scope,id:grant})
   assert.ok(calls.at(-1).path.endsWith('/connections/'+grant))
+})
+
+test('hub projects only plan counters and validated messages for the selected connection',async()=>{
+  const {host,scope,grant,api,token}=fixture()
+  await host('login')
+  api.usage={kind:'personal',agentEligible:true,planTier:'pro',journalBytes:51,changeLimit:10000,token}
+  const {items:[workspace]}=await host('workspaces',{account:scope.account})
+  assert.equal(workspace.agentEligible,true)
+  assert.equal(workspace.journalBytes,51)
+  assert.ok(!('token' in workspace))
+  const id=randomUUID(),at=Date.now()
+  const msg={...scope,conversation:'send',connectionId:grant,messageId:id,text:'Test',token}
+  api.mail={messages:[{id,text:'Test',at,token}],events:[{name:'read_note',at,token}]}
+  const result=await host('connections',msg)
+  assert.deepEqual(api.last,{connectionId:grant,conversation:'send',messageId:id,text:'Test'})
+  assert.equal(result.mail.messages[0].id,id)
+  assert.equal(JSON.stringify(result).includes(token),false)
+  for (const patch of [{text:''},{text:'a'.repeat(1201)},{decision:'accept'},{connectionId:'bad'},{conversation:'other'}])
+    await assert.rejects(host('connections',{...msg,...patch}),/invalid/)
+  api.mail.messages[0].id='invalid'
+  await assert.rejects(host('connections',msg),/invalid/)
 })
 
 test('OS encryption is mandatory',()=>{

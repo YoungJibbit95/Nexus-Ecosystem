@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { connectionRequest, errorCode, permissions, type BetaCloud, type Client, type Connection, type DeviceInfo, type Identity, type Permission, type Workspace } from './betaAccount'
+import { connectionRequest, errorCode, localScope, permissions, type BetaCloud, type Client, type Connection, type DeviceInfo, type Identity, type Permission, type Workspace } from './betaAccount'
 import { BetaSession, type Linked, type OpenWorkspace } from './betaSession'
 import { Bridge, Glyph, PairCode, SetupGuide, Waiting } from './CloudGuide'
 import { followUntil, onFollowChange } from './syncCadence'
 import { requestEntityNavigation } from '../planning/entityNavigation'
 import { localRoute, type Destination } from './localNavigation'
+import { HubHost } from './HubHost'
 import { Activity, LiveSync } from './CloudActivity'
 import './cloudBeta.css'
 
@@ -263,8 +264,17 @@ function Account({ session }: { session: BetaSession }) {
     const { items, selected } = await session.list()
     setWorkspaces(items)
     setLoaded(true)
-    setSelected(selected?.id ?? (project ? '' : items[0]?.id ?? ''))
-    if (resume && selected && (!main || (project && !main.links.get(project.id)?.paused))) {
+    let hint: string | null = null
+    try {
+      hint = sessionStorage.getItem('nx-pick-cloud')
+      sessionStorage.removeItem('nx-pick-cloud')
+    } catch { /* Optional, non-authorizing selection hint. */ }
+    const owner = hint ? (await session.refresh()).account : ''
+    const requested = hint && (await Promise.all(items.map(async w =>
+      (await localScope(session.client,owner,w.id))===hint ? w : undefined
+    ))).find(Boolean)
+    setSelected(requested ? requested.id : selected?.id ?? (project ? '' : items[0]?.id ?? ''))
+    if (!requested && resume && selected && (!main || (project && !main.links.get(project.id)?.paused))) {
       await open(selected, false)
     }
   }
@@ -333,6 +343,7 @@ function Account({ session }: { session: BetaSession }) {
     else if (main && !locked.current) void session.exit('dismiss')
   }
   return <>
+    {linked && !show && <HubHost session={session} linked={linked}/>}
     {main?.auto && !show && !linked && !busy && <button className="nxb-offline" onClick={() => setShow(true)}>
       Cloud pausiert · {message || 'Verbindung prüfen'}
     </button>}

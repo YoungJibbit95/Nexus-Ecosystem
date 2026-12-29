@@ -1,7 +1,8 @@
+import { useCloudHubAvailable } from '@nexus/core/cloud/hubAccess'
 import React from 'react'
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Terminal, Zap, Plus, Circle } from 'lucide-react'
+import { Cloud, Terminal, Zap, Plus, Circle } from 'lucide-react'
 import { Glass } from './Glass'
 import { useTheme } from '../store/themeStore'
 import { useTerminal } from '../store/terminalStore'
@@ -35,7 +36,7 @@ function NavRow({
   onClick,
   onPrefetch,
 }: {
-  id: View
+  id: View | 'cloud-hub'
   active: boolean
   icon: any
   label: string
@@ -322,6 +323,7 @@ export function Sidebar({
     Boolean(t.animations.entryAnimations) &&
     !((import.meta as any).env?.PROD) &&
     !(t.qol?.reducedMotion ?? false)
+  const showCloudHub = useCloudHubAvailable() && availableViews?.includes('settings')
   const allowedViews = new Set<View>(
     Array.isArray(availableViews) && availableViews.length > 0
       ? availableViews
@@ -602,6 +604,16 @@ export function Sidebar({
       <div style={{ height: 1, margin: '6px 2px', background: 'rgba(255,255,255,0.08)' }} />
 
       <div className="nx-sidebar-footer-nav" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {showCloudHub && <NavRow
+          id="cloud-hub"
+          active={false}
+          icon={Cloud}
+          label="Cloud & Agent"
+          color="#64D2FF"
+          iconOnly={iconOnly}
+          alignRight={isRight}
+          onClick={() => window.dispatchEvent(new Event('nexus-cloud-hub'))}
+        />}
         {visibleFooterItems.map((item: MainViewRegistryItem, idx) => {
           const row = (
             <NavRow

@@ -1,3 +1,4 @@
+import { useCloudHubAvailable } from '@nexus/core/cloud/hubAccess'
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { type CaptureIntent } from "@nexus/core";
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation';
@@ -251,9 +252,11 @@ export function useNexusToolbarModel({
     [addCanvas, app, setView],
   );
 
+  const cloudHub = useCloudHubAvailable() && Boolean(availableViews?.includes("settings"));
   const commands: CommandItem[] = useMemo(
     () =>
       buildToolbarCommands({
+        cloudHub,
         t,
         terminal,
         app,
@@ -263,7 +266,7 @@ export function useNexusToolbarModel({
         setView,
         viewItems,
       }),
-    [addCanvas, app, canvases, runCaptureIntent, setView, terminal, t, viewItems],
+    [addCanvas, app, canvases, cloudHub, runCaptureIntent, setView, terminal, t, viewItems],
   );
 
   // Resolve stored IDs against available commands at render time. A temporary

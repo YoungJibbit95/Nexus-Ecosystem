@@ -981,10 +981,32 @@ private enum NexusCloudWire {
     struct Workspace: Decodable {
         let id: String
         let name: String
+        var agentEligible: Bool? = nil
+        var planTier: String? = nil
+        var kind: String? = nil
+        var teamName: String? = nil
+        var journalBytes: Int? = nil
+        var journalByteLimit: Int? = nil
+        var changeCount: Int? = nil
+        var changeLimit: Int? = nil
+        var workspaceLimit: Int? = nil
         func value() throws -> [String: Any] {
             guard UUID(uuidString: id)?.uuidString.lowercased() == id, !name.isEmpty,
                   name.utf16.count <= 80 else { throw Failure.invalid }
-            return ["id": id, "name": name]
+            var item: [String:Any] = ["id": id, "name": name]
+            if kind == "team", let team = teamName, !team.isEmpty, team.utf16.count <= 80 {
+                item["kind"] = "team"
+                item["teamName"] = team
+            } else if kind == "personal" { item["kind"] = "personal" }
+            if agentEligible == true, let tier = planTier, ["pro","lifetime","lifetime_pro"].contains(tier) {
+                item["agentEligible"] = true
+                item["planTier"] = tier
+                for (key,value) in ["journalBytes":journalBytes, "journalByteLimit":journalByteLimit,
+                                    "changeCount":changeCount, "changeLimit":changeLimit, "workspaceLimit":workspaceLimit] {
+                    if let n = value, n >= 0 { item[key] = n }
+                }
+            }
+            return item
         }
     }
     private struct Reply<T: Decodable>: Decodable { let ok: Bool; let item: T }
@@ -1104,6 +1126,7 @@ private enum NexusCloudWire {
     private struct Resource: Decodable {
         struct Review: Decodable { let id: String; let summary: String }
         let reviews: [Review]?
+        let agentEligible: Bool?
         let id: String
         let name: String
         let expiresAt: String
@@ -1130,6 +1153,7 @@ private enum NexusCloudWire {
                 } else {
                     guard let status = status, ["pending","connected"].contains(status) else { throw Failure.invalid }
                     result["status"] = status
+                    if status == "connected", agentEligible == true { result["agentEligible"] = true }
                     result["reviews"] = try (reviews ?? []).map { row -> [String:String] in
                         guard UUID(uuidString:row.id)?.uuidString.lowercased() == row.id,
                               row.summary.utf16.count <= 740 else { throw Failure.invalid }
@@ -1145,6 +1169,48 @@ private enum NexusCloudWire {
         guard NexusCloudWire.beta, current, let ws = call.getString("workspace"),
               UUID(uuidString:ws)?.uuidString.lowercased() == ws else { throw Failure.invalid }
         var route = Self.workspaces + "/" + ws + (connection ? "/connections" : "/devices")
+        if connection, method == "GET", let action = call.getString("conversation") {
+            guard ["poll","send","clear"].contains(action), call.getString("decision") == nil,
+                  let link = call.getString("connectionId"), UUID(uuidString:link)?.uuidString.lowercased() == link
+                else { throw Failure.invalid }
+            var request = ["connectionId":link,"conversation":action]
+            if action == "send" {
+                guard let id = call.getString("messageId"), UUID(uuidString:id)?.uuidString.lowercased() == id,
+                      let text = call.getString("text"), !text.isEmpty, text.utf16.count <= 1200 else { throw Failure.invalid }
+                request["messageId"] = id
+                request["text"] = text
+            }
+            let bytes = try await NexusCloudWire.request(network,"POST",route,body:try JSONEncoder().encode(request),bearer:bearer,limit:65536)
+            struct Mail: Decodable {
+                struct Message: Decodable {
+                    let id, text: String
+                    let at: Int64
+                    let readAt, repliedAt: Int64?
+                    let reply: String?
+                }
+                struct Activity: Decodable { let name: String; let at: Int64 }
+                let messages: [Message]
+                let events: [Activity]
+            }
+            let ack = try JSONDecoder().decode(Reply<Mail>.self,from:bytes)
+            guard current, ack.ok, ack.item.messages.count <= 8, ack.item.events.count <= 12 else { throw Failure.invalid }
+            let messages: [[String:Any]] = try ack.item.messages.map { m in
+                guard UUID(uuidString:m.id)?.uuidString.lowercased() == m.id, m.text.utf16.count <= 1200, m.at > 0 else { throw Failure.invalid }
+                var item: [String:Any] = ["id":m.id, "text":m.text, "at":m.at]
+                if let time = m.readAt { item["readAt"] = time }
+                if let reply = m.reply {
+                    guard reply.utf16.count <= 1200, let time = m.repliedAt else { throw Failure.invalid }
+                    item["reply"] = reply
+                    item["repliedAt"] = time
+                }
+                return item
+            }
+            let events: [[String:Any]] = try ack.item.events.map { e in
+                guard e.name.utf16.count <= 48, e.at > 0 else { throw Failure.invalid }
+                return ["name":e.name, "at":e.at]
+            }
+            return ["items":[] as [[String:String]], "mail":["messages":messages, "events":events]]
+        }
         if connection, method == "GET", let decision = call.getString("decision") {
             guard ["accept","dismiss"].contains(decision),
                   let request = call.getString("requestId"), let link = call.getString("connectionId"),

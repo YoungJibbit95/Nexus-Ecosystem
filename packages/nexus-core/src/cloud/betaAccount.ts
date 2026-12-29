@@ -6,7 +6,15 @@ export type Identity = {
   role: 'developer' | 'admin' | 'owner'
   expiresAt: number
 }
-export type Workspace = { id: string, name: string }
+export type Workspace = {
+  id: string, name: string, kind?: 'personal'|'team', teamName?: string,
+  planTier?: 'pro'|'lifetime'|'lifetime_pro', agentEligible?: boolean, journalBytes?: number,
+  journalByteLimit?: number, changeCount?: number, changeLimit?: number, workspaceLimit?: number
+}
+export type AgentMail = {
+  messages: { id: string, text: string, at: number, readAt?: number, reply?: string, repliedAt?: number }[]
+  events: { name: string, at: number }[]
+}
 export type Client = 'main' | 'mobile'
 export type NoteLabel = { id: string, title: string }
 export type DeviceInfo = { id: string, name: string, client: Client, expiresAt: string }
@@ -19,6 +27,7 @@ export const permissions = {
 } as const
 export type Permission = keyof typeof permissions
 export type Connection = {
+  agentEligible?: boolean
   reviews?: { id: string, summary: string }[]
   id: string, name: string, scopes: string[], expiresAt: string, status: 'pending' | 'connected'
 }
@@ -32,7 +41,8 @@ export interface BetaCloud extends NativeCloud {
   refresh(input: Account): Promise<Identity>
   devices(input: Target): Promise<{ items: DeviceInfo[] }>
   revokeDevice(input: Target & { id: string }): Promise<void>
-  connections(input: Target & { decision?: 'accept'|'dismiss', requestId?: string, connectionId?: string }): Promise<{ items: Connection[] }>
+  connections(input: Target & { decision?: 'accept'|'dismiss', requestId?: string, connectionId?: string,
+    conversation?: 'poll'|'send'|'clear', messageId?: string, text?: string }): Promise<{ items: Connection[], mail?: AgentMail }>
   createConnection(input: Target & { scopes: string[], noteIds: string[] }): Promise<Grant>
   revokeConnection(input: Target & { id: string }): Promise<void>
 }

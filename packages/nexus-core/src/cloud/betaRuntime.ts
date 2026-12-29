@@ -19,6 +19,21 @@ export async function betaRuntime(scope: string, app: Args[3] & Hydratable,
   } finally { clearTimeout(timeout) }
   return {
     notes: () => app.getState().notes.map(({ id, title }) => ({ id, title })),
+    hubFiles() {
+      const {notes,codes} = app.getState()
+      const canvases: { id:string, name:string, updated?:string }[] = local.canvas.getState().canvases ?? []
+      return [
+        ...notes.map(({id,title,updated}) => ({ id, title, updated, kind:'note' as const })),
+        ...(codes ?? []).map(({id,name,updated}) => ({ id, title:name, updated, kind:'code' as const })),
+        ...canvases.map(({id,name,updated}) => ({ id, title:name, updated, kind:'canvas' as const })),
+      ]
+    },
+    openCode(id) {
+      const state = app.getState()
+      if (workspaceOperation.isActive() || !state.codes?.some(c=>c.id===id)) return
+      const open = state.openCodeIds ?? []
+      app.setState({activeCodeId:id, openCodeIds:open.includes(id) ? open : [...open,id]})
+    },
     importCopy(title, content) {
       if (workspaceOperation.isActive() || !title || !content || new TextEncoder().encode(content).length > 16000) throw new Error('storage')
       draftRegistry.flush()

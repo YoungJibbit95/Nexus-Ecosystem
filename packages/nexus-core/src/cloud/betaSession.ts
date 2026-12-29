@@ -5,6 +5,8 @@ import type { Channel } from './workspaceSync'
 
 export type BetaRuntime = {
   notes: () => NoteLabel[]
+  hubFiles?: () => import('./HubFiles').HubFile[]
+  openCode?: (id:string) => void
   importCopy?: (title: string, text: string) => void
   start: (channel: Channel, account: Identity) => () => void
   save: () => Promise<boolean>
@@ -174,12 +176,12 @@ export class BetaSession {
     }
   }
 
-  async exit(reason: 'dismiss'|'pause'|'logout'|'workspace'|'revoked'|'renew') {
+  async exit(reason: 'dismiss'|'pause'|'logout'|'workspace'|'revoked'|'renew'|'switch') {
     if (this.exiting) return
     this.exiting = true
     this.stop?.()
     this.operation.abort()
-    const keepEditor = this.main && (this.main.project || !this.scopeLocked)
+    const keepEditor = reason !== 'switch' && this.main && (this.main.project || !this.scopeLocked)
     if (!keepEditor) this.lock()
     const auth = this.previous
     this.previous = undefined

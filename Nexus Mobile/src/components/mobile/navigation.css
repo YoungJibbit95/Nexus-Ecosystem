@@ -30,6 +30,17 @@
   background: color-mix(in srgb, var(--nv-hue) 10%, transparent);
 }
 .nv-launch .nv-icon { width: 25px; height: 25px; background: none; }
+.nv-menu .nv-cloud-hub {
+  display: flex; width: 100%; padding: 9px 11px; margin-top: 8px; text-align: left;
+  border: 1px solid color-mix(in srgb, var(--nv-sky) 30%, transparent);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--nv-sky) 15%, transparent),
+    color-mix(in srgb, var(--nv-iris) 12%, transparent));
+  font-size: max(.95rem, 14px); gap: 10px;
+}
+.nv-cloud-hub > span:nth-child(2) { flex: 1; min-width: 0; }
+.nv-cloud-hub small { display: block; color: var(--nx-muted); font-weight: 450; margin-top: 2px; }
+.nv-cloud-hub > svg { color: var(--nx-accent); }
+.nv-cloud-hub:active { background: color-mix(in srgb, var(--nv-sky) 26%, transparent); }
 .nv-menu h3 {
   font-weight: 600; margin: 13px 3px 4px; color: var(--nx-muted);
   font-size: max(.86rem,13px); letter-spacing: .006em;

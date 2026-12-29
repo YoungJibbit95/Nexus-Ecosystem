@@ -4,7 +4,7 @@ import {
   ArrowDownRight, ArrowRight, ArrowUpRight, Cloud, Folder, FolderOpen, HardDrive, Laptop, Layers3,
   LayoutGrid, Maximize2, Minus, Plus, Search, Smartphone, X,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { directoryWorkspaceName, findWorkspaceDirectory, localWorkspace, readWorkspaceCatalog, type WorkspaceEntry } from './workspaceCatalog'
 import { createHomeWorkspace, readHomeWorkspace, type HomeWorkspaceImport } from './workspaceHomeFiles'
 import './workspaceHome.css'
@@ -34,6 +34,12 @@ export function WorkspaceHome({ onEnter }: {
   const inFlight = useRef(false)
   const fs = window.api?.fs
   const controls = window.api?.window
+  const cloudButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    try {
+      if (openMainCloud && window.sessionStorage.getItem('nx-pick-cloud')) cloudButton.current?.click()
+    } catch { /* The local workspace picker remains available without storage. */ }
+  }, [])
 
   async function perform(message: string, operation: () => Promise<void>) {
     if (inFlight.current) return
@@ -219,7 +225,7 @@ export function WorkspaceHome({ onEnter }: {
             <p>Öffne ein Cloud-Projekt auf diesem Gerät. Was ChatGPT sehen und ändern darf, legst du im Projekt fest.</p>
           </div>
           <button className="nx-link-entry" type="button" disabled={Boolean(busy)}
-            onClick={() => void perform('Cloud-Workspace wird geöffnet …', async () => {
+            ref={cloudButton} onClick={() => void perform('Cloud-Workspace wird geöffnet …', async () => {
               const opened = await openMainCloud?.(id => {
                 const target = [localWorkspace, ...catalog.entries].find(entry => entry.id === id)
                 if (!target) { setError('Öffne das verknüpfte Projekt über seinen ursprünglichen Ordner.'); return }

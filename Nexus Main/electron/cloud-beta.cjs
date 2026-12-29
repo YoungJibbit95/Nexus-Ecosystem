@@ -35,6 +35,34 @@ function workspace(v) {
   ensure(uuid(v?.id) && text(v.name,80))
   return {id:v.id,name:v.name}
 }
+function workspaceInfo(v) {
+  const item=workspace(v)
+  if (v.kind==='team' && text(v.teamName,80)) Object.assign(item,{kind:'team',teamName:v.teamName})
+  else if (v.kind==='personal') item.kind='personal'
+  if (v.agentEligible===true && ['pro','lifetime','lifetime_pro'].includes(v.planTier)) {
+    item.agentEligible=true
+    item.planTier=v.planTier
+    for (const k of ['journalBytes','journalByteLimit','changeCount','changeLimit','workspaceLimit']) {
+      if(Number.isSafeInteger(v[k]) && v[k]>=0)item[k]=v[k]
+    }
+  }
+  return item
+}
+function mail(v) {
+  const timestamp=n=>Number.isSafeInteger(n) && n>0
+  ensure(Array.isArray(v?.messages) && v.messages.length<=8 && Array.isArray(v.events) && v.events.length<=12)
+  const messages=v.messages.map(({id,text,at,readAt,reply,repliedAt})=>{
+    ensure(uuid(id) && typeof text==='string' && text.length<=1200 && timestamp(at) &&
+      (readAt===undefined || timestamp(readAt)) && (reply===undefined ||
+        (typeof reply==='string' && reply.length<=1200 && timestamp(repliedAt))))
+    return {id,text,at,readAt,reply,repliedAt}
+  })
+  const events=v.events.map(({name,at})=>{
+    ensure(text(name,48) && timestamp(at))
+    return {name,at}
+  })
+  return {messages,events}
+}
 function device(v) {
   ensure(['mobile','main'].includes(v?.client) && typeof v.expiresAt==='string' && Number.isFinite(Date.parse(v.expiresAt)))
   return {...workspace(v),client:v.client,expiresAt:v.expiresAt}
@@ -51,7 +79,7 @@ function connection(v,created=false) {
     ensure(uuid(id) && typeof summary==='string' && summary.length<=740)
     return {id,summary}
   })
-  return {...info,status:v.status,...(reviews.length?{reviews}:{})}
+  return {...info,status:v.status,...(v.status==='connected' && v.agentEligible===true?{agentEligible:true}:{}),...(reviews.length?{reviews}:{})}
 }
 
 // The lab trusts only its disposable leaf. Daily uses normal HTTPS and a fixed origin.
@@ -306,7 +334,7 @@ function createBetaHost(vault,prompt,send=request) {
     live(g)
     if (['workspaces','createWorkspace','open','devices','connections','revokeDevice','revokeConnection','createConnection'].includes(op)) {
       ensure(input.account===row.account,'unauthorized')
-      if (op==='workspaces') return {items:(await call(g,'GET','/workspaces')).map(workspace)}
+      if (op==='workspaces') return {items:(await call(g,'GET','/workspaces')).map(workspaceInfo)}
       if (op==='createWorkspace') {
         ensure(text(input.name,80))
         const body={id:randomUUID(),name:input.name.trim()}
@@ -318,6 +346,16 @@ function createBetaHost(vault,prompt,send=request) {
       ensure(uuid(ws))
       const base='/workspaces/'+ws
       if(op==='devices')return {items:(await call(g,'GET',base+'/devices')).map(device)}
+      if(op==='connections' && input.conversation!==undefined) {
+        const {connectionId,conversation,messageId,text}=input
+        ensure(uuid(connectionId) && ['poll','send','clear'].includes(conversation) && input.decision===undefined)
+        const payload={connectionId,conversation}
+        if (conversation==='send') {
+          ensure(uuid(messageId) && typeof text==='string' && text.trim() && text.length<=1200)
+          Object.assign(payload,{messageId,text})
+        }
+        return {items:[],mail:mail(await call(g,'POST',base+'/connections',payload))}
+      }
       if(op==='connections' && input.decision!==undefined) {
         const {connectionId,requestId,decision}=input
         ensure(uuid(connectionId) && uuid(requestId) && ['accept','dismiss'].includes(decision))
