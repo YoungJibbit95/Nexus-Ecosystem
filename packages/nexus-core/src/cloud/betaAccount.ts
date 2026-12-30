@@ -13,8 +13,10 @@ export type Workspace = {
   planTier?: PlanTier, accountJournalBytes?:number, accountJournalByteLimit?:number, agentEligible?: boolean, journalBytes?: number,
   journalByteLimit?: number, changeCount?: number, changeLimit?: number, workspaceLimit?: number
 }
+export type AutoStatus = 'queued'|'running'|'failed'|'answered'
 export type AgentMail = {
-  messages: { id: string, text: string, at: number, readAt?: number, reply?: string, repliedAt?: number }[]
+  autoReply?: true
+  messages: { id: string, text: string, at: number, readAt?: number, reply?: string, repliedAt?: number, autoStatus?: AutoStatus }[]
   events: { name: string, at: number }[]
 }
 export type Client = 'main' | 'mobile'
@@ -45,7 +47,7 @@ export interface BetaCloud extends NativeCloud {
   devices(input: Target): Promise<{ items: DeviceInfo[] }>
   revokeDevice(input: Target & { id: string }): Promise<void>
   connections(input: Target & { decision?: 'accept'|'dismiss', requestId?: string, connectionId?: string,
-    conversation?: 'poll'|'send'|'clear', messageId?: string, text?: string }): Promise<{ items: Connection[], mail?: AgentMail }>
+    conversation?: 'poll'|'send'|'clear', messageId?: string, text?: string, autoReply?: true }): Promise<{ items: Connection[], mail?: AgentMail }>
   createConnection(input: Target & { scopes: string[], noteIds: string[], workspaceWide?: true }): Promise<Grant>
   revokeConnection(input: Target & { id: string }): Promise<void>
 }

@@ -1,4 +1,5 @@
 import Capacitor
+import CoreFoundation
 import CryptoKit
 import EventKit
 import Foundation
@@ -1185,12 +1186,22 @@ private enum NexusCloudWire {
             guard ["poll","send","clear"].contains(action), call.getString("decision") == nil,
                   let link = call.getString("connectionId"), UUID(uuidString:link)?.uuidString.lowercased() == link
                 else { throw Failure.invalid }
-            var request = ["connectionId":link,"conversation":action]
+            struct Conversation: Encodable {
+                let connectionId, conversation: String
+                var messageId, text: String?
+                var autoReply: Bool?
+            }
+            var request = Conversation(connectionId:link,conversation:action)
+            if let raw = call.options["autoReply"] {
+                guard action == "send", let flag = raw as? NSNumber,
+                      CFGetTypeID(flag) == CFBooleanGetTypeID(), flag.boolValue else { throw Failure.invalid }
+                request.autoReply = true
+            }
             if action == "send" {
                 guard let id = call.getString("messageId"), UUID(uuidString:id)?.uuidString.lowercased() == id,
                       let text = call.getString("text"), !text.isEmpty, text.utf16.count <= 1200 else { throw Failure.invalid }
-                request["messageId"] = id
-                request["text"] = text
+                request.messageId = id
+                request.text = text
             }
             let bytes = try await NexusCloudWire.request(network,"POST",route,body:try JSONEncoder().encode(request),bearer:bearer,limit:65536)
             struct Mail: Decodable {
@@ -1198,11 +1209,12 @@ private enum NexusCloudWire {
                     let id, text: String
                     let at: Int64
                     let readAt, repliedAt: Int64?
-                    let reply: String?
+                    let reply, autoStatus: String?
                 }
                 struct Activity: Decodable { let name: String; let at: Int64 }
                 let messages: [Message]
                 let events: [Activity]
+                let autoReply: Bool?
             }
             let ack = try JSONDecoder().decode(Reply<Mail>.self,from:bytes)
             guard current, ack.ok, ack.item.messages.count <= 8, ack.item.events.count <= 12 else { throw Failure.invalid }
@@ -1210,6 +1222,13 @@ private enum NexusCloudWire {
                 guard UUID(uuidString:m.id)?.uuidString.lowercased() == m.id, m.text.utf16.count <= 1200, m.at > 0 else { throw Failure.invalid }
                 var item: [String:Any] = ["id":m.id, "text":m.text, "at":m.at]
                 if let time = m.readAt { item["readAt"] = time }
+                if let status = m.autoStatus {
+                    guard ["queued","running","failed","answered"].contains(status),
+                          (status == "answered") == (m.reply != nil),
+                          m.reply?.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty != true
+                    else { throw Failure.invalid }
+                    item["autoStatus"] = status
+                }
                 if let reply = m.reply {
                     guard reply.utf16.count <= 1200, let time = m.repliedAt else { throw Failure.invalid }
                     item["reply"] = reply
@@ -1221,7 +1240,9 @@ private enum NexusCloudWire {
                 guard e.name.utf16.count <= 48, e.at > 0 else { throw Failure.invalid }
                 return ["name":e.name, "at":e.at]
             }
-            return ["items":[] as [[String:String]], "mail":["messages":messages, "events":events]]
+            var mail: [String:Any] = ["messages":messages, "events":events]
+            if ack.item.autoReply == true { mail["autoReply"] = true }
+            return ["items":[] as [[String:String]], "mail":mail]
         }
         if connection, method == "GET", let decision = call.getString("decision") {
             guard ["accept","dismiss"].contains(decision),

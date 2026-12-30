@@ -57,17 +57,22 @@ function workspaceInfo(v) {
 function mail(v) {
   const timestamp=n=>Number.isSafeInteger(n) && n>0
   ensure(Array.isArray(v?.messages) && v.messages.length<=8 && Array.isArray(v.events) && v.events.length<=12)
-  const messages=v.messages.map(({id,text,at,readAt,reply,repliedAt})=>{
+  ensure(v.autoReply===undefined || typeof v.autoReply==='boolean')
+  const messages=v.messages.map(({id,text,at,readAt,reply,repliedAt,autoStatus})=>{
     ensure(uuid(id) && typeof text==='string' && text.length<=1200 && timestamp(at) &&
       (readAt===undefined || timestamp(readAt)) && (reply===undefined ||
         (typeof reply==='string' && reply.length<=1200 && timestamp(repliedAt))))
-    return {id,text,at,readAt,reply,repliedAt}
+    if(autoStatus!==undefined) {
+      ensure(['queued','running','failed','answered'].includes(autoStatus) &&
+        (autoStatus==='answered')===(reply!==undefined) && (reply===undefined || reply.trim()))
+    }
+    return {id,text,at,readAt,reply,repliedAt,...(autoStatus?{autoStatus}:{})}
   })
   const events=v.events.map(({name,at})=>{
     ensure(text(name,48) && timestamp(at))
     return {name,at}
   })
-  return {messages,events}
+  return {messages,events,...(v.autoReply===true?{autoReply:true}:{})}
 }
 function device(v) {
   ensure(['mobile','main'].includes(v?.client) && typeof v.expiresAt==='string' && Number.isFinite(Date.parse(v.expiresAt)))
@@ -358,6 +363,10 @@ function createBetaHost(vault,prompt,send=request) {
         const {connectionId,conversation,messageId,text}=input
         ensure(uuid(connectionId) && ['poll','send','clear'].includes(conversation) && input.decision===undefined)
         const payload={connectionId,conversation}
+        if (input.autoReply!==undefined) {
+          ensure(conversation==='send' && input.autoReply===true)
+          payload.autoReply=true
+        }
         if (conversation==='send') {
           ensure(uuid(messageId) && typeof text==='string' && text.trim() && text.length<=1200)
           Object.assign(payload,{messageId,text})

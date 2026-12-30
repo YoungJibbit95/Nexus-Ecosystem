@@ -194,6 +194,35 @@ test('hub projects only plan counters and validated messages for the selected co
   await assert.rejects(host('connections',msg),/invalid/)
 })
 
+test('direct replies require an explicit boolean send option and a typed response',async()=>{
+  const {host,scope,grant,api,token}=fixture()
+  await host('login')
+  const id=randomUUID(),at=Date.now()
+  const msg={...scope,conversation:'send',connectionId:grant,messageId:id,text:'Frage',autoReply:true,token}
+  const row={id,text:msg.text,at,token}
+  for (const autoStatus of ['queued','running','failed','answered']) {
+    const reply=autoStatus==='answered'?{reply:'Antwort',repliedAt:at+10}:{}
+    api.mail={messages:[{...row,autoStatus,...reply}],events:[],autoReply:true,token}
+    const {mail}=await host('connections',msg)
+    assert.deepEqual(api.last,{connectionId:grant,conversation:'send',messageId:id,text:'Frage',autoReply:true})
+    assert.equal(mail.autoReply,true)
+    assert.equal(mail.messages[0].autoStatus,autoStatus)
+    assert.equal(mail.messages[0].reply,reply.reply)
+    assert.equal(JSON.stringify(mail).includes(token),false)
+  }
+  for(const patch of [{autoReply:1},{autoReply:'true'},{autoReply:false},{conversation:'poll'},{conversation:'clear'}]) {
+    const last=api.last
+    await assert.rejects(host('connections',{...msg,...patch}),/invalid/)
+    assert.equal(api.last,last)
+  }
+  for (const patch of [{autoStatus:'other'},{autoStatus:'answered'},{autoStatus:'queued',reply:'ok',repliedAt:at}]) {
+    api.mail.messages=[{...row,...patch}]
+    await assert.rejects(host('connections',msg),/invalid/)
+  }
+  api.mail={events:[],messages:[],autoReply:'true'}
+  await assert.rejects(host('connections',msg),/invalid/)
+})
+
 test('OS encryption is mandatory',()=>{
   const vault=createVault({app:{getPath:()=>'.'},safeStorage:{isEncryptionAvailable:()=>false}})
   assert.throws(()=>vault.load(),/storage/)
