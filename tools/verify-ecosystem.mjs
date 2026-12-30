@@ -607,7 +607,7 @@ const run = async () => {
     {
       id: 'main-devtools-feature-flag-control-ui',
       file: path.join(ROOT, 'Nexus Main/src/views/devtools/FeatureFlagControlPanel.tsx'),
-      pattern: /Feature Catalog Draft[\s\S]*?Development-only local admin preview[\s\S]*?Validate[\s\S]*?Rollout Plan[\s\S]*?Audit Trail/,
+      pattern: /createFeatureCatalogDraft\(state\.features\)[\s\S]*?Lokaler Katalogentwurf · Nur für die Entwicklung[\s\S]*?<summary>Rollout-Plan<\/summary>[\s\S]*?state\.rolloutPlan\.map[\s\S]*?onClick=\{validateAndSave\}[^>]*>Validieren[\s\S]*?<h2>Verlauf<\/h2>[\s\S]*?state\.auditLog\.map/,
       message: 'Feature Flags Dev-View zeigt Editor mit Validation, Rollout und Audit',
     },
     {

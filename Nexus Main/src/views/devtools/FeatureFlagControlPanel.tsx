@@ -103,8 +103,8 @@ export function FeatureFlagControlPanel() {
 
   const validateAndSave = () => {
     const parsedLayout = parseJson<ControlFeatureFlagDraftState["layoutSchema"]>(layoutText);
-    if (!parsedLayout) {
-      setToast({ tone: "error", message: "Layout JSON ist ungültig." });
+    if (!parsedLayout || layoutIssues.some(issue => issue.severity === "error") || issues.some(issue => issue.severity === "error" && issue.scope !== "layout")) {
+      setToast({ tone: "error", message: "Bitte behebe die Fehler in Katalog oder Layout vor dem Speichern." });
       return;
     }
     const nextState = appendFeatureFlagAuditEvent(
@@ -187,7 +187,7 @@ export function FeatureFlagControlPanel() {
       <header className="nt-row nt-heading">
         <div>
           <h1>Feature Flags</h1>
-          <p>Lokaler Entwurf · {state.features.length} Funktionen · {report.summary.beta} in Beta</p>
+          <p>Lokaler Katalogentwurf · Nur für die Entwicklung · {state.features.length} Funktionen · {report.summary.beta} in Beta</p>
         </div>
         <div className="nt-actions">
           <button type="button" className="nt-action" aria-pressed={schema} onClick={() => setSchema(!schema)}>
