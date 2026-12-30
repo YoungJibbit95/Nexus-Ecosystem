@@ -44,15 +44,64 @@
   overflow:hidden;
 }
 .nxb-transfer-overview header svg { color:var(--nxb-cyan) }
-.nxb-transfer-overview .nxb-workspace-suffix { font-size:13px; font-weight:500; color:var(--nxb-dim) }
-.nxb-workspace-suffix bdi {
+.nxb-account details.nxb-workspace-id {
+  background:transparent;
+  margin:0;
+  padding:0;
+  min-width:0;
+  max-width:100%;
+  border:none;
+  overflow-wrap:anywhere;
+}
+.nxb-account .nxb-workspace-id summary {
+  font-size:13px;
+  line-height:1.45;
+  font-weight:500;
+  color:var(--nxb-dim);
+  min-height:44px;
+}
+.nxb-account .nxb-transfer-overview .nxb-workspace-id[open] { flex-basis:100% }
+.nxb-workspace-id code, .nxb-transfer-overview .nxb-workspace-id summary bdi {
   padding:3px 7px;
   border-radius:7px;
-  font:650 13px/1.35 ui-monospace,monospace;
+  font:650 13px/1.45 ui-monospace,monospace;
   color:var(--nxb-cyan);
   background:#24ceff16;
+}
+.nxb-workspace-id code {
+  display:block;
+  padding:9px;
+  white-space:normal;
+  -webkit-user-select:all;
   user-select:all;
 }
+.nxb-account details.nxb-transfer-groups {
+  margin:0 0 10px;
+  padding:0 10px;
+  border-radius:12px;
+  background:var(--transfer-tint);
+}
+.nxb-account .nxb-transfer-groups summary {
+  color:var(--nxb-ink);
+  font-size:14px;
+}
+.nxb-transfer-groups dl {
+  margin:0;
+  display:grid;
+  column-gap:18px;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,196px),1fr));
+  padding-bottom:6px;
+}
+.nxb-transfer-groups dl div {
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:10px;
+  border-top:1px solid var(--nxb-line);
+  padding-block:6px;
+}
+.nxb-transfer-groups dl dd { margin:0; color:var(--nxb-cyan) }
+.nxb-account .nxb-transfer-groups small { margin:0; padding-bottom:10px }
 .nxb-account .nxb-transfer-headline { margin-block:11px 6px }
 .nxb-account .nxb-transfer-headline h3 { color:var(--transfer-accent) }
 .nxb-account .nxb-transfer-progress small { margin-top:12px }
