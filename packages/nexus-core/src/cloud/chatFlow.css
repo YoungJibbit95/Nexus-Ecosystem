@@ -86,3 +86,48 @@ dialog.nx-hub[data-keyboard] .nh-handoff span { display:none }
  .nh-content[data-chat=true] .nh-history { min-height:130px }
 }
 @media (max-width:640px),(pointer:coarse) { .nh-key-hint { display:none } }
+
+/* Direct mode is offered only for an explicitly enabled provider. */
+.nh-direct { margin:0 0 7px; display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; justify-content:space-between }
+.nh-direct > [role=group]:first-child {
+  display:flex; align-items:center; gap:2px; padding:2px; border-radius:14px;
+  background:var(--nh-page); border:1px solid var(--hub-line);
+}
+.nh-direct > [role=group]:first-child button { min-height:44px; padding:6px 12px; color:var(--hub-sub); font-size:13px; border-color:transparent; background:transparent }
+.nh-direct > [role=group]:first-child button[aria-pressed=true] {
+  color:var(--hub-accent); border-color:#27beef66; background:linear-gradient(112deg,#14d3ff22,#5379ff1e);
+}
+.nh-direct > [role=group]:first-child button:last-child[aria-pressed=true] {
+  color:var(--nh-purple); border-color:#b693ff70; background:linear-gradient(110deg,#7259ff23,#c586ff22);
+}
+.nh-direct .nh-consent { flex:1 0 100%; max-height:min(260px,34dvh); overflow:auto; padding:13px;
+  background:linear-gradient(112deg,#20c9ff0e,#a975ff15),var(--hub-surface);
+  border:1px solid #927efd5c; border-radius:14px; scrollbar-width:thin }
+.nh-direct .nh-consent p { line-height:1.45; margin:6px 0 }
+.nh-direct .nh-consent > div { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px }
+.nh-direct .nh-consent button { flex:auto; font-size:13px; padding-inline:9px }
+.nh-direct .nh-consent .nh-approve { border-color:#57dcca73; color:var(--nh-positive); background:#32b5861e }
+.nh-chat .nh-compose .nh-direct small { margin:0; line-height:1.35 }
+.nh-direct a { color:var(--hub-accent); display:inline-flex; min-height:44px; align-items:center; text-underline-offset:3px }
+.nh-compose .nh-progress { display:inline-flex; align-items:center; gap:7px; color:var(--nh-purple) }
+.nh-progress i { width:7px; height:7px; border-radius:50%; background:currentColor }
+.nh-chat .nh-msg .nh-failed { margin-top:6px; border-color:#f6aa5e72; background:#ffa24010 }
+.nh-chat .nh-failed button { margin-top:6px; padding:6px 11px; font-size:13px }
+@media (max-width:560px) {
+  .nh-direct > [role=group]:first-child { flex:1 0 100% }
+  .nh-direct > [role=group]:first-child button { flex:1 }
+  .nh-direct > small { width:100%; text-align:center }
+  .nh-direct:has(.nh-consent) > [role=group]:first-child { display:none }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .nh-direct .nh-consent { animation:nh-in .22s ease-out }
+  .nh-progress i { animation:nh-working 1.15s ease-in-out infinite alternate }
+  @keyframes nh-working { from{opacity:.55;transform:scale(.7)}to{opacity:1;transform:scale(1.08)} }
+}
+
+.nh-chat:has(.nh-consent) .nh-history:empty { min-height:0 }
+.nh-chat:has(.nh-consent) .nh-compose { max-height:100%; overflow:auto }
+.nh-chat:has(.nh-direct) .nh-compose .nh-prompts { max-height:130px; overflow:auto }
+dialog.nx-hub[data-keyboard] .nh-direct > small { display:none }
+dialog.nx-hub[data-keyboard] .nh-direct { margin-bottom:4px }
+dialog.nx-hub[data-keyboard] .nh-chat:has(.nh-direct) .nh-compose { max-height:80%; overflow:auto }

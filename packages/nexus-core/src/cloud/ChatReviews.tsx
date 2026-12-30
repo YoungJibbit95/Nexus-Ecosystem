@@ -8,6 +8,7 @@ export function ChatReviews({session,linked,agent,check}:Props) {
   const [opened,show]=useState<string>()
   const [done,setDone]=useState<string[]>([])
   const [notice,setNotice]=useState('')
+  const [blocked,setBlocked]=useState(false)
   const [busy,lock]=useState(false)
   const current=useRef(false)
   const submitting=useRef(false)
@@ -23,6 +24,7 @@ export function ChatReviews({session,linked,agent,check}:Props) {
     submitting.current=true
     lock(true)
     setNotice('')
+    setBlocked(false)
     try {
       await session.native.connections({ account:linked.auth.account,workspace:linked.workspace.id,
         connectionId:agent.id,requestId:review.id,decision })
@@ -30,10 +32,14 @@ export function ChatReviews({session,linked,agent,check}:Props) {
       if (decision==='accept') window.dispatchEvent(new Event('nexus-cloud-sync'))
       if (!current.current) return
       setDone(previous=>[...previous,review.id])
-      setNotice(decision==='accept'?'Übernommen. Nexus gleicht die Änderung ab.':'Vorschlag abgelehnt.')
+      setNotice(decision==='accept'?'In der Cloud übernommen. Der lokale Abgleich folgt.':'Abgelehnt. Dein Workspace bleibt unverändert.')
       show(undefined)
     } catch {
-      if (current.current) setNotice('Entscheidung nicht bestätigt. Prüfe den aktuellen Vorschlag erneut.')
+      if (current.current && !linked.signal.aborted) {
+        setBlocked(true)
+        setNotice('Entscheidung nicht bestätigt. Prüfe den aktuellen Vorschlag erneut.')
+        show(undefined)
+      }
     } finally {
       submitting.current=false
       if (current.current && !linked.signal.aborted) { lock(false); check() }
@@ -41,15 +47,15 @@ export function ChatReviews({session,linked,agent,check}:Props) {
   }
   if (!review && !notice) return null
   return <section className="nh-decisions" aria-label="Vorschläge prüfen">
-    {notice && <div role="status">{notice}<button className="nh-square" aria-label="Hinweis schließen" onClick={()=>setNotice('')}><Glyph name="close"/></button></div>}
+    {notice && <div role="status" data-warning={blocked}>{notice}<button className="nh-square" aria-label="Hinweis schließen" onClick={()=>setNotice('')}><Glyph name="close"/></button></div>}
     {review && <>
-      <button className="nh-review" aria-expanded={expanded} onClick={()=>show(expanded?undefined:review.id)}>
+      <button className="nh-review" aria-expanded={expanded} disabled={busy} onClick={()=>show(expanded?undefined:review.id)}>
         <Glyph name="plan"/>{items.length} {items.length===1?'Vorschlag':'Vorschläge'} prüfen <Glyph name="arrow" size={16}/>
       </button>
       {expanded && <div className="nh-proposal" key={review.id}>
-        <small>{linked.workspace.name} · ChatGPT · …{agent.id.slice(-6)}</small>
+        <small>Vorschlag für {linked.workspace.name} · ChatGPT</small>
         <ChangePreview summary={review.summary}/>
-        <small>Erst mit deiner Bestätigung wird diese Änderung für alle Geräte übernommen.</small>
+        <small>Noch nicht übernommen. Nach der Bestätigung gilt die Änderung im gesamten Workspace.{/\d:\d\dZ/.test(review.summary) && ' Zeiten mit Z sind UTC.'}</small>
         <div className="nh-tools">
           <button disabled={busy} onClick={()=>void decide('dismiss')}>Ablehnen</button>
           <button className="nh-approve" disabled={busy} onClick={()=>void decide('accept')}><Glyph name="check"/>Übernehmen</button>

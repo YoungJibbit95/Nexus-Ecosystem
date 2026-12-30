@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { getSyncStatus, onSyncStatus } from './syncStatus'
 import { localScope, workspaceAccess } from './betaAccount'
 import { requestEntityNavigation } from '../planning/entityNavigation'
 import { localRoute } from './localNavigation'
@@ -11,6 +12,7 @@ import type { Linked, BetaSession } from './betaSession'
 import type { Workspace } from './betaAccount'
 import './cloudHub.css'
 import './chatFlow.css'
+import './HubOverview.css'
 
 const format = new Intl.NumberFormat('de-DE',{maximumFractionDigits:1})
 const number = (value:number) => format.format(value)
@@ -34,13 +36,82 @@ function Emblem() {
     <path d="M48 4v10m-5-5h10M17 37v6m-3-3h6" stroke="#c6a9ff" strokeWidth="2" strokeLinecap="round"/>
   </svg>
 }
-function Usage({workspace:w,own}:{workspace:Workspace,own:number}) {
-  return <div className="nh-meters">
-    <Meter label="Konto gesamt" value={w.accountJournalBytes} max={w.accountJournalByteLimit} unit={bytes}/>
-    <Meter label="Dieser Workspace" value={w.journalBytes} max={w.journalByteLimit} unit={bytes}/>
-    <Meter label="Änderungen" value={w.changeCount} max={w.changeLimit}/>
-    <Meter label="Eigene Workspaces" value={own} max={w.workspaceLimit}/>
-    <small>Inklusive früherer Versionen. Das Änderungslimit gilt pro Workspace.</small>
+function Usage({workspace:w,own}:{workspace:Workspace,own?:number}) {
+  const remaining=w.accountJournalBytes!==undefined && w.accountJournalByteLimit
+    ? Math.max(0,w.accountJournalByteLimit-w.accountJournalBytes) : undefined
+  const full=remaining===0 || (!!w.journalByteLimit && w.journalBytes!==undefined && w.journalBytes>=w.journalByteLimit) ||
+    (!!w.changeLimit && w.changeCount!==undefined && w.changeCount>=w.changeLimit)
+  const limits=(w.changeCount!==undefined && !!w.changeLimit) || (own!==undefined && !!w.workspaceLimit)
+  return <>
+    <strong className="nh-metric">{remaining!==undefined ? bytes(remaining) : typeof w.journalBytes==='number' ? bytes(w.journalBytes) : '–'}</strong>
+    <small>{remaining!==undefined ? 'Frei im Konto' : w.journalBytes!==undefined ? 'In diesem Workspace belegt' : 'Speicherdaten nicht verfügbar'}</small>
+    <div className="nh-meters">
+      <Meter label="Konto gesamt" value={w.accountJournalBytes} max={w.accountJournalByteLimit} unit={bytes}/>
+      <Meter label="Dieser Workspace" value={w.journalBytes} max={w.journalByteLimit} unit={bytes}/>
+      {limits && <details className="nh-limits">
+        <summary>Änderungen und Workspaces<Glyph name="arrow" size={16}/></summary>
+        <Meter label="Änderungen hier" value={w.changeCount} max={w.changeLimit}/>
+        <Meter label="Eigene Workspaces" value={own} max={w.workspaceLimit}/>
+        <small>Frühere Versionen zählen mit. Die Zahl der Dateien sagt daher wenig über den belegten Speicher aus.</small>
+      </details>}
+      {full && <small className="nh-limit-alert">Ein Cloud-Limit ist erreicht. Prüfe deinen Tarif und sichere lokale Änderungen vor einem Gerätewechsel.</small>}
+    </div>
+  </>
+}
+
+const lastTime=new Intl.DateTimeFormat('de-DE',{hour:'2-digit',minute:'2-digit'})
+function SyncLine({close}:{close:()=>void}) {
+  const sync=useSyncExternalStore(onSyncStatus,getSyncStatus)
+  if (sync.state==='idle') return null
+  const title={
+    working:'Abgleich läuft', ready:'Synchronisiert', pending:'Abgleich ausstehend',
+    offline:'Offline', paused:'Abgleich pausiert', conflict:'Konflikt beim Abgleich',
+    waiting:'Erinnerung wartet', retrying:'Verbindung unterbrochen',
+  }[sync.state]
+  const detail={
+    working:'Änderungen werden verglichen.',
+    ready:sync.lastSync ? 'Letzter Abgleich um '+lastTime.format(sync.lastSync)+' Uhr' : '',
+    pending:sync.more?'Weitere Änderungen werden geladen.':sync.pending ? number(sync.pending)+(sync.pending===1?' lokale Änderung offen':' lokale Änderungen offen') : 'Neue Änderungen werden vorbereitet.',
+    offline:'Deine Eingaben bleiben auf diesem Gerät.',
+    paused:'Prüfe die Meldung im Workspace, bevor du das Gerät wechselst.',
+    conflict:'Wähle im Workspace die Fassung, die du behalten möchtest.',
+    waiting:'Die zugehörigen Daten fehlen noch.',
+    retrying:'Nexus versucht den Abgleich automatisch erneut.',
+  }[sync.state]
+  return <div className="nh-sync-line" data-state={sync.state}>
+    <Glyph name={sync.state==='ready'?'check':'sync'}/>
+    <div><strong>{title}</strong><small>{detail}</small></div>
+    {(sync.state==='conflict'||sync.state==='paused') && <button className="nh-plain" onClick={close}>Ansehen</button>}
+  </div>
+}
+
+type ProbeProps = {snapshot:Snapshot,refresh:()=>void}
+function Probe({snapshot,refresh}:ProbeProps) {
+  // HubHost reads fresh account workspaces and connection grants. Do not send
+  // a test message, trigger a sync or claim that ChatGPT has answered.
+  const version=React.useMemo(()=>Symbol(),[snapshot])
+  const [before,setBefore]=useState<symbol>()
+  const [timedOut,setTimedOut]=useState(false)
+  const checking=before===version && !timedOut
+  useEffect(()=>{
+    if (!checking) return
+    const timer=window.setTimeout(()=>setTimedOut(true),20000)
+    return ()=>window.clearTimeout(timer)
+  },[checking])
+  const result=!before ? '' : checking ? 'Konto und Freigabe werden geprüft …' :
+    timedOut && before===version ? 'Keine Antwort. Prüfe deine Internetverbindung.' :
+    snapshot.active.connectionStatus==='disabled' ? 'Workspace erreichbar. ChatGPT ist auf diesem Server deaktiviert.' :
+    snapshot.active.connectionStatus==='pending' ? 'Workspace erreichbar. Der Server wird für ChatGPT eingerichtet.' :
+    snapshot.unavailable ? 'Workspace erreichbar. Die Freigabe konnte nicht geprüft werden.' :
+    snapshot.agents.length ? 'Workspace erreichbar und ChatGPT-Freigabe aktiv.' :
+    snapshot.pending ? 'Workspace erreichbar. Bestätige noch die Freigabe.' :
+    'Workspace erreichbar. Keine aktive ChatGPT-Freigabe.'
+  return <div className="nh-probe">
+    <button className="nh-plain" aria-busy={checking} disabled={checking}
+      onClick={()=>{setTimedOut(false);setBefore(version);refresh()}}>
+      <Glyph name="sync" size={16}/>Verbindung prüfen
+    </button>
+    <small role="status">{result}</small>
   </div>
 }
 type Props = {daily:boolean, preferred?:string, drafts:Drafts,session:BetaSession,linked:Linked,snapshot:Snapshot,close:()=>void,refresh:()=>void}
@@ -94,18 +165,28 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
     } catch { setNotice('Der Workspace ist gerade beschäftigt. Versuche es gleich noch einmal.') }
   }
   const personal = workspaces.filter(w=>w.kind==='personal')
-  const teams = workspaces.filter(w=>w.kind==='team' && w.teamName)
+  const teams = workspaces.filter(w=>w.kind==='team')
+  const other = workspaces.filter(w=>!w.kind)
   const search = (w:Workspace)=>(w.name+' '+(w.teamName??'')).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+  const duplicates=React.useMemo(()=>{
+    const seen=new Set<string>(), repeated=new Set<string>()
+    for(const w of workspaces) {
+      if(seen.has(w.name)) repeated.add(w.name)
+      seen.add(w.name)
+    }
+    return repeated
+  },[workspaces])
   const rows = (items:Workspace[])=>items.map(w=><div key={w.id} className="nh-space">
     <span className={'nh-icon '+(w.kind==='team'?'violet':'')}><Glyph name="folder"/></span>
-    <div><strong>{w.name}</strong><small>{w.teamName && w.teamName+' · '}{typeof w.journalBytes==='number'?bytes(w.journalBytes)+' · ':''}…{w.id.slice(-6)}</small></div>
+    <div><strong>{w.name}</strong><small>{w.teamName ?? (w.kind==='personal'?'Privat':w.kind==='team'?'Team':'Workspace')}{typeof w.journalBytes==='number' && ' · '+bytes(w.journalBytes)}{duplicates.has(w.name) && ' · …'+w.id.slice(-6)}</small></div>
     {w.id===active.id?<span className="nh-pill">Aktiv</span>:
       <button disabled={moving} onClick={()=>void jump(w)}>Öffnen <Glyph name="arrow" size={15}/></button>}
   </div>)
   const files=React.useMemo(()=>tab==='files' ? linked.runtime.hubFiles?.() ?? [] : [],[linked,tab,v,snapshot])
   const access=agent?.workspaceWide ? workspaceAccess(agent.scopes) : undefined
-  const status=agents.length ? 'ChatGPT verbunden' : snapshot.unavailable ? 'Verbindung prüfen' : snapshot.pending ? 'Bestätigung ausstehend' : 'ChatGPT verbinden'
-  const tier=active.planTier==='admin'?'Admin':active.planTier==='lifetime_pro'?'Lifetime Pro':active.planTier==='lifetime'?'Lifetime':'Pro'
+  const blocked=active.connectionStatus==='disabled'||active.connectionStatus==='pending'
+  const status=blocked ? active.connectionStatus==='pending'?'ChatGPT wird eingerichtet':'ChatGPT ist deaktiviert' : agents.length ? 'ChatGPT verbunden' : snapshot.unavailable ? 'Verbindung prüfen' : snapshot.pending ? 'Bestätigung ausstehend' : 'ChatGPT verbinden'
+  const tier=active.planTier==='admin'?'Admin':active.planTier==='lifetime_pro'?'Lifetime Pro':active.planTier==='lifetime'?'Lifetime':active.planTier==='pro'?'Pro':''
   return <div className="nh-shell" data-page={tab}>
     <header className="nh-head">
       <Emblem/>
@@ -124,18 +205,18 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
         {tab==='summary' && <div className="nh-stack">
           <button className="nh-mobile-status" onClick={()=>setTab('agent')}>
             <span className="nh-icon violet"><Glyph name="spark"/></span>
-            <span>{status}<small>{access && <span>Workspace · {access.summary}<br/></span>}{agent?.reviews?.length ? agent.reviews.length+(agent.reviews.length===1?' Vorschlag':' Vorschläge')+' prüfen' : agents.length ? 'Aktivität und Nachrichten' : 'Zur Einrichtung'}</small></span>
+            <span>{status}<small>{access && <span>Workspace · {access.summary}<br/></span>}{agent?.reviews?.length ? agent.reviews.length+(agent.reviews.length===1?' Vorschlag':' Vorschläge')+' prüfen' : agents.length ? 'Aktivität und Nachrichten' : blocked?'Verfügbarkeit prüfen':'Zur Einrichtung'}</small></span>
             <Glyph name="arrow"/>
           </button>
           <section className="nh-card nh-usage">
-            <div className="nh-row"><h3><span className="nh-icon"><Glyph name="cloud"/></span>Deine Cloud</h3><span className="nh-plan">Nexus {tier}</span></div>
-            <strong className="nh-metric">{typeof active.journalBytes==='number'?bytes(active.journalBytes):'–'}</strong>
-            <small>{active.name} · Belegter Speicher</small>
-            <Usage workspace={active} own={personal.length}/>
+            <div className="nh-row"><h3><span className="nh-icon"><Glyph name="cloud"/></span>Deine Cloud</h3>{tier && <span className="nh-plan">Nexus {tier}</span>}</div>
+            <SyncLine close={close}/>
+            <Usage workspace={active} own={other.length ? undefined : personal.length}/>
             <div className="nh-tools">
               <button onClick={()=>openSettings('sync')}><Glyph name="sync"/>Abgleich</button>
               <button onClick={()=>openSettings('chat')}><Glyph name="spark"/>Freigaben</button>
             </div>
+            <Probe snapshot={snapshot} refresh={refresh}/>
           </section>
           <section className="nh-card">
             <div className="nh-row"><h3><Glyph name="folder"/>Workspaces</h3><button className="nh-plain" onClick={()=>setTab('spaces')}>Alle {workspaces.length} <Glyph name="arrow" size={16}/></button></div>
@@ -147,8 +228,9 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
             <div className="nh-orbit-mark"><Emblem/></div>
             <small>{active.name}</small>
             <h3>{status}</h3>
+            {blocked ? <p>Der Cloud-Abgleich bleibt verfügbar. Eine neue ChatGPT-Freigabe ist derzeit auf diesem Server nicht möglich.</p> : <>
             <p>{snapshot.unavailable ? 'Nexus kann die Freigabe gerade nicht prüfen. Dein Workspace bleibt verfügbar.' :
-              snapshot.pending ? 'Schließe die Freigabe in ChatGPT ab. Nach der Bestätigung erscheint hier dein Chat.' :
+              snapshot.pending ? 'Bestätige die Freigabe in ChatGPT. Nexus prüft sie bei deiner Rückkehr.' :
               'Wähle die Inhalte, die ChatGPT sehen darf. Beim Verbinden bestätigst du die verfügbaren Aktionen.'}</p>
             <div className="nh-start-steps">
               <div><Glyph name="check"/>Workspace verknüpft</div>
@@ -156,7 +238,8 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
               <div><Glyph name="plan"/>Anweisungen und Antworten im Chat</div>
             </div>
             <button onClick={()=>openSettings('chat')}><Glyph name="spark"/>{snapshot.pending?'Freigabe verwalten':'ChatGPT einrichten'} <Glyph name="arrow"/></button>
-            <button className="nh-plain" onClick={refresh}><Glyph name="sync"/>Verbindung prüfen</button>
+            </>}
+            {tab==='agent' && <Probe snapshot={snapshot} refresh={refresh}/>}
           </section>}
           {(agents.length>1 || (agents.length===1 && !agent)) && <label className="nh-choose">Verbindung auswählen
             <select value={agent?.id??''} onChange={e=>setSelected(e.target.value)}>
@@ -174,9 +257,9 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
         {tab==='spaces' && <section className="nh-card nh-spaces">
           <div className="nh-row"><h3><Glyph name="folder"/>Workspaces</h3><button className="nh-square" aria-label="Workspaces aktualisieren" onClick={refresh}><Glyph name="sync"/></button></div>
           <input type="search" value={query} placeholder={teams.length?'Nach Workspace oder Team suchen':'Nach Workspace suchen'} aria-label="Workspaces suchen" onChange={e=>setQuery(e.target.value)}/>
-          {!!teams.length && <><h4>Team-Workspaces</h4>{rows(teams.filter(search))}</>}
-          {!!personal.length && <h4>Meine Workspaces</h4>}
-          {rows(personal.filter(search))}
+          {teams.some(search) && <><h4>Team-Workspaces</h4>{rows(teams.filter(search))}</>}
+          {personal.some(search) && <><h4>Meine Workspaces</h4>{rows(personal.filter(search))}</>}
+          {other.some(search) && <><h4>Weitere Workspaces</h4>{rows(other.filter(search))}</>}
           {!workspaces.some(search) && <p>Kein passender Workspace gefunden.</p>}
         </section>}
       </div>

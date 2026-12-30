@@ -194,8 +194,112 @@ test('hub projects only plan counters and validated messages for the selected co
   await assert.rejects(host('connections',msg),/invalid/)
 })
 
+test('direct replies require an explicit boolean send option and a typed response',async()=>{
+  const {host,scope,grant,api,token}=fixture()
+  await host('login')
+  const id=randomUUID(),at=Date.now()
+  const msg={...scope,conversation:'send',connectionId:grant,messageId:id,text:'Frage',autoReply:true,token}
+  const row={id,text:msg.text,at,token}
+  for (const autoStatus of ['queued','running','failed','answered']) {
+    const reply=autoStatus==='answered'?{reply:'Antwort',repliedAt:at+10}:{}
+    api.mail={messages:[{...row,autoStatus,...reply}],events:[],autoReply:true,token}
+    const {mail}=await host('connections',msg)
+    assert.deepEqual(api.last,{connectionId:grant,conversation:'send',messageId:id,text:'Frage',autoReply:true})
+    assert.equal(mail.autoReply,true)
+    assert.equal(mail.messages[0].autoStatus,autoStatus)
+    assert.equal(mail.messages[0].reply,reply.reply)
+    assert.equal(JSON.stringify(mail).includes(token),false)
+  }
+  for(const patch of [{autoReply:1},{autoReply:'true'},{autoReply:false},{conversation:'poll'},{conversation:'clear'}]) {
+    const last=api.last
+    await assert.rejects(host('connections',{...msg,...patch}),/invalid/)
+    assert.equal(api.last,last)
+  }
+  for (const patch of [{autoStatus:'other'},{autoStatus:'answered'},{autoStatus:'queued',reply:'ok',repliedAt:at}]) {
+    api.mail.messages=[{...row,...patch}]
+    await assert.rejects(host('connections',msg),/invalid/)
+  }
+  api.mail={events:[],messages:[],autoReply:'true'}
+  await assert.rejects(host('connections',msg),/invalid/)
+})
+
 test('OS encryption is mandatory',()=>{
   const vault=createVault({app:{getPath:()=>'.'},safeStorage:{isEncryptionAvailable:()=>false}})
   assert.throws(()=>vault.load(),/storage/)
   assert.throws(()=>vault.save({}),/storage/)
+})
+
+test('workspace reading requires the matching live capability and never requests writing',async()=>{
+  const {host,scope,api,connections}=fixture()
+  await host('login')
+  const input={...scope,scopes:['notes:read'],workspaceWide:true,noteIds:[],workspaceReadOnly:true}
+  for(const usage of [{},{workspaceReadOnly:'true'},{workspaceReadOnly:true,connectionStatus:'disabled'}]){
+    api.usage={agentEligible:true,planTier:'pro',...usage}
+    await assert.rejects(host('createConnection',input),/invalid/)
+  }
+  assert.equal(connections.length,0)
+  api.usage={agentEligible:true,planTier:'pro',workspaceReadOnly:true,connectionStatus:'ready'}
+  const {items:[workspace]}=await host('workspaces',{account:scope.account})
+  assert.equal(workspace.workspaceReadOnly,true)
+  assert.equal(workspace.connectionStatus,'ready')
+  const granted=await host('createConnection',input)
+  assert.equal(granted.workspaceWide,true)
+  assert.deepEqual(granted.scopes,['notes:read'])
+  assert.deepEqual(connections[0].scopes,['notes:read'])
+})
+
+test('Daily refuses enrollment, probes only an explicit 403 and logs out without retaining a token', async()=>{
+  const {Script}=require('node:vm')
+  const script=new Script(require('node:fs').readFileSync(require('node:path').join(__dirname,'cloud-beta.cjs'),'utf8'))
+  const blocked=(reason,code='forbidden')=>({ok:false,error:{code,reason}})
+  for(const [expected,diagnostic,status=403,enroll=403] of [
+    ['pending-email',blocked('email')],
+    ['pending-role',blocked('role')],
+    ['pending-device',blocked('device')],
+    ['forbidden',blocked('unknown')],
+    ['forbidden',blocked(['role'])],
+    ['forbidden',blocked('email','invalid')],
+    ['forbidden',{...blocked('role'),ok:true}],
+    ['forbidden',{...blocked('role'),extra:'X'.repeat(1024)}],
+    ['forbidden',blocked('email'),200],
+    ['forbidden',blocked('role'),401],
+    ['forbidden',null],
+    ['unauthorized',blocked('device'),403,401],
+  ]) {
+    const original='nxt_'+randomBytes(24).toString('base64url')
+    let saved
+    const vault={load:()=>saved,save:v=>{saved=structuredClone(v)},clear:()=>{saved=undefined}}
+    const calls=[]
+    const fetch=async(url,{method,headers,body,redirect,credentials})=>{
+      const path=new URL(url).pathname
+      calls.push({url,method,headers,body,redirect,credentials})
+      if(path==='/auth/login')return Response.json({ok:true,user:{id:'example'},deviceId:saved.deviceId,token:original})
+      if(path==='/api/cloud/v1/enroll')return Response.json(blocked('email'),{status:enroll})
+      if(path==='/api/cloud/v1/account') {
+        if(!diagnostic)throw Error('offline')
+        return Response.json(diagnostic,{status})
+      }
+      return Response.json({ok:true})
+    }
+    const app={exports:{}}
+    script.runInNewContext({module:app,URL,Buffer,TextDecoder,AbortSignal,fetch,process:{versions:{electron:'test'}},
+      require:id=>id==='../package.json'?{name:'nexus-private-daily'}:require(id)})
+    const host=app.exports.createBetaHost(vault,async()=>({identifier:'example',password:randomUUID()}))
+    await assert.rejects(host('login'),{message:expected})
+    assert.equal(await host('current'),null)
+    assert.deepEqual(Object.keys(saved),['deviceId'])
+    assert.deepEqual(calls.map(c=>c.method+' '+c.url),[
+      'POST https://nexus-api.cloud/auth/login',
+      'POST https://nexus-api.cloud/api/cloud/v1/enroll',
+      ...(enroll===403?['GET https://nexus-api.cloud/api/cloud/v1/account']:[]),
+      'POST https://nexus-api.cloud/auth/logout',
+    ])
+    for(const c of calls.slice(1)) {
+      assert.equal(c.headers.Authorization,'Bearer '+original)
+      assert.equal(c.credentials,'omit')
+      assert.equal(c.redirect,'error')
+      assert.equal(c.body,c.method==='GET'?undefined:'{}')
+      if(c.method==='GET')assert.equal(c.headers['X-Nexus-Device-Id'],saved.deviceId)
+    }
+  }
 })

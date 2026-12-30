@@ -63,6 +63,11 @@ function Browser({ files, onOpen, cloud }: FilesProps) {
     const changed = file.updated ? Date.parse(file.updated) : NaN
     return { file, title, text: fold(title), changed: Number.isFinite(changed) ? changed : -Infinity }
   }), [files])
+  const totals = useMemo(() => {
+    const count = { all: files.length, note: 0, canvas: 0, code: 0 }
+    for (const file of files) count[file.kind]++
+    return count
+  }, [files])
   const matches = useMemo(() => {
     const words = fold(query).trim().split(/\s+/).filter(Boolean)
     const rows = index.filter(row => (filter === 'all' || row.file.kind === filter)
@@ -82,7 +87,7 @@ function Browser({ files, onOpen, cloud }: FilesProps) {
   return <section className="nx-hfiles" aria-label="Workspace-Inhalte">
     <div className="nx-hfiles-head">
       <h3>Workspace-Inhalte</h3>
-      <span><Mark name={cloud ? 'cloud' : 'local'} />{cloud ? 'Cloud-Workspace' : 'Lokal auf diesem Gerät'}</span>
+      <span><Mark name={cloud ? 'cloud' : 'local'} />{cloud ? 'Cloud-Workspace · auf diesem Gerät' : 'Lokal auf diesem Gerät'}</span>
     </div>
     {!files.length ? <div className="nx-hfiles-empty">
       <Mark name="all" /><strong>Noch keine Inhalte</strong>
@@ -110,7 +115,7 @@ function Browser({ files, onOpen, cloud }: FilesProps) {
       <div className="nx-hfiles-filters" role="group" aria-label="Art der Inhalte">
         {filters.map(kind => <button key={kind} type="button" data-kind={kind} aria-pressed={kind === filter}
           onClick={() => { setFilter(kind); setPage(0) }}>
-          <Mark name={kind} />{labels[kind]}
+          <Mark name={kind} /><span>{labels[kind]}</span><b className="nh-count">{totals[kind]}</b>
         </button>)}
       </div>
       {rows.length ? <ul>

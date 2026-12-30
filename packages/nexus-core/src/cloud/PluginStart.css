@@ -1,0 +1,54 @@
+/* Keep the handoff touch-sized, including the compact chat and iOS keyboard. */
+.nxb-account .nxb-handoff .nxb-open-plugin {
+  display:flex;
+  justify-content:center;
+  width:100%;
+  margin-top:10px;
+}
+.nxb-account .nxb-handoff output { overflow-wrap:anywhere }
+.nxb-account .nxb-handoff :is(button,a),
+.nh-chat .nh-history .nh-try,
+.nh-chat .nh-handoff :is(button,a) {
+  min-height:44px;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+.nh-chat .nh-history .nh-try {
+  justify-content:center;
+  gap:8px;
+  color:var(--hub-accent);
+  background:linear-gradient(112deg,#22bbee16,#9161ff12);
+  border-color:#4fcff344;
+  text-align:center;
+}
+.nh-chat .nh-history .nh-example {
+  text-align:start;
+  width:100%;
+  margin:0;
+}
+.nh-chat .nh-handoff bdi {
+  -webkit-user-select:all;
+  user-select:all;
+  overflow-wrap:anywhere;
+}
+.nh-chat .nh-history .nh-example bdi {
+  padding:0 0 10px;
+  margin-bottom:9px;
+  font-size:15px;
+  border-bottom:1px solid var(--hub-line);
+}
+.nh-chat .nh-handoff :is(a,button) {
+  min-width:0;
+  overflow-wrap:anywhere;
+  text-wrap:balance;
+}
+.nh-chat .nh-handoff :is(a,button) svg { flex:none }
+.nh-chat .nh-history .nh-example :is(a,button) {
+  justify-content:center;
+  text-align:center;
+}
+.nh-chat .nh-compose .nh-prompts { overflow:auto; max-height:130px }
+@media(prefers-reduced-motion:no-preference) {
+  .nxb-handoff .nxb-open-plugin { animation:nxb-appear .2s ease-out }
+  .nh-chat .nh-history .nh-try:active,.nh-chat .nh-handoff a:active { transform:scale(.98) }
+}

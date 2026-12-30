@@ -14,6 +14,7 @@
     "jsx": "react-jsx",
     "strict": false,
     "paths": {
+      "remotion/no-react": ["./node_modules/remotion/dist/cjs/no-react.d.ts"],
       "@/*": ["./src/*"],
       "@nexus/core": ["../packages/nexus-core/src/index.ts"],
       "@nexus/core/*": ["../packages/nexus-core/src/*"],

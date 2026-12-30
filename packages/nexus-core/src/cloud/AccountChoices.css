@@ -1,0 +1,41 @@
+.nx-cloud-control .nc-status { padding:12px 14px; border-radius:14px; background:#0b172367; border:1px solid #a7d7ff21 }
+.nx-cloud-control .nc-status strong { color:#bcd3ec; display:flex; align-items:center; gap:9px; margin-bottom:3px }
+.nx-cloud-control .nc-status strong::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; flex:none }
+.nx-cloud-control .nc-status[data-state=on] strong { color:#78edc0 }
+.nx-cloud-control .nc-status[data-state=linked] strong { color:#8ce4ff }
+.nx-cloud-control .nc-confirm button:last-child { color:#ffd5a1 }
+.nx-cloud-control .nc-intent .nc-icon {
+  display:grid; place-items:center; flex:none; width:38px; height:38px;
+  border-radius:12px; border:1px solid #65d8ff3b; background:#35bbff13;
+}
+.nx-cloud-control .nc-intent .nc-icon svg { color:#80e7ff }
+.nx-cloud-control .nc-intent button:first-child .nc-icon { background:#2de7ab10; border-color:#81e7c13d }
+.nx-cloud-control .nc-intent button:first-child .nc-icon svg { color:#85ebcd }
+.nx-cloud-control .nc-intent .nc-main .nc-icon { background:#c486ff14; border-color:#c486ff3b }
+.nx-cloud-control .nc-intent .nc-main .nc-icon svg { color:#ddbaff }
+.nx-cloud-control .nc-intent button>svg { color:#9fbad0; width:16px }
+.nx-cloud-control .nc-intent button { justify-content:flex-start; text-align:left; gap:12px; min-height:64px; touch-action:manipulation }
+.nx-cloud-control .nc-intent button small { line-height:1.4 }
+dialog.nc-welcome { overscroll-behavior:contain; scrollbar-width:thin }
+dialog.nc-welcome>* { flex-shrink:0 }
+.nxb-account .nxb-picker .nc-groups { display:flex; gap:3px; margin:9px 0 }
+.nxb-account .nxb-picker .nc-groups button { flex:1; min-height:44px; gap:6px; flex-wrap:wrap }
+.nxb-account .nxb-picker .nc-groups span { font-size:12px; font-variant-numeric:tabular-nums }
+.nxb-account .nxb-picker .nxb-choices:empty { display:none }
+.nxb-account .nxb-picker .nxb-choices button { min-height:64px; gap:11px }
+.nxb-account .nxb-picker .nxb-choices button[aria-pressed=true] { border-color:var(--nxb-cyan) }
+.nxb-account .nxb-picker .nc-duplicate { margin:8px 0; padding:10px 12px; border-radius:14px; border:1px solid #ecb55860; background:#ffa65509 }
+.nxb-account .nxb-picker .nc-duplicate p { margin:0 0 8px }
+.nxb-account .nxb-picker input:not([type=checkbox]) { font-size:16px; width:100% }
+@media (prefers-reduced-motion:no-preference) {
+  .nxb-account .nxb-picker [aria-pressed=true]>svg { animation:nc-selected .23s ease-out }
+  @keyframes nc-selected { from { opacity:.35; transform:scale(.7) } }
+}
+@media (max-width:540px) {
+  .nx-cloud-control .nc-intent button { padding:12px; gap:10px }
+  .nx-cloud-control .nc-intent button small,.nx-cloud-control .nc-status p { font-size:14px }
+  .nxb-account .nxb-picker .nc-groups button { padding-inline:1px; gap:4px }
+}
+@media (max-width:365px) {
+  .nx-cloud-control .nc-intent button>svg,.nxb-account .nxb-picker .nc-groups span { display:none }
+}
