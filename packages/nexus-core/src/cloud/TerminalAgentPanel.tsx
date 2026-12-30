@@ -27,9 +27,9 @@ export function useTerminalAgent(
   dismiss: (message: string) => void,
 ) {
   const operation = useSyncExternalStore(workspaceOperation.subscribe, workspaceOperation.getSnapshot)
-  // The mutation guard keeps the planner modal while it writes. Do not
-  // unmount the chat that requested this save and lose its receipt.
-  const updating = operation.kind !== 'idle' && operation.purpose !== 'planning'
+  // The mutation guard still blocks input. Keep the receipt and draft mounted
+  // for journaled entries, but dismiss them for a replacement or recovery.
+  const updating = workspaceOperation.blocksChat()
   const personal = useSyncExternalStore(subscribePlan, planAvailable, () => false)
   const cloud = useCloudHubAvailable() && settingsAvailable
   const startedWithCloud = useRef(false)

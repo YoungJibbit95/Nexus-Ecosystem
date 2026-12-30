@@ -87,7 +87,7 @@ export async function captureWorkspaceBackup(label?: string, message = 'Backup w
   }, message)
 }
 type Replacement = WorkspaceBackupSnapshot | ((before: WorkspaceBackupSnapshot) => WorkspaceBackupSnapshot | Promise<WorkspaceBackupSnapshot>)
-async function runWorkspaceReplacement(snapshot: Replacement, retainRestoreBackup: boolean, message?: string) {
+async function runWorkspaceReplacement(snapshot: Replacement, retainRestoreBackup: boolean, message?: string, purpose?: 'capture') {
   return workspaceOperation.run(async () => {
     try {
       await hydrateWorkspaceSources()
@@ -127,7 +127,7 @@ async function runWorkspaceReplacement(snapshot: Replacement, retainRestoreBacku
       if (hasPendingWorkspaceRestore()) workspaceOperation.requireRecovery('Die Übernahme benötigt Wiederherstellung. Gespeicherte Daten und Recovery-Punkt wurden beibehalten.')
       throw error
     }
-  }, message)
+  }, message, purpose)
 }
 
 export async function restoreWorkspaceBackup(snapshot: Replacement) {
@@ -136,7 +136,7 @@ export async function restoreWorkspaceBackup(snapshot: Replacement) {
 
 /** Additive changes share the recovery journal without consuming the manual backup archive. */
 export async function mutateMainWorkspaceSources(builder: (before: WorkspaceBackupSnapshot) => WorkspaceBackupSnapshot, message = 'Capture wird gespeichert …') {
-  return runWorkspaceReplacement(builder, false, message)
+  return runWorkspaceReplacement(builder, false, message, 'capture')
 }
 
 /** Run before mounting any interactive UI. An interrupted restore rolls back all slices. */
