@@ -5,7 +5,8 @@ export function taskExcerpt(source: string, limit = 175): string {
     .replace(/^\s*(?:#{1,6}\s+|>+\s*|(?:[-*+]|\d+\.)\s+(?:\[[xX ]\]\s+)?)/gm, '')
     .replace(/!?\[([^\]\n]+)\]\([^\n)]*\)/g, '$1')
     .replace(/\[\[([^\]\n]+)\]\]/g, '$1')
-    .replace(/<[^<>\n]*>|\*\*|~~|`/g, '')
+    // Excerpts are React text nodes. Preserve literal tags and type parameters.
+    .replace(/\*\*|~~|`/g, '')
     .replace(/(^|\s)(?:__|[_*])([^_*\n]+)(?:__|[_*])(?=\s|[.,?!]|$)/g, '$1$2')
     .replace(/\b([\da-f]{8})[\da-f]{12,}\b/gi, '$1…')
     .replace(/\s+/g, ' ').trim()

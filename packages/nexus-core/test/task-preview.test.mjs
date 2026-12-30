@@ -19,3 +19,8 @@ test('card excerpts handle long identifiers and tags without changing the source
   assert.equal(taskTag(' ###iOS '), '#iOS')
   assert.equal(taskTag('plan'), '#plan')
 })
+
+test('technical descriptions preserve angle brackets as literal text', () => {
+  assert.equal(taskExcerpt('Map<Key, Value> lesen und x < y prüfen'), 'Map<Key, Value> lesen und x < y prüfen')
+  assert.equal(taskExcerpt('Nutze `<button>` und `</button>`'), 'Nutze <button> und </button>')
+})

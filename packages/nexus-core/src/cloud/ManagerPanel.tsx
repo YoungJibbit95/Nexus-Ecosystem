@@ -48,6 +48,7 @@ export default function ManagerPanel({access,profile,personal,settings,leave}:Pr
   const [items,setItems]=useState<ManagerItem[]>([])
   const [text,write]=useState('')
   const [filter,filterBy]=useState(initial)
+  const [single,isolate]=useState<ManagerItem>()
   const [peek,preview]=useState(false)
   const [include,remember]=useState(false)
   const [error,warn]=useState('')
@@ -56,17 +57,21 @@ export default function ManagerPanel({access,profile,personal,settings,leave}:Pr
   const [finished,finish]=useState(false)
   const feed=useRef<HTMLDivElement>(null)
   const input=useRef<HTMLTextAreaElement>(null)
-  const ctx=useMemo(()=>contextFor(items,filter),[items,filter])
+  const ctx=useMemo(()=>single
+    ? {...contextFor([single],{...initial,coverage:filter.coverage}),total:items.length}
+    : contextFor(items,filter),[items,filter,single])
   const last=turns[turns.length-1]
   const prior=useMemo(()=>last&&!last.plan.invalid?JSON.stringify({question:last.question,answer:last.plan.answer,visual:last.plan.visual}):'', [last])
   const fits=prior&&prior.length+ctx.json.length<63900
   const previous=include&&fits?prior:''
   const packet='{"entries":'+ctx.json+(previous?',"previous":'+previous:'')+'}'
   const pending=!!last?.plan.steps.length&&!finished
-  const offset=filter.offset??0
+  const offset=single?0:filter.offset??0
   const count=ctx.refs.size
   const end=offset+count
-  const setFilter=(patch:Partial<ContextFilter>)=>{remember(false);filterBy({...filter,offset:0,...patch})}
+  const setFilter=(patch:Partial<ContextFilter>)=>{
+    if(!patch.coverage||patch.coverage==='none')isolate(undefined)
+    remember(false);filterBy({...filter,offset:0,...patch})}
 
   function cancel(){
     const key=operation.current
@@ -76,7 +81,7 @@ export default function ManagerPanel({access,profile,personal,settings,leave}:Pr
   function stop(message=''){
     current.current?.close();current.current=undefined
     cancel();setPermit(undefined);work('');show([]);setItems([]);record([]);write('');warn(message)
-    filterBy(initial);preview(false);remember(false);finish(false)
+    isolate(undefined);filterBy(initial);preview(false);remember(false);finish(false)
   }
   useLayoutEffect(()=>{
     const reset=()=>stop(inactive)
@@ -100,7 +105,7 @@ export default function ManagerPanel({access,profile,personal,settings,leave}:Pr
     if(!area)return
     const target=area.querySelector<HTMLElement>('[data-current=true]')
     area.scrollTop=peek?0:busy||error?area.scrollHeight:target?target.offsetTop:0
-  },[peek,last,busy,error,finished,offset])
+  },[peek,last,busy,error,finished,offset,single])
 
   async function begin(){
     if(!profile||!allowed||current.current)return
@@ -114,6 +119,20 @@ export default function ManagerPanel({access,profile,personal,settings,leave}:Pr
     catch {stop('Projekt konnte nicht eingelesen werden.')}
   }
 
+  async function reload(){
+    if(!permit||busy||operation.current)return
+    const key=operation.current=crypto.randomUUID()
+    work('Quellen prüfen …');warn('')
+    const ok=await permit.verify()
+    if(current.current!==permit||operation.current!==key)return
+    if(!ok||!permit.valid())return stop(inactive)
+    try{
+      if(workspaceOperation.isActive())throw Error()
+      setItems(managerItems(linked.runtime))
+      setFilter({})
+    }catch{warn('Einlesen nicht möglich. Die bisherige Auswahl bleibt erhalten.')}
+    finally{operation.current='';work('')}
+  }
   async function send(){
     const api=bridge(),question=text.trim()
     if(!profile||!api||!question||!permit||busy||pending||operation.current||packet.length>64000)return
@@ -187,23 +206,29 @@ export default function ManagerPanel({access,profile,personal,settings,leave}:Pr
       <button disabled={busy.startsWith('Auswahl')} onClick={()=>stop()}>Beenden</button></div>
     <div className="na-feed" ref={feed}>
       {peek?<div className="nm-picker">
-        <div className="nm-row"><strong>Quellen für ChatGPT</strong><button onClick={()=>preview(false)}>Fertig</button></div>
+        <div className="nm-row"><strong>Quellen für ChatGPT</strong>
+          <div className="na-line">{!single&&<button disabled={!!busy} onClick={()=>void reload()}>{busy||'Neu einlesen'}</button>}
+            <button disabled={!!busy} className="na-primary" onClick={()=>preview(false)}>Fertig</button></div></div>
         <div className="nm-grid">
           <label>Umfang<select value={filter.coverage} onChange={e=>setFilter({coverage:e.target.value as ContextFilter['coverage']})}>
             <option value="index">Übersicht ohne Texte</option><option value="details">Mit Inhalten</option><option value="none">Nur mein Auftrag</option>
           </select></label>
-          {filter.coverage!=='none'&&<label>Bereich<select value={filter.kind} onChange={e=>setFilter({kind:e.target.value as ContextFilter['kind']})}>
+          {filter.coverage!=='none'&&!single&&<label>Bereich<select value={filter.kind} onChange={e=>setFilter({kind:e.target.value as ContextFilter['kind']})}>
             <option value="all">Alle Bereiche</option>{Object.entries(areas).map(([id,name])=><option key={id} value={id}>{name}</option>)}
           </select></label>}
         </div>
         {filter.coverage!=='none'&&<>
-          <input type="search" aria-label="Quellen filtern" placeholder="Titel oder Tag suchen …" value={filter.query} onChange={e=>setFilter({query:e.target.value})}/>
+          {single?<button onClick={()=>setFilter({})}>← Zur Trefferliste</button>:<input type="search" aria-label="Quellen filtern" placeholder="Titel oder Tag suchen …" value={filter.query} onChange={e=>setFilter({query:e.target.value})}/>}
           <div className="nm-row"><small>{count?offset+1+'–'+end:'0'} von {ctx.matched} Treffern · {items.length} insgesamt</small>
             {!!offset&&<button onClick={()=>setFilter({})}>Zum Anfang</button>}
             {count>0&&end<ctx.matched&&<button onClick={()=>setFilter({offset:end})}>Weitere →</button>}</div>
-          <small>Nur die sichtbare Auswahl geht beim Senden an OpenAI. Prüfe sensible Angaben. Lange Texte können gekürzt sein.</small>
-          {JSON.parse(ctx.json).map((row:Record<string,unknown>)=><details key={String(row.ref)}>
+          <small>{single?'Nur dieser Eintrag':'Nur diese Seite'} geht mit deinem Auftrag an OpenAI. Prüfe sensible Angaben. {filter.coverage==='index'?'Enthält Titel, Tags, Termine, Status und Verknüpfungen.':'Lange Texte können gekürzt sein.'}</small>
+          {JSON.parse(ctx.json).map((row:Record<string,unknown>)=><details key={String(row.ref)+String(single!==undefined)+String(row.title)}>
             <summary>{names[row.kind as ManagerItem['kind']]} · {String(row.title)}{row.excerpt?' · Auszug':''}</summary>
+            {!single&&<button className="na-primary" onClick={()=>{
+              const source=ctx.refs.get(String(row.ref))?.original
+              if(source){isolate(source);remember(false)}
+            }}>Nur diesen Eintrag auswählen</button>}
             <pre>{JSON.stringify(row,null,2)}</pre></details>)}
         </>}
       </div>:<>
