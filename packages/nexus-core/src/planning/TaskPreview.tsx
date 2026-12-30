@@ -92,6 +92,14 @@ export function TaskPreview({ id, tasks, planning, reminders, folders, catalog, 
     <div className="tpv-text">{text.length > 65536 ? <pre>{text}</pre> : renderMarkdown(text)}</div>
   </section>
   return <dialog ref={dialog} className="tpv" aria-labelledby={title}
+    onKeyDown={event => {
+      // Keep Flux and task-board shortcuts inactive while reading.
+      event.stopPropagation()
+      if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+        event.preventDefault()
+        onClose()
+      }
+    }}
     onCancel={event => { event.preventDefault(); onClose() }}
     onClick={event => { if (event.target === event.currentTarget) onClose() }}>
     <div className="tpv-frame">
