@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownLeft, ArrowUp, ArrowUpRight, ChevronRight, ChevronsDown, CircleStop, Clock3, Command, Copy, List, Play, Terminal, Trash2, X } from 'lucide-react'
+import { ArrowDownLeft, ArrowUp, ArrowUpRight, ChevronRight, ChevronsDown, CircleStop, Command, Copy, History, List, MessageCircle, Play, Terminal, Trash2, X } from 'lucide-react'
+import { TerminalAgentPanel, useTerminalAgent } from '@nexus/core/cloud/TerminalAgentPanel'
 import { writeClipboardTextSafely } from '@nexus/core/canvas/markdownSafety'
 import { requestEntityNavigation } from '@nexus/core/planning/entityNavigation'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
@@ -16,8 +17,18 @@ type Panel = 'commands' | 'recent' | 'macros'
 const panels = { commands: 'Befehle', recent: 'Verlauf', macros: 'Makros' }
 const quick = ['today','search ','calc ','stats','views','spotlight ']
 
+function backToPrompt() {
+  useTerminal.setState({ agentOpen: false })
+}
+
+function dismissAgent(text: string) {
+  if (!useTerminal.getState().agentOpen) return
+  backToPrompt()
+  useTerminal.getState().addHistory({ type: 'warn', text })
+}
+
 export function NexusTerminal({ setView, openPalette, available, authorize }: Props) {
-  const { isOpen, minimized, history, macros, recording, setOpen, clearHistory, executeCommand, busy } = useTerminal()
+  const { isOpen, agentOpen, minimized, history, macros, recording, setOpen, clearHistory, executeCommand, busy } = useTerminal()
   const [panel, show] = useState<Panel | null>(null)
   const [input, setInput] = useState('')
   const [index, setIndex] = useState(-1)
@@ -29,8 +40,13 @@ export function NexusTerminal({ setView, openPalette, available, authorize }: Pr
   const dialog = useRef<HTMLDialogElement>(null)
   const active = isOpen && !minimized
   const views = useMemo(() => terminalViews(available), [available])
+  const mode = useTheme(t => t.mode)
+  const { available: agentAvailable, showChat } = useTerminalAgent(
+    isOpen && agentOpen, views.includes('settings'), false, dismissAgent,
+  )
   const recent = useMemo(() => history.filter(line => line.type === 'input').map(line => line.text).reverse(), [history])
   const catalogue = useMemo<Entry[]>(() => [
+    ...(agentAvailable ? [{ label: 'Agentenchat', command: 'agent' }] : []),
     ...entries.filter(entry => !entry.view || views.includes(entry.view)),
     ...views.map(view => ({ label: destinations[view].label, command: 'goto ' + view })),
     ...['focus','cinematic','compact','default'].map(mode => ({ label: 'Profil', command: 'profile ' + mode })),
@@ -40,7 +56,7 @@ export function NexusTerminal({ setView, openPalette, available, authorize }: Pr
     ] : []),
     ...PRESETS.map(name => ({ label: 'Farbdesign', command: 'theme ' + name })),
     ...Object.keys(macros).flatMap(name => ['run','show','delete'].map(action => ({ label: 'Makro', command: 'macro ' + action + ' ' + name }))),
-  ], [views, macros])
+  ], [views, macros, agentAvailable])
 
   const prefix = normalize(input).toLocaleLowerCase()
   const suggestions = prefix ? catalogue.filter(item => {
@@ -52,8 +68,15 @@ export function NexusTerminal({ setView, openPalette, available, authorize }: Pr
   const visibleRecent = [...new Set(recent)]
   const searching = panel === 'commands'
 
+  useEffect(() => {
+    if (!active || !showChat) return
+    const toHub = () => setOpen(false)
+    window.addEventListener('nexus-cloud-hub', toHub)
+    return () => window.removeEventListener('nexus-cloud-hub', toHub)
+  }, [active, showChat, setOpen])
+
   function close() { setOpen(false) }
-  function change(text: string) { setInput(text); setIndex(-1); report('') }
+  function change(text: string) { savedInput.current = ''; setInput(text); setIndex(-1); report('') }
   function insert(text: string) {
     show(null)
     change(text)
@@ -63,7 +86,7 @@ export function NexusTerminal({ setView, openPalette, available, authorize }: Pr
     if (!command.trim() || busy) return
     show(null)
     change('')
-    void executeCommand(command, { setView, openPalette, available, authorize, app: useApp.getState(), t: useTheme.getState() })
+    void executeCommand(command, { setView, openPalette, available, authorize, agentAvailable, app: useApp.getState(), t: useTheme.getState() })
   }
 
   useEffect(() => {
@@ -83,12 +106,16 @@ export function NexusTerminal({ setView, openPalette, available, authorize }: Pr
     const sheet = dialog.current
     const previous = document.activeElement
     sheet.showModal()
-    prompt.current?.focus({ preventScroll: true })
     return () => {
       sheet.close()
       if (previous instanceof HTMLElement && previous.isConnected && previous.getClientRects().length) previous.focus({ preventScroll: true })
     }
   }, [active])
+  useLayoutEffect(() => {
+    if (!active || showChat) return
+    if (!window.matchMedia('(pointer: coarse)').matches) prompt.current?.focus({ preventScroll: true })
+    else dialog.current?.focus({ preventScroll: true })
+  }, [showChat, active])
   useLayoutEffect(() => {
     const area = log.current
     if (!area || panel || !active || !history.length) return
@@ -104,7 +131,7 @@ export function NexusTerminal({ setView, openPalette, available, authorize }: Pr
     const observer = new ResizeObserver(bottom)
     observer.observe(area)
     return () => observer.disconnect()
-  }, [active, panel, history])
+  }, [active, panel, history, showChat])
   useEffect(() => { if (!active) show(null) }, [active])
   useEffect(() => { setFilter('') }, [panel])
 
@@ -153,29 +180,44 @@ export function NexusTerminal({ setView, openPalette, available, authorize }: Pr
     <Terminal size={20}/>{recording && <span>REC</span>}
   </button>
 
-  return <dialog ref={dialog} className="nx-terminal nx-sheet" aria-labelledby="nt-title" aria-modal="true" data-picker={!!panel}
+  return <dialog ref={dialog} className={showChat ? 'nt-chat-sheet nx-sheet' : 'nx-terminal nx-sheet'}
+    aria-labelledby={showChat ? undefined : 'nt-title'} aria-label={showChat ? 'Agentenchat' : undefined}
+    aria-modal="true" data-picker={!!panel} data-history={!!history.length}
     onKeyDown={event => event.stopPropagation()}
-    onCancel={event => { event.preventDefault(); panel ? show(null) : close() }}
+    onCancel={event => { event.preventDefault(); showChat ? backToPrompt() : panel ? show(null) : close() }}
     onClick={event => {
       if (event.target !== event.currentTarget) return
       const rect = event.currentTarget.getBoundingClientRect()
       if (event.clientY < rect.top || event.clientX < rect.left || event.clientX > rect.right) close()
     }}>
+    {showChat ? <TerminalAgentPanel mode={mode} onBack={backToPrompt}
+      onMinimize={() => useTerminal.setState({ minimized: true })} onClose={close}/> : <>
     <header>
-      <Terminal size={20}/>
       <h2 id="nt-title">Terminal</h2>
       {recording && <button className="nt-recording" aria-label={'Aufnahme stoppen · ' + recording} onClick={() => run('macro stop')}>
         <CircleStop size={18}/><span>{recording}</span>
       </button>}
-      <button aria-label="Verlauf" aria-pressed={panel === 'recent'} onClick={() => show(panel === 'recent' ? null : 'recent')}><Clock3 size={19}/></button>
       <button aria-label="Minimieren" onClick={() => useTerminal.setState({ minimized: true })}><ChevronsDown size={20}/></button>
       <button aria-label="Schließen" onClick={close}><X size={21}/></button>
     </header>
 
+    {!panel && <section className="nt-welcome" aria-label="Schnellzugriff">
+      <div className="nt-shortcuts">
+        <h3>Schnellzugriff</h3>
+        {agentAvailable && <button className="nt-agent" onClick={() => run('agent')} aria-label="Agentenchat öffnen">
+          <MessageCircle size={16}/>Agent
+        </button>}
+        <button aria-label="Verlauf" onClick={() => show('recent')}><History size={17}/><span>Verlauf</span></button>
+      </div>
+      <div className="nt-tiles">{entries.filter(item => quick.includes(item.command)).map(item => <button key={item.command}
+        onClick={() => item.command.endsWith(' ') ? insert(item.command) : run(item.command)}>
+        <span>{item.label}</span><code>{item.command}</code>
+      </button>)}</div>
+    </section>}
     {panel ? <section className="nt-picker">
       <nav aria-label="Terminalauswahl">{(Object.keys(panels) as Panel[]).map(id => <button key={id} aria-pressed={id === panel} onClick={() => show(id)}>{panels[id]}</button>)}</nav>
       <div className="nt-list" key={panel}>
-        {panel === 'commands' && (!filtered.length ? <p>Kein Treffer.</p> : filtered.map(item => <button key={item.command} onClick={() => insert(item.command)}>
+        {panel === 'commands' && (!filtered.length ? <p>Kein Treffer.</p> : filtered.map(item => <button key={item.command} onClick={() => item.command === 'agent' ? run('agent') : insert(item.command)}>
           <code>{item.command}</code><span>{item.label}</span><ArrowDownLeft size={16}/>
         </button>))}
         {panel === 'recent' && <>
@@ -199,14 +241,7 @@ export function NexusTerminal({ setView, openPalette, available, authorize }: Pr
         </>}
       </div>
     </section> : <div className="nt-log" ref={log} role="log" aria-label="Terminalausgabe" aria-live="polite">
-      {!history.length && <div className="nt-welcome">
-        <h3>Schnellzugriff</h3>
-        <p>Tippe auf eine Aktion oder gib einen Befehl ein.</p>
-        <div>{entries.filter(item => quick.includes(item.command)).map(item => <button key={item.command}
-          onClick={() => item.command.endsWith(' ') ? insert(item.command) : run(item.command)}>
-          <span>{item.label}</span><code>{item.command}</code>
-        </button>)}</div>
-      </div>}
+      {!history.length && <p className="nt-hint">Wähle einen Kurzbefehl oder gib <code>help</code> ein. Hier siehst du die Ausgabe.</p>}
       {history.map((line, i) => <div key={line.timestamp + i} className="nt-line" data-kind={line.type}>
         {line.type === 'input' ? <button className="nt-reuse" onClick={() => insert(line.text)} aria-label={'Wiederverwenden · ' + line.text}>
           <ChevronRight size={17}/><code>{line.text}</code><ArrowDownLeft size={16}/>
@@ -229,10 +264,10 @@ export function NexusTerminal({ setView, openPalette, available, authorize }: Pr
     </div>}
 
     {(busy || feedback) && <span className="nt-status" role="status">{busy ? 'Zugriff wird geprüft …' : feedback}</span>}
-    {!panel && (prefix ? !!suggestions.length : !!history.length) && <div key={prefix.split(' ')[0]} className="nt-complete" role="group" aria-label="Vorschläge">
-      {(prefix ? suggestions : entries.filter(item => quick.includes(item.command))).map(item => <button key={item.command}
+    {!panel && (!prefix || !!suggestions.length) && <div key={prefix.split(' ')[0]} className="nt-complete" data-suggest={!!prefix} role="group" aria-label="Vorschläge">
+      {(prefix ? suggestions : catalogue.filter(item => item.command === 'agent' || quick.includes(item.command))).map(item => <button key={item.command}
         onMouseDown={event => event.preventDefault()}
-        onClick={() => insert(item.command)}>{prefix ? item.command : item.label}</button>)}
+        onClick={() => item.command === 'agent' ? run('agent') : insert(item.command)}>{prefix ? item.command : item.label}</button>)}
     </div>}
     <form className="nt-form" onSubmit={event => {
       event.preventDefault()
@@ -242,16 +277,20 @@ export function NexusTerminal({ setView, openPalette, available, authorize }: Pr
       <button type="button" aria-label={panel ? 'Zur Ausgabe' : 'Befehle'} aria-expanded={!!panel} onClick={() => show(panel ? null : 'commands')}>
         {panel ? <ChevronsDown size={20}/> : <List size={21}/>}
       </button>
-      <input ref={prompt} value={searching ? filter : input} onChange={event => {
+      <div className="nt-entry">
+        <ChevronRight size={17}/>
+        <input ref={prompt} value={searching ? filter : input} onChange={event => {
         if (searching) setFilter(event.target.value)
         else { show(null); change(event.target.value) }
       }} onKeyDown={keyboard}
         autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="send"
         placeholder={searching ? 'Befehl suchen' : 'Befehl eingeben'} aria-label={searching ? 'Befehl suchen' : 'Befehl'} maxLength={512} />
+      </div>
       <button type="submit" className="nt-run" aria-label={searching ? 'Ersten Treffer einsetzen' : 'Befehl ausführen'}
         disabled={busy || (searching ? !filtered.length : !input.trim())} onMouseDown={event => event.preventDefault()}>
         {searching ? <ArrowDownLeft size={20}/> : <ArrowUp size={21}/>}
       </button>
     </form>
+    </>}
   </dialog>
 }

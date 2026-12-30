@@ -4,6 +4,7 @@ import { connectDevice } from './nativeChannel.ts'
 import type { Channel } from './workspaceSync'
 
 export type BetaRuntime = {
+  agentBrief?: () => ReturnType<typeof import('./agentActions').agentBrief>
   notes: () => NoteLabel[]
   hubFiles?: () => import('./HubFiles').HubFile[]
   openCode?: (id:string) => void
@@ -155,6 +156,10 @@ export class BetaSession {
       if (this.scopeLocked || fatal(e)) void this.exit('revoked')
       throw e
     } finally { this.busy = false }
+  }
+
+  isLinked(linked: Linked) {
+    return this.linked === linked && this.previous === linked.auth && !this.exiting && !linked.signal.aborted
   }
 
   async refresh() {

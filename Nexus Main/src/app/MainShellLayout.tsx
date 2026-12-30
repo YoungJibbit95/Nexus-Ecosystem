@@ -523,6 +523,7 @@ export function MainShellLayout({
             <Suspense fallback={null}>
               {terminalOpen ? (
                 <NexusTerminal
+                  availableViews={availableViews}
                   setView={(v: any) => {
                     onRequestViewChange(v);
                   }}

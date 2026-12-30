@@ -1,5 +1,6 @@
 import { createWithEqualityFn as create } from 'zustand/traditional'
 import { persist } from 'zustand/middleware'
+import { agentTerminalCommand, agentHint, agentHelp } from '@nexus/core/cloud/terminalCommand'
 import { PRESETS } from './themeStore'
 import { useApp } from './appStore'
 import { useCanvas } from './canvasStore'
@@ -13,6 +14,7 @@ export type TerminalLine = {
 }
 
 type TerminalContext = {
+  agentAvailable?: boolean
   setView: (v: any) => void
   t: any
   app: any
@@ -25,6 +27,7 @@ type ExecuteCommandOptions = {
 
 interface TerminalState {
   isOpen: boolean
+  agentOpen: boolean
   history: TerminalLine[]
   lastCommand: string
   macros: Record<string, string[]>
@@ -123,8 +126,8 @@ const formatSearchSection = (title: string, lines: string[]) =>
   lines.length ? `${title}:\n${lines.join('\n')}` : ''
 
 const DEFAULT_TERMINAL_HISTORY: TerminalLine[] = [
-  { type: 'output', text: 'Nexus Terminal [Version 6.0]', timestamp: new Date().toISOString() },
-  { type: 'output', text: 'Type "help" for available commands.', timestamp: new Date().toISOString() },
+  { type: 'output', text: 'Nexus Terminal · Version 6.0', timestamp: new Date().toISOString() },
+  { type: 'output', text: 'Gib help ein, um alle Befehle zu sehen.', timestamp: new Date().toISOString() },
 ]
 
 const matchesQuery = (value: string | undefined, query: string, maxLen = 5000) => {
@@ -138,7 +141,7 @@ const MAX_MACRO_DEPTH = 6
 export const useTerminal = create<TerminalState>()(
   persist(
     (set, get) => ({
-      isOpen: false,
+      isOpen: false, agentOpen: false,
       history: DEFAULT_TERMINAL_HISTORY,
       lastCommand: '',
       macros: {},
@@ -146,17 +149,24 @@ export const useTerminal = create<TerminalState>()(
       undoStack: [],
       redoStack: [],
 
-      setOpen: (open) => set({ isOpen: open }),
+      setOpen: (open) => set({ isOpen: open, agentOpen: open && get().agentOpen }),
 
       addHistory: (line) => set((s) => ({
         history: [...s.history, { ...line, timestamp: new Date().toISOString() }].slice(-140),
       })),
 
-      clearHistory: () => set({ history: [...DEFAULT_TERMINAL_HISTORY] }),
+      clearHistory: () => set({ history: [...DEFAULT_TERMINAL_HISTORY], lastCommand: '' }),
 
       executeCommand: (raw, ctx, options) => {
         const trimmed = raw.trim()
         if (!trimmed) return
+
+        const agent = agentTerminalCommand(trimmed, options?.fromMacro)
+        if (agent) {
+          if (agent === 'open') set({ isOpen: true, agentOpen: true })
+          else get().addHistory({ type: 'warn', text: agentHint[agent] })
+          return
+        }
 
         const normalized = sanitize(trimmed)
         const [cmd, ...args] = normalized.split(/\s+/)
@@ -201,11 +211,11 @@ export const useTerminal = create<TerminalState>()(
         }
 
         if (command === 'help') {
-          add('output', HELP_TEXT)
+          add('output', ctx.agentAvailable ? agentHelp + '\n' + HELP_TEXT : HELP_TEXT)
           return
         }
 
-        if (command === 'views' || command === 'ls') {
+        if (command === 'views' || command === 'ls' || (command === 'menu' && arg0 === 'list')) {
           add('output', `Views: ${VIEWS.join(', ')}\nAliases: ${Object.keys(VIEW_ALIASES).join(', ')}`)
           return
         }
@@ -482,7 +492,7 @@ export const useTerminal = create<TerminalState>()(
         }
 
         if (command === 'exit' || command === 'close') {
-          set({ isOpen: false })
+          get().setOpen(false)
           return
         }
 
@@ -494,12 +504,12 @@ export const useTerminal = create<TerminalState>()(
             return
           }
           if (mode === 'close') {
-            set({ isOpen: false })
+            get().setOpen(false)
             return
           }
           if (mode === 'toggle') {
             const next = !get().isOpen
-            set({ isOpen: next })
+            get().setOpen(next)
             add('success', `Terminal ${next ? 'opened' : 'closed'}`)
             return
           }

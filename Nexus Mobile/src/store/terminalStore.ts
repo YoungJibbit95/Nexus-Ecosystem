@@ -1,5 +1,6 @@
 import { createWithEqualityFn as create } from 'zustand/traditional'
 import { persist } from 'zustand/middleware'
+import { agentTerminalCommand, agentHint, agentHelp } from '@nexus/core/cloud/terminalCommand'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
 import { draftRegistry } from '@nexus/core/storage/draftRegistry'
 import { zonedDate } from '@nexus/core/planning/domain'
@@ -22,6 +23,7 @@ export type TerminalLine = {
   timestamp: string
 }
 export type TerminalContext = {
+  agentAvailable?: boolean
   setView: (v: View) => void
   t: ReturnType<typeof useTheme.getState>
   app: ReturnType<typeof useApp.getState>
@@ -31,6 +33,7 @@ export type TerminalContext = {
 }
 interface TerminalState {
   isOpen: boolean
+  agentOpen: boolean
   minimized: boolean
   history: TerminalLine[]
   lastCommand: string
@@ -108,9 +111,9 @@ const help = [
 
 export const useTerminal = create<TerminalState>()(
   persist((set, get) => ({
-    isOpen: false, minimized: false, history: [], lastCommand: '',
+    isOpen: false, agentOpen: false, minimized: false, history: [], lastCommand: '',
     macros: {}, recording: null, busy: false, undoStack: [], redoStack: [],
-    setOpen: open => set({ isOpen: open, minimized: false, recording: open ? get().recording : null }),
+    setOpen: open => set({ isOpen: open, agentOpen: open && get().agentOpen, minimized: false, recording: open ? get().recording : null }),
     addHistory: line => set(s => ({ history: [...s.history, { ...line, timestamp: new Date().toISOString() }].slice(-160) })),
     clearHistory: () => set({ history: [], lastCommand: '', undoStack: [], redoStack: [] }),
 
@@ -135,6 +138,12 @@ export const useTerminal = create<TerminalState>()(
         if (!input) return
         if (input.length > 512) return warn('Maximal 512 Zeichen pro Befehl.')
         if (workspaceOperation.isActive()) return warn('Der Workspace wird aktualisiert.')
+        const agent = agentTerminalCommand(input, !!replay)
+        if (agent) {
+          if (agent !== 'open') return warn(agentHint[agent])
+          set({ isOpen: true, minimized: false, agentOpen: true })
+          return
+        }
         const { command, first, second, title, detail, rest } = parseCommand(input)
         const app = useApp.getState()
         const { t } = ctx
@@ -192,7 +201,7 @@ export const useTerminal = create<TerminalState>()(
           set({ macros: { ...macros, [recording]: steps }, recording: steps.length >= 60 ? null : recording })
           if (steps.length >= 60) warn('Aufnahme nach 60 Schritten beendet.')
         }
-        if (command === 'help') return add(help)
+        if (command === 'help') return add(ctx.agentAvailable ? agentHelp + '\n' + help : help)
         if (command === 'history') return add(get().history.filter(line => line.type === 'input').slice(-11,-1).map(line => line.text).join('\n') || 'Noch keine Befehle.')
         if (command === 'time') return add(new Date().toLocaleString())
         if (command === 'exit') return get().setOpen(false)
@@ -253,6 +262,23 @@ export const useTerminal = create<TerminalState>()(
         if (command === 'today' || command === 'stats') {
           const lines: string[] = []
           const hits: TerminalHit[] = []
+          if (command === 'today') {
+            const now = new Date()
+            lines.push(now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }))
+            if (views.includes('calendar')) {
+              const start = new Date(now).setHours(0, 0, 0, 0)
+              const end = new Date(now).setHours(24, 0, 0, 0)
+              const time = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' })
+              const events = planningStore.getSnapshot().events
+                .filter(event => Date.parse(event.start) < end && Date.parse(event.end) > start)
+                .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+              for (const event of events.slice(0, 4)) {
+                const range = event.allDay ? 'Ganztägig' : time.format(new Date(event.start)) + '–' + time.format(new Date(event.end))
+                lines.push(range + '  ' + event.title)
+              }
+              if (events.length > 4) lines.push('Weitere Termine in der Agenda · ' + (events.length - 4))
+            }
+          }
           if (views.includes('tasks')) {
             const open = app.tasks.filter(task => task.status !== 'done').length
             lines.push(open + ' offene Aufgaben · ' + (app.tasks.length - open) + ' erledigt')
