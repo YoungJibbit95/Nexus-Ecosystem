@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { cerebriPreview } from './vite.mjs'
+import { cerebriPreview, verifyPreviewBuild } from './vite.mjs'
 
 const core = createRequire(new URL('../../packages/nexus-core/package.json', import.meta.url))
 const ts = core('tsx/cjs/api').require
@@ -25,11 +25,17 @@ function run(engine, input) {
   return JSON.parse(Buffer.from(engine.memory.buffer, engine.nexus_output(), length).toString())
 }
 
-test('disabled by default, pinned worker and admission profile agree with native Rust', () => {
+test('only the matching worker and Wasm pair is admitted, and only by opt-in', () => {
   delete process.env.NEXUS_CEREBRI_PREVIEW
   assert.equal(cerebriPreview(), false)
   process.env.NEXUS_CEREBRI_PREVIEW = '1'
   assert.ok(cerebriPreview())
+  const source = readFileSync(new URL('./.cache/target/preview.mjs', import.meta.url))
+  assert.throws(() => verifyPreviewBuild(source.subarray(1), binary), /worker mismatch/)
+  assert.throws(() => verifyPreviewBuild(source, binary.subarray(1)), /worker mismatch/)
+})
+
+test('worker and Wasm admission profiles agree with native Rust', () => {
   for (const payload of ['', '{}', 'invalid', '{"operation":"CREATE"}']) {
     assert.deepEqual(run(js, payload), native(payload))
     assert.deepEqual(run(wasm, payload), native(payload))

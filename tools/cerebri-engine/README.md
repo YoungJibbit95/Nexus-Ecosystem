@@ -27,10 +27,11 @@ Remove-Item Env:NEXUS_CEREBRI_PREVIEW
 The same flag works with regular Vite builds and dev servers. The generated worker
 stays under the ignored `.cache/target` directory. Binaryen translates the import-free
 Wasm module to static JavaScript for the existing script policy. The Vite plugin
-requires an exact worker digest. Install `rust-src` to match the standard library
-source locations used for panic diagnostics. A different toolchain may produce a
-different file. Investigate any mismatch and compare to native Rust before reviewing
-a new pin. No binaries or generated source are versioned here. Build-time hashing
+checks the exact pair of worker and Wasm digests. The Windows developer workspace
+and hosted runner produced different Wasm bytes with the same Rust sources.
+Both builds use `rust-src` and have separate pins in `vite.mjs`. Another environment
+may produce a different file. Investigate any mismatch and compare to native Rust
+before reviewing a new pin. No binaries or generated source are versioned here. Build-time hashing
 assumes a trusted local app package.
 
 ## Try it
