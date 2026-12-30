@@ -5,7 +5,7 @@ import { useAccountEntry } from './hubAccess'
 import { activeAgents } from './hubGate'
 import { ChangePreview, WorkspaceGrant } from './WorkspaceGrant'
 import { connectionRequest, wholeWorkspaceRequest, workspaceAccess, errorCode, localScope, permissions, type BetaCloud, type Client, type Connection, type DeviceInfo, type Identity, type Permission, type Workspace } from './betaAccount'
-import { BetaSession, type Linked, type OpenWorkspace } from './betaSession'
+import { BetaSession, savedLoginIssue, type Linked, type OpenWorkspace } from './betaSession'
 import { Bridge, Glyph, PairCode, SetupGuide, Waiting } from './CloudGuide'
 import { followUntil, onFollowChange } from './syncCadence'
 import { requestEntityNavigation } from '../planning/entityNavigation'
@@ -52,14 +52,14 @@ function explain(error: unknown) {
 type Tab = 'chat'|'devices'|'sync'
 
 function ReadReference({id}:{id:string}) {
-  const [label,setLabel]=useState<string>()
+  const [reference,setReference]=useState<{id:string,label:string}>()
   useEffect(()=>{
     let current=true
-    setLabel(undefined)
-    void connectionReference(id).then(value=>{if(current)setLabel(value)},()=>{})
+    setReference(undefined)
+    void connectionReference(id).then(label=>{if(current && label)setReference({id,label})},()=>{})
     return ()=>{current=false}
   },[id])
-  return label ? <small>Vergleichskennung <bdi dir="ltr">{label}</bdi></small> : null
+  return reference?.id === id && reference ? <small>Vergleichskennung <bdi dir="ltr">{reference.label}</bdi></small> : null
 }
 
 function Connections({ session, linked, daily, sync, open, initial, chat }: { chat:(id?:string)=>void, initial: Tab, session: BetaSession, linked: Linked, daily: boolean, sync: React.ReactNode, open: (target:Destination) => void }) {
@@ -319,7 +319,7 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
           : <><small><strong>Gesamter Workspace · {workspaceAccess(item.scopes).summary}</strong></small>
             <small>{workspaceAccess(item.scopes).details}</small></>
           : <small>{item.scopes.map(s => permissions[s as Permission] ?? s).join(' · ')}</small>}
-        {item.status==='connected' && item.scopes.includes('notes:read') && Date.parse(item.expiresAt)>Date.now() && <ReadReference key={item.id} id={item.id}/>}
+        {item.status==='connected' && item.scopes.includes('notes:read') && Date.parse(item.expiresAt)>Date.now() && <ReadReference id={item.id}/>}
         <small>{item.status === 'pending' ? 'Code bis ' : 'Zugriff bis '}{expires(item.expiresAt)} · …{item.id.slice(-6)}</small></div>
       {available && ready.length>1 && ready.includes(item) && <button disabled={pending && !silent} aria-label={'Chat öffnen · …'+item.id.slice(-6)} onClick={()=>chat(item.id)}><Glyph name="spark"/>Chat</button>}
       <button disabled={pending} onClick={() => {
@@ -477,11 +477,14 @@ function Account({ session }: { session: BetaSession }) {
     }
   }
   async function login(explicit = false) {
-    if (explicit) setStage('Bestätige die Anmeldung im Nexus-Fenster …')
+    setStage(explicit ? 'Bestätige die Anmeldung im Nexus-Fenster …' : 'Gespeicherte Anmeldung wird geprüft …')
     setRetryLogin(false)
     const user = await session.begin(explicit).catch(error=>{
-      if (['keychain','storage-read','session-damaged','offline','unavailable'].includes(errorCode(error))) setRetryLogin(true)
-      throw error
+      const { retry, hint } = savedLoginIssue(error)
+      setRetryLogin(retry)
+      if (explicit) throw error
+      setMessage(hint ?? ('Gespeicherte Anmeldung konnte nicht übernommen werden. ' + explain(error)))
+      return null
     })
     if (!user) return
     setAuth(user)

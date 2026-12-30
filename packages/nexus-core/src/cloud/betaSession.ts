@@ -4,6 +4,19 @@ import { projectIntent } from './createIntent.ts'
 import { connectDevice } from './nativeChannel.ts'
 import type { Channel } from './workspaceSync'
 
+// Keep passive resumption separate from a login that the user initiated.
+// Never surface raw bridge errors or treat an unknown failure as a logout.
+export function savedLoginIssue(error: unknown) {
+  const code = errorCode(error)
+  const retry = ['keychain','storage-read','session-damaged','offline','unavailable'].includes(code)
+  const hint = code === 'unavailable'
+    ? 'Die gespeicherte Anmeldung konnte nicht geprüft werden. Prüfe sie erneut oder arbeite lokal weiter.'
+    : code === 'expired' || code === 'unauthorized'
+    ? 'Die gespeicherte Sitzung ist abgelaufen. Melde dich erneut an.'
+    : undefined
+  return { retry, hint }
+}
+
 export type BetaRuntime = {
   chatPlanning?: import('./cerebriChat').ChatPlanning
   agentBrief?: () => ReturnType<typeof import('./agentActions').agentBrief>
@@ -68,7 +81,10 @@ export class BetaSession {
     if ((await this.native.profile())?.beta !== true) throw new Error('forbidden')
     if (!login && this.storage.getItem(signedOut)) return null
     const account = login ? await this.native.login() : await this.native.current()
-    if (!account) return null
+    if (account == null) return null
+    // A native resolve() with no payload can arrive as an empty dictionary.
+    if (!login && this.client === 'mobile' && Object.getPrototypeOf(account) === Object.prototype &&
+        Object.keys(account).length === 0) return null
     const auth = identity(account)
     this.previous = auth
     this.storage.removeItem(signedOut)
