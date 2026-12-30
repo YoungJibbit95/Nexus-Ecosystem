@@ -1,3 +1,4 @@
+import { beginSyncStatus } from './syncStatus.ts'
 import { followChanges, idleDelay, onFollowChange } from './syncCadence.ts'
 import { workspaceOperation } from '../storage/workspaceOperation'
 import type { createBrowserPlanningStore } from '../planning/browserPlanningStore'
@@ -61,6 +62,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
   if (!account || !remote || !workspace || workspace === 'local' || channel.workspace !== workspace ||
       channel.account !== account || channel.client !== client || !channel.device ||
       !Number.isSafeInteger(session.expiresAt)) return () => {}
+  const report=beginSyncStatus()
   let active = true
   const valid = () => active && session.user.id === account && channel.account === account && channel.workspace === workspace &&
     channel.remote === remote && channel.device === device && channel.client === client && Date.now() < session.expiresAt
@@ -117,12 +119,14 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
   const offline = () => {
     clearTimeout(timer)
     panel.dataset.state='warning'
+    if (!stopped) report.phase('offline')
     if (!stopped) status.textContent='Cloud offline · lokale Änderungen bleiben erhalten'
   }
   async function tick(decision?: {key:string,version:number,keepLocal:boolean}, recover=false) {
     if (!active || stopped) return
     if (busy) { again=true; return }
     busy=true
+    report.phase(navigator.onLine===false ? 'offline' : 'working')
     clearTimeout(timer)
     panel.dataset.state='working'
     panel.replaceChildren(status)
@@ -137,6 +141,8 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
       })
       if (!valid()) throw new Error('unauthorized')
       failures=0
+      if (navigator.onLine===false) report.phase('offline')
+      else report.complete(result)
       panel.dataset.state=result.conflicts.length ? 'warning' : 'ready'
       status.textContent = result.conflicts.length ? 'Konflikt · '+result.conflicts[0].title
         : result.waiting ? 'Nexus Cloud · Zugehörige Erinnerung steht aus'
@@ -154,6 +160,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
       const code = e instanceof Error ? e.message : ''
       const denied = ['unauthorized','forbidden','owner'].includes(code)
       stopped = denied || ['expired','protocol','invalid','storage','full'].includes(code)
+      report.phase(stopped ? 'paused' : navigator.onLine===false ? 'offline' : 'retrying')
       status.textContent = denied ? 'Cloud getrennt · Konto und Gerätefreigabe prüfen'
         : code === 'expired' ? 'Wiederherstellung erkannt · lokale Änderungen vor neuem Abgleich sichern'
         : stopped ? 'Cloud pausiert · Daten oder Speicher prüfen'
@@ -200,6 +207,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
   void tick()
   return () => {
     active=false
+    report.end()
     stopFollowing()
     followChanges(false)
     clearTimeout(timer)

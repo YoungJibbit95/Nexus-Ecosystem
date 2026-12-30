@@ -9,6 +9,7 @@ export type Identity = {
 }
 export type PlanTier = 'pro'|'lifetime'|'lifetime_pro'|'admin'
 export type Workspace = {
+  workspaceReadOnly?:true, connectionStatus?:'ready'|'pending'|'disabled',
   id: string, name: string, kind?: 'personal'|'team', teamName?: string,
   planTier?: PlanTier, accountJournalBytes?:number, accountJournalByteLimit?:number, agentEligible?: boolean, journalBytes?: number,
   journalByteLimit?: number, changeCount?: number, changeLimit?: number, workspaceLimit?: number
@@ -103,6 +104,12 @@ export function workspaceAccess(scopes:readonly string[]) {
 
 // A broad grant is a separate, explicit user action. A missing selection
 // in the per-note wizard must never silently become workspace-wide.
+export function readingRequest(workspace: Workspace) {
+  if (workspace.workspaceReadOnly !== true || workspace.agentEligible !== true || (workspace.connectionStatus!==undefined&&workspace.connectionStatus!=='ready'))
+    throw new Error('permissions')
+  return {scopes:['notes:read'],noteIds:[] as string[],workspaceWide:true as const}
+}
+
 export function wholeWorkspaceRequest() {
   return {scopes:[...workspaceScopes],noteIds:[] as string[],workspaceWide:true as const}
 }
@@ -119,6 +126,6 @@ export function connectionRequest(scopes: Permission[], selected: string[], note
 
 export function errorCode(error: unknown) {
   const candidate = error as { code?: string, message?: string } | null
-  return ['pending-device', 'unauthorized', 'forbidden', 'offline', 'expired', 'permissions', 'selection', 'unpaired', 'storage', 'conflict', 'full']
+  return ['pending-device', 'pending-email', 'pending-role', 'cancelled', 'unauthorized', 'forbidden', 'offline', 'expired', 'permissions', 'selection', 'unpaired', 'storage', 'conflict', 'full']
     .find(code => [candidate?.code, candidate?.message].includes(code)) ?? 'unavailable'
 }

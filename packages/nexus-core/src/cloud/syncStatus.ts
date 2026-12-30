@@ -1,0 +1,42 @@
+// The linked workspace owns this process-local snapshot. Never retain a
+// credential, conflict title, entity ID or any other workspace data here.
+type Phase = 'idle'|'working'|'ready'|'pending'|'offline'|'paused'|'conflict'|'waiting'|'retrying'
+type Counts = { pending:number, waiting:number, more:boolean }
+export type SyncStatus = Readonly<Counts & { state:Phase, conflicts:number, lastSync?:number }>
+const idle:SyncStatus = Object.freeze({ state:'idle', pending:0, waiting:0, more:false, conflicts:0 })
+let current = idle
+let owner:symbol|undefined
+const listeners = new Set<()=>void>()
+export const getSyncStatus = () => current
+export function onSyncStatus(listener:()=>void) {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+function update(next:SyncStatus) {
+  current=Object.freeze(next)
+  for (const listener of listeners) listener()
+}
+
+export function beginSyncStatus() {
+  const token=Symbol()
+  owner=token
+  update({ ...idle, state:'working' })
+  return {
+    phase(state:'working'|'offline'|'paused'|'retrying'|'pending') {
+      if (token!==owner || current.state===state) return
+      update({ ...current, state })
+    },
+    complete({pending,waiting,more,conflicts}:Counts & {conflicts:readonly unknown[]}) {
+      if (token!==owner) return
+      const state=conflicts.length ? 'conflict' : waiting ? 'waiting' : pending||more ? 'pending' : 'ready'
+      update({ state, pending, waiting, more, conflicts:conflicts.length,
+        lastSync:state==='ready' ? Date.now() : current.lastSync })
+    },
+    end() {
+      if (token!==owner) return
+      owner=undefined
+      update(idle)
+    },
+  }
+}

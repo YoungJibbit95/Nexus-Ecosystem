@@ -23,6 +23,27 @@ type Props = {
   daily:boolean, focused:boolean, expand:()=>void
 }
 
+// Copy only a visible, generic prompt. Never include a draft, workspace name,
+// one-time code or message history in the clipboard or an external link.
+function PluginPrompt({text, daily, first=false}:{text:string,daily:boolean,first?:boolean}) {
+  const [copy,setCopy]=useState<'idle'|'done'|'select'>('idle')
+  async function copyPrompt() {
+    try { await navigator.clipboard.writeText(text); setCopy('done') }
+    catch { setCopy('select') }
+  }
+  return <>
+    {first && <bdi>{text}</bdi>}
+    <span role="status">{copy==='select'?'Markiere den Text zum Kopieren. ':copy==='done'?'Text kopiert. ':''}
+      Wähle in ChatGPT über „+“ Nexus Main. Füge {first?'das Beispiel':'den Abrufauftrag'} dort ein und sende {first?'es':'ihn'} ab.</span>
+    <div>
+      <button type="button" onClick={copyPrompt}>
+        <Glyph name={copy==='done'?'check':'copy'} size={16}/>{copy==='done'?'Kopiert':first?'Beispiel kopieren':'Auftrag kopieren'}</button>
+      {daily && <a target="_blank" rel="noopener noreferrer" href="https://chatgpt.com/">ChatGPT öffnen <Glyph name="arrow" size={16}/></a>}
+    </div>
+    {!first && copy==='select' && <bdi>{text}</bdi>}
+  </>
+}
+
 export function HubChat({drafts,agent,linked,session,check,review,daily,focused,expand}:Props) {
   const [history, setHistory] = useState<AgentMail>()
   const [draft,display] = useState(()=>drafts.get(agent.id)?.text??'')
@@ -30,7 +51,7 @@ export function HubChat({drafts,agent,linked,session,check,review,daily,focused,
   const [confirmDirect,askDirect]=useState(false)
   const available=history?.autoReply===true
   const working=inProgress(history)
-  const [copied, setCopied] = useState(false)
+  const [example, showExample] = useState(false)
   const request = 'Rufe meine neuen Agentennachrichten über Nexus ab und antworte über Nexus. Prüfe meine Freigaben vor jeder Änderung.'
   const setDraft = (value:string) => {
     const saved=drafts.get(agent.id)
@@ -44,7 +65,6 @@ export function HubChat({drafts,agent,linked,session,check,review,daily,focused,
   const [all,setAll] = useState(false)
   const [help,setHelp] = useState(false)
   const [templates,setTemplates]=useState(false)
-  const [manual,setManual]=useState(false)
   const [newReply,flagReply]=useState(false)
   const choose=(value:boolean)=>{
     if (sending || (value && !available)) return
@@ -52,6 +72,7 @@ export function HubChat({drafts,agent,linked,session,check,review,daily,focused,
     if (value || draft || saved?.pending) drafts.set(agent.id,{...saved,text:draft,direct:value?true:undefined})
     else drafts.delete(agent.id)
     setTemplates(false)
+    showExample(false)
     setAll(false)
     setHint('')
     setDirect(value)
@@ -89,8 +110,7 @@ export function HubChat({drafts,agent,linked,session,check,review,daily,focused,
       if (!mail || (post && !mail.messages.some(m=>acceptsPost(m,post)))) throw Error('unconfirmed')
       if (acknowledge(drafts,agent.id,mail)) {
         display(drafts.get(agent.id)?.text??'')
-        setCopied(false)
-        setManual(false)
+        showExample(false)
         nearEnd.current=true
       }
       if (action==='clear') {
@@ -118,7 +138,13 @@ export function HubChat({drafts,agent,linked,session,check,review,daily,focused,
     const frame=requestAnimationFrame(resume)
     const timer=window.setInterval(resume,working?1500:5000)
     watch.addEventListener('change',resume)
-    return ()=>{ cancelAnimationFrame(frame); window.clearInterval(timer); watch.removeEventListener('change',resume) }
+    document.addEventListener('visibilitychange',resume)
+    return ()=>{
+      cancelAnimationFrame(frame)
+      window.clearInterval(timer)
+      watch.removeEventListener('change',resume)
+      document.removeEventListener('visibilitychange',resume)
+    }
   },[agent.id,linked,focused,!!working])
   useEffect(()=>()=>{ generation.current++;tick.current=0;posting.current=false },[])
   const messages = history?.messages ?? []
@@ -157,20 +183,26 @@ export function HubChat({drafts,agent,linked,session,check,review,daily,focused,
   } else if(access?.valid) {
     suggestions.push({label:'Projektstand zusammenfassen',icon:'search',text:'Fasse den Projektstand anhand von Aufgaben, Notizen und Terminen zusammen. Nenne Quellen, Blocker und die nächsten drei Schritte.'})
     if (access.canChange) suggestions.push({label:'Workspace aufräumen',icon:'folder',text:'Prüfe Ordner, Sammlungen und Canvases auf unklare Namen. Lege mir bis zu drei konkrete Umbenennungen zur Bestätigung vor.'})
-  } else if(agent.scopes.includes('notes:read')){
+  } else if(!agent.workspaceWide && agent.scopes.includes('notes:read')){
     suggestions.push({label:'Notizen zusammenfassen',icon:'note',text:'Fasse meine freigegebenen Notizen zusammen und nenne die nächsten Schritte.'})
   }
-  if(!direct && access && !access.canChange && agent.scopes.includes('notes:write')) suggestions.push({label:'Notiz überarbeiten',icon:'note',text:'Lies die aktuelle Notiz und schlage mir eine kürzere Fassung vor. Warte vor dem Bearbeiten auf meine Bestätigung.'})
-  if(!direct && agent.scopes.includes('planning:propose')) suggestions.push({label:'Nächste Aufgabe planen',icon:'plan',text:'Schlage eine Aufgabe für den nächsten Schritt vor.'})
-  if(!direct && agent.scopes.includes('notes:create')) suggestions.push({label:'Ergebnisse festhalten',icon:'note',text:'Erstelle eine Notiz mit den Ergebnissen unseres Gesprächs.'})
-  if(!suggestions.length) suggestions.push({label:'Letzte Aktionen',icon:'spark',text:'Was hast du in diesem Workspace zuletzt erledigt?'})
+  const plugin=!direct && (!access || access.valid)
+  if(plugin && !access?.canChange && agent.scopes.includes('notes:write')) suggestions.push({label:'Notiz überarbeiten',icon:'note',text:'Frage mich, welche freigegebene Notiz du kürzen sollst. Zeige mir zuerst den Entwurf und warte auf meine Bestätigung.'})
+  if(plugin && agent.scopes.includes('planning:propose')) {
+    suggestions.push({label:'Nächste Aufgabe planen',icon:'plan',text:'Schlage eine Aufgabe für den nächsten Schritt vor. Frage nach dem Ziel, falls es noch unklar ist.'})
+    suggestions.push({label:'Erinnerung vorschlagen',icon:'plan',text:'Schlage mir in Nexus für morgen um 9 Uhr eine Erinnerung vor, den Tag zu planen.'})
+  }
+  if(plugin && agent.scopes.includes('notes:create')) suggestions.push({label:'Notiz erstellen',icon:'note',text:'Zeige mir zuerst eine Vorlage für Besprechungsnotizen. Speichere sie erst nach meiner Bestätigung in Nexus.'})
+  if(plugin && agent.scopes.includes('drafts:write')) suggestions.push({label:'Entwurf anfordern',icon:'note',text:'Schicke mir einen Entwurf für eine kurze Checkliste zur Wochenplanung an Nexus.'})
+  const starter=suggestions[0]?.text
+  const trying=example && plugin && starter && !draft && !messages.length
   const compose=(text:string)=>{
     if (draft.trim() && !window.confirm('Deinen Entwurf durch diese Vorlage ersetzen?')) return
     setTemplates(false)
     setDraft(text)
     box.current?.focus()
   }
-  const shortcuts=<div className="nh-prompts">{suggestions.slice(0,focused?4:2).map(({label,text,icon})=><button key={label} onClick={()=>compose(text)}>
+  const shortcuts=<div className="nh-prompts">{suggestions.slice(0,focused?6:2).map(({label,text,icon})=><button key={label} onClick={()=>compose(text)}>
     <Glyph name={icon} size={16}/>{label}
   </button>)}</div>
   return <section className="nh-card nh-chat" aria-label="Agentenchat">
@@ -185,7 +217,8 @@ export function HubChat({drafts,agent,linked,session,check,review,daily,focused,
       <strong>{direct?'Direktantworten':access?'Rechte für diesen Workspace':'Individuelle Freigabe'}</strong>
       {direct ? <p>Du erhältst die Antwort hier in Nexus. Jede Nachricht steht für sich. Für Zugriffe auf freigegebene Inhalte oder Aktionen wechsle zum Plugin.</p> : <>
         {access && <p>{access.details}</p>}
-        <p>Bitte ChatGPT mit dem Nexus-Plugin, deine Agentennachrichten abzurufen und in Nexus zu beantworten.</p>
+        <p>Im Plugin-Modus wartet deine Nachricht in Nexus. Kopiere den Abrufauftrag nach dem Senden und sende ihn in ChatGPT mit Nexus Main ab.</p>
+        <p>Kann das Plugin keine Nachrichten abrufen? Stelle deine Frage mit Nexus Main direkt in ChatGPT. Die Antwort bleibt dann dort.</p>
         {!available && <p>Direktantworten sind für diese Verbindung derzeit nicht aktiviert.</p>}
       </>}
       <p>Bis zu acht Nachrichten mit Antworten sind 24 Stunden lang sichtbar. Nach einem Serverneustart oder dem Trennen kann der Verlauf nicht mehr verfügbar sein.</p>
@@ -211,9 +244,20 @@ export function HubChat({drafts,agent,linked,session,check,review,daily,focused,
     }}>
       {!history && !hint && <div className="nh-wait" role="status"><progress aria-label="Nachrichten laden"/>Nachrichten werden geladen …</div>}
       {!messages.length && history && !confirmDirect && <div className="nh-empty">
-        <Glyph name="spark" size={28}/><strong>Wobei soll ich helfen?</strong>
-        <p>{direct?'Schreibe mir eine Frage. Ich sehe nur den Text, den du jetzt sendest.':'Wähle einen Entwurf oder schreibe selbst.'}</p>
-        {shortcuts}
+        {trying ? <>
+          <strong>In ChatGPT ausprobieren</strong>
+          <div className="nh-handoff nh-example" key={starter}>
+            <PluginPrompt daily={daily} text={starter} first/>
+          </div>
+          <button type="button" className="nh-try" onClick={()=>showExample(false)}>Zurück zu den Vorlagen</button>
+        </> : <>
+          <Glyph name="spark" size={28}/><strong>{direct?'Direkt in Nexus':'Mit ChatGPT starten'}</strong>
+          <p>{direct?'Jede Nachricht steht für sich. Nur ihr Text wird gesendet.':'Wähle eine Vorlage oder schreibe selbst.'}</p>
+          {!direct && starter && !draft && <button type="button" className="nh-try" onClick={()=>showExample(true)}>
+            <Glyph name="spark" size={17}/>In ChatGPT ausprobieren<Glyph name="arrow" size={16}/>
+          </button>}
+          {shortcuts}
+        </>}
       </div>}
       {messages.flatMap(m=>[
         <div key={m.id} className="nh-msg mine">
@@ -233,17 +277,9 @@ export function HubChat({drafts,agent,linked,session,check,review,daily,focused,
       {newReply && <button className="nh-retrieve" onClick={jump}>Zu den neuesten Nachrichten ↓</button>}
       {hint && <div className="nh-alert" role="status">{hint} <button className="nh-plain" onClick={()=>void update()}>Neu laden</button></div>}
       {full && <p role="status">Acht Nachrichten sind offen. Warte auf eine Antwort oder leere den Verlauf unter „So funktioniert’s“.</p>}
-      {awaiting>0 && !direct && !confirmDirect && <div className="nh-handoff">
+      {awaiting>0 && !direct && !confirmDirect && <div className="nh-handoff" key={mostRecent?.id}>
         <strong>{awaiting===1?'Nachricht bereit':awaiting+' Nachrichten bereit'}</strong>
-        <span>Bitte ChatGPT mit dem Nexus-Plugin, deine Nachrichten abzurufen und hier zu antworten.</span>
-        <div>
-          <button onClick={async()=>{
-            try { await navigator.clipboard.writeText(request); setCopied(true); setManual(false) }
-            catch { setManual(true) }
-          }}><Glyph name={copied?'check':'copy'} size={15}/>{copied?'Kopiert':'Auftrag kopieren'}</button>
-          {daily && <a target="_blank" rel="noopener noreferrer" href="https://chatgpt.com/">ChatGPT öffnen <Glyph name="arrow" size={15}/></a>}
-        </div>
-        {manual && <p role="status">Zum Kopieren markieren <bdi>{request}</bdi></p>}
+        <PluginPrompt text={request} daily={daily}/>
       </div>}
       {templates && !confirmDirect && !!messages.length && shortcuts}
       <DirectControls daily={daily} direct={direct} available={available} confirm={confirmDirect}
@@ -251,11 +287,11 @@ export function HubChat({drafts,agent,linked,session,check,review,daily,focused,
       <form onSubmit={e=>{ e.preventDefault(); send() }}>
         {!!messages.length && <button type="button" className="nh-square" aria-label="Auftragsvorlagen" aria-expanded={templates} disabled={confirmDirect} onClick={()=>setTemplates(!templates)}><Glyph name={templates?'close':'add'}/></button>}
         <textarea rows={1} ref={box} aria-label="Anweisung an ChatGPT" maxLength={1200} placeholder="Nachricht …"
-          value={draft} onChange={e=>setDraft(e.target.value)}
+          value={draft} onFocus={()=>showExample(false)} onChange={e=>setDraft(e.target.value)}
           onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();send()}}}/>
         <button className="nh-send" aria-label="Nachricht senden" disabled={!canSend}><Glyph name={sending?'sync':'arrow'} size={21}/></button>
       </form>
-      <small role="status">{draft.length>950 && draft.length+' / 1200 · '}{sending?'Warte auf Bestätigung …':confirmDirect?'Beim Aktivieren wird noch nichts gesendet.':direct ? working ? <span className="nh-progress"><i/>{delivery[working.autoStatus!]}</span> : 'Nur Nachrichtentext · Ohne Workspace-Zugriff' :read?read+' abgerufen · Antwort steht aus':awaiting?'Noch nicht abgerufen':messages.length?<>Verlauf bis zu 24 Stunden<span className="nh-key-hint"> · ⌘/Strg + Eingabe sendet</span></>:'Nach dem Senden in ChatGPT über Nexus abrufen.'}</small>
+      <small role="status">{draft.length>950 && draft.length+' / 1200 · '}{sending?'Warte auf Bestätigung …':confirmDirect?'Beim Aktivieren wird noch nichts gesendet.':direct ? working ? <span className="nh-progress"><i/>{delivery[working.autoStatus!]}</span> : 'Nur Nachrichtentext · Ohne Workspace-Zugriff' :read?read+' abgerufen · Antwort steht aus':awaiting?'Noch nicht abgerufen':messages.length?<>Verlauf bis zu 24 Stunden<span className="nh-key-hint"> · ⌘/Strg + Eingabe sendet</span></>:'Nach dem Senden mit Nexus Main in ChatGPT abrufen.'}</small>
     </div>
   </section>
 }

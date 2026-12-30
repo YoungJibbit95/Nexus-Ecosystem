@@ -1,0 +1,84 @@
+.nx-hub .nh-usage .nh-row { flex-wrap:wrap }
+.nh-sync-line {
+  color:var(--hub-accent);
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-top:12px;
+  padding:10px 12px;
+  border-radius:14px;
+  border:1px solid color-mix(in srgb,currentColor 22%, transparent);
+  background:color-mix(in srgb,currentColor 6%, transparent);
+}
+.nh-sync-line[data-state=ready] { color:var(--nh-positive) }
+.nh-sync-line:is([data-state=paused],[data-state=offline],[data-state=retrying],[data-state=conflict],[data-state=waiting]),
+.nx-hub .nh-limit-alert,.nh-decisions>div[data-warning=true] { color:var(--nh-orange) }
+.nh-sync-line>svg,.nh-limits summary>svg { flex:none }
+.nh-sync-line>div { flex:1 }
+.nx-hub .nh-sync-line .nh-plain { padding-inline:4px }
+.nh-sync-line small,.nh-meters,.nh-metric,.nh-count { font-variant-numeric:tabular-nums }
+.nh-limits summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  color:var(--hub-sub);
+  min-height:44px;
+  cursor:pointer;
+  touch-action:manipulation;
+  list-style:none;
+  font-weight:600;
+  font-size:13px;
+  border-top:1px solid var(--hub-line);
+}
+.nh-limits summary::-webkit-details-marker { display:none }
+.nh-limits summary svg { color:var(--hub-accent) }
+.nh-limits[open] summary svg { transform:rotate(90deg) }
+.nh-limits summary:focus-visible { outline:2px solid var(--hub-accent); outline-offset:2px }
+.nh-probe { text-align:center }
+.nh-probe small:empty { display:none }
+.nx-hub .nh-usage { padding-bottom:6px }
+.nx-hub .nh-usage .nh-probe small:not(:empty) { padding:0 6px 10px }
+.nx-hub .nh-usage .nh-meters { margin-bottom:8px }
+.nx-hub .nh-usage .nh-meter { margin-bottom:10px }
+.nx-hub .nh-usage .nh-tools { flex-wrap:wrap }
+.nx-hub .nh-usage .nh-tools button { flex-basis:108px }
+.nh-files .nx-hfiles-filters button { padding:5px 3px; flex-wrap:wrap }
+.nh-files .nh-count { color:var(--hf-tone); font-size:13px }
+.nh-files .nx-hfiles { border:0; box-shadow:none; padding:12px 0 0; background:transparent }
+@container nx-hfiles (max-width:530px) {
+  .nh-files .nx-hfiles-filters button { flex-direction:column; gap:1px; min-height:54px }
+  .nh-files .nx-hfiles-filters svg { display:none }
+  .nh-files .nx-hfiles-filters .nh-count { font-size:15px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .nh-limits summary svg { transition:transform .19s ease-out }
+  .nh-sync-line[data-state=working]>svg,.nh-probe button[aria-busy=true] svg { animation:nh-checking 1.2s linear infinite }
+  .nh-sync-line[data-state=ready]>svg { animation:nh-confirm .28s ease-out }
+  .nh-limits[open] .nh-meter { animation:nh-in .19s ease-out }
+}
+@keyframes nh-checking { to { transform:rotate(360deg) } }
+@keyframes nh-confirm { from { opacity:.2;transform:scale(.75) } to { opacity:1;transform:scale(1) } }
+@media (max-width:850px) {
+  .nh-limits summary,.nx-hub .nh-usage .nh-plain,.nx-hub .nh-sync-line small { font-size:14px }
+  .nh-sync-line { flex-wrap:wrap; padding:9px; gap:7px }
+  .nh-sync-line>div { flex-basis:128px }
+}
+
+/* Expanding plan details must not move the message composer off-screen. */
+@media (min-width:851px) {
+  .nh-shell[data-page=summary] .nh-grid {
+    height:100%;
+    grid-template-rows:minmax(0,1fr);
+  }
+  .nh-shell[data-page=summary] :is(.nh-stack,.nh-agent) {
+    min-height:0;
+    overflow:auto;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+    scrollbar-color:var(--hub-line) transparent;
+  }
+  .nh-shell[data-page=summary] .nh-stack > * { flex:none }
+  .nh-shell[data-page=summary] .nh-chat { min-height:min-content }
+  .nh-shell[data-page=summary] .nh-history { flex:1 1 0; min-height:110px }
+}

@@ -785,12 +785,14 @@ private enum NexusBetaVault {
 private enum NexusCloudWire {
     typealias Failure = NexusCloudDevice.Failure
     struct Status: Error {
+        enum Reason: String, Decodable { case email, device, role }
         let value: Int
+        var reason: Reason? = nil
         var code: String {
             switch value {
             case 400: return "invalid"
             case 401: return "unauthorized"
-            case 403: return "forbidden"
+            case 403: return reason.map { "pending-" + $0.rawValue } ?? "forbidden"
             case 404: return "missing"
             case 409: return "conflict"
             case 410: return "expired"
@@ -857,8 +859,22 @@ private enum NexusCloudWire {
             do {
                 result = try await exchange(session,"POST","/api/cloud/v1/enroll",body:empty,bearer:login.token,limit:65536)
             } catch {
+                // Refine only a denied enrollment. A failed or unexpected probe
+                // preserves the original error and never establishes a session.
+                struct Denial: Decodable {
+                    struct Detail: Decodable { let code: String; let reason: Status.Reason }
+                    let ok: Bool
+                    let error: Detail
+                }
+                var failure: Error = error
+                if let status = error as? Status, status.value == 403,
+                   let bytes = try? await exchange(session,"GET","/api/v1/session",body:nil,bearer:login.token,limit:1024,diagnose:true),
+                   let denied = try? JSONDecoder().decode(Denial.self,from:bytes),
+                   !denied.ok, denied.error.code == "forbidden" {
+                    failure = Status(value:403,reason:denied.error.reason)
+                }
                 _ = try? await exchange(session,"POST","/auth/logout",body:empty,bearer:login.token,limit:65536)
-                throw error
+                throw failure
             }
             _ = try? await exchange(session,"POST","/auth/logout",body:empty,bearer:login.token,limit:65536)
             let bound = try JSONDecoder().decode(Initial.self,from:result)
@@ -899,7 +915,10 @@ private enum NexusCloudWire {
     }
     private static let cache = AccessCache()
     private static func exchange(_ session: URLSession, _ method: String, _ path: String, body: Data?,
-                                 bearer: String, limit: Int) async throws -> Data {
+                                 bearer: String, limit: Int, diagnose: Bool = false) async throws -> Data {
+        if diagnose {
+            guard daily, method == "GET", path == "/api/v1/session", bearer.hasPrefix("nxt_") else { throw Failure.invalid }
+        }
         let host = daily ? "nexus-api.cloud" : "127.0.0.1"
         let route = daily && path == "/api/v1/session" ? "/api/cloud/v1/account" : path
         let base = daily ? "https://nexus-api.cloud" : "https://127.0.0.1:8443"
@@ -936,6 +955,7 @@ private enum NexusCloudWire {
                 else { throw Failure.invalid }
         }
         var request = URLRequest(url: url)
+        if diagnose { request.timeoutInterval = 3 }
         request.httpMethod = method
         request.httpShouldHandleCookies = false
         if !betaLogin { request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization") }
@@ -953,7 +973,7 @@ private enum NexusCloudWire {
         let (bytes, response) = try await session.bytes(for: request)
         defer { bytes.task.cancel() }
         guard let http = response as? HTTPURLResponse, http.url == url else { throw Failure.invalid }
-        guard http.statusCode == 200 else { throw Status(value: http.statusCode) }
+        guard http.statusCode == (diagnose ? 403 : 200) else { throw Status(value: http.statusCode) }
         guard http.mimeType == "application/json", http.expectedContentLength <= Int64(limit)
             else { throw Failure.unavailable }
         var data = Data()
@@ -983,6 +1003,8 @@ private enum NexusCloudWire {
         let id: String
         let name: String
         var agentEligible: Bool? = nil
+        var workspaceReadOnly: Bool? = nil
+        var connectionStatus: String? = nil
         var planTier: String? = nil
         var kind: String? = nil
         var teamName: String? = nil
@@ -1004,6 +1026,10 @@ private enum NexusCloudWire {
             if agentEligible == true, let tier = planTier, ["pro","lifetime","lifetime_pro","admin"].contains(tier) {
                 item["agentEligible"] = true
                 item["planTier"] = tier
+                if workspaceReadOnly == true { item["workspaceReadOnly"] = true }
+                if let status = connectionStatus, ["ready","pending","disabled"].contains(status) {
+                    item["connectionStatus"] = status
+                }
                 for (key,value) in ["accountJournalBytes":accountJournalBytes,"accountJournalByteLimit":accountJournalByteLimit,
                                     "journalBytes":journalBytes, "journalByteLimit":journalByteLimit,
                                     "changeCount":changeCount, "changeLimit":changeLimit, "workspaceLimit":workspaceLimit] {
@@ -1258,14 +1284,22 @@ private enum NexusCloudWire {
         }
         var data: Data?
         var id = ""
+        var readOnlyRequest = false
         if method == "POST" {
             let scopes = try Self.permissions(call.getArray("scopes",String.self) ?? [])
             guard connection, let ids = call.getArray("noteIds",String.self), ids.count <= 32,
                   Set(ids).count == ids.count,
                   ids.allSatisfy({ !$0.isEmpty && $0.utf16.count <= 128 }) else { throw Failure.invalid }
             if call.getBool("workspaceWide") == true {
-                guard ids.isEmpty, Set(scopes) == Set(["notes:read","notes:write","planning:propose","notes:create"])
+                readOnlyRequest = scopes == ["notes:read"]
+                guard ids.isEmpty, readOnlyRequest || Set(scopes) == Set(["notes:read","notes:write","planning:propose","notes:create"])
                     else { throw Failure.invalid }
+                if readOnlyRequest {
+                    let available = try await list()
+                    guard current, let match = available.first(where: { $0.id == ws }),
+                          match.connectionStatus != "disabled",
+                          (try match.value())["workspaceReadOnly"] as? Bool == true else { throw Failure.invalid }
+                }
                 struct WorkspaceAccess: Encodable { let scopes, noteIds: [String]; let workspaceWide: Bool }
                 data = try JSONEncoder().encode(WorkspaceAccess(scopes:scopes,noteIds:ids,workspaceWide:true))
             } else {
@@ -1292,6 +1326,9 @@ private enum NexusCloudWire {
         if method == "POST" {
             let ack = try JSONDecoder().decode(Reply<Resource>.self,from:bytes)
             guard ack.ok else { throw Failure.invalid }
+            if readOnlyRequest {
+                guard ack.item.workspaceWide == true, ack.item.scopes == ["notes:read"] else { throw Failure.invalid }
+            }
             return try ack.item.project(connection:true,creation:true)
         }
         let rows = try JSONDecoder().decode(Reply<[Resource]>.self,from:bytes)

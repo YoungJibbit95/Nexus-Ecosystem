@@ -27,6 +27,7 @@ export default defineConfig({
   resolve: {
     dedupe: ['react', 'react-dom'],
     alias: {
+      "remotion/no-react": path.resolve(configDir, './node_modules/remotion/dist/esm/no-react.mjs'),
       '@': path.resolve(configDir, './src'),
       '@nexus/core': path.resolve(configDir, '../packages/nexus-core/src'),
       '@nexus/api': path.resolve(configDir, '../packages/nexus-core/src/api'),

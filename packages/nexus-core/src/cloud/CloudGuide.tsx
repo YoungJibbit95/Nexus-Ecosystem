@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { permissions, type Permission, type NoteLabel } from './betaAccount'
+import './PluginStart.css'
 
 const shapes = {
   help: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14M12 17v.1',
@@ -45,7 +46,7 @@ const options = [
   ['notes:read', 'note', 'Zusammenfassen, vergleichen und Fragen zum Text beantworten.'],
   ['notes:write', 'edit', 'Titel und Text direkt ändern. Lesen ist dafür erforderlich.'],
   ['notes:create', 'add', 'Neue Notizen direkt im Workspace speichern.'],
-  ['planning:propose', 'plan', 'Auch Teilaufgaben. Erst nach deiner Bestätigung in Nexus.'],
+  ['planning:propose', 'plan', 'Du entscheidest in Nexus, welche Vorschläge du übernimmst.'],
   ['drafts:write', 'folder', 'Entwürfe für Notizen und Erinnerungen an deine Geräte senden.'],
 ] as const
 type Setup = {
@@ -58,6 +59,9 @@ export function SetupGuide({ scopes, selected, notes, daily, toggle, select, rev
   const [query, search] = useState('')
   const read = scopes.includes('notes:read')
   const stale = selected.some(id => !notes.some(n => n.id === id))
+  const counts = new Map<string, number>()
+  for (const note of notes) counts.set(note.title, (counts.get(note.title) || 0) + 1)
+  const titleOf = (note?: NoteLabel) => note ? <>{note.title || 'Ohne Titel'}{(!note.title || (counts.get(note.title) ?? 0) > 1) && <small> · …{note.id.slice(-6)}</small>}</> : 'Nicht mehr verfügbar'
   const titles = notes.filter(n => (n.title || 'Ohne Titel').toLowerCase().includes(query.trim().toLowerCase()))
   const ready = scopes.length > 0 && (!read || selected.length > 0) && !stale
   return <fieldset className="nxb-wizard" disabled={busy}>
@@ -71,20 +75,20 @@ export function SetupGuide({ scopes, selected, notes, daily, toggle, select, rev
       <h3>Deine Freigabe prüfen</h3>
       <ul className="nxb-rights">{scopes.map(s => <li key={s}><Glyph name="check"/>{permissions[s]}</li>)}</ul>
       {read ? <details open><summary>{selected.length} ausgewählte Notizen</summary>
-        <ul>{selected.map(id => <li key={id}>{notes.find(n => n.id === id)?.title || 'Ohne Titel'} · …{id.slice(-6)}</li>)}</ul>
+        <ul>{selected.map(id => <li key={id}>{titleOf(notes.find(n => n.id === id))}</li>)}</ul>
       </details> : <p>Bestehende Notizen bleiben privat.</p>}
       {scopes.includes('notes:write') && <p className="nxb-warning">ChatGPT darf die gewählten Notizen direkt ändern.</p>}
       <small>Der Code gilt höchstens fünf Minuten. Du kannst diese Freigabe hier jederzeit trennen.</small>
     </div> : <div className="nxb-page">
       <h3>Was darf ChatGPT tun?</h3>
-      <small>Wähle die passenden Aktionen für diesen Workspace. Alle anderen bleiben gesperrt.</small>
+      <small>Für eine Zusammenfassung genügt „Ausgewählte Notizen lesen“. Du wählst die Notizen unten aus.</small>
       <div className="nxb-options">{options.map(([name, icon, hint]) =>
         daily && name === 'drafts:write' ? null :
         <label key={name}><span className={'nxb-tile nxb-' + icon}><Glyph name={icon}/></span>
           <span><strong>{permissions[name]}</strong><small>{hint}</small></span>
           <input type="checkbox" checked={scopes.includes(name)} onChange={() => toggle(name)}/>
         </label>)}</div>
-      {scopes.includes('planning:propose') && <small>Du hast zehn Minuten zum Prüfen. Dein Kalender bleibt privat.</small>}
+      {scopes.includes('planning:propose') && <small>Du hast zehn Minuten, um Vorschläge zu prüfen. Dein Kalender bleibt privat.</small>}
       {read && <section className="nxb-page">
         <div className="nxb-row"><h3>Welche Notizen?</h3><span className="nxb-count" aria-live="polite">{selected.length} / 32</span></div>
         <input aria-label="Notizen suchen" type="search" value={query} onChange={e => search(e.target.value)} placeholder="Nach Titel suchen"/>
@@ -93,11 +97,12 @@ export function SetupGuide({ scopes, selected, notes, daily, toggle, select, rev
             <input type="checkbox" checked={selected.includes(note.id)}
               disabled={selected.length >= 32 && !selected.includes(note.id)}
               onChange={e => select(e.target.checked ? [...selected,note.id] : selected.filter(id => id !== note.id))}/>
-            <span>{note.title || 'Ohne Titel'} <small>…{note.id.slice(-6)}</small></span></label>)}
+            <span>{titleOf(note)}</span></label>)}
           {!titles.length && <p>{notes.length ? 'Kein passender Titel.' : 'Erstelle und synchronisiere zuerst eine Notiz.'}</p>}
         </div>
       </section>}
     </div>}
+    {!review && !ready && !stale && <small role="status">{read ? 'Wähle mindestens eine Notiz aus.' : 'Wähle mindestens eine Aktion aus.'}</small>}
     {stale && <p role="alert">Eine Auswahl ist nicht mehr verfügbar. <button onClick={() => select(selected.filter(id => notes.some(n => n.id === id)))}>Auswahl bereinigen</button></p>}
     <div className="nxb-row nxb-actions">
       <button onClick={back}>{review ? 'Zurück' : 'Abbrechen'}</button>
@@ -111,32 +116,40 @@ export function PairCode({ code, daily, hide }: { code: { text:string,end:number
   const [now, setNow] = useState(Date.now)
   const [copy,setCopy] = useState<'idle'|'done'|'select'>('idle')
   useEffect(() => {
+    setCopy('idle')
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
-  }, [])
+  }, [code.end])
   const seconds = Math.max(0, Math.ceil((code.end - now) / 1000))
+  const copied = copy === 'done'
+  const copyCode = async () => {
+    if (document.hidden || Date.now() >= code.end) return
+    try { await navigator.clipboard.writeText(code.text); setCopy('done') }
+    catch { setCopy('select') }
+  }
   if (!seconds) return null
   return <section className="nxb-code nxb-handoff">
     <div className="nxb-row"><h3>In ChatGPT bestätigen</h3>
       <span className="nxb-count" role="timer">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2,'0')}</span></div>
     <progress max={300} value={seconds} aria-label="Verbleibende Zeit in Sekunden"/>
-    <p>Kopiere den Einmalcode vor dem App-Wechsel. Er wird danach ausgeblendet.</p>
+    <p>Beim App-Wechsel verschwindet dieser Code. Kopiere ihn zuerst.</p>
     <output aria-label="Einmalcode" aria-live="off">{code.text}</output>
     <div className="nxb-row">
-      <button className="nxb-primary" onClick={async () => {
-        if (document.hidden || Date.now() >= code.end) return
-        try { await navigator.clipboard.writeText(code.text); setCopy('done') }
-        catch { setCopy('select') }
-      }}><Glyph name={copy === 'done' ? 'check' : 'copy'}/>{copy === 'done' ? 'Code kopiert' : 'Code kopieren'}</button>
-      <button onClick={hide}>Ausblenden</button>
+      <button type="button" className={copied ? '' : 'nxb-primary'} onClick={copyCode}>
+        <Glyph name={copied ? 'check' : 'copy'}/>{copied ? 'Code kopiert' : 'Code kopieren'}</button>
+      <button type="button" onClick={hide}>Ausblenden</button>
     </div>
-    {copy === 'select' && <p role="status">Bitte den Code markieren und manuell kopieren.</p>}
-    <ol className="nxb-directions" data-next={copy==='done'}>
-      <li><span>1</span><div>Öffne in ChatGPT die Plugins und wähle <strong>Nexus Main → Verbinden</strong>.</div></li>
-      <li><span>2</span><div>Gib den Code nur auf <strong>nexus-api.cloud</strong> ein. Prüfe die Rechte und bestätige. Sende den Code nie in einen Chat.</div></li>
-      <li><span>3</span><div>Kehre zu Nexus zurück. Deine Verbindung wird automatisch geprüft.</div></li>
+    <div role="status">
+      {copy==='select' && <p>Markiere und kopiere den Code oben. <button type="button" onClick={()=>setCopy('done')}>Manuell kopiert</button></p>}
+      {copied && daily && <a className="nxb-link nxb-next nxb-open-plugin" href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer"
+        onClick={event=>{ if (document.hidden || Date.now() >= code.end) event.preventDefault() }}>
+        ChatGPT-Plugins öffnen <Glyph name="arrow"/></a>}
+    </div>
+    <ol className="nxb-directions" data-next={copied}>
+      <li><span>1</span><div>Wähle in ChatGPT <strong>Plugins → Nexus Main → Verbinden</strong>.</div></li>
+      <li><span>2</span><div>Code nur auf <strong>nexus-api.cloud</strong> einfügen, niemals im Chat. Prüfe den Workspace und die Rechte vor dem Bestätigen.</div></li>
+      <li><span>3</span><div>Zurück in Nexus wird die Verbindung automatisch geprüft.</div></li>
     </ol>
-    {daily && <a className="nxb-link nxb-next" href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPT-Plugins öffnen <Glyph name="arrow"/></a>}
-    <small>Leere anschließend die Zwischenablage. Du kannst den Zugriff jederzeit in Nexus trennen.</small>
+    <small>Leere danach die Zwischenablage. Du kannst die Freigabe jederzeit in Nexus zurückziehen.</small>
   </section>
 }

@@ -11,7 +11,8 @@ export function authorizedWorkspace(identity: Identity, workspace?: Workspace, n
 }
 
 export function activeAgents(identity: Identity, workspace: Workspace | undefined, connections: Connection[], now = Date.now()) {
-  if (!authorizedWorkspace(identity,workspace,now)) return []
+  if (!authorizedWorkspace(identity,workspace,now) || workspace?.connectionStatus==='disabled' ||
+    workspace?.connectionStatus==='pending') return []
   return connections.filter(link => link.agentEligible === true && link.status === 'connected' &&
     link.name === 'ChatGPT' && Date.parse(link.expiresAt) > now &&
     (!link.workspaceWide || workspaceAccess(link.scopes).valid))

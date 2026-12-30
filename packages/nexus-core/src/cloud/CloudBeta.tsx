@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { mobileProjectMode, registerCloudControl } from './cloudControl'
 import { useAccountEntry } from './hubAccess'
-import { activeAgents, eligibleEntry } from './hubGate'
+import { activeAgents } from './hubGate'
 import { ChangePreview, WorkspaceGrant } from './WorkspaceGrant'
 import { connectionRequest, wholeWorkspaceRequest, workspaceAccess, errorCode, localScope, permissions, type BetaCloud, type Client, type Connection, type DeviceInfo, type Identity, type Permission, type Workspace } from './betaAccount'
 import { BetaSession, type Linked, type OpenWorkspace } from './betaSession'
@@ -14,13 +14,19 @@ import type { Drafts } from './agentPost'
 import { HubHost } from './HubHost'
 import { Activity, LiveSync } from './CloudActivity'
 import { WorkspaceSelect } from './WorkspaceSelect'
-import { LinkPath } from './LinkPath'
+import { SetupMotion } from './SetupMotion'
+import { FirstSync, GrantMotion } from './SetupProgress'
+import { canPrepare, previewLimits, setupIntent } from './setupRules'
+import { readingRequest } from './betaAccount'
 import './cloudBeta.css'
 import './cloudJourney.css'
 
 function explain(error: unknown) {
   switch (errorCode(error)) {
-    case 'pending-device': return 'Gerätefreigabe ausstehend. Wähle in Control unter Geräte den Eintrag mit dieser ID und melde dich danach erneut an.'
+    case 'pending-device': return 'Dieses Gerät wartet auf Freigabe. Bitte die Person, die dein Konto verwaltet, es unter „Geräte“ zu bestätigen. Melde dich anschließend erneut an.'
+    case 'pending-email': return 'Bestätige die E-Mail von Nexus in deinem Postfach und melde dich dann erneut an.'
+    case 'pending-role': return 'Dein Konto hat noch keinen Cloud-Zugang. Bitte die Kontoverwaltung um Freischaltung.'
+    case 'cancelled': return 'Anmeldung abgebrochen. Dein aktuelles Projekt bleibt erhalten.'
     case 'unauthorized': return 'Die Sitzung ist abgelaufen. Bitte erneut anmelden.'
     case 'forbidden': return 'Kein Cloud-Zugriff. Prüfe Kontorolle, E-Mail-Bestätigung und Gerätefreigabe.'
     case 'expired': return 'Die Freigabe ist abgelaufen. Starte die Verbindung erneut.'
@@ -37,7 +43,7 @@ function explain(error: unknown) {
 
 type Tab = 'chat'|'devices'|'sync'
 
-function Connections({ session, linked, daily, sync, open, initial, whole, chat }: { chat:(id?:string)=>void, initial: Tab, whole: boolean, session: BetaSession, linked: Linked, daily: boolean, sync: React.ReactNode, open: (target:Destination) => void }) {
+function Connections({ session, linked, daily, sync, open, initial, chat }: { chat:(id?:string)=>void, initial: Tab, session: BetaSession, linked: Linked, daily: boolean, sync: React.ReactNode, open: (target:Destination) => void }) {
   const { workspace, auth, device, signal } = linked
   const { native } = session
   const target = { account: auth.account, workspace: workspace.id }
@@ -45,11 +51,15 @@ function Connections({ session, linked, daily, sync, open, initial, whole, chat 
   const [available, setAvailable] = useState(false)
   const [devicesLoaded,devicesReady]=useState(false)
   const [created,track]=useState<string>()
+  // A retry can re-open this review, never recreate the grant automatically.
+  // Never retain an authorization code or restore consent from storage.
+  const previous=useRef<{step:number,scopes:Permission[],ids:string[]}>(undefined)
   const heading=useRef<HTMLElement>(null)
   const [connections, setConnections] = useState<Connection[]>([])
   const [section, setSection] = useState<Tab>(initial)
-  const canShareAll=eligibleEntry(auth.role,auth.agentPlanTier) || workspace.agentEligible===true
-  const [step, setStep] = useState(whole && canShareAll ? 3 : 0)
+  const canShareAll=canPrepare(auth,workspace)
+  const canRead=canShareAll&&workspace.workspaceReadOnly===true
+  const [step, setStep] = useState(0)
   const [loading, setLoading] = useState(true)
   const [silent, setSilent] = useState(false)
   const [scopes, setScopes] = useState<Permission[]>([])
@@ -100,7 +110,10 @@ function Connections({ session, linked, daily, sync, open, initial, whole, chat 
       else if (!signal.aborted && active.current) {
         if (currentTab.current==='devices') { devicesReady(false); setDevices([]) }
         else if (!action) { setAvailable(false); setConnections([]) }
-        setMessage(action ? explain(e) : 'Verbindung gerade nicht erreichbar. Bitte erneut prüfen.')
+        setMessage(action ? explain(e) : currentTab.current==='chat' && workspace.connectionStatus==='pending'
+          ? 'Die ChatGPT-Verbindung wird auf dem Server noch eingerichtet.' : currentTab.current==='chat' && workspace.connectionStatus==='disabled'
+          ? 'ChatGPT ist auf diesem Server deaktiviert. Der Cloud-Abgleich bleibt verfügbar.'
+          : 'Verbindung gerade nicht erreichbar. Bitte erneut prüfen.')
       }
     } finally {
       busy.current=false
@@ -140,9 +153,12 @@ function Connections({ session, linked, daily, sync, open, initial, whole, chat 
     const unsubscribe = onFollowChange(schedule)
     return () => { clearTimeout(poll); unsubscribe() }
   }, [waiting, step, section])
+  useEffect(()=>{
+    if(connected && connections.some(item=>item.id===created&&item.status==='connected'))previous.current=undefined
+  },[connections,created,connected])
   useEffect(() => {
     if (!code) return
-    const timeout = window.setTimeout(() => setCode(undefined), Math.max(0, code.end - Date.now()))
+    const timeout = window.setTimeout(() => {setCode(undefined);void perform()}, Math.max(0, code.end - Date.now()))
     return () => clearTimeout(timeout)
   }, [code])
 
@@ -155,18 +171,34 @@ function Connections({ session, linked, daily, sync, open, initial, whole, chat 
     setScopes([...next])
   }
   const grant = async () => {
-    const request = step===3 && canShareAll ? wholeWorkspaceRequest() :
+    if (step>=3 && !canPrepare(auth,workspace)) throw new Error('permissions')
+    const request = step===4 ? readingRequest(workspace) : step===3 ? wholeWorkspaceRequest() :
       connectionRequest(scopes, selected, linked.runtime.notes())
     const reply = await native.createConnection({ ...target, ...request })
     if (!active.current || signal.aborted) return
+    if(step===4 && (!reply.workspaceWide||reply.scopes.length!==1||reply.scopes[0]!=='notes:read'))throw new Error('permissions')
+    previous.current={step,scopes:[...scopes],ids:[...selected]}
     track(reply.id)
     const expiry = Date.parse(reply.expiresAt)
-    if (!reply.code || !Number.isFinite(expiry) || expiry <= Date.now()) throw new Error('expired')
+    if (!reply.code || !Number.isFinite(expiry) || expiry <= Date.now()) { setStep(0); throw new Error('expired') }
     if (!document.hidden) setCode({ id: reply.id, text: reply.code, end: Math.min(expiry, Date.now() + 300_000) })
     setSelected([])
     setScopes([])
     setStep(0)
   }
+  const retry=()=>{
+    const draft=previous.current
+    if(!draft)return
+    if(draft.step>=3 && !canShareAll || draft.step===4 && !canRead)return
+    const ids=draft.ids.filter(id=>notes.some(note=>note.id===id))
+    setSelected(ids)
+    setScopes(draft.scopes)
+    setStep(ids.length===draft.ids.length?draft.step:1)
+    setMessage('')
+    track(undefined)
+  }
+  const retryable=previous.current && (previous.current.step<3 || canShareAll&&
+    (previous.current.step!==4||canRead))
   const expires = (value:string) => new Date(value).toLocaleString('de-DE')
   return <>
     <nav ref={heading} className="nxb-segments" aria-label="Verbindungen verwalten">
@@ -199,9 +231,10 @@ function Connections({ session, linked, daily, sync, open, initial, whole, chat 
     </div>)}
     </section>}
     {section === 'chat' && <section className="nxb-page">
-      {(!connected || code) && !step && <LinkPath step={2}/>}
+      {!step && !code && available && (!connected || justLinked) &&
+        <GrantMotion agent linked={!!justLinked} pending={waiting&&pending&&!silent}/>}
       {!step && !code && <div className="nxb-pair" data-connected={available && connected}>
-        <Bridge linked={connected && available}/>
+        {connected&&!justLinked&&<Bridge linked={connected && available}/>}
         <div className="nxb-flex"><h3>Nexus × ChatGPT</h3>
           <small>{!available ? message ? 'Zurzeit nicht erreichbar' : 'Verfügbarkeit wird geprüft' :
             justLinked ? 'Freigabe bestätigt · Bereit für deinen ersten Auftrag' : connected ? 'Verbunden' : waiting ? 'Bestätigung ausstehend' : 'Noch nicht verbunden'}</small></div>
@@ -209,19 +242,27 @@ function Connections({ session, linked, daily, sync, open, initial, whole, chat 
       </div>}
       {code && <PairCode code={code} daily={daily} hide={() => setCode(undefined)}/>}
       {step > 0 && !available && <button disabled={pending} onClick={() => void perform()}>Verbindung erneut prüfen</button>}
-      {step===3 && <WorkspaceGrant name={workspace.name} busy={pending || !available || !canShareAll}
+      {(step===3||step===4) && <WorkspaceGrant name={workspace.name} readOnly={step===4} busy={pending || !available || !canShareAll || (step===4&&!canRead)}
         back={()=>setStep(0)} grant={()=>void perform(grant)}/>}
       {(step===1 || step===2) && <SetupGuide daily={daily} workspace={workspace.name} scopes={scopes} selected={selected}
         notes={notes} toggle={toggle} select={setSelected} review={step === 2} busy={pending || !available}
         back={() => { if (step === 1) { setScopes([]); setSelected([]) } setStep(step - 1) }}
         next={() => { if (step === 1) setStep(2); else void perform(grant) }}/>}
+      {available&&!step&&!code&&created&&retryable&&!connections.some(item=>item.id===created)&&
+        <section className="nxb-pending" role="status">
+          <h3>Dein Code ist nicht mehr aktiv.</h3>
+          <p>Überprüfe deine letzte Auswahl, bevor du einen neuen Code erstellst.</p>
+          <button className="nxb-primary" disabled={pending} onClick={retry}>Auswahl erneut prüfen</button>
+        </section>}
       {available && !step && !code && !connected && !waiting && <div className="nxb-welcome">
-        <h3>Wie soll ChatGPT mitarbeiten?</h3>
-        <small>Wähle die Freigabe für „{workspace.name}“. Du kannst sie jederzeit wieder trennen.</small>
-        {canShareAll && <button className="nxb-grant-choice nxb-primary" disabled={pending} onClick={()=>setStep(3)}>
-          <Glyph name="spark"/><span>Gesamter Workspace<small>Auch künftige Inhalte. Die Rechte bestätigst du im nächsten Schritt.</small></span><Glyph name="arrow"/></button>}
+        <h3>Was darf ChatGPT tun?</h3>
+        <small>Wähle die Freigabe für „{workspace.name}“. Du kannst sie jederzeit zurückziehen.</small>
+        {canRead&&<button className="nxb-grant-choice" disabled={pending} onClick={()=>setStep(4)}>
+          <Glyph name="search"/><span>Projekt verstehen<small>Gesamten Workspace nur lesen und zusammenfassen.</small></span><Glyph name="arrow"/></button>}
+        {canShareAll && <button className="nxb-grant-choice nxb-collaborate" disabled={pending} onClick={()=>setStep(3)}>
+          <Glyph name="spark"/><span>Im Projekt mitarbeiten<small>Gesamter Workspace · Notizen direkt ändern und Planung vorschlagen.</small></span><Glyph name="arrow"/></button>}
         <button disabled={pending} className="nxb-grant-choice" onClick={() => setStep(1)}>
-          <Glyph name="note"/><span>Einzelne Notizen und Rechte<small>Lege selbst fest, was ChatGPT lesen und ändern darf.</small></span><Glyph name="arrow"/></button>
+          <Glyph name="note"/><span>Einzelne Notizen und Rechte<small>Inhalte selbst auswählen und Aktionen eingrenzen.</small></span><Glyph name="arrow"/></button>
       </div>}
       {available && !step && !code && ready.length>0 &&
         <button disabled={pending && !silent} className="nxb-grant-choice nxb-primary nxb-go-chat" onClick={()=>chat(justLinked?.id)}><Glyph name="spark"/>
@@ -235,13 +276,13 @@ function Connections({ session, linked, daily, sync, open, initial, whole, chat 
         <p>Die Verbindung erscheint hier automatisch. Der Code bleibt nach einem App-Wechsel verborgen.</p>
         <button disabled={pending} className="nxb-primary" onClick={()=>void perform()}><Glyph name="sync"/>Jetzt prüfen</button>
         {daily && <a href="https://chatgpt.com/plugins" rel="noopener noreferrer" target="_blank">Plugins öffnen <Glyph name="arrow"/></a>}
-        <small>Keinen Code mehr? Brich unten die offene Anfrage ab und erstelle einen neuen.</small>
+        <small>Kein Code mehr? Brich die offene Anfrage unten ab. Danach kannst du die Freigabe erneut prüfen.</small>
       </section>}
       {!step && <>
     {connections.map(item => <div key={item.id} className="nxb-row nxb-device nxb-link-row">
       <div><strong>{item.name}</strong> · {item.status === 'pending' ? 'Freigabe ausstehend' : 'Verbunden'}
         {item.workspaceWide ? item.status==='pending'
-          ? <small>Gesamter Workspace · vier Rechte angefragt. Die Bestätigung legt den Zugriff fest.</small>
+          ? <small>Gesamter Workspace · {workspaceAccess(item.scopes).summary} angefragt. Die Bestätigung legt den Zugriff fest.</small>
           : <><small><strong>Gesamter Workspace · {workspaceAccess(item.scopes).summary}</strong></small>
             <small>{workspaceAccess(item.scopes).details}</small></>
           : <small>{item.scopes.map(s => permissions[s as Permission] ?? s).join(' · ')}</small>}
@@ -251,6 +292,10 @@ function Connections({ session, linked, daily, sync, open, initial, whole, chat 
         if (window.confirm(item.status==='pending'?'Diese offene Anfrage abbrechen und ihren Code ungültig machen?':'ChatGPT den Zugriff auf diese Inhalte entziehen?')) void perform(async () => {
           await native.revokeConnection({ ...target, id: item.id })
           setCode(current => current?.id === item.id ? undefined : current)
+          if(item.id===created){
+            if(item.status==='pending'&&retryable)retry()
+            else {previous.current=undefined;track(undefined)}
+          }
         })
       }}>{item.status==='pending'?'Anfrage abbrechen':'Trennen'}</button>
     </div>)}
@@ -270,8 +315,10 @@ function Connections({ session, linked, daily, sync, open, initial, whole, chat 
       </section>
     }))}
       {available && !code && (connected || waiting) && canShareAll && !connections.some(item=>item.workspaceWide) &&
-        <button className="nxb-grant-choice nxb-primary" disabled={pending} onClick={()=>setStep(3)}><Glyph name="spark"/>
-          <span>Gesamten Workspace verbinden<small>Vier Rechte für alle synchronisierten Inhalte anfragen</small></span><Glyph name="arrow"/></button>}
+        <><button className="nxb-grant-choice nxb-primary" disabled={pending} onClick={()=>setStep(3)}><Glyph name="spark"/>
+          <span>Gesamten Workspace verbinden<small>Vier Rechte für alle synchronisierten Inhalte anfragen</small></span><Glyph name="arrow"/></button>
+        {canRead&&<button className="nxb-grant-choice" disabled={pending} onClick={()=>setStep(4)}>
+          <Glyph name="search"/>Gesamten Workspace nur lesen</button>}</>}
       {available && !code && (connected || waiting) && <button className="nxb-add" disabled={pending} onClick={() => setStep(1)}>
         <Glyph name="add"/>Weitere Verbindung einrichten</button>}
       </>}
@@ -300,7 +347,13 @@ function Account({ session }: { session: BetaSession }) {
   const memory=useRef<Drafts>(new Map())
   const [preferred,prefer]=useState<string>()
   const [launchChat,setLaunchChat]=useState(false)
-  const [whole,setWhole]=useState(false)
+  const [intro,setIntro]=useState(false)
+  const [continueChat,setContinueChat]=useState(false)
+  const [notice,setNotice]=useState('')
+  const [duplicateOK,setDuplicateOK]=useState(false)
+  const hintScope=useRef('')
+  const limits=previewLimits(workspaces,name)
+  const eligible=!!auth && canPrepare(auth)
   useAccountEntry(auth?.role,auth?.agentPlanTier,auth?.expiresAt)
   useEffect(()=>{
     if (!linked) return
@@ -331,16 +384,36 @@ function Account({ session }: { session: BetaSession }) {
       setMessage(explain(e))
     } finally { locked.current = false; setBusy(false) }
   }
-  async function open(w: Workspace, explicit: boolean) {
+  async function open(w: Workspace, explicit: boolean, first=false) {
     setStage('„' + w.name + '“ wird verbunden und abgeglichen …')
+    const user=await session.refresh()
+    const scope=await localScope(session.client,user.account,w.id)
+    hintScope.current=scope
+    const wantsChat=canPrepare(user,w) && (explicit?prepareAgent:setupIntent(scope,'check'))
+    if(explicit)setupIntent(scope,wantsChat?'save':'clear')
     if (main?.openLocal && await session.openOriginal(w)) return
     const next = await session.connect(w, explicit)
+    const agent=wantsChat&&canPrepare(next.auth,w)
+    if(!agent)setupIntent(scope,'clear')
+    const denied=explicit&&prepareAgent&&!agent
+    setNotice(!denied?'':w.connectionStatus==='pending'?'Die ChatGPT-Verbindung wird auf dem Server noch eingerichtet. Der Cloud-Abgleich läuft unabhängig davon.':
+      w.connectionStatus==='disabled'?'ChatGPT ist auf diesem Server deaktiviert. Der Cloud-Abgleich funktioniert unabhängig davon.':
+      'ChatGPT ist für dieses Konto oder diesen Workspace nicht freigeschaltet. Die Cloud bleibt verfügbar.')
+    setContinueChat(agent)
     setLinked(next)
-    if (prepareAgent && explicit) {
-      setTab('chat')
-      setWhole(!!project && !binding)
-      setShow(true)
-    } else setShow(false)
+    setIntro(first||agent||denied)
+    setTab(agent?'chat':'sync')
+    setShow(first||agent||denied)
+  }
+  function finishIntro(){
+    setIntro(false)
+    setTab('chat')
+    modal.current?.scrollTo(0,0)
+  }
+  function skipIntro(){
+    setupIntent(hintScope.current,'clear')
+    setIntro(false)
+    setShow(false)
   }
   async function list(resume = false) {
     setStage('Deine Workspaces werden geladen …')
@@ -372,13 +445,13 @@ function Account({ session }: { session: BetaSession }) {
     void perform(() => login())
     const manage = (event: Event) => {
       const section = (event as CustomEvent<unknown>).detail
-      setWhole(false)
+      setIntro(false)
       setLaunchChat(false)
       prefer(undefined)
       setTab(section === 'devices' || section === 'sync' ? section : 'chat')
       setShow(true)
     }
-    const switchWorkspace = () => { void session.exit('workspace') }
+    const switchWorkspace = () => { if(hintScope.current)setupIntent(hintScope.current,'clear');void session.exit('workspace') }
     window.addEventListener('nexus-cloud-settings', manage)
     window.addEventListener('nexus-cloud-switch', switchWorkspace)
     return () => {
@@ -425,7 +498,7 @@ function Account({ session }: { session: BetaSession }) {
     }
   }, [auth])
   const close = () => {
-    if (linked) { setShow(false); setWhole(false) }
+    if (linked) skipIntro()
     else if (main && (!main.mobile || main.project) && !locked.current) void session.exit('dismiss')
   }
   return <>
@@ -443,54 +516,61 @@ function Account({ session }: { session: BetaSession }) {
       </div>
       {((main && (!main.mobile || project)) || linked) && <button aria-label="Schließen" disabled={busy && !linked} onClick={close}><Glyph name="close"/></button>}
     </header>
+    {show&&!linked&&<SetupMotion phase={busy?'check':auth?'preview':'login'} agent={prepareAgent&&eligible}/>}
     {busy && <Waiting>{stage}</Waiting>}
     {message && <p role="status">{message}</p>}
-    {!linked && !busy && <LinkPath step={auth?1:0} agent={prepareAgent}/>}
-    {!linked && suffix && <small>Dieses Gerät · …{suffix}</small>}
+    {!auth && suffix && !!message && <small>Dieses Gerät · …{suffix}</small>}
     {main?.mobile && !project && !linked && !busy && <button className="nxb-grant-choice" onClick={()=>main.openOnDevice?.()}>
       <Glyph name="phone"/><span>Lokale Workspaces öffnen<small>Auf dem iPhone arbeiten oder ein Projekt mit der Cloud verbinden</small></span><Glyph name="arrow"/></button>}
     {!auth && !busy && <>
-      <div className="nxb-pair"><Bridge/><div className="nxb-flex"><h3>Ein Workspace auf deinen Geräten</h3><small>Wähle nach der Anmeldung auf jedem Gerät denselben Workspace. ChatGPT verbindest du separat.</small></div></div>
+      <div className="nxb-pair"><div className="nxb-flex"><h3>Auf deinen Geräten weiterarbeiten</h3><small>Melde dich auf Mac und iPhone mit demselben Konto an. Vor dem ersten Upload bestätigst du dein Projekt.</small></div></div>
       <p>{daily ? 'Nutze dein freigeschaltetes Nexus-Konto. Die Gerätekopplung gilt bis zu 90 Tage und lässt sich jederzeit widerrufen.' : 'Interne Testumgebung. Nur synthetische Konten und Inhalte verwenden.'}</p>
       <button className="nxb-primary nxb-next" disabled={busy} onClick={() => void perform(() => login(true))}>Mit Nexus anmelden <Glyph name="arrow"/></button>
     </>}
     {!auth && !busy && <details>
       <summary>Registrieren und Zugang erhalten</summary>
-      <p>Für die private Cloud brauchst du eine bestätigte E-Mail-Adresse, die Rolle Developer, Admin oder Owner und ein freigegebenes Gerät.</p>
+      <p>Für die private Cloud brauchst du eine bestätigte E-Mail-Adresse, einen freigeschalteten Zugang und ein bestätigtes Gerät.</p>
       {!daily && <p>Verwende auf der regulären Kontoseite keine Labordaten.</p>}
       <a href="https://nexusproject.dev/?page=account" target="_blank" rel="noopener noreferrer">Nexus-Kontoseite öffnen</a>
     </details>}
     {auth && <>
-      {!linked && project && <section className="nxb-project">
+      {!linked && project && !busy && <section className="nxb-project nxb-journey">
         {!loaded ? <button disabled={busy} onClick={() => void perform(() => list())}>Verbindung prüfen</button>
           : binding ? <>
             <p>{selected ? 'Dieses Projekt ist mit „' + workspaces.find(w => w.id === selected)?.name + '“ verknüpft. Beim Fortsetzen werden lokale Änderungen mit diesem Konto abgeglichen.'
               : 'Das verbundene Projekt ist für dieses Konto nicht verfügbar. Deine lokalen Daten bleiben erhalten.'}</p>
             <button disabled={busy || !selected} className="nxb-primary"
-              onClick={() => void perform(() => open(workspaces.find(w => w.id === selected)!, true))}>{prepareAgent?'Abgleich fortsetzen und ChatGPT öffnen':'Synchronisierung fortsetzen'}</button>
+              onClick={() => void perform(() => open(workspaces.find(w => w.id === selected)!, true,true))}>{prepareAgent&&eligible?'Abgleich fortsetzen und ChatGPT öffnen':'Synchronisierung fortsetzen'}</button>
             <button disabled={busy} onClick={() => void perform(() => list())}>Aktualisieren</button>
           </> : <>
-            <div className="nxb-pair"><Bridge/><div className="nxb-flex"><h3>Projekt auf weiteren Geräten öffnen</h3>
-              <small>Dein lokales Projekt bekommt einen eigenen Cloud-Workspace.</small></div></div>
-            <label className="nxb-name">Name in der Cloud<input value={name} disabled={busy} maxLength={72} onChange={event => setName(event.target.value)} /></label>
-            <div className="nxb-transfer">
-              <div><h3><Glyph name="sync"/>Wird synchronisiert</h3>
-                <p>Notizen, Aufgaben, Erinnerungen, Kalender, Verfügbarkeit, Ordner, Sammlungen, Code-Einträge und Canvases.</p></div>
-              <div><h3><Glyph name="desktop"/>Bleibt lokal</h3>
-                <p>Dateien außerhalb von Nexus, deine Einstellungen und das Design.</p></div>
-            </div>
-            <small>Du kannst den Abgleich später pausieren. ChatGPT braucht eine eigene Freigabe.</small>
+            <h3>„{project.name}“ synchronisieren?</h3>
+            <div className="nxb-test"><Glyph name="check"/>Konto bestätigt · {auth.username}</div>
+            {limits.free!==undefined&&<small>Im Konto verfügbar · {new Intl.NumberFormat('de-DE',{maximumFractionDigits:1}).format(limits.free/1048576)} MB</small>}
+            <label className="nxb-name">Name in der Cloud<input value={name} disabled={busy} maxLength={72}
+              onChange={event => {setName(event.target.value);setDuplicateOK(false);setConsent(false)}} /></label>
+            {limits.sameName&&<div className="nxb-warning">
+              In deiner Cloud gibt es diesen Namen schon. Nexus führt Projekte nicht automatisch zusammen.
+              <label className="nxb-consent"><input type="checkbox" checked={duplicateOK} onChange={event=>setDuplicateOK(event.target.checked)}/>Eigenständigen Workspace erstellen</label>
+            </div>}
+            {limits.free===0&&<p className="nxb-warning">Der Kontospeicher ist voll. Schaffe Platz, bevor du dieses Projekt synchronisierst.</p>}
+            <small>Deine Einträge werden mit diesem Konto abgeglichen. Die lokale Kopie bleibt erhalten.</small>
+            <details><summary>Was wird synchronisiert?</summary>
+              <div className="nxb-transfer">
+                <div><h3><Glyph name="sync"/>In die Cloud</h3><p>Notizen, Aufgaben, Erinnerungen, Kalender, Verfügbarkeit, Ordner, Sammlungen, Code-Einträge und Canvases.</p></div>
+                <div><h3><Glyph name="desktop"/>Bleibt lokal</h3><p>Dateien außerhalb von Nexus, deine Einstellungen und das Design.</p></div>
+              </div>
+            </details>
             <label className="nxb-consent"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} />
               Dieses Projekt mit dem Konto {auth.username} automatisch synchronisieren</label>
-            <label className="nxb-consent"><input type="checkbox" checked={prepareAgent} disabled={busy} onChange={e=>setPrepareAgent(e.target.checked)}/>
-              Anschließend ChatGPT für dieses Projekt einrichten</label>
-            <button className="nxb-primary nxb-next" disabled={busy || !consent || !name.trim()} onClick={() => void perform(async () => {
+            {eligible&&<label className="nxb-consent"><input type="checkbox" checked={prepareAgent} disabled={busy} onChange={e=>setPrepareAgent(e.target.checked)}/>
+              Anschließend ChatGPT einrichten · Zugriff erst nach eigener Freigabe</label>}
+            <button className="nxb-primary nxb-next" disabled={busy || !consent || !name.trim() || limits.free===0 || (limits.sameName&&!duplicateOK)} onClick={() => void perform(async () => {
               setStage('Das Projekt wird mit deinem Konto verknüpft …')
               const created = await session.createProject(name)
               setWorkspaces([...workspaces, created])
               setSelected(created.id)
-              await open(created, true)
-            })}>{prepareAgent?'Cloud aktivieren und Freigabe prüfen':'Cloud für dieses Projekt aktivieren'}</button>
+              await open(created,true,true)
+            })}>{prepareAgent&&eligible?'Cloud aktivieren und Freigabe prüfen':'Cloud für dieses Projekt aktivieren'}</button>
           </>}
       </section>}
       {!linked && !project && <WorkspaceSelect items={workspaces} loaded={loaded} selected={selected}
@@ -501,10 +581,15 @@ function Account({ session }: { session: BetaSession }) {
           const created=await session.native.createWorkspace({account:auth.account,name:title})
           setWorkspaces([...workspaces,created])
           setSelected(created.id)
-          await open(created,true)
+          await open(created,true,true)
         })}/>}
-      {linked && show && <>
-        <Connections initial={tab} whole={whole} chat={id=>{ prefer(id); setLaunchChat(true); setWhole(false); setShow(false) }} session={session} linked={linked} daily={daily} open={target => {
+      {linked&&show&&intro&&<FirstSync name={linked.workspace.name} notice={notice}
+        agent={continueChat&&canPrepare(auth,linked.workspace)}
+        finish={finishIntro} close={skipIntro}
+        pause={project?()=>{ setupIntent(hintScope.current,'clear');void session.exit('pause') }:undefined}
+        review={()=>{setIntro(false);setTab('sync')}}/>}
+      {linked && show && !intro && <>
+        <Connections initial={tab} chat={id=>{ prefer(id); setLaunchChat(true); skipIntro() }} session={session} linked={linked} daily={daily} open={target => {
           if (linked.signal.aborted) return
           setShow(false)
           requestAnimationFrame(() => {
@@ -549,7 +634,7 @@ function Account({ session }: { session: BetaSession }) {
       </>}
       <details className="nxb-profile">
         <summary>Nexus-Konto verwalten</summary>
-        <p>{auth.username} · {auth.role}</p>
+        <p>{auth.username}{suffix&&<> · Dieses Gerät …{suffix}</>}</p>
         {linked && (project
           ? <button disabled={busy} onClick={() => void session.exit('pause')}>Synchronisierung auf diesem Gerät pausieren</button>
           : <button disabled={busy} onClick={() => void session.exit('workspace')}>Workspace wechseln</button>)}
@@ -558,7 +643,7 @@ function Account({ session }: { session: BetaSession }) {
           localStorage.setItem(mobileProjectMode,'local')
           void session.exit('workspace')
         }}>Lokale Workspaces auf diesem Gerät</button>}
-        <button disabled={busy} onClick={() => void session.exit('logout')}>Abmelden und Konto wechseln</button>
+        <button disabled={busy} onClick={() => {if(hintScope.current)setupIntent(hintScope.current,'clear');void session.exit('logout')}}>Abmelden und Konto wechseln</button>
         <a href="https://nexusproject.dev/?page=account" target="_blank" rel="noopener noreferrer">Nexus-Kontoseite öffnen</a>
       </details>
     </>}

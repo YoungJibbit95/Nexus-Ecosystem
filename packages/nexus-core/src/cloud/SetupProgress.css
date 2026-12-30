@@ -1,0 +1,43 @@
+.nxb-account .nxb-first,.nxb-account .nxb-journey {
+  background:radial-gradient(ellipse at 18% 0%,#057fa22e,transparent 58%),radial-gradient(ellipse at 86% 76%,#633cac24,transparent 60%),#090e18;
+  border:1px solid var(--nxb-line); border-radius:19px; margin-block:12px; padding:16px;
+}
+.nxb-account .nxb-first h3,.nxb-account .nxb-journey h3 { font-size:clamp(18px,4.7vw,22px); letter-spacing:-.02em; line-height:1.28 }
+.nxb-account .nxb-first .nxb-row { margin:14px 0 0; gap:9px; flex-wrap:wrap }
+.nxb-account .nxb-indefinite { height:6px; border-radius:8px; overflow:hidden; background:#bddaf41e; margin:14px 0 }
+.nxb-account .nxb-indefinite span { display:block; height:100%; width:100%; background:linear-gradient(90deg,#2c8abe,#9ae8ff,#52f2be); border-radius:inherit }
+@media (prefers-reduced-motion:no-preference) {
+ .nxb-account .nxb-indefinite span { width:45%; animation:nxb-transfer-pulse 1.4s ease-in-out infinite alternate }
+ @keyframes nxb-transfer-pulse { from { transform:translateX(0) } to { transform:translateX(122%) } }
+}
+.nxb-account .nxb-first .nxb-sync-buttons { margin-bottom:10px }
+.nxb-account .nxb-journey h3 { overflow-wrap:anywhere }
+.nxb-account[open]:focus { outline:none }
+.nxb-account .nxb-name input { min-height:44px }
+.nxb-account .nxb-first .nxb-motion { max-width:min(100%,290px)!important }
+.nxb-account .nxb-first .nxb-motion { margin-bottom:12px!important }
+.nxb-account .nxb-journey .nxb-test { display:flex; align-items:center; gap:10px; padding-block:8px; color:#c8f7e6 }
+.nxb-account .nxb-test svg { color:#78edc0 }
+.nxb-account .nxb-journey .nxb-name { margin-block:12px }
+.nxb-account .nxb-journey details { padding:9px 0 }
+.nxb-account .nxb-journey summary { cursor:pointer; padding-block:10px; min-height:44px }
+.nxb-account .nxb-journey .nxb-transfer { margin-top:4px }
+.nxb-account .nxb-choice-note { color:var(--nxb-dim); padding:7px 0 4px }
+.nxb-account .nxb-welcome .nxb-grant-choice { text-align:left; height:auto; min-height:62px }
+.nxb-account .nxb-welcome .nxb-grant-choice > span { flex:1 }
+.nxb-account .nxb-welcome .nxb-grant-choice small { margin-top:3px; font-size:13px }
+.nxb-account .nxb-welcome .nxb-grant-choice > svg:first-child { color:var(--nxb-cyan) }
+.nxb-account .nxb-welcome .nxb-grant-choice.nxb-collaborate { background:linear-gradient(108deg,#8866ff1b,#8367e412); border-color:#c094ff55 }
+.nxb-account .nxb-welcome .nxb-grant-choice.nxb-collaborate > svg:first-child { color:#d5b5ff }
+.nxb-account .nxb-journey .nxb-warning { padding:11px 12px; border-left:3px solid #ffc771; background:#ffbe4a0f; border-radius:6px; color:#ffe3a9 }
+.nxb-account .nxb-first .nxb-sync-buttons button { min-height:44px }
+.nxb-account .nxb-motion svg { max-width:100%; display:block }
+@media (max-width:520px) {
+  .nxb-account .nxb-journey,.nxb-account .nxb-first { padding:12px; margin-block:9px }
+  .nxb-account .nxb-motion { max-width:278px!important }
+  .nxb-account .nxb-first .nxb-row button { width:100% }
+  .nxb-account .nxb-journey input[type="text"],.nxb-account .nxb-name input { font-size:16px }
+}
+@media (prefers-reduced-motion:no-preference) {
+ .nxb-account .nxb-journey,.nxb-account .nxb-first,.nxb-account .nxb-welcome { animation:nxb-appear .24s cubic-bezier(.16,1,.3,1) both }
+}

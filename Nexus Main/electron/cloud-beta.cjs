@@ -8,7 +8,7 @@ const path=require('node:path')
 const root='/api/cloud/v1'
 const allowed=['drafts:write','notes:read','notes:write','notes:create','planning:propose']
 const errors={400:'invalid',401:'unauthorized',403:'forbidden',404:'missing',409:'conflict',410:'expired',429:'full',503:'unavailable'}
-const safeErrors=new Set([...Object.values(errors),'offline','cancelled','storage','disabled','pending-device'])
+const safeErrors=new Set([...Object.values(errors),'offline','cancelled','storage','disabled','pending-device','pending-email','pending-role'])
 const ensure=(ok,code='invalid')=>{ if (!ok) throw new Error(code) }
 const uuid=id=>typeof id==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)
 const account=id=>typeof id==='string' && /^[A-Za-z0-9._:-]{1,128}$/.test(id)
@@ -28,9 +28,10 @@ function scopes(value) {
 function grant({scopes:permissions,noteIds,workspaceWide}) {
   const selected=scopes(permissions)
   if(workspaceWide!==undefined) {
-    ensure(workspaceWide===true && selected.length===4 &&
-      ['notes:read','notes:write','planning:propose','notes:create'].every(scope=>selected.includes(scope)) &&
-      Array.isArray(noteIds) && !noteIds.length)
+    const readOnly=selected.length===1 && selected[0]==='notes:read'
+    const complete=selected.length===4 &&
+      ['notes:read','notes:write','planning:propose','notes:create'].every(scope=>selected.includes(scope))
+    ensure(workspaceWide===true && (readOnly || complete) && Array.isArray(noteIds) && !noteIds.length)
     return {scopes:selected,noteIds:[],workspaceWide:true}
   }
   ensure(Array.isArray(noteIds) && noteIds.length<=32 && noteIds.every(id=>text(id,128)) &&
@@ -48,6 +49,8 @@ function workspaceInfo(v) {
   if (v.agentEligible===true && ['pro','lifetime','lifetime_pro','admin'].includes(v.planTier)) {
     item.agentEligible=true
     item.planTier=v.planTier
+    if(v.workspaceReadOnly===true)item.workspaceReadOnly=true
+    if(['ready','pending','disabled'].includes(v.connectionStatus))item.connectionStatus=v.connectionStatus
     for (const k of ['journalBytes','journalByteLimit','accountJournalBytes','accountJournalByteLimit','changeCount','changeLimit','workspaceLimit']) {
       if(Number.isSafeInteger(v[k]) && v[k]>=0)item[k]=v[k]
     }
@@ -141,6 +144,14 @@ async function request(method,route,token,payload,deviceId) {
     try {
       ensure(original.deviceApprovalStatus!=='pending','pending-device')
       const bound=await exchange('POST',root+'/enroll',original.token,{})
+      if(bound.status===403) {
+        // Only a second, explicit refusal can refine the failed login. Never
+        // persist or return an account response, even if it unexpectedly succeeds.
+        const denied=await exchange('GET','/api/v1/session',original.token,undefined,deviceId,true).catch(()=>null)
+        const reason=denied?.body?.error?.reason
+        if(denied?.status===403 && denied.body?.ok===false && denied.body.error?.code==='forbidden' &&
+          ['email','device','role'].includes(reason)) throw Error('pending-'+reason)
+      }
       if(bound.status===200)ensure(bound.body?.user?.id===original.user.id && bound.body.deviceId===deviceId &&
         /^nxr_[A-Za-z0-9_-]{43}$/.test(bound.body.token),'unauthorized')
       return bound
@@ -166,7 +177,8 @@ async function request(method,route,token,payload,deviceId) {
   return response
 }
 
-async function exchange(method,route,token,payload,deviceId) {
+async function exchange(method,route,token,payload,deviceId,diagnose=false) {
+  if(diagnose)ensure(dailyBuild() && method==='GET' && route==='/api/v1/session' && /^nxt_[A-Za-z0-9_-]{32}$/.test(token))
   const login=route==='/auth/login' && method==='POST'
   const journal=route.startsWith(root+'/changes?cursor=') || route===root+'/changes'
   ensure(route===root+'/renew' ? /^(nd|nxr)_[A-Za-z0-9_-]{43}$/.test(token) : login ? (!token && uuid(deviceId)) : journal ? /^nd_[a-zA-Z0-9_-]{43}$/.test(token) : secret(token))
@@ -180,9 +192,9 @@ async function exchange(method,route,token,payload,deviceId) {
   }
   if (body) headers['Content-Type']='application/json'
   const response=await betaFetch('https://127.0.0.1:8443'+route,{
-    method,headers,body,redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(12000)
+    method,headers,body,redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(diagnose?3000:12000)
   })
-  if (response.status!==200) {
+  if (response.status!==(diagnose?403:200)) {
     await response.body?.cancel()
     return {status:response.status}
   }
@@ -191,10 +203,10 @@ async function exchange(method,route,token,payload,deviceId) {
   let total=0
   for await (const chunk of response.body) {
     total+=chunk.length
-    ensure(total<=(method==='GET' && journal ? 4194304 : 65536))
+    ensure(total<=(diagnose ? 1024 : method==='GET' && journal ? 4194304 : 65536))
     chunks.push(chunk)
   }
-  return {status:200,body:JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)))}
+  return {status:response.status,body:JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)))}
 }
 
 // The OS protects the complete account/device binding. Plaintext storage and
@@ -381,7 +393,18 @@ function createBetaHost(vault,prompt,send=request) {
         return {items:[]}
       }
       if(op==='connections')return {items:(await call(g,'GET',base+'/connections')).map(item=>connection(item))}
-      if(op==='createConnection')return connection(await call(g,'POST',base+'/connections',grant(input)),true)
+      if(op==='createConnection') {
+        const request=grant(input)
+        const reading=request.workspaceWide && request.scopes.length===1
+        if(reading) {
+          // A renderer flag must never enable a new mode on a legacy server.
+          const list=(await call(g,'GET','/workspaces')).map(workspaceInfo)
+          ensure(list.some(w=>w.id===ws && w.workspaceReadOnly===true && w.connectionStatus!=='disabled'))
+        }
+        const created=connection(await call(g,'POST',base+'/connections',request),true)
+        if(reading)ensure(created.workspaceWide && created.scopes.length===1 && created.scopes[0]==='notes:read')
+        return created
+      }
       if(op==='revokeDevice' || op==='revokeConnection') {
         ensure(uuid(input.id))
         const ack=await call(g,'DELETE',base+(op==='revokeDevice'?'/devices/':'/connections/')+input.id)
