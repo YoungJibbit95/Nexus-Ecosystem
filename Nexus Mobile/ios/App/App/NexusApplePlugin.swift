@@ -698,7 +698,8 @@ private final class NexusNoRedirect: NSObject, URLSessionTaskDelegate {
     private func send(_ method: String, _ path: String, body: Data? = nil,
                       device: String? = nil) async throws -> Data {
         try check()
-        guard (body?.count ?? 0) <= 65536, (method == "POST") == (body != nil) else {
+        let journalPost = device != nil && path == "/api/cloud/v1/changes" && method == "POST"
+        guard (body?.count ?? 0) <= (journalPost ? 2_101_248 : 65_536), (method == "POST") == (body != nil) else {
             throw Failure.invalid
         }
         let bearer: String
@@ -1065,7 +1066,7 @@ private enum NexusCloudWire {
         guard enabled, let url = URL(string: base + route),
               url.scheme == "https", url.host == host, url.port == (daily ? nil : 8443),
               url.user == nil, url.password == nil, url.fragment == nil,
-              (body?.count ?? 0) <= 65536, (method == "POST") == (body != nil) else {
+              (body?.count ?? 0) <= (path == "/api/cloud/v1/changes" && method == "POST" ? 2_101_248 : 65_536), (method == "POST") == (body != nil) else {
             throw Failure.invalid
         }
         let journal = url.path == "/api/cloud/v1/changes" && ["GET","POST"].contains(method)
@@ -1098,6 +1099,7 @@ private enum NexusCloudWire {
         if diagnose { request.timeoutInterval = 3 }
         request.httpMethod = method
         request.httpShouldHandleCookies = false
+        if journal { request.setValue("notes-v2", forHTTPHeaderField: "X-Nexus-Journal") }
         if !betaLogin { request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization") }
         if beta && (betaLogin || path == "/api/v1/session") {
             request.setValue(NexusBetaVault.deviceID, forHTTPHeaderField:"X-Nexus-Device-Id")
@@ -1844,7 +1846,10 @@ public final class NexusCloudPlugin: CAPPlugin, CAPBridgedPlugin {
             let data: Data
             if write {
                 guard let change = call.getObject("mutation") else { throw Failure.invalid }
-                data = try await connection.push(device: device, mutation: JSONSerialization.data(withJSONObject: change))
+                let bytes = try JSONSerialization.data(withJSONObject: change, options: [.withoutEscapingSlashes])
+                let largeNote = change["kind"] as? String == "note" && change["op"] as? String == "put"
+                guard bytes.count <= (largeNote ? 2_101_248 : 65_536) else { throw Failure.invalid }
+                data = try await connection.push(device: device, mutation: bytes)
             } else {
                 data = try await connection.pull(device: device, cursor: call.getString("cursor") ?? "", limit: call.getInt("limit") ?? 0)
             }

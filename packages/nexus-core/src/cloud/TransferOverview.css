@@ -188,3 +188,60 @@
 [style*="color-scheme: light"] .nxb-integrated .nxb-cloud-metrics div[data-warn=true] dd,
 [style*="color-scheme: light"] .nxb-integrated .nxb-transfer-overview .nxb-obstacles summary { color:#814800 }
 [style*="color-scheme: light"] .nxb-integrated .nxb-transfer-headline h3 { color:var(--nxb-ink) }
+
+.nxb-account .nxb-review {
+  padding:12px;
+  margin:12px 0;
+  border-radius:14px;
+  background:linear-gradient(115deg,#ffb53815,#bb73ff0c);
+  border:1px solid #ffc65754;
+}
+.nxb-review > strong, .nxb-account .nxb-cooldown {
+  color:var(--transfer-accent);
+  font-size:14px;
+}
+.nxb-review > bdi {
+  display:block;
+  margin:4px 0;
+  font-size:16px;
+  line-height:1.35;
+  font-weight:650;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+.nxb-account .nxb-review p { font-size:14px; line-height:1.45; color:var(--nxb-ink) }
+.nxb-review-buttons {
+  margin-top:10px;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+}
+.nxb-account .nxb-review-buttons button {
+  min-height:44px;
+  white-space:normal;
+  padding-inline:8px;
+  margin:0;
+}
+.nxb-account .nxb-cooldown { display:flex; gap:8px; align-items:center; margin-top:10px }
+.nxb-account .nxb-obstacle-reasons {
+  margin:0 0 10px;
+  display:grid;
+  gap:8px;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));
+}
+.nxb-obstacle-reasons div {
+  padding:9px 11px;
+  border:1px solid var(--nxb-line);
+  background:var(--nxb-panel);
+  border-radius:10px;
+}
+.nxb-obstacle-reasons div dt { color:var(--nxb-cyan); font-weight:650; font-size:14px }
+.nxb-obstacle-reasons div dd { line-height:1.5; font-weight:500; color:var(--nxb-ink) }
+.nxb-account .nxb-upload-progress progress { display:block; width:100%; margin-bottom:5px }
+.nxb-account .nxb-transfer-overview .nxb-obstacles li { line-height:1.45; margin:7px 0 }
+.nxb-account .nxb-transfer-overview .nxb-obstacles button { min-height:44px }
+@container (max-width:350px) {
+  .nxb-review-buttons { grid-template-columns:1fr }
+}
+[style*="color-scheme: light"] .nxb-integrated .nxb-review > strong,
+[style*="color-scheme: light"] .nxb-integrated .nxb-cooldown { color:#814800 }

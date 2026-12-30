@@ -2,6 +2,7 @@ import React, {useEffect,useSyncExternalStore} from 'react'
 import {getSyncStatus,onSyncStatus} from './syncStatus'
 import type { Workspace } from './betaAccount'
 import { TransferOverview, transferState } from './CloudActivity'
+import {useRetrySeconds} from './TransferReview'
 import {SetupMotion} from './SetupMotion'
 import {Glyph} from './CloudGuide'
 import './SetupProgress.css'
@@ -11,6 +12,7 @@ export function FirstSync({agent,name,finish,review,close,pause,notice,workspace
   agent:boolean,notice?:string,name:string,finish:()=>void,review:()=>void,close:()=>void,pause?:()=>void
 }){
   const sync=useSyncExternalStore(onSyncStatus,getSyncStatus)
+  const seconds=useRetrySeconds(sync)
   const {state}=sync
   const {title,description,done:ready,empty}=transferState(sync,workspace)
   const moving=['working','pending'].includes(state)
@@ -35,7 +37,7 @@ export function FirstSync({agent,name,finish,review,close,pause,notice,workspace
     <div className="nxb-row nxb-sync-buttons">
       {ready&&empty&&agent&&<button onClick={finish}>Weiter zu ChatGPT<Glyph name="arrow"/></button>}
       {paused&&<button onClick={review}>Zum Abgleich</button>}
-      {state==='retrying'&&<button onClick={()=>window.dispatchEvent(new Event('nexus-cloud-sync'))}><Glyph name="sync"/>Jetzt prüfen</button>}
+      {state==='retrying'&&<button disabled={!!seconds} onClick={()=>window.dispatchEvent(new Event('nexus-cloud-sync'))}><Glyph name="sync"/>Jetzt prüfen</button>}
       <button className="nxb-primary" onClick={close}>{ready?'Workspace öffnen':'Weiterarbeiten'}<Glyph name="arrow"/></button>
     </div>
     {pause&&!ready&&moving&&<button onClick={pause}>Abgleich pausieren</button>}

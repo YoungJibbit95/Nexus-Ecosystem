@@ -5,7 +5,12 @@ import { kinds } from './catalog.ts'
 type Phase = 'idle'|'working'|'ready'|'pending'|'offline'|'paused'|'conflict'|'waiting'|'retrying'
 type Counts = { pending:number, waiting:number, more:boolean }
 type BlockedRecord = Readonly<{ kind:Kind, reason:'size'|'schema'|'id', position?:number }>
+type ConflictAction = Readonly<{title:string,keepLocal:()=>void,takeRemote:()=>void}>
+// Ephemeral UI actions belong only to the active runtime, never to the journal.
+let action:ConflictAction|undefined
+export const getSyncConflict = () => current.state==='conflict' ? action : undefined
 type Transfer = {
+  nextAttemptAt?:number
   quotaFull?:boolean, uploaded?:number, downloaded?:number, lastUpload?:number
   remoteCount?:number, sequence?:number, highWater?:number
   remoteByKind?:Readonly<Partial<Record<Kind,number>>>
@@ -48,20 +53,22 @@ function update(next:SyncStatus) {
 // A previous runtime must never inherit the next workspace's ready state.
 export const scopedSyncStatus = (token:symbol) => token===owner ? current : idle
 export function beginSyncStatus(token=Symbol()) {
+  action=undefined
   owner=token
   update({ ...idle, state:'working' })
   return {
-    phase(state:'working'|'offline'|'paused'|'retrying'|'pending') {
-      if (token!==owner || current.state===state) return
-      update({ ...current, state })
+    phase(state:'working'|'offline'|'paused'|'retrying'|'pending', nextAttemptAt?:number) {
+      if (token!==owner || (current.state===state && current.nextAttemptAt===nextAttemptAt)) return
+      update({ ...current, state, nextAttemptAt })
     },
-    complete(result:Counts & Transfer & {conflicts:readonly unknown[], blocked?:readonly BlockedRecord[]}) {
+    complete(result:Counts & Transfer & {conflicts:readonly unknown[], blocked?:readonly BlockedRecord[]}, choice?:ConflictAction) {
       if (token!==owner) return
       const {pending,waiting,conflicts,blocked=[],quotaFull=false,remoteCount,sequence,highWater,lastUpload}=result
       const more=result.more || (sequence!==undefined && highWater!==undefined && sequence<highWater)
       const state=conflicts.length ? 'conflict' : blocked.length||quotaFull ? 'paused' : waiting ? 'waiting' : pending||more ? 'pending' : 'ready'
+      action=conflicts.length && choice ? Object.freeze(choice) : undefined
       const records=blocked.map(({kind,reason,position})=>Object.freeze({kind,reason,...(position?{position}:{})}))
-      update({ state, pending, waiting, more, conflicts:conflicts.length, quotaFull, remoteCount, sequence, highWater, lastUpload,
+      update({ state, pending, waiting, more, nextAttemptAt:result.nextAttemptAt, conflicts:conflicts.length, quotaFull, remoteCount, sequence, highWater, lastUpload,
         remoteByKind:more ? undefined : breakdown(result),
         uploaded:(current.uploaded??0)+(result.uploaded??0), downloaded:(current.downloaded??0)+(result.downloaded??0),
         ...(blocked.length?{blocked:blocked.length,blockedRecords:Object.freeze(records),
@@ -70,6 +77,7 @@ export function beginSyncStatus(token=Symbol()) {
     },
     end() {
       if (token!==owner) return
+      action=undefined
       owner=undefined
       update(idle)
     },

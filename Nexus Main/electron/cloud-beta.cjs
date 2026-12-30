@@ -237,16 +237,28 @@ async function exchange(method,route,token,payload,deviceId,diagnose=false) {
   const journal=route.startsWith(root+'/changes?cursor=') || route===root+'/changes'
   ensure(route===root+'/renew' ? /^(nd|nxr)_[A-Za-z0-9_-]{43}$/.test(token) : login ? (!token && uuid(deviceId)) : journal ? /^nd_[a-zA-Z0-9_-]{43}$/.test(token) : secret(token))
   const body=payload===undefined ? undefined : JSON.stringify(payload)
-  ensure(!body || Buffer.byteLength(body)<=65536)
+  const largeNote=journal && method==='POST' && payload?.kind==='note' && payload.op==='put'
+  ensure(!body || Buffer.byteLength(body)<=(largeNote ? 2101248 : 65536))
   const headers={Accept:'application/json','Cache-Control':'no-store'}
+  if (journal) headers['X-Nexus-Journal']='notes-v2'
   if (!login) headers.Authorization='Bearer '+token
   if (login || route==='/api/v1/session') {
     headers['X-Nexus-Device-Id']=deviceId
     headers['X-Nexus-Device-Label']='Nexus Main'
   }
   if (body) headers['Content-Type']='application/json'
+  // Compress a single journal operation at a time. Never include a bearer,
+  // account metadata or another workspace in the compression context.
+  let wireBody=body
+  if (largeNote && dailyBuild() && Buffer.byteLength(body)>32768) {
+    const packed=await require('node:util').promisify(require('node:zlib').gzip)(body,{level:3})
+    if (packed.length<Buffer.byteLength(body)) {
+      headers['Content-Encoding']='gzip'
+      wireBody=packed
+    }
+  }
   const response=await betaFetch('https://127.0.0.1:8443'+route,{
-    method,headers,body,redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(diagnose?3000:12000)
+    method,headers,body:wireBody,redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(diagnose?3000:12000)
   })
   if (response.status!==(diagnose?403:200)) {
     if (journal && [400,429].includes(response.status) &&
