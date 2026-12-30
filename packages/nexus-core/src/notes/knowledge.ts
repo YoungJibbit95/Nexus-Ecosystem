@@ -202,11 +202,13 @@ export const rankNotesForQuery = <T extends KnowledgeNoteLike>(
         score += Math.min(120, 48 + contentOcc * 12)
       }
 
-      const recencyBoost = Math.max(
-        0,
-        36 - Math.floor((Date.now() - new Date(note.updated || note.created || 0).getTime()) / (1000 * 60 * 60 * 24)),
-      )
-      score += recencyBoost
+      // Freshness and pinning may rank matches, but cannot create a hit.
+      if (score === 0) return { note, score, reason }
+      const updated = new Date(note.updated || note.created || 0).getTime()
+      if (Number.isFinite(updated)) {
+        const ageDays = Math.floor(Math.max(0, Date.now() - updated) / 86_400_000)
+        score += Math.max(0, 36 - ageDays)
+      }
       if (note.pinned) score += 45
 
       return {
