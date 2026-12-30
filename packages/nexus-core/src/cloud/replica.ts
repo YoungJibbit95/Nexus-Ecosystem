@@ -10,6 +10,7 @@ type SyncResult = {
   pending:number, waiting:number, more:boolean, retryAfterMs:number
   quotaFull:boolean, uploaded:number, downloaded:number, lastUpload?:number
   remoteCount:number, sequence:number, highWater:number
+  remoteByKind:Readonly<Partial<Record<Kind,number>>>
   blocked:{kind:Kind, reason:Obstacle, position?:number}[]
   conflicts:{key:string,version:number,title:string}[]
 }
@@ -490,10 +491,23 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       const conflicts = [...state.conflicts].filter(([key]) => !held.has(key) && !blocked.has(key))
       choices = new Map(conflicts.map(([k]) => [k,latest.get(k)?.value ?? null]))
       const pending=[...state.pending.keys()].filter(k=>!held.has(k) && !blocked.has(k) && !state.conflicts.has(k)).length
-      const remote = new Map([...state.base,...state.conflicts])
-      const remoteCount = [...remote.values()].filter(row=>row.value!==null).length
+      // Count active remote identities, not journal operations. A conflict
+      // supersedes the last shared revision, including a remote deletion.
+      const remoteByKind:Partial<Record<Kind,number>> = {}
+      let remoteCount=0
+      const countRemote = (key:string, revision:Revision) => {
+        if (revision.value===null) return
+        const kind=key.slice(0,key.indexOf(':')) as Kind
+        assertValid(kinds.includes(kind))
+        remoteByKind[kind]=(remoteByKind[kind] ?? 0)+1
+        remoteCount++
+      }
+      for (const [key,revision] of state.base) {
+        if (!state.conflicts.has(key)) countRemote(key,revision)
+      }
+      for (const [key,revision] of state.conflicts) countRemote(key,revision)
       last = { pending, waiting:state.waitingForSource?.size ?? 0, more, retryAfterMs:cooldown()>1980 ? cooldown() : 0,
-        uploaded, downloaded, lastUpload:state.lastUpload, quotaFull:state.quotaFull===true, remoteCount,
+        uploaded, downloaded, lastUpload:state.lastUpload, quotaFull:state.quotaFull===true, remoteCount, remoteByKind:Object.freeze(remoteByKind),
         sequence:state.sequence, highWater:state.highWater??state.sequence,
         blocked:[...blocked.values(),...latest.missing], conflicts:conflicts.map(([key,v]) =>
           ({key,version:v.version,title:v.value?.title ?? v.value?.name ?? (v.value ? key : 'Gelöschter Eintrag')})) }

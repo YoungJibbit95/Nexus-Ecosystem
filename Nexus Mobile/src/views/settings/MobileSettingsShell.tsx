@@ -1,10 +1,12 @@
+import { AccountPageRequest } from '../../components/mobile/MobileAccessNotice'
 import { DotAddress } from '../dots/DotAddress'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, CircleHelp, Contrast, Moon, Search, Waves, X } from 'lucide-react'
 import { MobileSheet, MobileViewHeader } from '../../components/mobile/MobileViewContract'
 import { useTheme } from '../../store/themeStore'
 import { AppleSettings } from './AppleSettings'
-import { MODULES } from './settingsConstants'
+import { MODULE_ICONS } from './settingsConstants'
+import { findSettings, MODULES, settingsMatcher } from './settingsSearch'
 import { Action, Group, Toggle } from './SettingsPrimitives'
 import { SettingsModulePanels } from './SettingsModulePanels'
 import { SettingsTransfer } from './SettingsTransfer'
@@ -14,9 +16,6 @@ import { MobileAccountSettings } from '../../components/mobile/MobileAccountScre
 import type { Confirmation, ModuleId } from './settingsTypes'
 import './mobileSettings.css'
 
-const normalize = (text: string) => text.toLocaleLowerCase('de-DE')
-  .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss')
-
 function Overview({ query, search, open, onHelp }: {
   onHelp?: () => void
   query: string
@@ -25,9 +24,8 @@ function Overview({ query, search, open, onHelp }: {
 }) {
   const theme = useTheme()
   const input = useRef<HTMLInputElement>(null)
-  const words = normalize(query.trim()).split(/\s+/).filter(Boolean)
-  const matches = (text: string) => words.every(word => normalize(text).includes(word))
-  const results = MODULES.filter(item => matches([item.title, item.group, item.terms].join(' ')))
+  const matches = settingsMatcher(query)
+  const results = findSettings(query, hasPlanChat())
   const quick = [
     { label: 'Dunkelmodus', icon: Moon, terms: 'dunkel hell dark mode', checked: theme.mode === 'dark',
       onChange: (enabled: boolean) => theme.setMode(enabled ? 'dark' : 'light') },
@@ -51,7 +49,7 @@ function Overview({ query, search, open, onHelp }: {
       </Group>}
       {Array.from(new Set(results.map(item => item.group))).map(group => <Group key={group} title={group}>
         {results.filter(item => item.group === group).map(item =>
-          <Action next label={item.title} icon={item.icon} key={item.id} onClick={() => open(item.id)} />
+          <Action next label={item.title} icon={MODULE_ICONS[item.id]} key={item.id} onClick={() => open(item.id)} />
         )}
       </Group>)}
       {!results.length && !quick.length && <p className="ns-empty" role="status">Keine passenden Einstellungen gefunden.</p>}
@@ -68,7 +66,19 @@ export function MobileSettingsShell({ onOpenWalkthrough }: { onOpenWalkthrough?:
   const back = useRef<HTMLButtonElement>(null)
   const previous = useRef<{ top: number; label: string } | null>(null)
   const timer = useRef<number | undefined>(undefined)
-  const current = MODULES.find(item => item.id === page)
+  const fromAccount = useRef(false)
+  const acknowledgeAccount = React.useContext(AccountPageRequest)
+  useLayoutEffect(() => {
+    if (!acknowledgeAccount) return
+    // Preserve an existing destructive confirmation instead of redirecting under it.
+    if (!pending) {
+      setQuery('')
+      setNotice('')
+      setPage('account')
+    }
+    acknowledgeAccount()
+  }, [acknowledgeAccount, pending])
+  const current = MODULES.find(item => item.id === page && (page !== 'personal' || hasPlanChat()))
 
   function notify(message: string) {
     window.clearTimeout(timer.current)
@@ -96,7 +106,8 @@ export function MobileSettingsShell({ onOpenWalkthrough }: { onOpenWalkthrough?:
   }
   function goBack() {
     setNotice('')
-    setPage(null)
+    setPage(page === 'personal' && fromAccount.current ? 'account' : null)
+    fromAccount.current = false
   }
 
   return <div data-overview={!current} className="nx-mobile-view-screen ns-settings" onKeyDown={event => {
@@ -114,7 +125,14 @@ export function MobileSettingsShell({ onOpenWalkthrough }: { onOpenWalkthrough?:
     <div className="ns-scroll" ref={scroll}>
       {!current ? <Overview onHelp={onOpenWalkthrough} query={query} search={setQuery} open={open} /> :
         <div className="ns-body" key={page}>
-          {page === 'account' ? <><MobileAccountSettings />{hasPlanChat() && <PersonalChat settings />}</> :
+          {page === 'account' ? <>
+            <MobileAccountSettings />
+            {hasPlanChat() && <Group title="Auf diesem Gerät">
+              <Action label="Persönliches ChatGPT" icon={MODULE_ICONS.personal} next
+                onClick={() => { fromAccount.current = true; setPage('personal') }} />
+            </Group>}
+          </> :
+           page === 'personal' ? <PersonalChat settings /> :
            page === 'dots' ? <DotAddress /> :
            page === 'apple' ? <AppleSettings /> :
            page === 'workspace' ? <SettingsWorkspaceModule notify={notify} confirm={confirm} onOpenWalkthrough={onOpenWalkthrough} /> :

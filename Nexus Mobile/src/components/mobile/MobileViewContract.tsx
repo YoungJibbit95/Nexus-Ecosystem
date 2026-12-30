@@ -20,6 +20,7 @@ type MobileSheetProps = {
   open: boolean
   onClose: () => void
   title?: string
+  describedBy?: string
   children: React.ReactNode
   footer?: React.ReactNode
   mode?: 'bottom' | 'fullscreen'
@@ -48,7 +49,7 @@ function wrapSheetFocus(event: React.KeyboardEvent<HTMLDialogElement>) {
 
 /** Use the WebView's top layer. A transformed, cached screen must never clip a
  * sheet or leave an invisible modal over the next screen. */
-export function MobileSheet({ open, onClose, title, children, footer, mode = 'bottom', maxHeight = '88dvh' }: MobileSheetProps) {
+export function MobileSheet({ open, onClose, title, describedBy, children, footer, mode = 'bottom', maxHeight = '88dvh' }: MobileSheetProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const active = useActiveViewCommandScope()
@@ -57,9 +58,13 @@ export function MobileSheet({ open, onClose, title, children, footer, mode = 'bo
     const dialog = ref.current
     if (!visible || !dialog) return
     const previous = document.activeElement
-    dialog.showModal()
     const focus = dialog.querySelector<HTMLElement>('[data-initial-focus]')
-    focus?.focus({ preventScroll: true })
+    // Let WebKit focus the field during the opening gesture, without a detour via Close.
+    const addAutofocus = focus && !focus.autofocus
+    if (addAutofocus) focus.autofocus = true
+    dialog.showModal()
+    if (addAutofocus) focus.autofocus = false
+    if (focus && document.activeElement !== focus) focus.focus({ preventScroll: true })
     return () => {
       dialog.close()
       if (previous instanceof HTMLElement && previous.isConnected && previous.getClientRects().length) {
@@ -70,7 +75,7 @@ export function MobileSheet({ open, onClose, title, children, footer, mode = 'bo
 
   if (!visible) return null
   return <dialog ref={ref} className="nx-sheet" role="dialog" aria-modal="true"
-    data-mode={mode} aria-labelledby={titleId}
+    data-mode={mode} aria-labelledby={titleId} aria-describedby={describedBy}
     style={{ '--sheet-limit': maxHeight } as React.CSSProperties}
     onKeyDown={wrapSheetFocus}
     onCancel={event => { event.preventDefault(); onClose() }}

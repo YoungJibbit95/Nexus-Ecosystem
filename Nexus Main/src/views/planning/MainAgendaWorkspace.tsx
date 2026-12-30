@@ -541,34 +541,37 @@ export function MainAgendaWorkspace(props: MainAgendaWorkspaceProps) {
       <div className="nx-agenda-overview">
         {[
           {
-            label: 'Termine',
+            label: 'Termine', singular: 'Termin',
             count: today?.events.length || 0,
             Icon: Calendar,
           },
           {
-            label: 'Fokuszeiten',
+            label: 'Fokuszeiten', singular: 'Fokuszeit',
             count:
               today?.blocks.filter((block) => block.state === 'active')
                 .length || 0,
             Icon: Clock,
           },
           {
-            label: 'Aufgaben für den Tag',
+            label: 'Aufgaben für den Tag', singular: 'Aufgabe für den Tag',
             count: today?.openTaskCount || 0,
             Icon: CheckCircle2,
           },
           {
-            label: 'Erinnerungen',
+            label: 'Erinnerungen', singular: 'Erinnerung',
             count: today?.reminderCount || 0,
             Icon: Bell,
           },
-        ].map(({ label, count, Icon }) => (
-          <div key={label}>
-            <Icon size={18} />
-            <strong>{count}</strong>
-            <span>{label}</span>
-          </div>
-        ))}
+        ].map(({ label, singular, count, Icon }) => {
+          const name = count === 1 ? singular : label
+          return (
+            <div key={label} role="group" aria-label={`${count} ${name}`}>
+              <Icon size={18} aria-hidden="true" />
+              <strong aria-hidden="true">{count}</strong>
+              <span aria-hidden="true">{name}</span>
+            </div>
+          )
+        })}
       </div>
       <div
         className={`nx-agenda-coverage ${today?.coverage === 'complete' ? 'is-confirmed' : ''}`}
@@ -789,7 +792,7 @@ export function MainAgendaWorkspace(props: MainAgendaWorkspaceProps) {
             ))}
             {today?.unresolvedBlocks.length ? (
               <p role="alert">
-                {today.unresolvedBlocks.length} Fokuszeiten haben keine
+                {today.unresolvedBlocks.length} {today.unresolvedBlocks.length === 1 ? 'Fokuszeit hat' : 'Fokuszeiten haben'} keine
                 zugehörige Aufgabe. Prüfe die Verknüpfungen.
               </p>
             ) : null}

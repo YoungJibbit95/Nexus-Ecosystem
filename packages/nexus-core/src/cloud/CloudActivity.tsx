@@ -4,6 +4,8 @@ import { localRoute, type Destination } from './localNavigation'
 import { Glyph } from './CloudGuide'
 import { followChanges, followUntil, onFollowChange } from './syncCadence'
 import { getSyncStatus, onSyncStatus, type SyncStatus } from './syncStatus'
+import { WorkspaceId } from './WorkspaceId'
+import { transferGroups } from './transferUi'
 import './TransferOverview.css'
 
 const digits = new Intl.NumberFormat('de-DE')
@@ -94,6 +96,7 @@ function RetryUpload() {
 export function TransferOverview({ workspace, sync, first = false }: {workspace: Workspace, sync: SyncStatus, first?: boolean}) {
   const {title,description,partial,confirmed,empty,done} = transferState(sync,workspace)
   const {state,sequence,highWater,lastUpload} = sync
+  const groups = transferGroups(sync)
   const moving = state === 'working' || state === 'pending'
   const measured = known(sequence) && known(highWater) && highWater > 0 && sequence < highWater
   const observed = known(sync.remoteCount) || known(sync.downloaded) || known(sync.uploaded)
@@ -102,7 +105,7 @@ export function TransferOverview({ workspace, sync, first = false }: {workspace:
     data-tone={done && !empty ? 'done' : moving || state === 'idle' ? 'busy' : 'attention'}>
     <header>
       <span title={workspace.name}><Glyph name="cloud"/><bdi>{workspace.name}</bdi></span>
-      <span className="nxb-workspace-suffix">Workspace-ID <bdi>…{workspace.id.slice(-8)}</bdi></span>
+      <WorkspaceId id={workspace.id}/>
     </header>
     {!first && <div role="status" className="nxb-transfer-headline">
       <h3>{title}</h3>
@@ -121,6 +124,14 @@ export function TransferOverview({ workspace, sync, first = false }: {workspace:
         <dd>{uploadDate ? <time dateTime={uploadDate.toISOString()}>{stamp.format(uploadDate)}</time> : 'Nicht bestätigt'}</dd>
       </div>
     </dl>
+    {groups.length > 0 && <details className="nxb-transfer-groups">
+      <summary>Cloud-Einträge nach Typ</summary>
+      <dl>{groups.map(({kind,label,value}) => <div key={kind}>
+        <dt>{label}</dt><dd>{count(value)}</dd>
+      </div>)}</dl>
+      {groups.some(row => row.kind==='reminderOccurrence') &&
+        <small>Der Status einer Erinnerung zählt separat. Er ist keine zusätzliche Erinnerung.</small>}
+    </details>}
     <small>Änderungen seit dem Öffnen</small>
     <dl className="nxb-cloud-metrics">
       <div><dt>Geladen</dt><dd>{count(sync.downloaded)}</dd></div>

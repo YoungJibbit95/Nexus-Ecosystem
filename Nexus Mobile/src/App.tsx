@@ -12,6 +12,7 @@ import { startAppleExport } from './lib/appleExport'
 import { useReminderApplication } from './lib/mobileReminderService'
 import type { View } from './components/Sidebar'
 import { BootSequenceScreen } from './components/BootSequenceScreen'
+import { AccountPageRequest, idleAccess, MobileAccessNotice } from './components/mobile/MobileAccessNotice'
 import { MobileNav } from './components/MobileNav'
 import { MobileCommandBar } from './components/mobile/MobileCommandBar'
 import { MobileAccountScreen } from './components/mobile/MobileAccountScreen'
@@ -153,17 +154,10 @@ export default function App() {
   }> | null>(null)
   const [remoteDensity, setRemoteDensity] = useState<'compact' | 'comfortable' | 'spacious' | null>(null)
   const [remoteNavigation, setRemoteNavigation] = useState<'sidebar' | 'bottom-nav' | 'tabs' | null>(null)
-  const [viewGuardState, setViewGuardState] = useState<{
-    checking: boolean
-    blockedView: string | null
-    requiredTier: string | null
-    reason: string | null
-  }>({
-    checking: false,
-    blockedView: null,
-    requiredTier: null,
-    reason: null,
-  })
+  const [viewGuardState, setViewGuardState] = useState(idleAccess)
+  const [accountRequested, setAccountRequested] = useState(false)
+  const acknowledgeAccount = useCallback(() => setAccountRequested(false), [])
+  useEffect(() => { if (view !== 'settings') setAccountRequested(false) }, [view])
   const [sidebarAutoPeek, setSidebarAutoPeek] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [paletteText, setPaletteText] = useState('')
@@ -180,7 +174,6 @@ export default function App() {
   const isTightMobile = mob.isMobile && mob.screenH <= 900
   const isLandscapeMobile = mob.isMobile && mob.isLandscape
   const runtimeRef = useRef<NexusRuntime | null>(null)
-  const validatedAccessRef = useRef<Partial<Record<View, NexusViewAccessResult>>>({})
   const transitionStatsRef = useRef<NexusViewTransitionStats>({})
   const recentViewsRef = useRef<View[]>(['dashboard'])
   const previousTrackedViewRef = useRef<View>('dashboard')
@@ -414,18 +407,6 @@ export default function App() {
     }
   }, [resolveBundleViews])
 
-  const storeWarmupAccess = useCallback((resultByView: Record<string, NexusViewAccessResult>) => {
-    const next: Partial<Record<View, NexusViewAccessResult>> = {
-      ...validatedAccessRef.current,
-    }
-    Object.entries(resultByView || {}).forEach(([viewId, access]) => {
-      const key = String(viewId || '') as View
-      if (!VIEW_IDS.includes(key)) return
-      next[key] ??= access
-    })
-    validatedAccessRef.current = next
-  }, [])
-
   const preloadViewChunk = useCallback(
     async (viewId: View, timeoutMs?: number) => {
       const chunk = preloadMobileViewChunk(viewId)
@@ -482,7 +463,8 @@ export default function App() {
     const hardenedSafeStartupViews = withDevDiagnosticsView(MOBILE_SAFE_STARTUP_VIEWS)
     applyLiveBundle(null)
     guardRequestSeq.current += 1
-    setViewGuardState({ checking: false, blockedView: null, requiredTier: null, reason: null })
+    setViewGuardState(idleAccess)
+    setAccountRequested(false)
     let active = true
 
     const runtime = createNexusRuntime({
@@ -551,7 +533,6 @@ export default function App() {
         }
       },
     })
-    validatedAccessRef.current = {}
     const bootBudgetMs = lowPowerMode
       ? MOBILE_BOOT_BLOCK_BUDGET_LOW_POWER_MS
       : MOBILE_BOOT_BLOCK_BUDGET_MS
@@ -681,18 +662,10 @@ export default function App() {
         // Keep visited drafts when the catalog refreshes. Opening every hidden
         // editor at startup also starts their subscriptions, timers and parsing.
         setMountedViews(previous => previous.filter(id => startupViews.includes(id)))
-        setViewGuardState({
-          checking: false,
-          blockedView: null,
-          requiredTier: null,
-          reason: null,
-        })
-        // Each navigation validates access independently. A slow prefetch must
-        // neither delay the first paint nor replace a newer access decision.
+        // Use the control client's expiring cache only. Keeping a second copy
+        // here used to make an offline result last for the entire session.
         void runtime.control.warmupViewAccess(prioritizedStartupViews, {
           ...viewAccessContext, forceRefresh: false, concurrency: lowPowerMode ? 2 : 4,
-        }).then(warmup => {
-          if (active) storeWarmupAccess(warmup.resultByView)
         }).catch(() => {})
         setBootStep(100, 'Startsequenz abgeschlossen')
       } catch (error) {
@@ -718,9 +691,8 @@ export default function App() {
       runtime.control.setToken('')
       runtime.stop()
       runtimeRef.current = null
-      validatedAccessRef.current = {}
     }
-  }, [applyLiveBundle, baseUrl, cloudSession, deviceId, expireSession, fetchImpl, lowPowerMode, resolveBundleViews, showSignIn, storeWarmupAccess, trackLagPressure, viewAccessContext])
+  }, [applyLiveBundle, baseUrl, cloudSession, deviceId, expireSession, fetchImpl, lowPowerMode, resolveBundleViews, showSignIn, trackLagPressure, viewAccessContext])
 
   useEffect(() => {
     const safeFont = sanitizeGlobalFont(
@@ -899,81 +871,57 @@ export default function App() {
         expireSession()
         return false
       }
-      validatedAccessRef.current = { ...validatedAccessRef.current, [next]: access }
       if (!quiet && !access.allowed) setViewGuardState({
         checking: false, blockedView: next,
-        requiredTier: access.requiredTier || 'paid', reason: access.reason || 'PAYWALL_BLOCKED',
+        reason: access.reason || 'PAYWALL_BLOCKED',
       })
       return !!access.allowed
     } catch {
       if (!quiet && runtime === runtimeRef.current) setViewGuardState({
-        checking: false, blockedView: next, requiredTier: null, reason: 'ACCESS_UNAVAILABLE',
+        checking: false, blockedView: next, reason: 'ACCESS_UNAVAILABLE',
       })
       return false
     }
   }, [availableViews, expireSession, viewAccessContext])
   const authorizeStudio = useCallback((area: View) => authorizeView(area, true), [authorizeView])
 
-  const requestViewChange = useCallback(async (nextRaw: unknown) => {
+  const currentCatalog = useRef(availableViews)
+  React.useLayoutEffect(() => { currentCatalog.current = availableViews }, [availableViews])
+  const requestViewChange = useCallback(async (nextRaw: unknown, refresh = false) => {
     const next = String(nextRaw || '').toLowerCase() as View
     if (next === 'diagnostics' && !(import.meta as any).env?.DEV) return
-    if (!availableViews.includes(next)) return
-    if (next === view) return
+    if (!VIEW_IDS.includes(next)) return
     const requestId = ++guardRequestSeq.current
+    if (!availableViews.includes(next)) {
+      setViewGuardState({ ...idleAccess, blockedView: next, reason: 'VIEW_UNAVAILABLE' })
+      return
+    }
+    if (next === view) {
+      setViewGuardState(idleAccess)
+      return
+    }
 
     const runtime = runtimeRef.current
-    if (next === 'settings' || (!runtime && MOBILE_SAFE_STARTUP_VIEWS.includes(next))) {
+    if (next === 'settings') {
       setView(next)
       setMountedViews((prev) => (prev.includes(next) ? prev : [...prev, next]))
       void preloadViewChunk(next)
-      setViewGuardState({
-        checking: false,
-        blockedView: null,
-        requiredTier: null,
-        reason: null,
-      })
+      setViewGuardState(idleAccess)
       return
     }
-    if (!runtime) return
-
-    const cachedAccess = validatedAccessRef.current[next]
-    if (cachedAccess) {
-      if (cachedAccess.allowed) {
-        void preloadViewChunk(next)
-        setView(next)
-        setMountedViews((prev) => (prev.includes(next) ? prev : [...prev, next]))
-        setViewGuardState({
-          checking: false,
-          blockedView: null,
-          requiredTier: null,
-          reason: null,
-        })
-        return
-      }
-
-      setViewGuardState({
-        checking: false,
-        blockedView: next,
-        requiredTier: cachedAccess.requiredTier || 'paid',
-        reason: cachedAccess.reason || 'PAYWALL_BLOCKED',
-      })
+    if (!runtime) {
+      setViewGuardState({ ...idleAccess, blockedView: next, reason: 'ACCESS_UNAVAILABLE' })
       return
     }
 
     void preloadViewChunk(next)
-    setViewGuardState((prev) => ({
-      ...prev,
-      checking: true,
-      blockedView: null,
-      requiredTier: null,
-      reason: null,
-    }))
+    setViewGuardState({ ...idleAccess, checking: true })
     let access: NexusViewAccessResult
     try {
-      access = await runtime.control.validateViewAccess(next, viewAccessContext)
+      access = await runtime.control.validateViewAccess(next, refresh ? { ...viewAccessContext, forceRefresh: true } : viewAccessContext)
     } catch {
-      if (requestId === guardRequestSeq.current) setViewGuardState({
-        checking: false, blockedView: next, requiredTier: null, reason: 'ACCESS_UNAVAILABLE',
+      if (runtime === runtimeRef.current && requestId === guardRequestSeq.current) setViewGuardState({
+        checking: false, blockedView: next, reason: 'ACCESS_UNAVAILABLE',
       })
       return
     }
@@ -982,27 +930,21 @@ export default function App() {
       expireSession()
       return
     }
-    validatedAccessRef.current = {
-      ...validatedAccessRef.current,
-      [next]: access,
+    if (!currentCatalog.current.includes(next)) {
+      setViewGuardState({ ...idleAccess, blockedView: next, reason: 'VIEW_UNAVAILABLE' })
+      return
     }
 
     if (access.allowed) {
       setView(next)
       setMountedViews(prev => prev.includes(next) ? prev : [...prev, next])
-      setViewGuardState({
-        checking: false,
-        blockedView: null,
-        requiredTier: null,
-        reason: null,
-      })
+      setViewGuardState(idleAccess)
       return
     }
 
     setViewGuardState({
       checking: false,
       blockedView: next,
-      requiredTier: access.requiredTier || 'paid',
       reason: access.reason || 'PAYWALL_BLOCKED',
     })
   }, [availableViews, expireSession, preloadViewChunk, view, viewAccessContext])
@@ -1167,15 +1109,27 @@ export default function App() {
   const mobileNav = <MobileNav view={view} availableViews={availableViews} safeBottom={mob.safeBottom}
     top={showMobileTabsNav} onChange={v => { void requestViewChange(v) }} />
 
+  const accessNotice = <MobileAccessNotice state={viewGuardState}
+    view={view} available={availableViews} navigate={id => { void requestViewChange(id) }}
+    account={import.meta.env.MODE === 'cloud-beta' ? 'native' : cloudSession ? 'signed-in' : session?.deviceApprovalPending ? 'pending' : 'local'}
+    openAccount={() => {
+      setAccountRequested(true)
+      void requestViewChange('settings')
+    }}
+    dismiss={() => setViewGuardState(idleAccess)}
+    retry={id => { void requestViewChange(id, true) }} />
+
   const viewHostNode = (
-    <MobileViewHost
-      view={view}
-      mountedViews={mountedViews}
-      availableViews={availableViews}
-      reducedMotion={effectiveReducedMotion}
-      pageTransitions={t.animations.pageTransitions && !motionSafetyLowPower}
-      onRequestViewChange={requestViewChange}
-    />
+    <AccountPageRequest.Provider value={view === 'settings' && accountRequested ? acknowledgeAccount : null}>
+      <MobileViewHost
+        view={view}
+        mountedViews={mountedViews}
+        availableViews={availableViews}
+        reducedMotion={effectiveReducedMotion}
+        pageTransitions={t.animations.pageTransitions && !motionSafetyLowPower}
+        onRequestViewChange={requestViewChange}
+      />
+    </AccountPageRequest.Provider>
   )
 
   const toolbarEl = (!mob.isMobile && toolbarVisible) ? (
@@ -1215,41 +1169,7 @@ export default function App() {
         <MobileCommandBar authorize={authorizeView} view={view} available={availableViews} navigate={v => { void requestViewChange(v) }}
           initialQuery={paletteText} searchOpen={paletteOpen} setSearchOpen={setPaletteOpen} />
         <MobileWalkthrough view={view} available={availableViews} setView={v => { void requestViewChange(v) }} />
-        {(viewGuardState.checking || viewGuardState.blockedView) ? (
-          <div style={{ padding: '8px 12px 0', flexShrink: 0, zIndex: 4 }}>
-            {viewGuardState.checking ? (
-              <div
-                style={{
-                  borderRadius: 10,
-                  padding: '8px 10px',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  background: t.mode === 'dark' ? 'rgba(6,12,24,0.82)' : 'rgba(255,255,255,0.88)',
-                  border: `1px solid rgba(${hexToRgb(t.accent)},0.34)`,
-                  color: t.accent,
-                }}
-              >
-                Zugriff wird geprüft …
-              </div>
-            ) : null}
-            {viewGuardState.blockedView ? (
-              <div
-                style={{
-                  borderRadius: 10,
-                  padding: '9px 10px',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  marginTop: viewGuardState.checking ? 8 : 0,
-                  background: 'rgba(255,69,58,0.14)',
-                  border: '1px solid rgba(255,69,58,0.45)',
-                  color: t.mode === 'dark' ? '#ffd8d2' : '#5e1810',
-                }}
-              >
-                  Dieser Bereich ist für die aktuelle Sitzung gesperrt.
-                </div>
-              ) : null}
-          </div>
-        ) : null}
+        {accessNotice}
 
         {showMobileTabsNav && mobileNav}
         <main className="nx-mobile-main" style={{ minHeight: 0, flex: 1, overflow: 'hidden' }}>
@@ -1279,41 +1199,7 @@ export default function App() {
         showDiagnosticsButton={Boolean((import.meta as any).env?.DEV)}
         onOpenDiagnostics={() => { void requestViewChange('diagnostics') }}
       />
-      {(viewGuardState.checking || viewGuardState.blockedView) ? (
-        <div style={{ padding: '8px 12px 0', flexShrink: 0, zIndex: 4 }}>
-          {viewGuardState.checking ? (
-            <div
-              style={{
-                borderRadius: 10,
-                padding: '8px 10px',
-                fontSize: 12,
-                fontWeight: 700,
-                background: t.mode === 'dark' ? 'rgba(6,12,24,0.82)' : 'rgba(255,255,255,0.88)',
-                border: `1px solid rgba(${hexToRgb(t.accent)},0.34)`,
-                color: t.accent,
-              }}
-            >
-              Zugriff wird geprüft …
-            </div>
-          ) : null}
-          {viewGuardState.blockedView ? (
-            <div
-              style={{
-                borderRadius: 10,
-                padding: '9px 10px',
-                fontSize: 12,
-                fontWeight: 700,
-                marginTop: viewGuardState.checking ? 8 : 0,
-                background: 'rgba(255,69,58,0.14)',
-                border: '1px solid rgba(255,69,58,0.45)',
-                color: t.mode === 'dark' ? '#ffd8d2' : '#5e1810',
-              }}
-            >
-              Dieser Bereich ist für die aktuelle Sitzung gesperrt.
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+      {accessNotice}
       <div style={{
         display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0,
         flexDirection: sidebarLeft ? 'row' : 'row-reverse',

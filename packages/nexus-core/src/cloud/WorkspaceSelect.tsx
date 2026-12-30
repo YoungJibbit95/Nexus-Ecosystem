@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Glyph } from './CloudGuide'
 import type { Workspace } from './betaAccount'
 import { useCloudHubAvailable } from './hubAccess'
+import { WorkspaceId } from './WorkspaceId'
+import { workspaceFilter } from './transferUi'
 import './AccountChoices.css'
 
 function group(w: Workspace) {
@@ -51,13 +53,12 @@ export function WorkspaceSelect({items,busy,loaded,agent,prepare,selected,lastCh
     filter('')
   },[items.length])
   const labels=useMemo(()=>descriptions(items),[items])
-  const q=fold(query)
+  const matchesQuery=workspaceFilter(query)
   const teams=items.filter(w=>group(w)==='Team').length
   const personal=items.filter(w=>group(w)==='Privat').length
   const groups=[['Alle',items.length],['Privat',personal],['Team',teams]] as const
   const active=teams>0 && teams<items.length && groups.some(([label,count])=>count && label===scope) ? scope : 'Alle'
-  const matches=items.filter(w=>(active==='Alle'||group(w)===active) &&
-    [w.name,w.teamName,w.id].some(s=>s && fold(s).includes(q)))
+  const matches=items.filter(w=>(active==='Alle'||group(w)===active) && matchesQuery(w))
   const destination=matches.find(item=>item.id===selected)
   const duplicate=items.some(w=>fold(w.name)===fold(name))
   const showCreate=loaded && (!items.length || adding)
@@ -72,12 +73,12 @@ export function WorkspaceSelect({items,busy,loaded,agent,prepare,selected,lastCh
       <button disabled={busy} aria-label="Liste aktualisieren" onClick={reload}><Glyph name="sync"/></button>
     </div>
     {!showCreate && <>
-      <small>Vergleiche bei gleichen Namen die letzten acht Zeichen der Workspace-ID auf beiden Geräten.</small>
+      <small>Die Workspace-ID findest du auf dem anderen Gerät unter „Sync &amp; Import“.</small>
       {teams>0 && teams<items.length && <div className="nxb-segments nc-groups" role="group" aria-label="Workspaces filtern">
         {groups.map(([label,count])=>count>0 && <button key={label} disabled={busy} aria-pressed={active===label}
           onClick={()=>setScope(label)}>{label} <span>{count}</span></button>)}
       </div>}
-      {(items.length>4 || query) && <input type="search" value={query} placeholder="Name oder Team suchen" aria-label="Cloud-Workspaces durchsuchen"
+      {(items.length>1 || query) && <input type="search" value={query} placeholder="Name, Team oder Workspace-ID" aria-label="Cloud-Workspaces durchsuchen"
         autoCapitalize="none" autoCorrect="off" enterKeyHint="search" disabled={busy} onChange={event=>filter(event.target.value)} />}
       <div className="nxb-choices" role="group" aria-label="Cloud-Workspace">
         {matches.map(w => <button key={w.id} disabled={busy} aria-pressed={selected===w.id} onClick={()=>select(w.id)}>
@@ -92,8 +93,11 @@ export function WorkspaceSelect({items,busy,loaded,agent,prepare,selected,lastCh
       {setup}
       <button className="nxb-primary nxb-next" disabled={busy || !destination}
         onClick={()=>destination && open(destination)}><Glyph name="sync"/>Öffnen und synchronisieren</button>
-      <small className="nxb-destination" role="status">{destination?
-        <>„<bdi>{destination.name}</bdi>“ · <bdi>{labels.get(destination.id)}</bdi></>:'Wähle einen Workspace aus der Liste.'}</small>
+      <div className="nxb-destination" aria-live="polite">
+        {destination ? <WorkspaceId id={destination.id}>
+          „<bdi>{destination.name}</bdi>“ · <bdi>{labels.get(destination.id)}</bdi>
+        </WorkspaceId> : <small>Wähle einen Workspace aus der Liste.</small>}
+      </div>
       <button className="nxb-next" disabled={busy} onClick={()=>add(true)}><Glyph name="add"/>Neuer Cloud-Workspace</button>
     </>}
     {showCreate && <form onSubmit={event=>{

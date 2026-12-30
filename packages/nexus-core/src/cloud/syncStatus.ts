@@ -1,12 +1,14 @@
 // The linked workspace owns this process-local snapshot. Never retain a
 // credential, conflict title, entity ID or document content here.
 import type { Kind } from '../../../../tools/cloud-foundation/client.mts'
+import { kinds } from './catalog.ts'
 type Phase = 'idle'|'working'|'ready'|'pending'|'offline'|'paused'|'conflict'|'waiting'|'retrying'
 type Counts = { pending:number, waiting:number, more:boolean }
 type BlockedRecord = Readonly<{ kind:Kind, reason:'size'|'schema'|'id', position?:number }>
 type Transfer = {
   quotaFull?:boolean, uploaded?:number, downloaded?:number, lastUpload?:number
   remoteCount?:number, sequence?:number, highWater?:number
+  remoteByKind?:Readonly<Partial<Record<Kind,number>>>
 }
 export type SyncStatus = Readonly<Counts & Transfer & {
   state:Phase, conflicts:number, lastSync?:number, blocked?:number, oversized?:number
@@ -20,6 +22,22 @@ export const getSyncStatus = () => current
 export function onSyncStatus(listener:()=>void) {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
+}
+
+// Keep only known counters from a complete journal. Missing data on older
+// clients must not be interpreted as an empty workspace.
+function breakdown({remoteByKind,remoteCount,sequence,highWater}:Transfer) {
+  if (!remoteByKind || sequence===undefined || sequence!==highWater) return
+  const result:Partial<Record<Kind,number>>={}
+  let total=0
+  for (const kind of kinds) {
+    const n=remoteByKind[kind]
+    if (n===undefined) continue
+    if (!Number.isSafeInteger(n) || n<=0) return
+    result[kind]=n
+    total+=n
+  }
+  if (total===remoteCount) return Object.freeze(result)
 }
 
 function update(next:SyncStatus) {
@@ -39,10 +57,12 @@ export function beginSyncStatus(token=Symbol()) {
     },
     complete(result:Counts & Transfer & {conflicts:readonly unknown[], blocked?:readonly BlockedRecord[]}) {
       if (token!==owner) return
-      const {pending,waiting,more,conflicts,blocked=[],quotaFull=false,remoteCount,sequence,highWater,lastUpload}=result
+      const {pending,waiting,conflicts,blocked=[],quotaFull=false,remoteCount,sequence,highWater,lastUpload}=result
+      const more=result.more || (sequence!==undefined && highWater!==undefined && sequence<highWater)
       const state=conflicts.length ? 'conflict' : blocked.length||quotaFull ? 'paused' : waiting ? 'waiting' : pending||more ? 'pending' : 'ready'
       const records=blocked.map(({kind,reason,position})=>Object.freeze({kind,reason,...(position?{position}:{})}))
       update({ state, pending, waiting, more, conflicts:conflicts.length, quotaFull, remoteCount, sequence, highWater, lastUpload,
+        remoteByKind:more ? undefined : breakdown(result),
         uploaded:(current.uploaded??0)+(result.uploaded??0), downloaded:(current.downloaded??0)+(result.downloaded??0),
         ...(blocked.length?{blocked:blocked.length,blockedRecords:Object.freeze(records),
           oversized:blocked.filter(row=>row.reason==='size').length}:{}),

@@ -1,11 +1,13 @@
+import { displayTitle } from '../lib/displayTitle'
 import { loadMobileFont } from '../app/mobileFonts'
 import React, { lazy, Suspense, useCallback, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   AlarmClock, Bold, BookOpen, Check, CheckSquare2, ChevronRight, Code2, Columns2,
-  Copy, Download, Ellipsis, Eye, FilePlus2, FileUp, FileText, Focus, Heading2, Italic, Link2, List, ListChecks,
+  Copy, Download, Ellipsis, Eye, FileUp, FileText, ListPlus, Focus, Heading2, Italic, Link2, List, ListChecks,
   ListOrdered, ListTree, Maximize2, Minus, Network, NotebookTabs, Pencil, Pin, PinOff, Plus, Quote, Redo2, Save,
   Settings2, Share, Smile, Sparkles, Strikethrough, Table, Tags, Trash2, Undo2, X,
 } from 'lucide-react'
+import { getApplicationCapture, openApplicationCapture } from '@nexus/core/application/captureNavigation'
 import { draftRegistry } from '@nexus/core/storage/draftRegistry'
 import { writeClipboardTextSafely } from '@nexus/core/canvas/markdownSafety'
 import { useEntityNavigationTarget } from '@nexus/core/planning/entityNavigation'
@@ -35,7 +37,7 @@ import './notes/noteMenus.css'
 const EmojiPicker = lazy(() => import('./notes/NotesEmojiPicker'))
 const sheetNames = {
   library: 'Notizen', quick: 'Zu Notiz springen', menu: 'Notizaktionen', settings: 'Editor einstellen',
-  format: 'Formatieren', magic: 'Magic einfügen', emoji: 'Emoji auswählen', context: 'Inhalt und Verknüpfungen',
+  format: 'Formatieren', insert: 'Einfügen', magic: 'Magic einfügen', emoji: 'Emoji auswählen', context: 'Inhalt und Verknüpfungen',
   link: 'Notiz verlinken', tags: 'Tags bearbeiten', block: 'Abschnitt bearbeiten', delete: 'Notiz löschen?',
   reminder: 'Erinnerung planen', missing: 'Verknüpfte Notiz fehlt',
 }
@@ -154,7 +156,7 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
 
   useEffect(() => {
     function keyDown(event: KeyboardEvent) {
-      if (!isViewCommandScopeActive(scope) || event.defaultPrevented || sheet || event.isComposing) return
+      if (!isViewCommandScopeActive(scope) || getApplicationCapture('mobile') || event.defaultPrevented || sheet || event.isComposing) return
       if (event.key === 'Escape' && focal) { changePreferences({ focusMode: false }); return }
       if (!event.ctrlKey && !event.metaKey) return
       const key = event.key.toLowerCase()
@@ -178,28 +180,28 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
     openNote(id)
   }
 
-  function create(title = '', content = '', imported = false) {
+  function create(title?: string) {
+    if (!isViewCommandScopeActive(scope) || getApplicationCapture('mobile')) return
     draft.flush()
     close()
-    addNote()
-    const id = useApp.getState().activeNoteId
-    if (!id) return
-    updateNote(id, { title, content, tags: imported ? ['imported'] : [] })
-    if (imported) useApp.getState().saveNote(id)
-    changePreferences({ mode: imported ? 'preview' : 'edit', focusMode: false, tagFilter: null })
-    setSearchQuery('')
-    if (!imported) requestAnimationFrame(() => {
-      const field = document.querySelector<HTMLElement>('.nn-workspace[data-active="true"] ' + (title ? 'textarea' : '.nn-title'))
-      field?.focus()
-    })
+    openApplicationCapture('mobile', 'note', undefined, title)
   }
+
   async function importMarkdown(file?: File) {
     if (!file) return
     try {
       const text = await file.text()
       if (generation !== draftRegistry.getGeneration() || !isViewCommandScopeActive(scope)) return
       const title = text.match(/^#\s+(.+?)\s*$/m)?.[1]?.trim() || file.name.replace(/\.md$/i, '')
-      create(title, text, true)
+      draft.flush()
+      close()
+      addNote()
+      const id = useApp.getState().activeNoteId
+      if (!id) return
+      updateNote(id, { title: title.trim() || 'Unbenannt', content: text, tags: ['imported'] })
+      useApp.getState().saveNote(id)
+      changePreferences({ mode: 'preview', focusMode: false, tagFilter: null })
+      setSearchQuery('')
     } catch { close(); setMessage('Die Datei konnte nicht gelesen werden.') }
   }
 
@@ -336,23 +338,32 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
     }} />
     <NavigationNotice message={contextMessage} />
     <header className="nn-bar">
-      {!focal && <button className="ny-notes-list" aria-haspopup="dialog" onClick={() => show('library')}>Notizen <ChevronRight size={16}/></button>}
-      {!focal && <button className="nn-notebook" aria-label="Notizenliste öffnen" aria-haspopup="dialog" onClick={() => show('library')}><NotebookTabs size={21} /></button>}
+      {!focal && <>
+        {note ? <button className="ny-notes-list" aria-label="Zu Notiz springen" aria-haspopup="dialog"
+          aria-description={'Notiz wechseln. Aktuell ' + displayTitle(note.title)} onClick={() => show('quick')}>
+          <span>Notizen <ChevronRight size={16} aria-hidden /></span><small>Wechseln</small>
+        </button> : <strong>Notizen</strong>}
+        <button className="nn-notebook" aria-label="Notizenliste öffnen" aria-description="Bibliothek durchsuchen, sortieren und filtern"
+          aria-haspopup="dialog" onClick={() => show('library')}><NotebookTabs size={20} aria-hidden /><span>Bibliothek</span></button>
+      </>}
       {note ? <>
         <button className="nn-view" aria-label={mode === 'edit' ? 'Dokument anzeigen' : 'Markdown bearbeiten'} onClick={() => setMode(mode === 'edit' ? 'preview' : 'edit')}>
           {mode === 'edit' ? <Eye size={20} /> : <Pencil size={19} />}
         </button>
         {focal ? <button aria-label="Fokus beenden" onClick={() => changePreferences({ focusMode: false })}><Maximize2 size={19} /></button>
-          : <button aria-label="Notizaktionen" onClick={() => show('menu')}><Ellipsis size={22} /></button>}
+          : <button aria-label="Notizaktionen" aria-haspopup="dialog" onClick={() => show('menu')}><Ellipsis size={22} /></button>}
       </> : null}
-      {!focal && <button className="ny-plus" aria-label="Notiz erstellen" onClick={() => create()}><Plus size={23}/></button>}
+      {!focal && <button className="ny-plus" aria-label="Notiz erstellen" aria-haspopup="dialog" onClick={() => create()}><Plus size={23}/></button>}
     </header>
-    {note && <div className="ny-document">
-      {!focal && <button aria-label={draft.dirty ? 'Änderungen speichern' : 'Speichern'} className="ny-save" onClick={() => void draft.save()}>
+    {note && <div className="ny-document" role="group" aria-label={'Aktuelle Notiz · ' + (mode === 'edit' ? 'Markdown' : mode === 'split' ? 'Geteilte Ansicht' : 'Dokument')}>
+      {!focal && <button aria-label={draft.failure ? 'Erneut versuchen' : draft.dirty ? 'Änderungen speichern' : 'Speichern'} className="ny-save" onClick={() => void draft.save()}>
         {draft.dirty || draft.failure ? <Save size={16}/> : <Check size={16}/>}
-        {draft.failure ? 'Erneut versuchen' : draft.status || (draft.dirty ? 'Änderungen speichern' : 'Zuletzt bearbeitet · ' + new Date(note.updated).toLocaleString('de-DE',{ day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }))}
+        {draft.failure ? 'Erneut versuchen' : draft.status || (draft.dirty ? 'Änderungen speichern' : 'Bearbeitet · ' + new Date(note.updated).toLocaleString('de-DE',{ day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }))}
       </button>}
-        <input ref={titleRef} className="nn-title" aria-label="Notiztitel" placeholder="Titel..." value={note.title}
+      {!focal && <button aria-label="Inhalt und Verknüpfungen" className="nn-open-contents" aria-haspopup="dialog" onClick={() => show('context')}>
+        <ListTree size={17} aria-hidden /><span>Inhalt</span>
+      </button>}
+      <input ref={titleRef} className="nn-title" aria-label="Notiztitel" placeholder="Titel..." value={note.title}
           onChange={event => updateNote(note.id, { title: event.target.value })}
           onKeyDown={event => { if (event.key === 'Enter') { setMode('edit'); requestAnimationFrame(() => editor.current?.focus()) } }} />
       {!focal && !!note.tags.length && <button className="ny-note-tags" onClick={() => show('tags')}>{note.tags.map(tag => '#' + tag).join('   ')}</button>}
@@ -387,21 +398,24 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
         </article>}
       </div>
       {!focal && <div className="nn-dock" role="group" aria-label="Notizwerkzeuge">
-        <button aria-label="Formatieren" aria-haspopup="dialog" onClick={() => show('format')}><span className="nn-aa">Aa</span></button>
-        <button aria-label="Magic einfügen" className="nn-open-magic" aria-haspopup="dialog" onClick={() => show('magic')}><Sparkles size={17} /><span>Magic</span></button>
-        <button aria-label="Inhalt und Verknüpfungen" className="nn-open-contents" aria-haspopup="dialog" onClick={() => show('context')}>
-          <ListTree size={18}/><span>Inhalt</span>
+        <button aria-label="Formatieren" className="nn-open-format" aria-haspopup="dialog" onClick={() => show('format')}>
+          <span className="nn-aa" aria-hidden>Aa</span><span>Format</span>
         </button>
-        <button aria-label="Rückgängig" disabled={!draft.canUndo} onMouseDown={event => event.preventDefault()} onClick={draft.undo}><Undo2 size={19} /></button>
-        <button aria-label="Wiederholen" disabled={!draft.canRedo} onMouseDown={event => event.preventDefault()} onClick={draft.redo}><Redo2 size={19} /></button>
-        <button aria-label="Neue Notiz" onClick={() => create()}><FilePlus2 size={20} /></button>
+        <button aria-label="Einfügen" className="nn-open-insert" aria-haspopup="dialog" onClick={() => show('insert')}>
+          <ListPlus size={21} aria-hidden /><span>Einfügen</span>
+        </button>
+        <button aria-label="Magic einfügen" className="nn-open-magic" aria-haspopup="dialog" onClick={() => show('magic')}>
+          <Sparkles size={19} aria-hidden /><span>Magic</span>
+        </button>
+        <button aria-label="Rückgängig" disabled={!draft.canUndo} onMouseDown={event => event.preventDefault()} onClick={draft.undo}><Undo2 size={20} /></button>
+        <button aria-label="Wiederholen" disabled={!draft.canRedo} onMouseDown={event => event.preventDefault()} onClick={draft.redo}><Redo2 size={20} /></button>
       </div>}
     </>}
 
     <MobileSheet key={sheet || 'closed'} open={!!sheet} onClose={close}
       title={sheet === 'block' && block ? block.label + ' bearbeiten' : sheet ? sheetNames[sheet] : ''}
-      mode={library ? 'fullscreen' : 'bottom'} maxHeight={sheet === 'magic' || sheet === 'context' ? '94dvh' : undefined}
-      footer={library && !linking && <div className="nn-library-actions">
+      mode={library && sheet !== 'quick' ? 'fullscreen' : 'bottom'} maxHeight={sheet === 'magic' || sheet === 'context' ? '94dvh' : undefined}
+      footer={sheet === 'library' && <div className="nn-library-actions">
         <button onClick={pickImport}><FileUp size={18}/>Importieren</button>
         <button onClick={() => create()}><Plus size={19}/>Neue Notiz</button>
       </div>}>
@@ -409,7 +423,7 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
         {library && <NotesSidebarPanels notes={notes} activeId={note?.id} quick={sheet === 'quick'} linking={linking}
           query={sheet === 'library' ? searchQuery : pickerQuery} onQuery={sheet === 'library' ? setSearchQuery : setPickerQuery}
           tag={sheet === 'library' ? tagFilter : pickerTag} onTag={sheet === 'library' ? next => changePreferences({ tagFilter: next }) : setPickerTag}
-          order={sortBy} onOrder={order => changePreferences({ sortBy: order })}
+          order={sheet === 'quick' ? 'updated' : sortBy} onOrder={order => changePreferences({ sortBy: order })}
           onSelect={target => {
             if (linking) {
               if (!target.title.trim() || /[\]#|\n]/.test(target.title)
@@ -446,17 +460,20 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
             {([
               [Heading2, 'Überschrift', '\n## ', '', 'Überschrift'], [Bold, 'Fett', '**', '**', 'fett'],
               [Italic, 'Kursiv', '*', '*', 'kursiv'], [Strikethrough, 'Durchstreichen', '~~', '~~', 'Text'],
-              [Code2, 'Code', '\x60', '\x60', 'Code'], [Link2, 'Weblink', '[', '](url)', 'Text'],
+              [Code2, 'Code', '\x60', '\x60', 'Code'],
               [Quote, 'Zitat', '\n> ', '', 'Zitat'], [List, 'Liste', '\n- ', '', 'Eintrag'],
               [ListOrdered, 'Nummeriert', '\n1. ', '', 'Eintrag'], [ListChecks, 'Checkliste', '\n- [ ] ', '', 'Aufgabe'],
-              [Table, 'Tabelle', '| Kopf | Kopf |\n| --- | --- |\n| Zelle | Zelle |', '', '', true],
-              [Minus, 'Trennlinie', '---', '', '', true],
-            ] as const).map(([Icon, label, prefix, suffix, placeholder, block]) =>
-              <button key={label} onClick={() => insert(prefix, suffix, placeholder, block)}><Icon size={18} />{label}</button>)}
+            ] as const).map(([Icon, label, prefix, suffix, placeholder]) =>
+              <button key={label} onClick={() => insert(prefix, suffix, placeholder)}><Icon size={18} />{label}</button>)}
           </div>
-          <div className="nn-row">
+        </>}
+        {sheet === 'insert' && <>
+          <div className="nn-formats">
+            <button onClick={() => insert('[', '](url)', 'Text')}><Link2 size={18} />Weblink</button>
             <button onClick={() => show('link')}><Link2 size={17} />Notizlink</button>
             <button onClick={() => show('emoji')}><Smile size={17} />Emoji</button>
+            <button onClick={() => insert('| Kopf | Kopf |\n| --- | --- |\n| Zelle | Zelle |', '', '', true)}><Table size={18} />Tabelle</button>
+            <button onClick={() => insert('---', '', '', true)}><Minus size={18} />Trennlinie</button>
           </div>
           <h3>Vorlage anfügen</h3>
           <div className="nn-row">
@@ -502,7 +519,7 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
           <button className="nn-accent nn-wide"><AlarmClock size={18} />Erinnerung anlegen</button>
         </form>}
         {note && sheet === 'delete' && <>
-          <p>„{note.title || 'Ohne Titel'}“ dauerhaft löschen? Verweise auf diese Notiz verlieren ihr Ziel.</p>
+          <p>„{displayTitle(note.title)}“ dauerhaft löschen? Verweise auf diese Notiz verlieren ihr Ziel.</p>
           <div className="nn-row">
             <button onClick={close}>Abbrechen</button>
             <button className="nn-danger" onClick={() => { close(); delNote(note.id) }}><Trash2 size={16} />Löschen</button>
@@ -516,9 +533,8 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
           {mode === 'split' && <label>Editoranteil · {ratio} %
             <input type="range" min={30} max={70} value={ratio} onChange={event => setRatio(Number(event.target.value))} />
           </label>}
-          <p>{analysis.words} Wörter · {analysis.readMins} Min. Lesezeit · {analysis.chars} Zeichen</p>
+          <p>{analysis.words} {analysis.words === 1 ? 'Wort' : 'Wörter'} · {analysis.readMins} Min. Lesezeit · {analysis.chars} Zeichen</p>
           <div className="nn-menu">
-            <button onClick={() => show('quick')}><NotebookTabs size={18} />Zu Notiz springen</button>
             <button onClick={() => { updateNote(note.id, { pinned: !note.pinned }); close() }}>
               {note.pinned ? <PinOff size={18} /> : <Pin size={18} />}{note.pinned ? 'Notiz lösen' : 'Notiz anheften'}
             </button>

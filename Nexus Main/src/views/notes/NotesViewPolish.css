@@ -467,7 +467,6 @@
   .nx-notes-bar { grid-template-columns: minmax(0, 1fr); }
   .nx-notes-actions { justify-content: flex-start; }
   .nx-notes-actions .nx-notes-menu:first-child .nx-notes-menu-items { right: auto; left: 0; }
-  .nx-notes-word-count { display: none; }
   .nx-notes-document { padding: 18px; }
 }
 @container (max-width: 480px) {

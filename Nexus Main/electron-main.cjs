@@ -2,9 +2,11 @@
 const { app, BrowserWindow } = require('electron');
 const { execSync } = require('child_process');
 const path = require('path');
-const { createMainWindow } = require('./electron/main-window.cjs');
+const { createMainWindow, guardLogPipes } = require('./electron/main-window.cjs');
 const { applySecurityHeaders } = require('./electron/security.cjs');
 const { registerIpcHandlers } = require('./electron/ipc-handlers.cjs');
+
+guardLogPipes(process);
 
 let mainWindow = null;
 const shouldEnableGpuSwitches = process.env.NEXUS_FORCE_GPU_SWITCHES === '1';

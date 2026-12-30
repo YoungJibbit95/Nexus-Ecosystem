@@ -1,3 +1,4 @@
+import { displayTitle } from '../lib/displayTitle'
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownUp, ArrowLeft, ArrowUpRight, BellPlus, Check, ChevronDown, Clock3, Download, FilePlus2,
   FileUp, Folder, FolderInput, FolderPlus, Grid2X2, Layers, List, ListPlus, Pencil, Pin, PinOff, Plus, Search, SlidersHorizontal, X } from 'lucide-react'
@@ -72,16 +73,16 @@ export function FilesView({ setView }: { setView?: Navigate } = {}) {
   const looking = !!filter.query.trim()
 
   const items = useMemo((): FileItem[] => [
-    ...notes.map((n): FileItem => ({ id: n.id, type: 'note', title: n.title || 'Ohne Titel', updated: n.updated || n.created,
+    ...notes.map((n): FileItem => ({ id: n.id, type: 'note', title: displayTitle(n.title), updated: n.updated || n.created,
       preview: n.content.slice(0, 250), folderId: n.folderId, pinned: n.pinned, tags: n.tags })),
-    ...codes.map((c): FileItem => ({ id: c.id, type: 'code', title: c.name, updated: c.updated || c.created,
+    ...codes.map((c): FileItem => ({ id: c.id, type: 'code', title: displayTitle(c.name), updated: c.updated || c.created,
       preview: c.lang, folderId: c.folderId, pinned: c.pinned })),
-    ...tasks.map((task): FileItem => ({ id: task.id, type: 'task', title: task.title, updated: task.updated || task.created,
+    ...tasks.map((task): FileItem => ({ id: task.id, type: 'task', title: displayTitle(task.title), updated: task.updated || task.created,
       scheduled: task.deadline, preview: task.desc?.slice(0, 250), tags: task.tags, folderId: task.folderId,
       status: task.status === 'done' ? 'Erledigt' : task.blocked ? 'Blockiert' : task.status === 'doing' ? 'In Arbeit' : 'Offen' })),
-    ...reminders.map((r): FileItem => ({ id: r.id, type: 'reminder', title: r.title, updated: r.datetime,
+    ...reminders.map((r): FileItem => ({ id: r.id, type: 'reminder', title: displayTitle(r.title), updated: r.datetime,
       scheduled: r.snoozeUntil || r.datetime, preview: r.msg?.slice(0, 250), folderId: r.folderId, status: r.done ? 'Erledigt' : undefined })),
-    ...canvases.map((c): FileItem => ({ id: c.id, type: 'canvas', title: c.name || 'Ohne Titel', updated: c.updated || c.created,
+    ...canvases.map((c): FileItem => ({ id: c.id, type: 'canvas', title: displayTitle(c.name), updated: c.updated || c.created,
       preview: c.nodes.length + ' Elemente · ' + c.connections.length + ' Verbindungen' })),
   ], [notes, codes, tasks, reminders, canvases])
   const index = useMemo(() => libraryIndex(items, folders, workspaces), [items, folders, workspaces])

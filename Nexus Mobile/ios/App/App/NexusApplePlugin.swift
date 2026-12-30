@@ -10,10 +10,29 @@ import WebKit
 final class NexusBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        setSurface(light: false)
         bridge?.registerPluginInstance(NexusApplePlugin())
         bridge?.registerPluginInstance(NexusDisplayPlugin())
         bridge?.registerPluginInstance(NexusCloudPlugin())
         bridge?.registerPluginInstance(PersonalPlanPlugin())
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // The controller can load before its scene has attached the window.
+        webView?.window?.backgroundColor = webView?.backgroundColor
+    }
+
+    // Match the native area exposed during rotation and keyboard transitions.
+    func setSurface(light: Bool) {
+        let color = light
+            ? UIColor(red: 244/255, green: 246/255, blue: 251/255, alpha: 1)
+            : UIColor(red: 16/255, green: 19/255, blue: 29/255, alpha: 1)
+        webView?.backgroundColor = color
+        webView?.scrollView.backgroundColor = color
+        webView?.window?.backgroundColor = color
+        if #available(iOS 15.0, *) { webView?.underPageBackgroundColor = color }
+        setStatusBarStyle(light ? .darkContent : .lightContent)
     }
 }
 
@@ -23,8 +42,17 @@ public final class NexusDisplayPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "NexusDisplayPlugin"
     public let jsName = "NexusDisplay"
     public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "current", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "current", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setSurface", returnType: CAPPluginReturnPromise)
     ]
+
+    @objc public func setSurface(_ call: CAPPluginCall) {
+        guard let light = call.getBool("light") else { call.reject("Missing display mode"); return }
+        DispatchQueue.main.async {
+            (self.bridge?.viewController as? NexusBridgeViewController)?.setSurface(light: light)
+            call.resolve()
+        }
+    }
 
     public override func load() {
         let changes: [Notification.Name] = [

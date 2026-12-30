@@ -1,5 +1,5 @@
 import { memo, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Check, ChevronDown, FileText, FolderOpen, Layers3, PlugZap, Search, X } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, Check, Cloud, CloudOff, HardDrive, ChevronDown, FileText, FolderOpen, Layers3, PlugZap, Search, X } from 'lucide-react';
 import { shallow } from 'zustand/shallow';
 import { requestEntityNavigation } from '@nexus/core/planning/entityNavigation';
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation';
@@ -7,6 +7,11 @@ import { WorkspaceSessionContext } from '../app/WorkspaceSessionContext';
 import { canHandleViewKeyboardEvent, isEditableShortcutTarget, useActiveViewCommandScope } from '../app/ViewCommandScope';
 import { openProductTarget } from '../app/useProductNavigation';
 import { useApp } from '../store/appStore';
+import { useCloudControl } from '@nexus/core/cloud/cloudControl';
+import { cloudWorkspace } from '../app/cloudProfile';
+import { getWorkspaceScope } from '../app/workspaceScope';
+import { usePlanning } from '../store/planningStore';
+import { planningSummary } from './files/planningSummary';
 import { useCanvas } from '../store/canvasStore';
 import { ContextNavigationNotice, ContextUsagePanel, TaskContextSummary } from './context/ContextRelations';
 import { TYPE_META, type FileItem, type ItemType } from './files/filesTypes';
@@ -41,6 +46,17 @@ const FileRow = memo(function FileRow({ item, collection, selected, select, open
 
 export function FilesView({ setView }: { setView?: (view: string) => void } = {}) {
   const session = useContext(WorkspaceSessionContext);
+  const cloud = useCloudControl();
+  const workspaceName = session?.name || cloud?.name || getWorkspaceScope().name;
+  const isCloud = !!(cloudWorkspace || cloud?.connected || cloud?.linkedProject);
+  const ProjectIcon = cloud?.connected ? Cloud : isCloud ? CloudOff : HardDrive;
+  const projectLabel = cloud?.connected
+    ? 'Cloud-Projekt · verbunden' + (cloud.name !== workspaceName ? ' mit ' + cloud.name : '')
+    : isCloud ? 'Cloud-Projekt · nicht verbunden' : 'Lokales Projekt';
+  const planning = usePlanning();
+  const calendarEntries = planningSummary(planning.events.length, planning.blocks.length);
+  const libraryTab = useRef<HTMLButtonElement>(null);
+  const treeTab = useRef<HTMLButtonElement>(null);
   const commandScope = useActiveViewCommandScope();
   const { notes, codes, tasks, reminders, folders } = useApp(state => ({
     notes: state.notes, codes: state.codes, tasks: state.tasks, reminders: state.reminders, folders: state.folders,
@@ -123,9 +139,10 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
   }, [setView, commandScope]);
 
   const diskStatus = session?.diskStatus;
-  const statusLabel = diskStatus?.kind === 'saved' ? 'Im Workspace-Ordner gespeichert'
-    : diskStatus?.kind === 'pending' ? 'Wird im Workspace-Ordner gespeichert …'
-    : diskStatus?.kind === 'error' ? 'Ordner konnte nicht gespeichert werden' : 'Lokaler Workspace';
+  const statusLabel = !session?.directory ? 'Auf diesem Gerät'
+    : diskStatus?.kind === 'saved' ? 'Im Projektordner gespeichert'
+    : diskStatus?.kind === 'pending' ? 'Speichern im Projektordner …'
+    : diskStatus?.kind === 'error' ? 'Speichern im Projektordner fehlgeschlagen' : 'Projektordner verbunden';
 
   return <section className="nx-files-v7 nx-release-view" aria-label="Dateien im Workspace">
 
@@ -135,8 +152,8 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
     </div>}
     <div className="fl-tools">
     <nav className="nx-files-v7-areas" aria-label="Inhaltsbereich">
-      <button type="button" aria-pressed={tab === 'library'} onClick={() => setTab('library')}><FileText size={17} /> Nexus-Inhalte</button>
-      <button type="button" aria-pressed={tab === 'tree'} onClick={() => setTab('tree')}><Layers3 size={17} /> Projektbaum</button>
+      <button ref={libraryTab} type="button" aria-pressed={tab === 'library'} onClick={() => setTab('library')}><FileText size={17} /> Nexus-Inhalte</button>
+      <button ref={treeTab} type="button" aria-pressed={tab === 'tree'} onClick={() => setTab('tree')}><Layers3 size={17} /> Projektbaum</button>
       {session?.directory && <button type="button" aria-pressed={diskTab} onClick={() => { setVisitedDisk(true); setTab('disk'); }}><FolderOpen size={17} /> Ordnerdateien</button>}
     </nav>
       {tab === 'library' && <>
@@ -173,7 +190,7 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
               ))}
             </ul>
             {visible.length > limit && <button type="button" className="nx-files-v7-button nx-files-v7-more" onClick={() => setLimit(limit + pageSize)}>Weitere Inhalte</button>}
-          </> : <div className="nx-files-v7-empty"><FileText size={26} /><h3>{items.length ? 'Keine passenden Inhalte' : 'Dieser Workspace ist leer'}</h3>
+          </> : <div className="nx-files-v7-empty"><FileText size={26} /><h3>{items.length ? 'Keine passenden Inhalte' : calendarEntries ? 'Keine Einträge in der Bibliothek' : 'Dieser Workspace ist leer'}</h3>
             {items.length ? <button type="button" className="nx-files-v7-button" onClick={() => { setQuery(''); setType('all'); setFolder('all'); }}>Filter zurücksetzen</button>
               : setView && <button type="button" className="nx-files-v7-button" onClick={() => setView('notes')}>Zu Notizen</button>}
           </div>}
@@ -198,11 +215,29 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
     </section>}
     {visitedDisk && session?.directory && <WorkspaceFolderView key={session.directory} root={session.directory} active={diskTab} />}
     <header className="nx-files-v7-header">
-      <div className="nx-files-v7-heading"><h2>{session?.name || 'Lokaler Workspace'}</h2><p title={session?.directory}>{session?.directory || 'Auf diesem Gerät'}</p></div>
-      <span className="nx-files-v7-status" role="status" data-error={diskStatus?.kind === 'error'}>
-        {diskStatus?.kind === 'saved' && <Check size={15} />}{statusLabel}
-      </span>
-        {tab === 'library' && <span role="status" className="nx-files-v7-count">{visible.length} {visible.length === 1 ? 'Eintrag' : 'Einträge'}</span>}
+      <div className="nx-files-v7-heading">
+        <h2 title={workspaceName}>{workspaceName}</h2>
+        <p title={projectLabel}><ProjectIcon size={14} aria-hidden="true" /><span>{projectLabel}</span></p>
+      </div>
+      <div className="fl-storage">
+        <span className="nx-files-v7-status" role="status" data-error={diskStatus?.kind === 'error'}>
+          {diskStatus?.kind === 'saved' && session?.directory && <Check size={15} aria-hidden="true" />}{statusLabel}
+        </span>
+        {session?.directory && <small title={session.directory}>{session.directory}</small>}
+      </div>
+      {tab === 'library' && <div className="nx-files-v7-count">
+        <span role="status">{visible.length === items.length
+          ? `${visible.length} ${visible.length === 1 ? 'Eintrag' : 'Einträge'} in der Bibliothek`
+          : `${visible.length} von ${items.length} ${items.length === 1 ? 'Eintrag' : 'Einträgen'}`}</span>
+        {calendarEntries && <button type="button" onClick={() => { setTab('tree'); treeTab.current?.focus(); }}>
+          <CalendarDays size={14} aria-hidden="true" />Zusätzlich im Projektbaum · {calendarEntries}
+        </button>}
+      </div>}
+      {tab === 'tree' && codes.length > 0 && <div className="nx-files-v7-count">
+        <button type="button" onClick={() => { setTab('library'); libraryTab.current?.focus(); }}>
+          <FileText size={14} aria-hidden="true" />{codes.length} {codes.length === 1 ? 'Code-Datei' : 'Code-Dateien'} unter „Nexus-Inhalte“
+        </button>
+      </div>}
       {session && <button className="nx-files-v7-button" type="button" onClick={session.returnHome}><Layers3 size={16} /> Workspace wechseln</button>}
     </header>
     <ContextNavigationNotice message={error} />

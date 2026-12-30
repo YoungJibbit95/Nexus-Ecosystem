@@ -263,8 +263,8 @@ export const useApp = create<Store>()(
         set(s => {
           const n: Note = {
             id: genId(),
-            title: 'Untitled',
-            content: '# Untitled\n\n',
+            title: 'Unbenannt',
+            content: '# Unbenannt\n\n',
             tags: [],
             created: now(),
             updated: now(),

@@ -21,6 +21,9 @@ import {
 import { DndProvider, useDrag, useDrop } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
 import { Glass } from "../components/Glass";
+import { usePlanning } from "../store/planningStore";
+import { calendarOccurrences } from "./calendarOccurrences";
+import type { PlanningEvent } from "@nexus/core/planning/domain";
 import { useApp, type Reminder, type Task } from "../store/appStore";
 import { shallow } from "zustand/shallow";
 import { useTheme } from "../store/themeStore";
@@ -36,7 +39,7 @@ type CalendarItemType = "task" | "reminder";
 type CalendarDensity = "comfortable" | "compact";
 type CalendarDisplayMode = "day" | "week" | "month" | "agenda";
 type CalendarDayPlanVariant = "sidebar" | "window";
-type CalendarTypeFilter = "all" | CalendarItemType;
+type CalendarTypeFilter = "all" | CalendarItem["type"];
 type CalendarPriorityFilter = "all" | Task["priority"];
 
 type CalendarDropBase = {
@@ -64,7 +67,7 @@ export type CalendarViewProps = {
 
 type CalendarItem = {
   id: string;
-  type: CalendarItemType;
+  type: CalendarItemType | "event";
   title: string;
   description: string;
   date: Date;
@@ -73,7 +76,7 @@ type CalendarItem = {
   done: boolean;
   formLabel: string;
   timeLabel: string;
-  source: Task | Reminder;
+  source: Task | Reminder | PlanningEvent;
 };
 
 type DragItem = Partial<Task & Reminder> & {
@@ -106,7 +109,8 @@ const PRIORITY_LABEL: Record<Task["priority"], string> = {
   high: "Hoch",
 };
 
-const TYPE_LABEL: Record<CalendarItemType, string> = {
+const TYPE_LABEL: Record<CalendarItem["type"], string> = {
+  event: "Termin",
   task: "Aufgabe",
   reminder: "Erinnerung",
 };
@@ -292,7 +296,7 @@ const resolveDraggedType = (item: DragItem): CalendarItemType | null => {
   return null;
 };
 
-const buildItems = (tasks: Task[], reminders: Reminder[]) => {
+const buildItems = (tasks: Task[], reminders: Reminder[], events: PlanningEvent[], days: Date[]) => {
   const taskItems: CalendarItem[] = tasks
     .map((task) => {
       const date = getTaskDate(task);
@@ -332,10 +336,24 @@ const buildItems = (tasks: Task[], reminders: Reminder[]) => {
     })
     .filter(Boolean) as CalendarItem[];
 
-  return [...taskItems, ...reminderItems].sort((a, b) => {
+  const eventItems = calendarOccurrences(events, days).map<CalendarItem>(({ event, date }) => ({
+    id: event.id,
+    type: "event",
+    title: event.title,
+    description: "",
+    date,
+    dateKey: toDateKey(date),
+    done: false,
+    formLabel: event.allDay ? "Ganztägig" : "Termin",
+    timeLabel: event.allDay ? "Ganztägig" : formatTime(date),
+    source: event,
+  }));
+
+  const order = { event: 0, reminder: 1, task: 2 };
+  return [...taskItems, ...reminderItems, ...eventItems].sort((a, b) => {
     const byDate = a.date.getTime() - b.date.getTime();
     if (byDate !== 0) return byDate;
-    if (a.type !== b.type) return a.type === "reminder" ? -1 : 1;
+    if (a.type !== b.type) return order[a.type] - order[b.type];
     return a.title.localeCompare(b.title);
   });
 };
@@ -351,9 +369,14 @@ const groupByDateKey = (items: CalendarItem[]) => {
 };
 
 const countItemsByType = (items: CalendarItem[]) => {
-  let tasks = 0;
-  for (const item of items) if (item.type === "task") tasks++;
-  return { tasks, reminders: items.length - tasks };
+  let tasks = 0, reminders = 0;
+  const events = new Set<string>();
+  for (const item of items) {
+    if (item.type === "task") tasks++;
+    else if (item.type === "reminder") reminders++;
+    else events.add(item.id);
+  }
+  return { tasks, reminders, events: events.size };
 };
 
 const countOpenHighPriority = (items: CalendarItem[]) => {
@@ -375,9 +398,10 @@ function countBefore(sorted: number[], now: number) {
 }
 
 const isItemOverdue = (item: CalendarItem) =>
-  !item.done && item.date.getTime() < Date.now();
+  item.type !== "event" && !item.done && item.date.getTime() < Date.now();
 
 const getCalendarStatusClass = (item: CalendarItem, overdue: boolean) => {
+  if (item.type === "event") return "is-status-once";
   if (overdue) return "is-status-overdue";
   if (item.done) return "is-status-done";
   if (item.type === "task") {
@@ -398,12 +422,13 @@ const CalendarCard = ({
   const [{ isDragging }, drag] = useDrag(
     () => ({
       type: DND_TYPES.calendarItem,
+      canDrag: item.type !== "event",
       item: { id: item.id, itemType: item.type },
       collect: (monitor) => ({ isDragging: monitor.isDragging() }),
     }),
     [item.id, item.type],
   );
-  const Icon = item.type === "task" ? CheckSquare : Bell;
+  const Icon = item.type === "task" ? CheckSquare : item.type === "event" ? Calendar : Bell;
   const color = item.priority ? PRIORITY_COLOR[item.priority] : "#64d2ff";
   const priorityLabel = item.priority ? PRIORITY_LABEL[item.priority] : "Geplant";
   const priorityClass = item.priority ? `is-priority-${item.priority}` : "is-priority-time";
@@ -416,7 +441,7 @@ const CalendarCard = ({
 
   return (
     <div
-      ref={drag as any}
+      ref={item.type === "event" ? undefined : drag as any}
       className={[
         "nx-calendar-card",
         `nx-calendar-card-${variant}`,
@@ -503,8 +528,8 @@ const CalendarDayCell = ({
     }),
     [dateKey, onDropItem],
   );
-  const visibleLimit = 1;
-  const visibleItems = items.slice(0, visibleLimit);
+  const event = items.find(item => item.type === "event");
+  const visibleItems = event ? [event] : items.slice(0, 1);
   const hiddenCount = Math.max(0, items.length - visibleItems.length);
   const itemCounts = countItemsByType(items);
   const highPriorityCount = countOpenHighPriority(items);
@@ -546,6 +571,7 @@ const CalendarDayCell = ({
         <span className="nx-calendar-day-number">{day.getDate()}</span>
         {items.length > 0 && (
           <div className="nx-calendar-day-counts" aria-label={countLabelParts.join(", ")}>
+            {itemCounts.events > 0 && <span title="Termine"><Calendar size={9} />{itemCounts.events}</span>}
             {itemCounts.tasks > 0 && (
               <span className="is-task">
                 <CheckSquare size={9} />
@@ -780,7 +806,8 @@ const CalendarTimeline = ({
                 <small>{formatShortDate(day)}</small>
                 {dayItems.length > 0 && (
                   <em>
-                    {dayCounts.tasks > 0 && `${dayCounts.tasks} A`}
+                    {dayCounts.events > 0 && <>{dayCounts.events} T{dayCounts.tasks + dayCounts.reminders > 0 && " / "}</>}
+                      {dayCounts.tasks > 0 && `${dayCounts.tasks} A`}
                     {dayCounts.tasks > 0 && dayCounts.reminders > 0 && " / "}
                     {dayCounts.reminders > 0 && `${dayCounts.reminders} E`}
                   </em>
@@ -892,7 +919,9 @@ export function CalendarView({
   const [importMode, setImportMode] = useState<IcsImportMode>("reminders");
   const [importMessage, setImportMessage] = useState("");
 
-  const allItems = useMemo(() => buildItems(tasks, reminders), [tasks, reminders]);
+  const { events } = usePlanning();
+  const monthDays = useMemo(() => getMonthDays(viewMonth), [viewMonth]);
+  const allItems = useMemo(() => buildItems(tasks, reminders, events, monthDays), [tasks, reminders, events, monthDays]);
   const filteredItems = useMemo(
     () =>
       typeFilter === "all" && priorityFilter === "all" ? allItems : allItems.filter((item) => {
@@ -905,7 +934,6 @@ export function CalendarView({
     [allItems, priorityFilter, typeFilter],
   );
   const itemsByDate = useMemo(() => groupByDateKey(filteredItems), [filteredItems]);
-  const monthDays = useMemo(() => getMonthDays(viewMonth), [viewMonth]);
   const selectedDate = useMemo(() => fromDateKey(selectedDateKey), [selectedDateKey]);
   const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
   const dayColumn = useMemo(() => [selectedDate], [selectedDate]);
@@ -929,8 +957,8 @@ export function CalendarView({
     return { monthCounts: countItemsByType(items), monthHighPriorityCount: countOpenHighPriority(items) };
   }, [filteredItems, viewMonth]);
   const selectedHighPriorityCount = countOpenHighPriority(selectedItems);
-  const { tasks: taskCount, reminders: reminderCount } = useMemo(() => countItemsByType(filteredItems), [filteredItems]);
-  const openTimes = useMemo(() => allItems.filter(item => !item.done).map(item => item.date.getTime()), [allItems]);
+  const { tasks: taskCount, reminders: reminderCount, events: eventCount } = useMemo(() => countItemsByType(filteredItems), [filteredItems]);
+  const openTimes = useMemo(() => allItems.filter(item => item.type !== "event" && !item.done).map(item => item.date.getTime()), [allItems]);
   const overdueCount = countBefore(openTimes, Date.now());
   const hasActiveFilters = typeFilter !== "all" || priorityFilter !== "all";
   const filteredHiddenCount = Math.max(0, allItems.length - filteredItems.length);
@@ -1201,6 +1229,7 @@ export function CalendarView({
                 <Bell size={10} />
                 {selectedCounts.reminders}
               </span>
+              {selectedCounts.events > 0 && <span title="Termine"><Calendar size={10} />{selectedCounts.events}</span>}
               {selectedHighPriorityCount > 0 && (
                 <span className="is-priority-high" title="Offene hohe Prioritaet">
                   <Flag size={10} />
@@ -1641,14 +1670,17 @@ export function CalendarView({
                   <ListFilter size={13} />
                   <select
                     value={typeFilter}
-                    onChange={(event) =>
-                      setTypeFilter(event.target.value as CalendarTypeFilter)
-                    }
+                    onChange={(event) => {
+                      const next = event.target.value as CalendarTypeFilter;
+                      if (next === "event") setPriorityFilter("all");
+                      setTypeFilter(next);
+                    }}
                     aria-label="Typfilter"
                   >
                     <option value="all">Alle Eintraege</option>
                     <option value="task">Aufgaben</option>
                     <option value="reminder">Erinnerungen</option>
+                    <option value="event">Termine</option>
                   </select>
                     </label>
                     <label className="nx-calendar-filter-field nx-calendar-filter-field-priority">
@@ -1658,6 +1690,7 @@ export function CalendarView({
                     onChange={(event) =>
                       setPriorityFilter(event.target.value as CalendarPriorityFilter)
                     }
+                    disabled={typeFilter === "event"}
                     aria-label="Prioritaetsfilter"
                   >
                     <option value="all">Alle Prioritaeten</option>
@@ -1793,7 +1826,8 @@ export function CalendarView({
             <Bell size={12} />
             <strong>{reminderCount}</strong> Erinnerungen
           </span>
-          <span className={overdueCount > 0 ? "is-hot" : ""}>
+          {eventCount > 0 && <span><Calendar size={12} /><strong>{eventCount}</strong> Termine im Kalender</span>}
+              <span className={overdueCount > 0 ? "is-hot" : ""}>
             <Clock size={12} />
             <strong>{overdueCount}</strong> faellig
           </span>
@@ -1822,6 +1856,7 @@ export function CalendarView({
                     <Bell size={11} />
                     {monthCounts.reminders}
                   </span>
+                  {monthCounts.events > 0 && <span title="Termine"><Calendar size={11} />{monthCounts.events}</span>}
                   {monthHighPriorityCount > 0 && (
                     <span className="is-priority-high" title="Offene hohe Prioritaet">
                       <Flag size={11} />
@@ -1901,7 +1936,7 @@ export function CalendarView({
             selectedDay={selectedDateKey}
             readRequest={agendaReadRequest}
             onOpenTask={id => openProductTarget({ kind: 'task', id }, setView)}
-            onDayChange={setSelectedDateKey}
+            onDayChange={selectDate}
             setView={setView}
             quickEntry={quickEntry}
             importRequest={agendaImportRequest}

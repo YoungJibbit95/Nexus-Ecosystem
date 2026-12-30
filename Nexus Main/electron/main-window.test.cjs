@@ -121,3 +121,26 @@ test('private account dialog survives delayed sign-in without exposing dialog te
   assert.equal(simulate(true, false).booted, false);
   assert.equal(simulate(true, false).bodyText, '');
 });
+
+test('a detached launcher cannot crash the main process on a log write', () => {
+  const { EventEmitter } = require('node:events');
+  const stdout = new EventEmitter();
+  const stderr = new EventEmitter();
+  const pipe = Object.assign(new Error('broken pipe'), { code: 'EPIPE', syscall: 'write' });
+  assert.throws(() => stdout.emit('error', pipe), pipe);
+  isolated.exports.guardLogPipes({ stdout, stderr });
+  for (const stream of [stdout, stderr]) {
+    stream.emit('error', pipe);
+    stream.emit('error', pipe);
+    for (const other of [{ code: 'EIO', syscall: 'write' }, { code: 'EPIPE', syscall: 'read' }]) {
+      const failure = Object.assign(new Error('unrelated'), other);
+      assert.throws(() => stream.emit('error', failure), error => error === failure);
+    }
+    let handled;
+    stream.once('error', error => { handled = error; });
+    const error = new Error('handled elsewhere');
+    stream.emit('error', error);
+    assert.equal(handled, error);
+  }
+  assert.throws(() => new EventEmitter().emit('error', pipe), pipe);
+});

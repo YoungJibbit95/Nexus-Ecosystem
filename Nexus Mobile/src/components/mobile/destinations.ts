@@ -1,12 +1,13 @@
-import { Activity, Bell, CalendarDays, CircleCheckBig, Code2, FileText, FolderClosed,
+import { Activity, Bell, CalendarDays, Code2, FolderClosed,
   House, Info, Settings, Workflow, Wrench, Zap, type LucideIcon } from 'lucide-react'
+import { resourceIcons } from './resourceIcons'
 import type { View } from '../Sidebar'
 
 export const destinations: Record<View, { label: string; icon: LucideIcon; hint: string }> = {
   dashboard: { label: 'Heute', icon: House, hint: 'Dashboard und Widgets' },
   calendar: { label: 'Agenda', icon: CalendarDays, hint: 'Kalender und Termine' },
-  tasks: { label: 'Aufgaben', icon: CircleCheckBig, hint: 'Tasks und Projekte' },
-  notes: { label: 'Notizen', icon: FileText, hint: 'Dokumente und Markdown' },
+  tasks: { label: 'Aufgaben', icon: resourceIcons.tasks.icon, hint: 'Tasks und Projekte' },
+  notes: { label: 'Notizen', icon: resourceIcons.notes.icon, hint: 'Dokumente und Markdown' },
   reminders: { label: 'Erinnerungen', icon: Bell, hint: 'Reminder und Benachrichtigungen' },
   flux: { label: 'Flux', icon: Zap, hint: 'Hinweise und Verlauf' },
   canvas: { label: 'Canvas', icon: Workflow, hint: 'Ideen und Verbindungen' },

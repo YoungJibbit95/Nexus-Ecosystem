@@ -2,6 +2,8 @@ import React from "react";
 import type { Theme } from "../store/themeStore";
 import type { MotionRuntime } from "../lib/motionEngine";
 import type { displayPolicy } from "../lib/displayPolicy";
+import { useSurfaceMode } from "../lib/useDisplayPolicy";
+import { resourceIcons } from "../components/mobile/resourceIcons";
 import "./mobile.css";
 
 type Props = {
@@ -27,6 +29,7 @@ export function MobileShellLayout({
   fontSize,
   children,
 }: Props) {
+  useSurfaceMode(t.mode === "light");
   const glass = t.glassmorphism;
   const full = effects === "full";
   const frosted = full && glass.panelRenderer === "blur" && glass.frostedGlass && t.blur.panelBlur > 0;
@@ -43,6 +46,8 @@ export function MobileShellLayout({
       style={{
         ...motionCssVars,
         ["--nx-brand" as string]: t.accent,
+        ["--nx-notes-hue" as string]: resourceIcons.notes.color,
+        ["--nx-tasks-hue" as string]: resourceIcons.tasks.color,
         ["--nx-dock-blur" as string]: Math.min(8, t.blur.panelBlur) + "px",
         ["--nx-dock-glow" as string]: glow
           ? `0 0 ${Math.min(12, t.glow.radius)}px rgba(${accentRgb},${0.21 * glow})`

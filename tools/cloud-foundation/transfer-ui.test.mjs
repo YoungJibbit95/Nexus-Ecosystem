@@ -1,0 +1,41 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { openCloudSettings } from '../../packages/nexus-core/src/cloud/betaScope.ts'
+import { workspaceFilter, transferGroups } from '../../packages/nexus-core/src/cloud/transferUi.ts'
+
+const a = {name:'Planung',id:'11111111-2222-4333-8444-5555abcdefff'}
+const b = {name:'Planung',id:'22222222-2222-4333-8444-5555abcdefff'}
+
+test('transfer search distinguishes equal names even when the eight-digit suffix is identical',()=>{
+  const items = [a,b,{name:a.id,teamName:b.id,id:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'}]
+  assert.deepEqual(items.filter(workspaceFilter('…abcdefff')),[a,b])
+  assert.deepEqual(items.filter(workspaceFilter('...abcdefff')),[a,b])
+  assert.deepEqual(items.filter(workspaceFilter('  '+a.id.toUpperCase()+' ')),[a])
+  assert.deepEqual(items.filter(workspaceFilter(b.id)),[b])
+  assert.deepEqual(items.filter(workspaceFilter('PLANUNG')),[a,b])
+  assert.deepEqual(items.filter(workspaceFilter('…eeeeeeee')),[items[2]])
+})
+
+test('transfer counts require a complete, matching snapshot without content or inferred zeroes',()=>{
+  const ready={state:'ready',sequence:10,highWater:10,remoteCount:4}
+  const snapshot={...ready,remoteByKind:{reminderOccurrence:1,note:2,reminder:1}}
+  const rows=transferGroups(snapshot)
+  assert.deepEqual(rows.map(row=>[row.label,row.value]),[['Notizen',2],['Erinnerungen',1],['Erinnerungsstatus',1]])
+  assert.deepEqual(transferGroups({...snapshot,state:'paused',quotaFull:true}),rows)
+  assert.deepEqual(transferGroups({...snapshot,state:'paused',blocked:1}),rows)
+  for(const delta of [{state:'paused'},{state:'working'},{state:'offline'},{more:true},{sequence:9},
+      {remoteCount:0},{remoteCount:5},{remoteByKind:undefined},{remoteByKind:{}},{remoteByKind:{note:4,invalid:1}},
+      {remoteByKind:{note:4,task:0}},{remoteByKind:{note:'4'}},{remoteByKind:{note:4.5,task:-0.5}}]) {
+    assert.deepEqual(transferGroups({...snapshot,...delta}),[])
+  }
+})
+
+test('the sync badge requests transfer status without opening the connection manager',t=>{
+  const original=globalThis.window
+  t.after(()=>{ if(original===undefined)delete globalThis.window;else globalThis.window=original })
+  const events=[]
+  globalThis.window=new EventTarget()
+  window.addEventListener('nexus-cloud-settings',event=>events.push(event.detail))
+  openCloudSettings()
+  assert.deepEqual(events,['sync'])
+})

@@ -1,14 +1,26 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { displayPolicy, sameSignals, type DisplaySignals } from './displayPolicy'
 
 const display = registerPlugin<{
   current(): Promise<DisplaySignals>
+  setSurface(options: { light: boolean }): Promise<void>
   addListener(name: 'displayChange', update: (value: DisplaySignals) => void): Promise<PluginListenerHandle>
 }>('NexusDisplay')
 
 const motionQuery = '(prefers-reduced-motion: reduce)'
 const transparencyQuery = '(prefers-reduced-transparency: reduce)'
+
+export function useSurfaceMode(light: boolean) {
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.dataset.nxSurface = light ? 'light' : 'dark'
+    if (Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('NexusDisplay')) {
+      void display.setSurface({ light }).catch(() => { /* CSS colours still apply on older builds. */ })
+    }
+    return () => { delete root.dataset.nxSurface }
+  }, [light])
+}
 
 export function useDisplayPolicy(options: Parameters<typeof displayPolicy>[2]) {
   const [native, setNative] = useState<DisplaySignals | null>(null)

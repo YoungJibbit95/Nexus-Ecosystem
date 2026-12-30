@@ -40,6 +40,10 @@ export function useNotesDraftSession({
   const [draftContentRef] = useState(() => ({ get current() { return draftText.getState(); } }));
   const [draftDirty, setDraftDirty] = useState(false);
   const [previewContent, setPreviewContent] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const saveAttempt = useRef(0);
+  const needsSave = draftDirty || Boolean(active?.dirty);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const undoStackRef = useRef<string[]>([]);
   const redoStackRef = useRef<string[]>([]);
@@ -89,7 +93,7 @@ export function useNotesDraftSession({
   );
 
   const saveActiveNow = useCallback(async () => {
-    if (!active) return false;
+    if (!active || loadedIdRef.current !== active.id || loadedGenerationRef.current !== draftRegistry.getGeneration()) return false;
     const id = active.id;
     const revision = draftRevisionRef.current;
     const epoch = draftRegistry.getGeneration();
@@ -99,11 +103,21 @@ export function useNotesDraftSession({
       ownCommitRef.current = { id, content: currentDraft };
       updateNote(id, { content: currentDraft, dirty: true });
     }
-    saveNote(id);
-    const committed = await persistenceRegistry.flush();
+    const attempt = ++saveAttempt.current;
+    setSaving(true);
+    setSaveError(false);
+    let committed = false;
+    try {
+      saveNote(id);
+      committed = await persistenceRegistry.flush();
+    } catch {
+      committed = false;
+    }
+    if (attempt !== saveAttempt.current) return committed;
+    setSaving(false);
     if (activeIdRef.current !== id || draftRevisionRef.current !== revision || draftRegistry.getGeneration() !== epoch) return committed;
     if (committed) { setDraftDirty(false); setLastSavedAt(formatSavedAt()); }
-    else { updateNote(id, { dirty: true }); setDraftDirty(true); }
+    else { updateNote(id, { dirty: true }); setDraftDirty(true); setSaveError(true); }
     return committed;
   }, [active, flushPendingCommit, saveNote, updateNote]);
 
@@ -119,6 +133,9 @@ export function useNotesDraftSession({
     ownCommitRef.current = null;
     draftRevisionRef.current++;
 
+    saveAttempt.current++;
+    setSaving(false);
+    setSaveError(false);
     setLastSavedAt(null);
     if (!active) {
       draftText.setState("");
@@ -152,12 +169,12 @@ export function useNotesDraftSession({
   }, [flushPendingCommit]);
 
   useEffect(() => {
-    if (!autosave || !active || !draftDirty) return;
+    if (!autosave || !active || !needsSave || saving) return;
     const timer = window.setTimeout(() => {
       saveActiveNow();
     }, autosaveInterval);
     return () => window.clearTimeout(timer);
-  }, [active, autosave, autosaveInterval, draftDirty, saveActiveNow]);
+  }, [active, autosave, autosaveInterval, needsSave, saving, saveActiveNow]);
 
   const handleChange = useCallback(
     (value: string, checkpoint = false) => {
@@ -228,7 +245,9 @@ export function useNotesDraftSession({
   return {
     draftText,
     draftContentRef,
-    draftDirty,
+    draftDirty: needsSave,
+    saving,
+    saveError,
     previewContent,
     deferredDraftContent,
     handleChange,

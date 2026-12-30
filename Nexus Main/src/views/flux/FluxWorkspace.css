@@ -22,11 +22,13 @@
 .flux-panel .nx-product-row h3{font-size:15px}
 .flux-panel .nx-product-row p{font-size:13px;line-height:1.55}
 .flux-panel .nx-product-reasons span{font-size:12px;padding:4px 8px;line-height:1.35}
-.flux-panel .nx-product-actions button{min-height:33px;padding:5px 9px}
+.flux-panel .nx-product-row .nx-product-actions{min-width:0;align-items:stretch}
+.flux-panel .nx-product-actions > button{flex:none;min-height:36px;padding:6px 9px;white-space:nowrap;justify-content:center;line-height:1.25}
+.flux-panel .nx-product-actions > button:focus-visible{outline:2px solid var(--nx-product-accent);outline-offset:2px}
 .flux-columns{display:none}
 .flux-workspace .nx-product-history{margin-top:16px}
 @container(min-width:875px){
-.flux-panel .nx-product-row,.flux-columns{display:grid;align-items:center;gap:12px;grid-template-columns:35px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) minmax(205px,.95fr);padding:13px 0}
+.flux-panel .nx-product-row,.flux-columns{display:grid;align-items:center;gap:12px;grid-template-columns:35px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) minmax(276px,.95fr);padding:13px 0}
 .flux-columns{font-size:11px;font-weight:720;letter-spacing:.8px;text-transform:uppercase;opacity:.72;border-block:1px solid #adcbff27}
 .flux-columns span:first-child{grid-column:span 2}
 .flux-columns span:last-child{text-align:right}
@@ -44,11 +46,11 @@
 [data-nx-color-mode=light] .flux-panel h2 span{color:#235489}
 
 @container(min-width:1350px){
-  .flux-panel .nx-product-row,.flux-columns{grid-template-columns:35px minmax(0,1.58fr) minmax(0,1fr) minmax(0,.92fr) 402px}
+  .flux-panel .nx-product-row,.flux-columns{grid-template-columns:35px minmax(0,1.58fr) minmax(0,1fr) minmax(0,.92fr) 454px}
   .flux-panel .nx-product-row{padding-block:10px}
   .flux-panel .nx-product-row .nx-product-actions{max-width:none;gap:6px}
 }
-@container(min-width:875px) and (max-width:1349px){
+@container(875px <= width < 1350px){
   .flux-panel .nx-product-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-  .flux-panel .nx-product-actions button{justify-content:center;white-space:normal}
+  .flux-panel .nx-product-actions > button:only-child{grid-column:1/-1;justify-self:end}
 }

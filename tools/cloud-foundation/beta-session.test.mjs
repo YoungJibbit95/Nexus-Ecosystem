@@ -1,7 +1,7 @@
 import { ProjectLinks } from '../../packages/nexus-core/src/cloud/projectLinks.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BetaSession } from '../../packages/nexus-core/src/cloud/betaSession.ts'
+import { BetaSession, savedLoginIssue } from '../../packages/nexus-core/src/cloud/betaSession.ts'
 import { connectionRequest, identity, localScope, wholeWorkspaceRequest } from '../../packages/nexus-core/src/cloud/betaAccount.ts'
 
 const space = { id: crypto.randomUUID(), name: 'Synthetische Inhalte' }
@@ -324,3 +324,45 @@ for (const client of ['main','mobile']) for (const fail of ['before','after','ne
     assert.equal(b.calls.at(-1),'start')
   })
 }
+
+test('opening Mobile without a saved session is neutral and never initiates login', async () => {
+  for (const empty of [null, undefined, {}]) {
+    const { session, native } = fixture()
+    native.current = async () => empty
+    native.login = async () => assert.fail('Unexpected interactive login')
+    assert.equal(await session.begin(), null)
+  }
+  const { session, native } = fixture()
+  native.current = async () => ({ account: 'partial' })
+  await assert.rejects(session.begin(), /unauthorized/)
+  native.login = async () => ({})
+  await assert.rejects(session.begin(true), /unauthorized/)
+})
+
+test('temporary vault or network errors allow retry without re-enrollment', async () => {
+  for (const code of ['offline', 'keychain', 'storage-read', 'unavailable', 'unknown-detail']) {
+    const { session, native } = fixture()
+    native.current = async () => { throw new Error(code) }
+    native.login = async () => assert.fail('Did not request login')
+    await assert.rejects(session.begin(), error => {
+      const issue = savedLoginIssue(error)
+      assert.equal(issue.retry, true)
+      if (code === 'unknown-detail') {
+        assert.match(issue.hint, /gespeicherte Anmeldung/)
+        assert.doesNotMatch(issue.hint, /unknown-detail/)
+      }
+      return true
+    })
+    native.current = async () => auth()
+    assert.equal((await session.begin()).account, 'test-A')
+  }
+})
+
+test('expired saved login asks for a fresh login, not a new ChatGPT grant', () => {
+  for (const code of ['expired','unauthorized']) {
+    const issue = savedLoginIssue({ code })
+    assert.equal(issue.retry, false)
+    assert.match(issue.hint, /erneut an/)
+  }
+  assert.equal(savedLoginIssue({code:'forbidden'}).retry, false)
+})

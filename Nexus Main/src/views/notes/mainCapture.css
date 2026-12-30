@@ -3,7 +3,7 @@
 #root [data-application-capture=main]:not(:has(select)) .nx-application-capture-dialog :is(input,textarea){background:#152036;border:1px solid #495a77;color:#f4f7ff;border-radius:10px;padding:12px 14px;min-height:44px;font-size:15px;width:100%;box-sizing:border-box}
 #root [data-application-capture=main]:not(:has(select)) textarea{height:clamp(100px,29vh,235px);line-height:1.75;resize:vertical}
 #root [data-application-capture=main]:not(:has(select)) .nx-application-capture-actions{display:flex;justify-content:flex-end;gap:12px;border-top:1px solid #92a4bc40;padding-top:16px;flex-wrap:wrap}
-#root [data-application-capture=main]:not(:has(select)) button{min-height:38px;border-radius:10px;padding:9px 16px}
+#root [data-application-capture=main]:not(:has(select)) button{border-radius:10px;padding:9px 16px}
 #root [data-application-capture=main]:not(:has(select)) button:last-child{background:linear-gradient(145deg,#1979da,#095eba);color:white}
 
 #root [data-nx-color-mode=light] [data-application-capture=main]{--capture-paper:#f5f8ff}

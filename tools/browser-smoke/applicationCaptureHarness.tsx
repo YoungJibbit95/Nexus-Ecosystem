@@ -2,7 +2,9 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import '../../Nexus Main/src/index.css'
+import '../../Nexus Mobile/src/app/mobile.css'
 import { MainViewHost } from '../../Nexus Main/src/app/mainViewHost'
+import { MobileCommandBar } from '../../Nexus Mobile/src/components/mobile/MobileCommandBar'
 import { MobileViewHost } from '../../Nexus Mobile/src/app/mobileViewHost'
 import { useApp as mainApp } from '../../Nexus Main/src/store/appStore'
 import { useApp as mobileApp } from '../../Nexus Mobile/src/store/appStore'
@@ -14,7 +16,7 @@ import { hydrateWorkspaceSources, recoverWorkspaceRestore } from '../../Nexus Ma
 import { hydrateMobileSources, recoverWorkspaceHandoff } from '../../Nexus Mobile/src/app/workspaceHandoff'
 import { persistenceRegistry } from '../../packages/nexus-core/src/storage/browserPersistence'
 import { workspaceOperation } from '../../packages/nexus-core/src/storage/workspaceOperation'
-import { getApplicationCapture } from '../../packages/nexus-core/src/application/captureNavigation'
+import { getApplicationCapture, routeShellCapture } from '../../packages/nexus-core/src/application/captureNavigation'
 import { emptyPlanningDocument } from '../../packages/nexus-core/src/planning/domain'
 import { captureWorkspaceSources } from '../../Nexus Main/src/app/workspaceRestore'
 import { createWorkspaceBackupSnapshot, listWorkspaceBackups, saveWorkspaceBackup } from '../../Nexus Main/src/app/workspaceBackup'
@@ -28,6 +30,11 @@ import { WorkspaceMutationGuard } from '../../packages/nexus-core/src/storage/Wo
 
 const client = new URLSearchParams(location.search).get('client') === 'mobile' ? 'mobile' : 'main'
 const app = client === 'main' ? mainApp : mobileApp, owner = client === 'main' ? mainCommands : mobileCommands, planning = client === 'main' ? mainPlanning : mobilePlanning
+if (client === 'mobile') {
+  const shell = document.getElementById('root')!
+  shell.classList.add('nx-app-shell', 'nx-mobile-frame')
+  shell.dataset.nxMotionReduced = '1' // Mirror the reducedMotion flag on MobileViewHost.
+}
 const root = createRoot(document.getElementById('root')!)
 const checks: string[] = []
 const assert = (value: unknown, description: string) => { if (!value) throw new Error(description); checks.push(description) }
@@ -37,7 +44,7 @@ let view = 'notes'
 const navigate = (next: string) => { view = next; render() }
 function Frame() {
   const [paletteOpen, setPaletteOpen] = React.useState(false)
-  return <><WorkspaceMutationGuard />{client === 'main' ? <><Sidebar view={view as any} onChange={navigate} availableViews={['notes','tasks','reminders','calendar','dashboard']} /><NexusToolbar setView={navigate} activeView={view} availableViews={['notes','tasks','reminders','calendar','dashboard']} /></> : <><MobileToolbar spotlightMode setView={navigate} /><button onClick={() => setPaletteOpen(true)}>Open actual mobile palette</button><CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} setView={navigate as any} /></>}
+  return <><WorkspaceMutationGuard />{client === 'main' ? <><Sidebar view={view as any} onChange={navigate} availableViews={['notes','tasks','reminders','calendar','dashboard']} /><NexusToolbar setView={navigate} activeView={view} availableViews={['notes','tasks','reminders','calendar','dashboard']} /></> : <><MobileCommandBar view={view as any} navigate={navigate} authorize={async id => ['notes','tasks','reminders','calendar','dashboard'].includes(id)} available={['notes','tasks','reminders','calendar','dashboard']} searchOpen={false} setSearchOpen={() => {}} initialQuery="" /><MobileToolbar spotlightMode setView={navigate} /><button onClick={() => setPaletteOpen(true)}>Open actual mobile palette</button><CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} setView={navigate as any} /></>}
     {client === 'main' ? <MainViewHost view={view as any} mountedViews={[]} availableViews={['notes','tasks','reminders','calendar','dashboard']} reducedMotion onRequestViewChange={navigate} onPrefetchView={() => {}} onOpenWalkthrough={() => {}} /> : <MobileViewHost view={view as any} mountedViews={[]} availableViews={['notes','tasks','reminders','calendar','dashboard']} reducedMotion onRequestViewChange={navigate} />}</>
 }
 const render = () => flushSync(() => root.render(<Frame />))
@@ -47,14 +54,56 @@ const change = (element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElem
 const field = (label: string) => { const element = [...dialog()!.querySelectorAll('label')].find(element => element.textContent === label)!; return document.getElementById(element.htmlFor) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement }
 const submit = () => flushSync(() => dialog()!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
 const acknowledge = () => wait(() => !workspaceOperation.isActive() && dialog()?.textContent?.includes('Gespeichert. ID:'), 'capture acknowledgement')
-const go = async (next: string) => { view = next; render(); await wait(() => !document.body.textContent?.includes('Lade View...') && !document.body.textContent?.includes('Loading view...'), 'actual view loaded'); if (client === 'main' && next === 'dashboard') await wait(() => document.querySelector('[data-product-overview="dashboard"][data-today-tasks]'), 'Dashboard sources ready') }
-const taskHeading = client === 'main' ? 'Was möchtest du erledigen?' : 'Aufgabe erfassen', eventHeading = client === 'main' ? 'Welcher Termin steht an?' : 'Feste Verpflichtung erfassen'
-const dashboardOpen = async (kind: 'note'|'reminder') => { await go('dashboard'); if (client === 'main') { click(kind === 'reminder' ? 'Erinnerung' : 'Neue Notiz') } else { click('Neu erstellen'); await wait(() => [...document.querySelectorAll('button')].some(button => button.textContent?.trim() === '+ Note'), 'mobile capture sheet'); click(kind === 'note' ? '+ Note' : '+ Reminder') }; await wait(dialog, 'dashboard shared capture dialog') }
+const go = async (next: string) => { view = next; render(); await wait(() => !document.body.textContent?.includes('Wird geladen …') && !document.body.textContent?.includes('Lade View...') && !document.body.textContent?.includes('Loading view...'), 'actual view loaded'); if (client === 'main' && next === 'dashboard') await wait(() => document.querySelector('[data-product-overview="dashboard"][data-today-tasks]'), 'Dashboard sources ready') }
+// The organizer opens its own editor. Test that real control separately
+// from the command that opens application-wide quick capture.
+async function reminderAction(populated: boolean) {
+  await go('reminders')
+  const description = client + ' / Erinnerungen / ' + (populated ? 'gefüllt' : 'leer')
+  const icon = client === 'mobile' && populated
+  const label = icon ? 'Neue Erinnerung' : 'Erinnerung erstellen'
+  const find = () => [...document.querySelectorAll<HTMLButtonElement>(client === 'main'
+    ? 'button.rm-main' : '.nn-reminders button')].find(button =>
+      !button.disabled && button.getClientRects().length > 0 &&
+      (icon ? button.getAttribute('aria-label') : button.textContent?.trim()) === label)
+  await wait(find, description + ': Aktion „' + label + '“')
+  const opener = find()!
+  const before = JSON.stringify(app.getState().reminders)
+  flushSync(() => opener.click())
+  const title = client === 'main' ? 'Reminder title' : 'Erinnerungstitel'
+  const editor = () => document.querySelector<HTMLInputElement>('[role="dialog"] input[aria-label="' + title + '"]')
+  await wait(editor, description + ': „' + label + '“ öffnet den Editor')
+  const modal = editor()!.closest<HTMLElement>('[role="dialog"]')!
+  assert(modal.getClientRects().length && !editor()!.disabled, description + ': editierbarer Dialog')
+  const close = modal.querySelector<HTMLButtonElement>(client === 'main'
+    ? 'button[aria-label="Erinnerung schließen"]' : 'button[aria-label="Schließen"]')
+  assert(close, description + ': Schließen vorhanden')
+  flushSync(() => close!.click())
+  await wait(() => !editor(), description + ': Dialog geschlossen')
+  assert(JSON.stringify(app.getState().reminders) === before, description + ': Abbrechen speichert nichts')
+  return opener
+}
+const reminderBody = client === 'main' ? 'Nachricht' : 'Notiz'
+const reminderTime = client === 'main' ? 'Zeitpunkt (ISO 8601 mit UTC/Offset)' : 'Zeitpunkt'
+const openReminderCapture = () => flushSync(() => { routeShellCapture(client, 'reminders.new-reminder', navigate) })
+const taskHeading = 'Was möchtest du erledigen?', eventHeading = 'Welcher Termin steht an?'
+const dashboardOpen = async (kind: 'note'|'reminder') => {
+  await go('dashboard')
+  if (client === 'main') click(kind === 'reminder' ? 'Erinnerung' : 'Neue Notiz')
+  else {
+    const opener = () => document.querySelector<HTMLButtonElement>('.nx-create[aria-label="Neu erstellen"]')
+    await wait(opener, 'Mobile / Heute / Neu erstellen')
+    flushSync(() => opener()!.click())
+    await wait(() => document.querySelector('.nn-create .nx-destinations'), 'Mobile / Heute / Schnellerfassung')
+    click(kind === 'note' ? 'Notiz' : 'Erinnerung', document.querySelector('.nn-create .nx-destinations')!)
+  }
+  await wait(dialog, 'dashboard shared capture dialog')
+}
 const paletteQuery = async (query: string) => {
   if (client === 'main') flushSync(() => window.dispatchEvent(new CustomEvent('nx-open-spotlight', { detail: { query } })))
   else { click('Open actual mobile palette'); await wait(() => Boolean(document.querySelector('input[placeholder="Suche nach Views, Aktionen, Themes..."]')), 'mobile palette query'); change(document.querySelector<HTMLInputElement>('input[placeholder="Suche nach Views, Aktionen, Themes..."]')!, query) }
-  await wait(() => document.body.textContent?.includes(`Capture ${query.split(':')[0]}`), 'actual palette typed capture result')
-  const input = document.querySelector<HTMLInputElement>(client === 'main' ? 'input[placeholder^="Search commands..."]' : 'input[placeholder="Suche nach Views, Aktionen, Themes..."]')!
+  await wait(() => client === 'main' ? document.body.textContent?.includes(' · ' + query.split(': ')[1]) : document.body.textContent?.includes('Capture ' + query.split(':')[0]), 'actual palette typed capture result: ' + query)
+  const input = document.querySelector<HTMLInputElement>(client === 'main' ? 'input[placeholder="Suchen und Befehle…"]' : 'input[placeholder="Suche nach Views, Aktionen, Themes..."]')!
   assert(input, 'Actual command palette exposes typed capture result'); flushSync(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
 }
 const mobileToolbarCapture = async (command: string) => {
@@ -89,6 +138,19 @@ function failWrites(key: string, tag: string) {
     if (client === 'main') assert(JSON.stringify((await listWorkspaceBackups()).map(item => item.id).sort()) === JSON.stringify([...proof.backupIds].sort()), 'Reload retains all eight manual backup IDs')
     return { client, phase, checks: [...checks], proof }
   }
+  if (phase === 'reminder-actions') {
+    app.setState({ reminders: [] })
+    await reminderAction(false)
+    app.setState({ reminders: [{ id: 'existing', title: 'Synthetische Erinnerung', msg: '', datetime: new Date(Date.now()+3600000).toISOString(), repeat: 'none', done: false } as any] })
+    await reminderAction(true)
+    openReminderCapture()
+    await wait(dialog, client + ': Erinnerungs-Schnellerfassung')
+    assert(field('Titel').value === (client === 'main' ? 'Neue Erinnerung' : '') && field(reminderBody).value === '' &&
+      Number.isFinite(Date.parse(field(reminderTime).value)), client + ': Eingabefelder der Schnellerfassung')
+    click('Abbrechen', dialog()!)
+    await wait(() => !dialog(), client + ': Schnellerfassung geschlossen')
+    return { client, phase, checks: [...checks] }
+  }
   if (phase === 'forms') {
     app.setState({ notes: [{ id: 'sentinel', title: 'Existing', content: 'pending source content', tags: ['keep'], dirty: true, created: '2026-09-30T09:00:00Z', updated: '2026-09-30T09:00:00Z', future: { deep: 'retained' } } as any], tasks: [], reminders: [], openNoteIds: ['sentinel'], activeNoteId: 'sentinel' })
     planning.restorePlanning(emptyPlanningDocument(`capture-${client}`))
@@ -108,9 +170,10 @@ function failWrites(key: string, tag: string) {
     const noteIds: string[] = [], reminderIds: string[] = [], taskIds: string[] = [], eventIds: string[] = []
     const ignored = { tasks: app.getState().tasks, codes: app.getState().codes, folders: app.getState().folders, canvases: (client === 'main' ? mainCanvas : mobileCanvas).getState().canvases }
     for (const origin of ['shell','dashboard']) {
-      if (origin === 'shell') { await go('notes'); click('Neue Notiz'); await wait(dialog, 'shell capture dialog') } else await dashboardOpen('note')
+      if (origin === 'shell') { await go('notes'); if (client === 'mobile') { await wait(() => document.querySelector('.nn-notebook'), 'Mobile / Notizen / Bibliothek'); click('Bibliothek') }; await wait(() => [...document.querySelectorAll('button')].some(item => item.textContent?.trim() === 'Neue Notiz'), client + ' / Notizen / Neue Notiz'); click('Neue Notiz'); await wait(dialog, 'shell capture dialog') } else await dashboardOpen('note')
       assert(app.getState().notes.length === 1 + noteIds.length, `${origin} opens an unsaved Note capture`)
-      assert(field('Titel').value === 'Untitled' && field('Inhalt').value === '# Untitled\n\n', `${origin} uses the same Note defaults`)
+      assert(field('Titel').value === '' && field('Titel').getAttribute('placeholder') === 'Titel der Notiz' &&
+        field('Inhalt').value === '' && field('Inhalt').getAttribute('placeholder') === 'Notiz schreiben …', `${origin} uses the same Note defaults`)
       assert(document.activeElement === field('Titel'), `${origin} labels and focuses Note title`)
       if (origin === 'shell') assert(!document.body.textContent?.includes('Aenderungen wurden gespeichert'), 'Shell opening is not Saved')
       change(field('Titel'), `${client}-${origin}-note`); change(field('Inhalt'), '# preserved\nExact line\n'); submit(); await acknowledge()
@@ -122,17 +185,18 @@ function failWrites(key: string, tag: string) {
       noteIds.push(id); click('Schließen', dialog()!)
     }
     for (const origin of ['shell','dashboard']) {
-      if (origin === 'shell') { await go('reminders'); click('Neue Erinnerung'); await wait(dialog, 'shell Reminder dialog') } else await dashboardOpen('reminder')
+      if (origin === 'shell') { await reminderAction(false); openReminderCapture(); await wait(dialog, 'shell Reminder dialog') } else await dashboardOpen('reminder')
       const intent = getApplicationCapture(client)!
-      assert(Date.parse(field('Zeitpunkt (ISO 8601 mit UTC/Offset)').value) - Date.parse(intent.createdAt) === 60 * 60000, `${origin} Reminder default is visibly one hour with explicit UTC`)
-      assert(field('Titel').value === 'New Reminder' && field('Nachricht').value === '' && field('Wiederholung').value === 'none', `${origin} Reminder uses same content/repeat defaults`)
+      assert(Math.abs(Date.parse(field(reminderTime).value) - Date.parse(intent.reminderInstant)) < (client === "main" ? 1 : 60_000), `${origin} Reminder default is visibly one hour in the displayed precision`)
+      assert(field('Titel').value === (client === 'main' ? 'Neue Erinnerung' : '') && field(reminderBody).value === '' && field('Wiederholung').value === 'none', `${origin} Reminder uses same content/repeat defaults`)
       assert(app.getState().reminders.length === reminderIds.length, `${origin} opens unsaved Reminder`)
-      const instant = origin === 'shell' ? '2026-10-25T02:30:00.123+02:00' : '2026-10-25T03:30:00.456+01:00'
-      change(field('Titel'), `${client}-${origin}-reminder`); change(field('Nachricht'), 'Exact message'); change(field('Zeitpunkt (ISO 8601 mit UTC/Offset)'), instant); change(field('Wiederholung'), 'monthly'); submit(); await acknowledge()
+      const instant = client === 'mobile' ? '2027-01-04T10:15' : origin === 'shell' ? '2026-10-25T02:30:00.123+02:00' : '2026-10-25T03:30:00.456+01:00'
+      change(field('Titel'), `${client}-${origin}-reminder`); change(field(reminderBody), 'Exact message'); change(field(reminderTime), instant); change(field('Wiederholung'), 'monthly'); submit(); await acknowledge()
       const reminder = app.getState().reminders.find(item => item.title === `${client}-${origin}-reminder`)!
-      assert(reminder.datetime === instant && reminder.msg === 'Exact message', `${origin} acknowledgement retains exact offset/precision`)
+      assert(reminder.datetime === (client === 'main' ? instant : new Date(instant).toISOString()) && reminder.msg === 'Exact message', `${origin} acknowledgement retains exact offset/precision`)
       reminderIds.push(reminder.id); click('Schließen', dialog()!)
     }
+    await reminderAction(true)
     const beforePalette = JSON.stringify({ notes: app.getState().notes, reminders: app.getState().reminders, tasks: app.getState().tasks, planning: planning.capturePlanning() })
     await paletteQuery('note: typed exact title'); await wait(dialog, 'typed palette Note capture')
     assert(field('Titel').value === 'typed exact title', 'Command palette retains explicit user Note title')
@@ -142,40 +206,57 @@ function failWrites(key: string, tag: string) {
     submit(); await acknowledge(); noteIds.push(app.getState().activeNoteId!); click('Schließen', dialog()!)
     assert(app.getState().notes.find(item => item.id === noteIds[noteIds.length-1])?.title === 'typed acknowledged title', 'Command palette confirm returns ID only after exact-title capture acknowledgement')
     await paletteQuery('rem: typed reminder'); await wait(dialog, 'typed palette Reminder capture')
-    assert(field('Titel').value === 'typed reminder' && field('Nachricht').value === '', 'Command palette Reminder matches shared defaults and preserves query title')
-    change(field('Zeitpunkt (ISO 8601 mit UTC/Offset)'), '2026-10-26T09:30:00.987+01:00'); submit(); await acknowledge()
+    assert(field('Titel').value === 'typed reminder' && field(reminderBody).value === '', 'Command palette Reminder matches shared defaults and preserves query title')
+    change(field(reminderTime), client === 'main' ? '2026-10-26T09:30:00.987+01:00' : '2026-10-26T09:30'); submit(); await acknowledge()
     const paletteReminder = app.getState().reminders.find(item => item.title === 'typed reminder')!
-    assert(paletteReminder?.datetime === '2026-10-26T09:30:00.987+01:00', 'Command palette Reminder confirmation returns ID after exact-time acknowledgement'); reminderIds.push(paletteReminder.id); click('Schließen', dialog()!)
+    assert(paletteReminder?.datetime === (client === 'main' ? '2026-10-26T09:30:00.987+01:00' : new Date('2026-10-26T09:30').toISOString()), 'Command palette Reminder confirmation returns ID after exact-time acknowledgement'); reminderIds.push(paletteReminder.id); click('Schließen', dialog()!)
     await paletteQuery('task: typed task draft'); await wait(() => document.body.querySelector<HTMLInputElement>('input[aria-label="Planungstitel"]')?.value === 'typed task draft', 'typed planning task title')
     assert(app.getState().tasks.length === 0, 'Typed Task command opens existing unsaved PlanningPanel with user title')
     await paletteQuery('event: typed event draft'); await wait(() => document.body.querySelector<HTMLInputElement>('input[aria-label="Planungstitel"]')?.value === 'typed event draft', 'typed planning event title')
     assert(planning.capturePlanning().events.length === 0, 'Typed Event command opens existing unsaved PlanningPanel with user title')
     if (client === 'main') {
-      click('Note'); await wait(dialog, 'actual Sidebar shared Note form')
-      assert(field('Titel').value === 'Untitled', 'Sidebar Note shares visible defaults'); click('Abbrechen', dialog()!)
-      click('Task'); await wait(() => document.body.querySelector('form[aria-label="Manuelle Planungsaktion"] h3')?.textContent === taskHeading, 'actual Sidebar unsaved Task form')
+      click('Notiz', document.querySelector('.nx-sidebar-captures')!); await wait(dialog, 'actual Sidebar shared Note form')
+      assert(field('Titel').value === '' && field('Titel').getAttribute('placeholder') === 'Titel der Notiz', 'Sidebar Note shares visible defaults'); click('Abbrechen', dialog()!)
+      click('Aufgabe', document.querySelector('.nx-sidebar-captures')!); await wait(() => document.body.querySelector('form[aria-label="Manuelle Planungsaktion"] h3')?.textContent === taskHeading, 'actual Sidebar unsaved Task form')
       assert(app.getState().tasks.length === 0, 'Sidebar Task uses existing unsaved planning owner')
     } else {
       for (const [command, mode] of [['New Note','note'],['Capture Reminder','reminder'],['New Task','task'],['Capture Fixed Event','event']]) {
         await mobileToolbarCapture(command)
-        if (mode === 'note' || mode === 'reminder') { await wait(dialog, 'actual mobile toolbar shared capture'); assert(field('Titel').value === (mode === 'note' ? 'Untitled' : 'New Reminder'), `Mobile toolbar ${mode} shares defaults`); click('Abbrechen', dialog()!) }
-        else { await wait(() => document.body.querySelector('form[aria-label="Manuelle Planungsaktion"] h3')?.textContent === (mode === 'task' ? 'Aufgabe erfassen' : 'Feste Verpflichtung erfassen'), 'mobile toolbar planning form'); assert(app.getState().tasks.length === 0 && planning.capturePlanning().events.length === 0, `Mobile toolbar ${mode} remains unsaved`) }
+        if (mode === 'note' || mode === 'reminder') { await wait(dialog, 'actual mobile toolbar shared capture'); assert(field('Titel').value === '' && field('Titel').getAttribute('placeholder') === (mode === 'note' ? 'Titel der Notiz' : 'Titel der Erinnerung'), `Mobile toolbar ${mode} shares defaults`); click('Abbrechen', dialog()!) }
+        else { await wait(() => document.body.querySelector('form[aria-label="Manuelle Planungsaktion"] h3')?.textContent === (mode === 'task' ? taskHeading : eventHeading), 'mobile toolbar planning form'); assert(app.getState().tasks.length === 0 && planning.capturePlanning().events.length === 0, `Mobile toolbar ${mode} remains unsaved`) }
       }
     }
-    await go('tasks'); click('Neuer Task'); await wait(() => document.body.querySelector('form[aria-label="Manuelle Planungsaktion"] h3')?.textContent === taskHeading, 'Task capture destination')
+    await go('tasks'); if (client === 'main') click('Neue Aufgabe'); else flushSync(() => { routeShellCapture('mobile', 'tasks.new-task', navigate) }); await wait(() => document.body.querySelector('form[aria-label="Manuelle Planungsaktion"] h3')?.textContent === taskHeading, 'Task capture destination')
     assert(view === 'calendar' && app.getState().tasks.length === 0, 'Task shell opens shared unsaved planning destination')
-    click('Neuer Kalendereintrag'); await wait(() => document.body.querySelector('form[aria-label="Manuelle Planungsaktion"] h3')?.textContent === eventHeading, 'Event capture destination')
+    click('Neuer Termin',document.querySelector('[aria-label="Manuelle Planung"]')!); await wait(() => document.body.querySelector('form[aria-label="Manuelle Planungsaktion"] h3')?.textContent === eventHeading, 'Event capture destination')
     assert(planning.capturePlanning().events.length === 0, 'Event shell opens shared unsaved planning destination')
     assert(app.getState().tasks === ignored.tasks && app.getState().codes === ignored.codes && app.getState().folders === ignored.folders && (client === 'main' ? mainCanvas : mobileCanvas).getState().canvases === ignored.canvases, 'Note/Reminder captures preserve unrelated source references')
     for (const origin of ['shell','palette','dashboard']) {
-      if (origin === 'shell') { await go('tasks'); click('Neuer Task') }
+      if (origin === 'shell') { await go('tasks'); if (client === 'main') click('Neue Aufgabe'); else flushSync(() => { routeShellCapture('mobile', 'tasks.new-task', navigate) }) }
       else if (origin === 'palette') await paletteQuery(`task: ${client}-${origin}-task`)
-      else { await go('dashboard'); if (client === 'main') click('Neue Aufgabe'); else { click('Neu erstellen'); await wait(() => [...document.querySelectorAll('button')].some(button => button.textContent?.trim() === '+ Task'), 'dashboard Task action'); click('+ Task') } }
+      else { await go('dashboard'); if (client === 'main') click('Neue Aufgabe'); else {
+        const opener = () => document.querySelector<HTMLButtonElement>('.nx-create[aria-label="Neu erstellen"]')
+        await wait(opener, 'Mobile / Heute / Neu erstellen')
+        flushSync(() => opener()!.click())
+        await wait(() => document.querySelector('.nn-create .nx-destinations'), 'Mobile / Heute / Aufgabe')
+        click('Aufgabe', document.querySelector('.nn-create .nx-destinations')!)
+        const input = () => document.querySelector<HTMLInputElement>('#nx-task-editor [aria-label="Aufgabentitel"]')
+        await wait(input, 'Mobile / Heute / Aufgaben-Editor')
+        change(input()!, 'mobile-dashboard-task')
+        const create = document.querySelector<HTMLButtonElement>('button[form="nx-task-editor"]')!
+        assert(!create.disabled, 'Mobile Dashboard task ready for explicit submission')
+        flushSync(() => create.click())
+        await wait(() => !input() && app.getState().tasks.some(item => item.title === 'mobile-dashboard-task'), 'Mobile Dashboard task saved')
+        const created = app.getState().tasks.filter(item => item.title === 'mobile-dashboard-task')
+        assert(created.length === 1 && created[0].id, 'Mobile Dashboard editor returns one task with an ID')
+        taskIds.push(created[0].id)
+        continue
+      } }
       await wait(() => document.querySelector('form[aria-label="Manuelle Planungsaktion"] h3')?.textContent === taskHeading, 'shared capture Task form')
       change(document.querySelector<HTMLInputElement>('input[aria-label="Planungstitel"]')!, `${client}-${origin}-task`)
       const form = document.querySelector<HTMLFormElement>('form[aria-label="Manuelle Planungsaktion"]')!
       flushSync(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
-      await wait(() => (client === 'mobile' ? form.closest('.nx-planning-panel') : form)?.textContent?.includes('Dauerhaft gespeichert'), `${origin} Task acknowledgement`)
+      await wait(() => form?.textContent?.includes('Dauerhaft gespeichert'), `${origin} Task acknowledgement`)
       const task = app.getState().tasks.find(item => item.title === `${client}-${origin}-task`)!
       assert(task?.id && Object.values(planning.capturePlanning().receipts).some(receipt => receipt.ids.includes(task.id)), `${origin} Task submit returns canonical owner ID/receipt`); taskIds.push(task.id)
     }
@@ -185,20 +266,22 @@ function failWrites(key: string, tag: string) {
     await wait(() => !repeatedTaskForm.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled, 'new identical Task intent is ready')
     assert(!repeatedTaskForm.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled, 'New Task intent with unchanged draft gets a fresh command identity')
     flushSync(() => repeatedTaskForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
-    await wait(() => (client === 'mobile' ? repeatedTaskForm.closest('.nx-planning-panel') : repeatedTaskForm)?.textContent?.includes('Dauerhaft gespeichert'), 'new identical Task acknowledgement')
+    await wait(() => repeatedTaskForm?.textContent?.includes('Dauerhaft gespeichert'), 'new identical Task acknowledgement')
     const repeatedTask = app.getState().tasks.find(item => !taskIds.includes(item.id))!
     assert(repeatedTask?.title === `${client}-dashboard-task`, 'Explicit new identical Task intent creates a separately acknowledged ID'); taskIds.push(repeatedTask.id)
     for (const origin of ['shell','palette']) {
-      if (origin === 'shell') click('Neuer Kalendereintrag'); else await paletteQuery(`event: ${client}-${origin}-event`)
+      if (origin === 'shell') click('Neuer Termin',document.querySelector('[aria-label="Manuelle Planung"]')!); else await paletteQuery(`event: ${client}-${origin}-event`)
       await wait(() => document.querySelector('form[aria-label="Manuelle Planungsaktion"] h3')?.textContent === eventHeading, 'shared Event form')
       change(document.querySelector<HTMLInputElement>('input[aria-label="Planungstitel"]')!, `${client}-${origin}-event`)
-      change(document.querySelector<HTMLInputElement | HTMLSelectElement>('[aria-label="Planungszeitzone"]')!, 'Europe/Berlin')
+      const zone = document.querySelector<HTMLInputElement>('[aria-label="Planungszeitzone"]')
+      if (zone) change(zone, 'Europe/Berlin')
+      else assert(client === 'mobile' && document.body.innerText.includes(Intl.DateTimeFormat().resolvedOptions().timeZone), 'Mobile agenda shows its time zone')
       change(document.querySelector<HTMLInputElement>('input[aria-label="Planungsbeginn"]')!, origin === 'shell' ? '2026-10-02T10:00' : '2026-10-02T12:00')
       change(document.querySelector<HTMLInputElement>('input[aria-label="Planungsende"]')!, origin === 'shell' ? '2026-10-02T11:00' : '2026-10-02T13:00')
       const form = document.querySelector<HTMLFormElement>('form[aria-label="Manuelle Planungsaktion"]')!
       const conflict = [...form.querySelectorAll<HTMLLabelElement>('label')].find(label => label.textContent?.includes('Konflikte'))!.querySelector<HTMLInputElement>('input')!
       flushSync(() => conflict.click()); flushSync(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
-      await wait(() => (client === 'mobile' ? form.closest('.nx-planning-panel') : form)?.textContent?.includes('Dauerhaft gespeichert'), `${origin} Event acknowledgement`)
+      await wait(() => form?.textContent?.includes('Dauerhaft gespeichert'), `${origin} Event acknowledgement`)
       const event = planning.capturePlanning().events.find(item => item.title === `${client}-${origin}-event`)!
       assert(event?.id && Object.values(planning.capturePlanning().receipts).some(receipt => receipt.ids.includes(event.id)), `${origin} Event submit returns canonical owner ID/receipt`); eventIds.push(event.id)
     }
@@ -211,7 +294,7 @@ function failWrites(key: string, tag: string) {
     change(repeatedEventForm.querySelector<HTMLInputElement>('[aria-label="Planungsende"]')!, '2026-10-02T13:00')
     const repeatConflict = [...repeatedEventForm.querySelectorAll<HTMLLabelElement>('label')].find(label => label.textContent?.includes('Konflikte'))!.querySelector<HTMLInputElement>('input')!
     flushSync(() => repeatConflict.click()); flushSync(() => repeatedEventForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
-    await wait(() => (client === 'mobile' ? repeatedEventForm.closest('.nx-planning-panel') : repeatedEventForm)?.textContent?.includes('Dauerhaft gespeichert'), 'new identical Event acknowledgement')
+    await wait(() => repeatedEventForm?.textContent?.includes('Dauerhaft gespeichert'), 'new identical Event acknowledgement')
     const repeatedEvent = planning.capturePlanning().events.find(item => !eventIds.includes(item.id))!
     assert(repeatedEvent?.title === `${client}-palette-event`, 'Explicit new identical Event intent creates a separately acknowledged ID'); eventIds.push(repeatedEvent.id)
     assert((app.getState().notes.find(item => item.id === 'sentinel') as any).future.deep === 'retained', 'All captures retain unrelated entity metadata')
@@ -223,22 +306,29 @@ function failWrites(key: string, tag: string) {
   if (phase === 'accessibility') {
     for (const kind of ['note','reminder']) {
     await go(kind === 'note' ? 'notes' : 'reminders')
-    const openerText = kind === 'note' ? 'Neue Notiz' : 'Neue Erinnerung'
-    const opener = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === openerText)!
-    opener.focus(); click(openerText); await wait(dialog, 'accessible capture dialog')
-    const surface = dialog()!, controls = [...surface.querySelectorAll<HTMLElement>('input,textarea,select,button')]
-    assert(document.getElementById(surface.getAttribute('aria-labelledby')!)?.textContent === (kind === 'note' ? 'Notiz erfassen' : 'Reminder erfassen') && document.getElementById(surface.getAttribute('aria-describedby')!)?.getAttribute('aria-live') === 'polite', `${kind}: dialog title/status are linked and status is polite`)
+      const opener = kind === 'reminder' ? await reminderAction(app.getState().reminders.length > 0)
+        : client === 'mobile' ? document.querySelector<HTMLButtonElement>('.nn-notebook')!
+        : [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === 'Neue Notiz')!
+      opener.focus()
+      if (kind === 'reminder') openReminderCapture()
+      else if (client === 'mobile') flushSync(() => { routeShellCapture('mobile', 'notes.new-note', navigate) })
+      else click('Neue Notiz')
+      await wait(dialog, 'accessible capture dialog')
+      const surface = dialog()!, controls = [...surface.querySelectorAll<HTMLElement>('input,textarea,select,button')]
+    assert(document.getElementById(surface.getAttribute('aria-labelledby')!)?.textContent === (client === 'mobile' ? kind === 'note' ? 'Neue Notiz' : 'Neue Erinnerung' : kind === 'note' ? 'Notiz erfassen' : 'Erinnerung erfassen') && document.getElementById(surface.getAttribute('aria-describedby')!)?.getAttribute('aria-live') === 'polite', `${kind}: dialog title/status are linked and status is polite`)
     assert(controls.every(control => control.getBoundingClientRect().height >= 44), `390px ${kind}: every capture control has a 44px touch target`)
     const baseFont = parseFloat(getComputedStyle(surface).fontSize); surface.style.fontSize = '200%'
     assert(parseFloat(getComputedStyle(surface).fontSize) >= baseFont * 1.9 && surface.scrollWidth <= surface.clientWidth + 1, `390px ${kind} at 200% font: no horizontal capture overflow`)
-    const last = controls[controls.length - 1]; last.scrollIntoView({ block: 'nearest' }); const bounds = last.getBoundingClientRect()
+    const focusable = controls.filter(control => !control.matches(':disabled') && control.tabIndex >= 0)
+    const last = focusable[focusable.length - 1]; last.scrollIntoView({ block: 'nearest' }); const bounds = last.getBoundingClientRect()
     assert(bounds.left >= 0 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1, '200% font: final action is reachable within viewport')
-    controls[0].focus(); flushSync(() => controls[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })))
+    focusable[0].focus(); flushSync(() => focusable[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })))
     assert(document.activeElement === last, 'Shift-Tab wraps to final capture action')
     flushSync(() => last.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })))
-    assert(document.activeElement === controls[0], 'Tab wraps to initial capture field')
+    assert(document.activeElement === focusable[0], 'Tab wraps to initial capture field')
     assert([surface,...controls].every(control => getComputedStyle(control).animationName === 'none' && getComputedStyle(control).transitionDuration.split(',').every(value => parseFloat(value) === 0)), 'Capture dialog has no unexpected motion')
-    flushSync(() => controls[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    if (client === 'mobile') flushSync(() => surface.dispatchEvent(new Event('cancel', { cancelable: true })))
+    else flushSync(() => focusable[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
     assert(!dialog() && document.activeElement === opener, 'Escape closes without mutation and returns focus to opener')
     }
     return { client, phase, viewport: { width: innerWidth, height: innerHeight }, checks: [...checks] }
@@ -249,7 +339,9 @@ function failWrites(key: string, tag: string) {
     for (const key of ['nx-app-v3', `nexus-${client}-planning-v1`]) {
       const before = JSON.stringify({ notes: app.getState().notes, reminders: app.getState().reminders, planning: planning.capturePlanning() })
       const ignored = { tasks: app.getState().tasks, codes: app.getState().codes, folders: app.getState().folders, canvases: (client === 'main' ? mainCanvas : mobileCanvas).getState().canvases }
-      click('Neue Notiz'); await wait(dialog, 'fault capture dialog')
+      if (client === 'mobile') flushSync(() => { routeShellCapture('mobile', 'notes.new-note', navigate) })
+      else click('Neue Notiz')
+      await wait(dialog, 'fault capture dialog')
       const title = `io-fault-${key}`; change(field('Titel'), title)
       const fault = failWrites(key, title)
       const guard = document.querySelector<HTMLDialogElement>('dialog[aria-label="Workspace-Vorgang"]')!; let guardWasOpen = false
@@ -262,6 +354,13 @@ function failWrites(key: string, tag: string) {
       assert(field('Titel').value === title && !dialog()?.textContent?.includes('Gespeichert. ID:'), `${key} keeps inputs and has no success ID`)
       assert(app.getState().tasks === ignored.tasks && app.getState().codes === ignored.codes && app.getState().folders === ignored.folders && (client === 'main' ? mainCanvas : mobileCanvas).getState().canvases === ignored.canvases, `${key} failure preserves unrelated source references`)
       click('Abbrechen', dialog()!)
+      if (client === 'mobile') {
+        click('Weiterschreiben')
+        assert(field('Titel').value === title, 'Mobile retains the failed draft')
+        click('Abbrechen', dialog()!)
+        click('Entwurf verwerfen')
+        await wait(() => !dialog(), 'Mobile discards only after confirmation')
+      }
     }
     if (client === 'main') { const proof = JSON.parse(localStorage.getItem('synthetic-capture-proof')!); assert(JSON.stringify((await listWorkspaceBackups()).map(item => item.id).sort()) === JSON.stringify([...proof.backupIds].sort()), 'Fault compensation retains every manual backup') }
     if (client === 'main') assert(mainCanvas.getState().canvasHistory === undoReference && mainCanvas.getState().canvasHistory['unrelated-canvas'].past[0].name === 'Before user edit', 'Fault compensation preserves unrelated Canvas undo reference')
