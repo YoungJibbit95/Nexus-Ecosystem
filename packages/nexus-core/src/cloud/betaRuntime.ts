@@ -5,6 +5,8 @@ import type { BetaRuntime } from './betaSession'
 import { startWorkspaceSync } from './workspaceSync'
 import { readyForSync } from './workspaceStore'
 import { openCloudSettings } from './betaScope'
+import { chatPlanning } from './cerebriChat'
+import { onSyncStatus, scopedSyncStatus } from './syncStatus'
 
 type Hydratable = Parameters<typeof readyForSync>[0][number]
 type Args = Parameters<typeof startWorkspaceSync>
@@ -17,7 +19,7 @@ export async function betaRuntime(scope: string, app: Args[3] & Hydratable,
     await planning.commandOwner.ready()
     if (planning.getError()) throw new Error('storage')
   } finally { clearTimeout(timeout) }
-  return {
+  const runtime:BetaRuntime = {
     notes: () => app.getState().notes.map(({ id, title }) => ({ id, title })),
     hubFiles() {
       const {notes,codes} = app.getState()
@@ -45,8 +47,21 @@ export async function betaRuntime(scope: string, app: Args[3] & Hydratable,
       window.dispatchEvent(new Event('nexus-cloud-sync'))
     },
     start(channel, account) {
-      return startWorkspaceSync(channel.client, { user: { id: account.account }, expiresAt: account.expiresAt },
-        scope, app, { ...channel, openSettings: openCloudSettings }, planning, local)
+      const owner=Symbol()
+      const stop=startWorkspaceSync(channel.client, { user: { id: account.account }, expiresAt: account.expiresAt },
+        scope, app, { ...channel, openSettings: openCloudSettings }, planning, local, owner)
+      runtime.chatPlanning=chatPlanning(scope,channel,{
+        sync:()=>scopedSyncStatus(owner),
+        blocked:()=>workspaceOperation.isActive() || !!planning.getError(),
+        capture:planning.captureCommandSnapshot,
+        tasks:()=>app.getState().tasks,
+        document:planning.getSnapshot,
+        subscribe(listener) {
+          const off=[app.subscribe(listener),planning.subscribe(listener),workspaceOperation.subscribe(listener),onSyncStatus(listener)]
+          return ()=>off.forEach(unsubscribe=>unsubscribe())
+        },
+      })
+      return stop
     },
     async save() {
       if (workspaceOperation.isActive()) return false
@@ -56,4 +71,5 @@ export async function betaRuntime(scope: string, app: Args[3] & Hydratable,
       return persistenceRegistry.flush()
     },
   }
+  return runtime
 }

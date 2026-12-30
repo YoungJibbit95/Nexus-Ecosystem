@@ -4,6 +4,7 @@ import { connectDevice } from './nativeChannel.ts'
 import type { Channel } from './workspaceSync'
 
 export type BetaRuntime = {
+  chatPlanning?: import('./cerebriChat').ChatPlanning
   notes: () => NoteLabel[]
   hubFiles?: () => import('./HubFiles').HubFile[]
   openCode?: (id:string) => void

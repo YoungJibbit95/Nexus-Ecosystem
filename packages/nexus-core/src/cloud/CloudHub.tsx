@@ -223,7 +223,8 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
             {rows([active,...workspaces.filter(w=>w.id!==active.id)].slice(0,3))}
           </section>
         </div>}
-        <div key={agent?.id??'choose'} className="nh-agent" data-chat={!!agent} hidden={tab!=='summary'&&tab!=='agent'}>
+        <div key={JSON.stringify([linked.auth.account,linked.auth.role,active.id,linked.device,agent?.id,agent?.workspaceWide,agent?.scopes])}
+          className="nh-agent" data-chat={!!agent} hidden={tab!=='summary'&&tab!=='agent'}>
           {agents.length===0 && <section className="nh-card nh-setup">
             <div className="nh-orbit-mark"><Emblem/></div>
             <small>{active.name}</small>
@@ -247,7 +248,7 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
               {agents.map(a=><option key={a.id} value={a.id}>ChatGPT · …{a.id.slice(-6)} · {a.workspaceWide?'Workspace · '+workspaceAccess(a.scopes).summary:a.scopes.length===1?'1 Recht':a.scopes.length+' Rechte'}</option>)}
             </select>
           </label>}
-          {agent && <HubChat daily={daily} drafts={drafts} linked={linked} session={session} agent={agent} check={refresh}
+          {agent && <HubChat daily={daily} drafts={drafts} linked={linked} session={session} workspace={active} agent={agent} check={refresh}
             focused={tab==='agent'} review={()=>openSettings('chat')} expand={()=>setTab('agent')}/>}
         </div>
         {tab==='files' && <section className="nh-card nh-files">

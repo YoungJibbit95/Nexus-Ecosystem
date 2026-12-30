@@ -1,0 +1,11 @@
+{
+  "name": "nexus-cerebri-preview-build",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test engine.test.mjs"
+  },
+  "devDependencies": {
+    "binaryen": "134.0.0"
+  }
+}

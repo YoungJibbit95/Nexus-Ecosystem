@@ -6,6 +6,8 @@ import { selectPlanningToday, type TodayReminder } from './today'
 import './planningPanel.css'
 import { PlanningIcsPanel } from './PlanningIcsPanel'
 import { TaskContextLinks } from './TaskContextLinks'
+import { TimeFinder } from './cerebri/TimeFinder'
+import { previewEnabled } from './cerebri/localPreview'
 import type { EntityCatalog, EntityRef } from './entityLinks'
 
 export type PlanningPanelProps = {
@@ -185,7 +187,11 @@ export function PlanningPanel(props: PlanningPanelProps) {
       </fieldset>
       {!props.dayFirst && feedback}
     </form>
-
+    {previewEnabled && mode === 'schedule' && !blockId && (
+      <TimeFinder tasks={props.tasks} planning={props.planning} taskId={taskId}
+        durationMinutes={duration ? Number(duration) : undefined} day={day} timeZone={zone}
+        disabled={!ready || pending || Boolean(props.storageError)} />
+    )}
     </>
   if (props.editorOnly) return <section className="nx-planning-panel nx-planning-editor" aria-label="Planungseditor">{derived.error && <p role="alert">{derived.error}</p>}{editor}</section>
   return <section className={`nx-planning-panel ${props.compact ? 'is-compact' : ''} ${props.dayFirst ? 'nx-planning-panel--day-first' : ''}`} aria-labelledby={`${label}-title`}>
