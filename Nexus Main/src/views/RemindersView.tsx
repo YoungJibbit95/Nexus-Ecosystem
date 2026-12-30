@@ -767,8 +767,8 @@ export function RemindersView({
           <ReminderRows filtered={filtered} byDay now={now} onEdit={setPickedId} selectedId={picked?.id} />
         )}
       </div>
-      {picked && <aside className="rm-detail" aria-label="Details">
-        <ReminderCard key={picked.id} r={picked} now={now} onEdit={setEditId} setView={setView} />
+      {picked && <aside key={picked.id} className="rm-detail" aria-label="Erinnerungsdetails">
+        <ReminderCard r={picked} now={now} onEdit={setEditId} setView={setView} />
       </aside>}
       </div>
 

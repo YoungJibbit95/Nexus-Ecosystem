@@ -204,7 +204,8 @@ function TaskModal({
   const panelRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
-  useEffect(() => {
+  // Return focus in the same commit that removes the dialog, before the next Tab key.
+  React.useLayoutEffect(() => {
     if (!activeCommandScope) return
     const panel = panelRef.current
     if (!panel) return
@@ -1044,8 +1045,11 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
               <div key={column.id} className="nx-tasks-column tb-column" style={{'--column-hue':column.color} as React.CSSProperties}>
                 <div className="tb-head">
                   <i/><strong>{column.label}</strong><span>{items.length}</span>
-                  <InteractiveIconButton motionId={`task-col-add-${column.id}`} aria-label={`Aufgabe hinzufügen · ${column.label}`} title={`Aufgabe hinzufügen · ${column.label}`} intent="accent" idleOpacity={0.7} radius={6} style={{ padding: '3px 5px' }} onClick={() => setNewStatus(column.id)}>
-                    <Plus size={15}/>
+                  <InteractiveIconButton className="tb-add" motionId={`task-col-add-${column.id}`} aria-haspopup="dialog"
+                    aria-label={`Aufgabe hinzufügen · ${column.label}`} title={`Aufgabe hinzufügen · ${column.label}`}
+                    intent="accent" idleOpacity={1} radius={8} style={{ padding: '4px 8px' }}
+                    onClick={event => { event.currentTarget.focus({ preventScroll: true }); setNewStatus(column.id) }}>
+                    <Plus size={17} aria-hidden="true"/><span className="tb-add-label">Hinzufügen</span>
                   </InteractiveIconButton>
                 </div>
 
@@ -1054,7 +1058,6 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
                     {items.length <= 12 ? items.map(renderCard) : items.map((row, index) => (
                       <TaskCardSlot key={row.task.id} row={row} initial={index < initialCardCount} renderCard={renderCard} />
                     ))}
-                    <button className="tb-add" onClick={() => setNewStatus(column.id)}><Plus size={16}/> Aufgabe hinzufügen</button>
                   </DropCol>
                 </div>
               </div>

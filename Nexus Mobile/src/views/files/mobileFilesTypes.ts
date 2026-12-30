@@ -1,5 +1,6 @@
 import { parseRuntimeExchange, type RuntimeExchange } from '@nexus/core/workspace/runtimeExchange'
-import { Bell, ListChecks, Code2, FileText, Workflow, type LucideIcon } from 'lucide-react'
+import { Bell, Code2, Workflow, type LucideIcon } from 'lucide-react'
+import { resourceIcons } from '../../components/mobile/resourceIcons'
 import type { CodeFile, Note, Reminder, Task } from '../../store/appStore'
 import type { Workspace } from '../../store/workspaceStore'
 
@@ -41,9 +42,9 @@ export type WorkspaceRuntimeState = {
 export type WorkspaceRuntimeSnapshot = RuntimeExchange<WorkspaceRuntimeState>
 
 export const TYPE_META: Record<ItemType, { icon: LucideIcon; color: string; label: string; title: string }> = {
-  note:     { icon: FileText,   color: '#368bff', label: 'Notiz',      title: 'Notizen' },
+  note:     { ...resourceIcons.notes, label: 'Notiz',      title: 'Notizen' },
   code:     { icon: Code2,      color: '#af70f8', label: 'Code',       title: 'Code' },
-  task:     { icon: ListChecks, color: '#ff9e1d', label: 'Aufgabe',    title: 'Aufgaben' },
+  task:     { ...resourceIcons.tasks, label: 'Aufgabe',    title: 'Aufgaben' },
   reminder: { icon: Bell,       color: '#ff516d', label: 'Erinnerung', title: 'Erinnerungen' },
   canvas:   { icon: Workflow,   color: '#17bd99', label: 'Canvas',     title: 'Canvas' },
 }

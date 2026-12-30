@@ -2,6 +2,8 @@ import React, {
   useState,
   useMemo,
   useEffect,
+  useLayoutEffect,
+  useId,
   useRef,
   useCallback,
   lazy,
@@ -14,6 +16,7 @@ import { canHandleViewKeyboardEvent, isEditableShortcutTarget, useActiveViewComm
 import "./notes/NotesViewPolish.css";
 import "./notes/mainCapture.css";
 import "./notes/notesDaily.css";
+import "./notes/NotesActions.css";
 import {openApplicationCapture} from "@nexus/core/application/captureNavigation";
 import {
   Plus,
@@ -63,6 +66,7 @@ import { InteractiveIconButton } from "../components/render/InteractiveIconButto
 import { InteractiveActionButton } from "../components/render/InteractiveActionButton";
 import { NotesDocument, scrollToNoteHeading, type NotesDocumentSelection } from "./notes/NotesDocument";
 import { NotesMenu } from "./notes/NotesMenu";
+import { notesShortcuts, wordCountLabel, notesMatchLabel } from "./notes/notesEditorLabels";
 import { readMagicFence, replaceSource, type SourceRange } from "./notes/notesDocumentSource";
 import { useApp } from "../store/appStore";
 import { planningStore } from '../store/planningStore';
@@ -199,6 +203,25 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
   const previewRef = useRef<HTMLDivElement>(null);
   const emojiTriggerRef = useRef<HTMLDivElement>(null);
   const quickSwitchInputRef = useRef<HTMLInputElement>(null);
+  const quickDialogRef = useRef<HTMLDialogElement>(null);
+  const shortcutLabels = useMemo(() => notesShortcuts(typeof navigator === "undefined" ? "" : navigator.platform), []);
+  const saveStatusId = useId();
+  const viewRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const [searchRequest, setSearchRequest] = useState(0);
+  const searchReturn = useRef<HTMLElement | null>(null);
+  const openNoteSearch = useCallback(() => {
+    setShowSearch(true);
+    searchReturn.current = searchButtonRef.current;
+    setMobileSidebarOpen(focusMode || window.matchMedia("(max-width: 760px)").matches);
+    setSearchRequest(n => n + 1);
+  }, [focusMode]);
+  useLayoutEffect(() => {
+    if (!searchRequest) return;
+    searchRef.current?.focus({ preventScroll: true });
+    searchRef.current?.select();
+  }, [searchRequest]);
   const mobileSidebarRef = useRef<HTMLDivElement>(null);
   const mobileSidebarTriggerRef = useRef<HTMLButtonElement>(null);
   const lineNumbersRef = useRef<HTMLPreElement>(null);
@@ -213,7 +236,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
 
   useEffect(() => {
     if (!activeCommandScope || !mobileSidebarOpen || typeof window === "undefined") return;
-    if (!window.matchMedia("(max-width: 760px)").matches) return;
+    if (!focusMode && !window.matchMedia("(max-width: 760px)").matches) return;
 
     const sidebar = mobileSidebarRef.current;
     const selector =
@@ -224,9 +247,12 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
             (element) => element.getClientRects().length > 0,
           )
         : [];
-    const frame = window.requestAnimationFrame(() => focusable()[0]?.focus());
+    const frame = window.requestAnimationFrame(() => {
+      if (!sidebar?.contains(document.activeElement)) focusable()[0]?.focus();
+    });
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!canHandleViewKeyboardEvent(event, activeCommandScope)) return;
+      if (quickDialogRef.current?.open) return;
       if (event.key === "Escape") {
         event.preventDefault();
         setMobileSidebarOpen(false);
@@ -249,9 +275,12 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
     return () => {
       window.cancelAnimationFrame(frame);
       window.removeEventListener("keydown", handleKeyDown);
-      mobileSidebarTriggerRef.current?.focus();
+      if (sidebar?.contains(document.activeElement) || document.activeElement === document.body) {
+        (searchReturn.current || mobileSidebarTriggerRef.current)?.focus({ preventScroll: true });
+      }
+      searchReturn.current = null;
     };
-  }, [activeCommandScope, mobileSidebarOpen]);
+  }, [activeCommandScope, mobileSidebarOpen, focusMode]);
 
   useEffect(() => {
     if (focusMode) setMobileSidebarOpen(false);
@@ -261,6 +290,8 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
     previewContent,
     draftContentRef,
     draftDirty,
+    saving,
+    saveError,
     deferredDraftContent,
     handleChange,
     handleRedo,
@@ -502,7 +533,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
 
   const closeEmojiPicker = useCallback((restoreFocus = false) => {
     setNotesEmojiMenuOpen(false);
-    if (restoreFocus) emojiTriggerRef.current?.querySelector("button")?.focus();
+    if (restoreFocus) emojiTriggerRef.current?.querySelector("summary")?.focus();
   }, []);
 
   useEffect(() => {
@@ -535,9 +566,6 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
         } else if (e.key === "i") {
           e.preventDefault();
           insertFormat("*", "*", "kursiv");
-        } else if (e.key === "s") {
-          e.preventDefault();
-          if (active) saveActiveNow();
         } else if (e.key === "z") {
           e.preventDefault();
           handleUndo();
@@ -554,7 +582,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
         insertFormat("  ", "");
       }
     },
-    [insertFormat, active, handleUndo, handleRedo, saveActiveNow],
+    [insertFormat, handleUndo, handleRedo],
   );
 
   const stats = active
@@ -669,11 +697,25 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
     setShowQuickSwitch(true);
     setQuickSwitchQuery("");
     setQuickSwitchCursor(0);
-    requestAnimationFrame(() => {
-      quickSwitchInputRef.current?.focus();
-      quickSwitchInputRef.current?.select();
-    });
   }, []);
+
+  useLayoutEffect(() => {
+    const dialog = quickDialogRef.current;
+    if (!showQuickSwitch || !dialog || !activeCommandScope) return;
+    const origin = document.activeElement;
+    dialog.showModal();
+    quickSwitchInputRef.current?.focus();
+    return () => {
+      dialog.close();
+      if (origin instanceof HTMLElement && origin.isConnected) origin.focus({ preventScroll: true });
+    };
+  }, [showQuickSwitch, activeCommandScope]);
+
+  useLayoutEffect(() => {
+    if (!showQuickSwitch || document.activeElement !== quickSwitchInputRef.current) return;
+    quickDialogRef.current?.querySelectorAll(".nx-notes-jump-row")[quickSwitchCursor]
+      ?.scrollIntoView({ block: "nearest" });
+  }, [showQuickSwitch, quickSwitchCursor, quickSwitchResults]);
 
   const closeQuickSwitch = useCallback(() => {
     setShowQuickSwitch(false);
@@ -683,22 +725,28 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
 
   useEffect(() => {
     const onGlobalKeyDown = (event: KeyboardEvent) => {
-      if (!canHandleViewKeyboardEvent(event, activeCommandScope) || isEditableShortcutTarget(event.target) || event.altKey || event.shiftKey) return;
-      if (showQuickSwitch) return;
-      const editable = isEditableTarget(event.target);
-      if (!(event.ctrlKey || event.metaKey)) return;
+      if (!canHandleViewKeyboardEvent(event, activeCommandScope) || event.altKey || event.shiftKey) return;
+      if (showQuickSwitch || showMagic || showSettings || notesEmojiMenuOpen || !(event.ctrlKey || event.metaKey)) return;
       const key = event.key.toLowerCase();
-      if (key === "p") {
+      const target = event.target;
+      const local = target === window || target === document || target === document.body ||
+        (target instanceof Node && viewRef.current?.contains(target));
+      if (local && key === "s" && active) {
+        event.preventDefault();
+        void saveActiveNow();
+        return;
+      }
+      if (local && key === "f") {
+        event.preventDefault();
+        openNoteSearch();
+        return;
+      }
+      if (local && key === "p") {
         event.preventDefault();
         openQuickSwitch();
         return;
       }
-      if (editable) return;
-      if (key === "f") {
-        event.preventDefault();
-        setShowSearch(true);
-        return;
-      }
+      if (isEditableShortcutTarget(target) || isEditableTarget(target)) return;
       if (key === "1") {
         event.preventDefault();
         setMode("preview");
@@ -718,7 +766,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
     return () => {
       window.removeEventListener("keydown", onGlobalKeyDown);
     };
-  }, [activeCommandScope, openQuickSwitch, showQuickSwitch]);
+  }, [activeCommandScope, active, openQuickSwitch, openNoteSearch, saveActiveNow, showQuickSwitch, showMagic, showSettings, notesEmojiMenuOpen]);
 
   useEffect(() => {
     if (!showQuickSwitch) return;
@@ -816,7 +864,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
       updateTask(created.id, {
         deadline: payload.deadline?.trim() || undefined,
         linkedNoteId: active.id,
-        notes: `Erstellt aus Notes Magic: ${active.title || "Untitled"}`,
+        notes: `Erstellt aus Notes Magic: ${active.title || "Unbenannt"}`,
         tags: Array.from(new Set([...(created.tags || []), "notes"])),
       });
       replaceBody(serializeNotesTaskMagic({ ...payload, linkedTaskId: created.id }));
@@ -891,6 +939,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
         closeQuickSwitch();
         return;
       }
+      if (!isQuickSwitchInput) return;
       if (event.key === "ArrowDown") {
         event.preventDefault();
         setQuickSwitchCursor((cursor) => {
@@ -913,7 +962,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
         event.preventDefault();
         const selected = quickSwitchResults[quickSwitchCursor];
         if (!selected) return;
-        setNote(selected.note.id);
+        selectListNote(selected.note.id);
         closeQuickSwitch();
       }
     };
@@ -926,7 +975,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
     closeQuickSwitch,
     quickSwitchCursor,
     quickSwitchResults,
-    setNote,
+    selectListNote,
     showQuickSwitch,
   ]);
 
@@ -956,14 +1005,18 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
   };
 
   const modeLabel = mode === "edit" ? "Markdown" : mode === "split" ? "Geteilt" : "Ansicht";
-  const saveStatusLabel = draftDirty
+  const saveStatusLabel = saving ? "Speichert …"
+    : saveError ? "Speichern fehlgeschlagen"
+    : draftDirty
     ? "Ungespeichert"
     : lastSavedAt
       ? `Gespeichert ${lastSavedAt}`
       : "Bereit";
   const autosaveLabel = t.editor.autosave
     ? `Auto ${Math.round(t.editor.autosaveInterval / 1000)}s`
-    : "Auto aus";
+    : "Automatisches Speichern aus";
+  const words = wordCountLabel(stats.words);
+  const noteInfo = words + " · " + stats.chars + " Zeichen · " + noteStats.links + " Links · " + noteStats.tasks + " Aufgaben · " + noteStats.readMins + " Min. Lesezeit";
 
   const magicPlanningActions = useMemo<NotesMagicPlanningActions>(() => ({ tasks, reminders }), [tasks, reminders]);
   const documentScrollStyle = { fontSize: t.notes.fontSize, lineHeight: t.notes.lineHeight,
@@ -973,13 +1026,15 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
   return (
     <div
       className="nx-notes-v6 nx-notes-redesign nx-release-view flex h-full gap-2 p-2 relative"
+      ref={viewRef}
+      data-note-focus={focusMode}
       data-mobile-sidebar={mobileSidebarOpen ? "open" : "closed"}
       style={{ minHeight: 0, "--notes-accent": t.accent } as React.CSSProperties}
     >
       {promotionMessage && <p role="status" style={{ position: 'absolute', bottom: 24, right: 12, zIndex: 200, maxWidth: 360, background: '#172033', padding: 10 }}>{promotionMessage}</p>}
       <ContextNavigationNotice message={contextNavigationMessage || contextFailure} />
       {/* ── SIDEBAR ── */}
-      {!focusMode && mobileSidebarOpen ? (
+      {mobileSidebarOpen ? (
         <button
           type="button"
           className="nx-notes-mobile-sidebar-scrim"
@@ -988,7 +1043,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
           onClick={() => setMobileSidebarOpen(false)}
         />
       ) : null}
-      {!focusMode && (
+      {(!focusMode || mobileSidebarOpen) && (
         <Glass
           ref={mobileSidebarRef}
           className="nx-notes-sidebar flex flex-col shrink-0"
@@ -1013,7 +1068,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                 <X size={16} />
               </button>
               <InteractiveActionButton
-                onClick={() => setShowSearch(!showSearch)}
+                onClick={() => showSearch ? setShowSearch(false) : openNoteSearch()}
                 title="Suchen"
                 motionId="notes-sidebar-toggle-search"
                 selected={showSearch}
@@ -1110,6 +1165,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                   </InteractiveActionButton>
                   <InteractiveActionButton
                     onClick={() => {
+                      mobileSidebarRef.current?.querySelector<HTMLElement>('[title="Mehr"]')?.focus();
                       openQuickSwitch();
                       setNotesHeaderMenuOpen(false);
                     }}
@@ -1131,7 +1187,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                       fontWeight: 650,
                     }}
                   >
-                    <Search size={12} /> Quick Switch (Ctrl/Cmd+P)
+                    <Search size={12} /> Zu Notiz springen ({shortcutLabels.shortcut("P")})
                   </InteractiveActionButton>
                   <InteractiveActionButton
                     onClick={() => {
@@ -1251,6 +1307,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
               style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}
             >
               <input
+                ref={searchRef}
                 aria-label="Notizen durchsuchen"
                 placeholder="Notizen durchsuchen"
                 value={searchQuery}
@@ -1411,50 +1468,64 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
           <header className="nx-notes-bar">
             <div className="nx-notes-title-row">
               <button ref={mobileSidebarTriggerRef} type="button" className="nx-notes-mobile-sidebar-trigger"
-                aria-expanded={mobileSidebarOpen} aria-label="Notizenliste öffnen" onClick={() => setMobileSidebarOpen(true)}>
+                aria-expanded={mobileSidebarOpen} aria-label="Notizenliste öffnen" onClick={() => { searchReturn.current = null; setMobileSidebarOpen(true); }}>
                 <Menu size={18} />
               </button>
-              <input ref={contextTitleRef} className="nx-notes-name" value={active.title} placeholder="Unbenannte Notiz"
+              <input ref={contextTitleRef} className="nx-notes-name" value={active.title} placeholder="Unbenannte Notiz" title={active.title || "Unbenannt"}
                 onChange={event => updateNote(active.id, { title: event.target.value })} aria-label="Notiztitel umbenennen" />
             </div>
-            <div className="nx-notes-actions" aria-label="Notizwerkzeuge">
-              <NotesMenu label="Format" icon={<Type size={17} />}>
-                {[
-                  [Heading, "Überschrift", "\n## ", "", "Überschrift"],
-                  [Bold, "Fett", "**", "**", "fett"],
-                  [Italic, "Kursiv", "*", "*", "kursiv"],
-                  [Strikethrough, "Durchgestrichen", "~~", "~~", "Text"],
-                  [Code, "Inline-Code", "`", "`", "Code"],
-                  [Link, "Link", "[", "](url)", "Link-Text"],
-                  [Quote, "Zitat", "\n> ", "", "Zitat"],
-                  [List, "Aufzählung", "\n- ", "", "Eintrag"],
-                  [ListOrdered, "Nummerierte Liste", "\n1. ", "", "Eintrag"],
-                  [CheckSquare2, "Aufgabenliste", "\n- [ ] ", "", "Aufgabe"],
-                  [Code2, "Codeblock", "\n```text\n", "\n```\n", "Code"],
-                  [Table, "Tabelle", "\n| Kopf | Kopf |\n| --- | --- |\n| Zelle | Zelle |\n", "", ""],
-                  [Minus, "Trennlinie", "\n---\n", "", ""],
-                ].map(([Icon, label, prefix, suffix, placeholder]: [typeof Type, string, string, string, string]) => (
-                  <button type="button" key={label} onClick={() => insertFormat(prefix, suffix, placeholder, /^(\n`{3}|\n\||\n---)/.test(prefix))}>
-                    <Icon size={16} /> {label}
-                  </button>
-                ))}
-              </NotesMenu>
-              <button type="button" className="nx-notes-button nx-notes-magic-trigger" aria-haspopup="dialog"
-                onClick={() => { rememberEditorSelection(); setShowMagic(true); }}><Sparkles size={16} /> Magic</button>
-              <div ref={emojiTriggerRef} data-notes-emoji-trigger>
-                <button type="button" className="nx-notes-button" aria-expanded={notesEmojiMenuOpen} aria-haspopup="dialog"
+            <div className="nx-notes-actions" role="group" aria-label="Notizwerkzeuge">
+              <div className="nx-notes-authoring" role="group" aria-label="Schreiben und Speichern">
+                <button type="button" className="nx-notes-button nx-note-write" aria-pressed={mode === "edit"} title="In Markdown schreiben"
                   onClick={() => {
-                    rememberEditorSelection();
-                    if (notesEmojiMenuOpen) closeEmojiPicker(true);
-                    else { repositionEmojiPicker(); setNotesEmojiMenuOpen(true); }
-                  }}><Smile size={17} /> Emojis</button>
+                    setMode("edit");
+                    requestAnimationFrame(() => editorRef.current?.focus({ preventScroll: true }));
+                  }}><Edit3 size={16}/> Schreiben</button>
+                <div className="nx-note-save-group">
+                  <button type="button" className="nx-notes-button nx-note-save"
+                    aria-keyshortcuts={shortcutLabels.saveKeys} aria-label={shortcutLabels.save}
+                    title={shortcutLabels.save} aria-describedby={saveStatusId}
+                    data-dirty={draftDirty} onClick={() => void saveActiveNow()}><Save size={16}/> Speichern</button>
+                  <span className="nx-notes-save-status" id={saveStatusId} role="status" title={autosaveLabel}
+                    data-error={saveError} data-dirty={draftDirty}>{saveStatusLabel}</span>
+                </div>
               </div>
-              <div className="nx-notes-action-divider" aria-hidden="true" />
+              <div className="nx-notes-commands" role="group" aria-label="Notizaktionen">
+              <div ref={emojiTriggerRef} data-notes-emoji-trigger>
+                <NotesMenu label="Format" icon={<Type size={17} />}>
+                  <button type="button" aria-haspopup="dialog" onClick={() => {
+                    rememberEditorSelection();
+                    repositionEmojiPicker();
+                    setNotesEmojiMenuOpen(true);
+                  }}><Smile size={17} /> Emojis</button>
+                  {[
+                    [Heading, "Überschrift", "\n## ", "", "Überschrift"],
+                    [Bold, "Fett", "**", "**", "fett"],
+                    [Italic, "Kursiv", "*", "*", "kursiv"],
+                    [Strikethrough, "Durchgestrichen", "~~", "~~", "Text"],
+                    [Code, "Inline-Code", "`", "`", "Code"],
+                    [Link, "Link", "[", "](url)", "Link-Text"],
+                    [Quote, "Zitat", "\n> ", "", "Zitat"],
+                    [List, "Aufzählung", "\n- ", "", "Eintrag"],
+                    [ListOrdered, "Nummerierte Liste", "\n1. ", "", "Eintrag"],
+                    [CheckSquare2, "Aufgabenliste", "\n- [ ] ", "", "Aufgabe"],
+                    [Code2, "Codeblock", "\n```text\n", "\n```\n", "Code"],
+                    [Table, "Tabelle", "\n| Kopf | Kopf |\n| --- | --- |\n| Zelle | Zelle |\n", "", ""],
+                    [Minus, "Trennlinie", "\n---\n", "", ""],
+                  ].map(([Icon, label, prefix, suffix, placeholder]: [typeof Type, string, string, string, string]) => (
+                    <button type="button" key={label} onClick={() => insertFormat(prefix, suffix, placeholder, /^(\n`{3}|\n\||\n---)/.test(prefix))}>
+                      <Icon size={16} /> {label}
+                    </button>
+                  ))}
+                </NotesMenu>
+              </div>
+              <button type="button" className="nx-notes-button nx-notes-magic-trigger" aria-label="Magic" title="Magic" aria-haspopup="dialog"
+                onClick={() => { rememberEditorSelection(); setShowMagic(true); }}><Sparkles size={16} /><span>Magic</span></button>
               <NotesMenu label={modeLabel} icon={mode === "preview" ? <Eye size={17} /> : mode === "edit" ? <Code2 size={17} /> : <Columns2 size={17} />}>
                 {([
-                  ["preview", Eye, "Ansicht", "Strg+1"],
-                  ["split", Columns2, "Geteilt", "Strg+2"],
-                  ["edit", Code2, "Markdown", "Strg+3"],
+                  ["preview", Eye, "Ansicht", shortcutLabels.shortcut("1")],
+                  ["split", Columns2, "Geteilt", shortcutLabels.shortcut("2")],
+                  ["edit", Code2, "Markdown", shortcutLabels.shortcut("3")],
                 ] as const).map(([value, Icon, label, shortcut]) => <button type="button" key={value} onClick={() => setMode(value)}
                   aria-pressed={mode === value}><Icon size={16} /> {label} {mode === value ? <Check size={15} className="nx-notes-menu-end" /> : <kbd>{shortcut}</kbd>}</button>)}
               </NotesMenu>
@@ -1475,21 +1546,26 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                   onClick={() => insertWikilink(edge.targetTitle)}><Link size={15} /> {edge.targetTitle} einfügen</button>)}
                 </>}
               </NotesMenu>}
-              <button type="button" className="nx-notes-icon-button" aria-label="Speichern (Strg+S)" title="Speichern (Strg+S)"
-                data-dirty={draftDirty} onClick={saveActiveNow}><Save size={17} /></button>
-              <span className="nx-notes-action-divider" aria-hidden="true" />
-              <div role="group" aria-label="Notizaktionen" className="nx-note-commands">
-                <button type="button" className="nx-notes-icon-button" onClick={handleUndo} aria-label="Rückgängig" title="Rückgängig (Strg+Z)"><RotateCcw size={16} /></button>
-                <button type="button" className="nx-notes-icon-button" onClick={handleRedo} aria-label="Wiederholen" title="Wiederholen (Strg+Y)"><RotateCcw size={16} style={{ transform: "scaleX(-1)" }} /></button>
-                <button type="button" className="nx-notes-icon-button" onClick={openQuickSwitch} aria-label="Zu Notiz springen" title="Zu Notiz springen (Strg+P)"><ArrowUpRight size={16} /></button>
-                <button type="button" className="nx-notes-icon-button" onClick={() => { setShowSearch(true); setMobileSidebarOpen(true); }} aria-label="Notizen durchsuchen" title="Notizen durchsuchen"><Search size={16} /></button>
-                <button type="button" className="nx-notes-icon-button" onClick={() => insertWorkflowTemplate("daily")} aria-label="Tagesvorlage" title="Tagesvorlage"><Calendar size={16} /></button>
-                <button type="button" className="nx-notes-icon-button" onClick={convertNoteToTask} aria-label="Aufgabe aus Notiz" title="Aufgabe aus Notiz"><CheckSquare2 size={16} /></button>
-                <button type="button" className="nx-notes-icon-button" onClick={() => navigator.clipboard.writeText(draftText.getState())} aria-label="Inhalt kopieren" title="Inhalt kopieren"><Copy size={16} /></button>
-                <button type="button" className="nx-notes-icon-button" onClick={saveAsFile} aria-label="Markdown exportieren" title="Markdown exportieren"><Download size={16} /></button>
-                <button type="button" className="nx-notes-icon-button" onClick={() => setFocusMode(!focusMode)} aria-pressed={focusMode} aria-label={focusMode ? "Fokus beenden" : "Fokusmodus"} title={focusMode ? "Fokus beenden" : "Fokusmodus"}>
-                  {focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-                </button>
+              <button type="button" className="nx-notes-icon-button" ref={searchButtonRef} onClick={openNoteSearch}
+                aria-label="Notizen durchsuchen" aria-keyshortcuts={shortcutLabels.searchKeys}
+                title={"Notizen durchsuchen (" + shortcutLabels.shortcut("F") + ")"}><Search size={17}/></button>
+              <button type="button" className="nx-notes-icon-button nx-notes-focus" onClick={() => setFocusMode(!focusMode)}
+                aria-pressed={focusMode} aria-label={focusMode ? "Fokus beenden" : "Fokusmodus"} title={focusMode ? "Fokus beenden" : "Fokusmodus"}>
+                {focusMode ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+              </button>
+              <NotesMenu label="Aktionen" icon={<MoreHorizontal size={17}/>}>
+                <span className="nx-notes-menu-group">Bearbeiten</span>
+                <button type="button" onClick={handleUndo}><RotateCcw size={16}/> Rückgängig <kbd>{shortcutLabels.shortcut("Z")}</kbd></button>
+                <button type="button" onClick={handleRedo}><RotateCcw size={16} style={{ transform: "scaleX(-1)" }}/> Wiederholen <kbd>{shortcutLabels.shortcut("Y")}</kbd></button>
+                <button type="button" onClick={openQuickSwitch}><ArrowUpRight size={16}/> Zu Notiz springen <kbd>{shortcutLabels.shortcut("P")}</kbd></button>
+                <span className="nx-notes-menu-group">Mit der Notiz arbeiten</span>
+                <button type="button" onClick={() => insertWorkflowTemplate("daily")}><Calendar size={16}/> Tagesvorlage</button>
+                <button type="button" onClick={convertNoteToTask}><CheckSquare2 size={16}/> Aufgabe aus Notiz</button>
+                <button type="button" onClick={() => navigator.clipboard.writeText(draftText.getState())}><Copy size={16}/> Inhalt kopieren</button>
+                <button type="button" onClick={saveAsFile}><Download size={16}/> Markdown exportieren</button>
+                <span className="nx-notes-menu-group">Notizinfo</span>
+                <span className="nx-notes-infobox">{noteInfo}<br/>{autosaveLabel}</span>
+              </NotesMenu>
               </div>
             </div>
           </header>
@@ -1649,10 +1725,8 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
           </div>
 
           <footer className="nx-notes-footer">
-            <span className="nx-notes-save-status" role="status" data-dirty={draftDirty}>{saveStatusLabel}</span>
-            <span className="nx-notes-word-count" title={noteStats.links + " Links · " + noteStats.tasks + " Aufgaben · " + noteStats.readMins + " Min. Lesezeit · " + autosaveLabel}>
-              {stats.words} Wörter
-            </span>
+            <span className="nx-notes-word-count" title={noteInfo + " · " + autosaveLabel}>{words}</span>
+            {!t.editor.autosave && <span className="nx-note-manual" title={autosaveLabel}>Auto aus</span>}
             <div className="nx-notes-status-tags">
               <Hash size={10} style={{ opacity: 0.45 }} />
               {active.tags.map((tag) => (
@@ -1786,20 +1860,18 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
 
       {showQuickSwitch &&
         createPortal(
-          <div
-            style={{
-              position: "fixed",
-              inset: 0,
-              zIndex: 2600,
-              background: "rgba(5, 8, 18, 0.55)",
-              backdropFilter: "blur(6px)",
-              display: "flex",
-              alignItems: "flex-start",
-              justifyContent: "center",
-              paddingTop: "12vh",
-            }}
-            onClick={closeQuickSwitch}
-          >
+          <dialog ref={quickDialogRef} className="nx-notes-jump" data-light={t.mode === "light"} aria-label="Notiz wechseln"
+            onCancel={closeQuickSwitch}
+            onClick={event => { if (event.target === event.currentTarget) closeQuickSwitch(); }}
+            onKeyDown={event => {
+              if (event.key !== "Tab") return;
+              const stops = event.currentTarget.querySelectorAll<HTMLElement>("input,button:not(:disabled)");
+              const end = stops.length - 1;
+              if (event.target === stops[event.shiftKey ? 0 : end]) {
+                event.preventDefault();
+                stops[event.shiftKey ? end : 0]?.focus();
+              }
+            }}>
             <Glass
               className="flex flex-col"
               style={{
@@ -1815,14 +1887,19 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                   borderBottom: "1px solid rgba(255,255,255,0.08)",
                 }}
               >
+                <div className="nx-notes-jump-heading">
+                  <strong>Notiz wechseln</strong><kbd>{shortcutLabels.shortcut("P")}</kbd>
+                  <span role="status">{quickSwitchResults.length} {quickSwitchQuery ? "Treffer" : "zuletzt bearbeitet"}</span>
+                </div>
                 <input
+                  aria-label="Notiz suchen"
                   ref={quickSwitchInputRef}
                   value={quickSwitchQuery}
                   onChange={(event) => {
                     setQuickSwitchQuery(event.target.value);
                     setQuickSwitchCursor(0);
                   }}
-                  placeholder="Quick Switch: Notiztitel, Tag oder Inhalt..."
+                  placeholder="Titel, Schlagwort oder Inhalt suchen …"
                   style={{
                     width: "100%",
                     padding: "10px 12px",
@@ -1842,7 +1919,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                       key={result.note.id}
                       onMouseEnter={() => setQuickSwitchCursor(index)}
                       onClick={() => {
-                        setNote(result.note.id);
+                        selectListNote(result.note.id);
                         closeQuickSwitch();
                       }}
                       motionId={`notes-quick-switch-row-${result.note.id}`}
@@ -1867,37 +1944,10 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                         cursor: "pointer",
                       }}
                     >
-                      <span
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 700,
-                          color:
-                            index === quickSwitchCursor ? t.accent : "inherit",
-                        }}
-                      >
-                        {result.note.title || "Untitled"}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: 11,
-                          opacity: 0.66,
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          width: "100%",
-                        }}
-                      >
-                        {result.preview}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: 10,
-                          opacity: 0.52,
-                          textTransform: "uppercase",
-                          letterSpacing: "0.06em",
-                        }}
-                      >
-                        {result.reason}
+                      <span className="nx-notes-jump-row">
+                        <strong title={result.note.title}>{result.note.title || "Unbenannt"}</strong>
+                        <span>{result.preview}</span>
+                        <small>{notesMatchLabel(result.reason)}</small>
                       </span>
                     </InteractiveActionButton>
                   ))
@@ -1910,7 +1960,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                 )}
               </div>
             </Glass>
-          </div>,
+          </dialog>,
           document.body,
         )}
 

@@ -27,7 +27,7 @@ const config: CapacitorConfig = {
       overlaysWebView: false,
     },
     Keyboard: {
-      resize: 'body',
+      resize: 'native',
       resizeOnFullScreen: true,
     },
     SplashScreen: {
@@ -45,7 +45,9 @@ const config: CapacitorConfig = {
     // Native personal chat messages must not appear in WebView bridge logs.
     loggingBehavior: 'none',
     ...(deviceTarget ? { path: deviceTarget } : {}),
-    contentInset: 'always',
+    // The page lays out the notch and home indicator with env(safe-area-inset-*).
+    contentInset: 'never',
+    backgroundColor: '#10131d',
     allowsLinkPreview: false,
   },
 };

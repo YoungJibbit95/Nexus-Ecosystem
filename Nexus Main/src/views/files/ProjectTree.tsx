@@ -5,6 +5,7 @@ import { WorkspaceSessionContext } from '../../app/WorkspaceSessionContext'
 import { editWorkspace, itemRevision, workspaceRecords } from '../../app/workspaceEdits'
 import { usePlanning } from '../../store/planningStore'
 import { TYPE_META, type FileItem } from './filesTypes'
+import { planningSummary } from './planningSummary'
 import './ProjectTree.css'
 
 const kinds = { notes: 'note', tasks: 'task', reminders: 'reminder', canvases: 'canvas', events: null, blocks: null } as const
@@ -37,6 +38,10 @@ export function ProjectTree({ open, calendar }: { open: (item: FileItem) => void
       [titleFor(item), path, formats[section].label, formats[section].suffix].some(value => value.toLocaleLowerCase('de').includes(query))
   })
     .map(item => ({ section, item }))).sort((a, b) => titleFor(a.item).localeCompare(titleFor(b.item), 'de'))
+  const calendarEntries = planningSummary(
+    visible.filter(row => row.section === 'events').length,
+    visible.filter(row => row.section === 'blocks').length,
+  )
   function choose(id: string) { select(id); setLimit(100); report(''); search('') }
   async function run(action: () => Promise<string>) {
     if (busy) return
@@ -91,7 +96,8 @@ export function ProjectTree({ open, calendar }: { open: (item: FileItem) => void
       })}
     </aside>
     <div className="nx-project-content">
-      <header><strong>{current || 'Projektwurzel'}</strong><small>{visible.length} {visible.length === 1 ? 'Dokument' : 'Dokumente'}</small>
+      <header><strong>{current || 'Projektwurzel'}</strong><small role="status">{visible.length} {visible.length === 1 ? 'Dokument' : 'Dokumente'}
+        {query ? ' inkl. Unterordner' : ' in diesem Ordner'}{calendarEntries && ' · davon ' + calendarEntries}</small>
         <input type="search" aria-label="Dokumente in Unterordnern suchen" placeholder="Hier und darunter suchen" value={filter}
           onChange={event => { search(event.target.value); setLimit(100) }} />
       </header>

@@ -1,38 +1,15 @@
 import {
-  ArrowLeftRight, CalendarDays, CircleUserRound, LayoutGrid, Palette, PenLine, Sparkles, SwatchBook, Wrench,
+  ArrowLeftRight, CalendarDays, CircleUserRound, LayoutGrid, MessageCircle, Palette, PenLine, Sparkles, SwatchBook, Wrench,
   type LucideIcon,
 } from 'lucide-react'
 import { applyMotionProfile, type MotionProfile } from '../../lib/motionEngine'
 import type { ExperiencePreset, ModuleId } from './settingsTypes'
 
-export const MODULES: {
-  id: ModuleId
-  group: string
-  icon: LucideIcon
-  title: string
-  terms: string
-}[] = [
-  { id: 'account', group: 'Verbindungen', icon: CircleUserRound, title: 'Nexus-Konto',
-    terms: 'anmelden login abmelden logout cloud profil e-mail benutzer passwort' },
-  { id: 'dots', group: 'Verbindungen', icon: Sparkles, title: 'ChatGPT Dots',
-    terms: 'gpt openai assistent dotmail auftrag übergabe nachricht e-mail ki' },
-  { id: 'apple', group: 'Verbindungen', icon: CalendarDays, title: 'Apple Kalender & Erinnerungen',
-    terms: 'icloud ios sync synchronisieren zugriff berechtigung eventkit termine aufgaben reminders' },
-  { id: 'appearance', group: 'Personalisieren', icon: Palette, title: 'Farben & Schrift',
-    terms: 'design erscheinungsbild anzeigen darstellung akzentfarbe hell dunkel kontrast schriftart schriftgröße barrierefreiheit' },
-  { id: 'layout', group: 'Personalisieren', icon: LayoutGrid, title: 'Layout & Hintergrund',
-    terms: 'navigation leiste favoriten toolbar dichte abstand glas weichzeichnen unschärfe blur lichtschein glow lichtstärke verlauf gradient radius rahmen seitenleiste schatten desktop' },
-  { id: 'motion', group: 'Personalisieren', icon: Sparkles, title: 'Bewegung & Effekte',
-    terms: 'animationen geschwindigkeit reduzieren übergänge profil energie sparen' },
-  { id: 'editor', group: 'Personalisieren', icon: PenLine, title: 'Notizen & Editor',
-    terms: 'code automatisch speichern autosave intervall zeilenumbruch zeilennummern zeilenhöhe schriftgröße tabulator' },
-  { id: 'presets', group: 'Personalisieren', icon: SwatchBook, title: 'Designvorlagen',
-    terms: 'presets speichern laden löschen theme farben bibliothek fokus ausgewogen kino' },
-  { id: 'transfer', group: 'Daten & Hilfe', icon: ArrowLeftRight, title: 'Import & Export',
-    terms: 'sicherung datei json theme design einstellungen übertragen teilen' },
-  { id: 'workspace', group: 'Daten & Hilfe', icon: Wrench, title: 'Hilfe & Zurücksetzen',
-    terms: 'einführung starten tour onboarding walkthrough dashboard widgets heute spotlight suche verlauf terminal layout farben bewegung löschen reset workspace' },
-]
+export const MODULE_ICONS: Record<ModuleId, LucideIcon> = {
+  account: CircleUserRound, dots: Sparkles, personal: MessageCircle, apple: CalendarDays,
+  appearance: Palette, layout: LayoutGrid, motion: Sparkles, editor: PenLine,
+  presets: SwatchBook, transfer: ArrowLeftRight, workspace: Wrench,
+}
 
 export const MOTION_PROFILES: { id: MotionProfile; label: string; desc: string }[] = [
   { id: 'minimal', label: 'Minimal', desc: 'Kaum Bewegung' },

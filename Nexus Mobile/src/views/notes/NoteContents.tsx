@@ -1,3 +1,4 @@
+import { displayTitle } from '../../lib/displayTitle'
 import React, { useMemo, useState } from 'react'
 import { AlarmClock, ArrowDownLeft, ArrowUpRight, CheckSquare2, ChevronRight, Link2, Network, Plus, Tags } from 'lucide-react'
 import { buildNoteKnowledgeGraph, extractHeadings, resolveRelatedNotes } from '@nexus/core/notes/knowledge'
@@ -77,7 +78,7 @@ export function NoteContents({ note, notes, source, cursor, jump, openLink, sele
       </button>)}
       {related.length > 0 && <h3>Gemeinsame Tags</h3>}
       {related.map(item => <button className="nn-action" key={item.id} onClick={() => select(item.id)}>
-        <Tags size={18}/><span>{item.title || 'Ohne Titel'}</span><ChevronRight size={16}/>
+        <Tags size={18}/><span>{displayTitle(item.title)}</span><ChevronRight size={16}/>
       </button>)}
     </div>}
     {panel === 'usage' && <NoteBacklinks id={note.id} navigate={navigate}/>}

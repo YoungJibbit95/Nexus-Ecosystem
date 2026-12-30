@@ -1,10 +1,11 @@
 import { useCloudHubAvailable } from '@nexus/core/cloud/hubAccess'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { openAgentStudio } from '@nexus/core/devtools/studioBridge'
 import { ArrowUpRight, PanelsTopLeft, CircleX, Clock3, Cloud, Layers, Moon, Palette, Pin, Plus, Search, Sparkles, Sun, Terminal, Waves, type LucideIcon } from 'lucide-react'
 import { zonedDate } from '@nexus/core/planning/domain'
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
+import { displayTitle } from '../../lib/displayTitle'
 import { resourceTime } from './resourceTime'
 import { scopedKey, workspace } from '../../app/mobileWorkspace'
 import { openProductTarget } from '../../app/useProductNavigation'
@@ -47,10 +48,12 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
   // iOS changes the visual viewport with the keyboard while media queries
   // can keep reporting the full screen. The shell follows the visual viewport.
   const [compact, setCompact] = useState(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const shell = input.current?.closest('.nx-app-shell')
-    if (!shell || typeof ResizeObserver === 'undefined') return
-    const resize = new ResizeObserver(([entry]) => setCompact(entry.contentRect.height < 458))
+    if (!shell) return
+    setCompact(shell.clientHeight < 600)
+    if (typeof ResizeObserver === 'undefined') return
+    const resize = new ResizeObserver(([entry]) => setCompact(entry.contentRect.height < 600))
     resize.observe(shell)
     return () => resize.disconnect()
   }, [])
@@ -84,8 +87,9 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
     }
     const add = (target: View, label: string, run: () => void, text = '', detail: Hit['detail'] = destinations[target].label) => {
       if (!valid(target)) return
-      if (searchText(label).includes(needle) || text && searchText(text).includes(needle)) {
-        results.push({ target, title: label, detail, icon: destinations[target].icon, run })
+      const title = displayTitle(label)
+      if (searchText(title).includes(needle) || text && searchText(text).includes(needle)) {
+        results.push({ target, title, detail, icon: destinations[target].icon, run })
       }
     }
     if (kind === 'terminal') {
@@ -141,11 +145,11 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
     if (valid('notes')) for (const n of notes) {
       let text = noteText.current.get(n)
       if (text === undefined) {
-        text = searchText([n.title || 'Ohne Titel', ...(n.tags || []), n.content].join(' '))
+        text = searchText([displayTitle(n.title), ...(n.tags || []), n.content].join(' '))
         noteText.current.set(n, text)
       }
       if (text.includes(needle)) results.push({
-        target: 'notes', title: n.title || 'Ohne Titel', icon: destinations.notes.icon,
+        target: 'notes', title: displayTitle(n.title), icon: destinations.notes.icon,
         detail: () => ['Notiz', n.content?.slice(0, 150).replace(/^#+\s*/gm, '').replace(/\s+/g,' ').trim()].filter(Boolean).join(' · '),
         run: () => openMobileContext({ kind: 'note', id: n.id }, navigate),
       })
@@ -213,10 +217,10 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
             requestAnimationFrame(() => list.current?.children[next]?.scrollIntoView({ block: 'nearest' }))
           }
         }}/>
-      {query && <button className="nx-touch-icon" aria-label="Suche löschen" onClick={() => { change(''); input.current?.focus() }}><CircleX size={17}/></button>}
+      {query && <button className="nx-touch-icon" aria-label="Suche löschen" onClick={() => { change(''); input.current?.focus({ preventScroll: true }) }}><CircleX size={17}/></button>}
     </div>
     {!query && <div className="nx-prefixes">{shortcuts.map(([label, prefix]) =>
-      <button key={prefix} onClick={() => { change(prefix); input.current?.focus() }}>{label}</button>)}</div>}
+      <button key={prefix} onClick={() => { change(prefix); input.current?.focus({ preventScroll: true }) }}>{label}</button>)}</div>}
     {filtering && filters.length > 0 && <div className="nn-tabs nn-search-tabs" role="group" aria-label="Treffer filtern">
       <button aria-pressed={selected === 'all'} onClick={() => filterBy('all')}>Alle</button>
       {filters.filter(id => id === 'notes' || id === 'tasks').map(id => <button key={id}
@@ -231,7 +235,7 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
     </div>}
     <p role="status">{selected !== 'all' && destinations[selected].label + ' · '}{query ? hits.length + ' Treffer' : 'Vorschläge · Häufige Aktionen anheften'}</p>
     <div className="nx-spot-results" ref={list}>
-      {hits.slice(0,limit).map((hit, i) => <div key={hit.id || i} data-kind={hit.target} data-current={i === index}>
+      {hits.slice(0,limit).map((hit, i) => <div key={hit.id || i} data-kind={hit.target ?? (hit.id?.startsWith('view-') ? hit.id.slice(5) : undefined)} data-current={i === index}>
         <button className="nx-result" onClick={() => run(hit)}>
           <hit.icon className="nn-object-icon" size={19}/><span>{hit.title}<small>{typeof hit.detail === 'function' ? hit.detail() : hit.detail}</small></span>
           {hit.id && recent.includes(hit.id) && !pins.includes(hit.id) && <Clock3 size={15}/>}

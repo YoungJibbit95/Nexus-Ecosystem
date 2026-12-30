@@ -40,7 +40,10 @@ export function SettingsWorkspaceModule({ onOpenWalkthrough, notify, confirm }: 
     <Group title="Erste Schritte">
       {onOpenWalkthrough && <Action label="Einführung starten" icon={CircleHelp} onClick={onOpenWalkthrough} next />}
       <Action label="Workspace durchsuchen" icon={Search} next
-        onClick={() => window.dispatchEvent(new CustomEvent('nx-open-spotlight', { detail: { query: '' } }))} />
+        onClick={event => {
+          event.currentTarget.focus({ preventScroll: true })
+          window.dispatchEvent(new Event('nx-open-spotlight'))
+        }} />
     </Group>
     <TransferGuide reset/>
     <Group title="Werkzeuge und Verlauf">

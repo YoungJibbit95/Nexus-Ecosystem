@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ownsNotification, parseCatalog, scopedKey } from './mobileWorkspace.ts'
+import { ownsNotification, parseCatalog, rememberLocalChoice, scopedKey } from './mobileWorkspace.ts'
 
 test('existing installs keep their original keys and notification ownership', () => {
   assert.equal(scopedKey('nx-app-v3'), 'nx-app-v3')
@@ -55,4 +55,18 @@ test('workspace keys keep their original scope through failure, switch and reloa
   second.activateWorkspace(a, '')
   const again = await import('./mobileWorkspace.ts?return-to-first')
   assert.equal(again.scopedKey('pending'), original)
+})
+
+test('choosing local on iPhone only records a first decision for the selected unlinked project', () => {
+  const values = new Map([['previous', 'asked'], ['prior-local', 'local']])
+  const writes = []
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem(key, value) { writes.push([key, value]); values.set(key, value) },
+  }
+  for (const key of ['new', 'new', 'previous', 'prior-local']) rememberLocalChoice(storage, key, false)
+  rememberLocalChoice(storage, 'linked', true)
+  assert.deepEqual(writes, [['new', 'local']])
+  assert.equal(values.get('previous'), 'asked')
+  assert.equal(values.has('linked'), false)
 })

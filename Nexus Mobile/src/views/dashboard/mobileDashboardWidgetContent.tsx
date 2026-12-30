@@ -1,3 +1,4 @@
+import { displayTitle } from '../../lib/displayTitle'
 import React from 'react'
 import { motion } from 'framer-motion'
 import {
@@ -142,7 +143,7 @@ export function buildMobileDashboardWidgetContent({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {recentNotes.map((n) => (
               <div key={n.id} style={{ padding: '8px 9px', borderRadius: 9, border: '1px solid rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.04)' }}>
-                <div style={{ fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.title || 'Untitled'}</div>
+                <div style={{ fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayTitle(n.title)}</div>
                 <div style={{ marginTop: 2, fontSize: 10, opacity: 0.6 }}>{fmtDt(n.updated)}</div>
               </div>
             ))}

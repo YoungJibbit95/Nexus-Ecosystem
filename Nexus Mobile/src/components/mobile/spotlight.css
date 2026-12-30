@@ -1,4 +1,11 @@
-.nx-sheet:has(.nx-spotlight) { max-height: min(660px, calc(var(--nx-mobile-vh,100dvh) - env(safe-area-inset-top,0px) - 6px)); }
+/* A short result list must never pull the search field down under the iOS keyboard. */
+.nx-app-shell .nx-sheet[open]:has(.nx-spotlight) {
+  top: calc(var(--nx-mobile-viewport-top,0px) + env(safe-area-inset-top,0px) + 6px);
+  bottom: auto;
+  max-height: min(660px, calc(var(--nx-mobile-vh,100dvh) - env(safe-area-inset-top,0px) - 12px));
+  width: min(38rem, calc(100% - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px) - 12px));
+  border-radius: 22px;
+}
 .nx-sheet:has(.nx-spotlight) .nx-sheet-title {
   position: absolute; right: 8px; top: 6px; padding: 0; z-index: 3; border: 0;
 }
@@ -8,7 +15,7 @@
 .nx-sheet:has(.nx-spotlight) .nx-mobile-sheet-content { display: flex; flex-direction: column; overflow: hidden; }
 .nx-spotlight { display: flex; flex-direction: column; padding: 0 12px 6px; min-height: 0; }
 .nx-spotlight .nx-search-bar { flex: none; margin-right: 46px; gap: 6px; padding: 6px 0; background: transparent; }
-.nx-spotlight .nx-search-bar input { padding: 0 2px; min-width: 0; font-weight: 510; }
+.nx-spotlight .nx-search-bar input { min-height: 44px; padding: 0 2px; min-width: 0; font-weight: 510; }
 .nx-spotlight .nx-search-bar input:focus-visible { outline: none; }
 .nx-spotlight .nx-search-bar:focus-within { border-bottom-color: var(--nx-accent); }
 .nx-spotlight .nx-search-bar .nx-touch-icon { color: var(--nx-muted); }
