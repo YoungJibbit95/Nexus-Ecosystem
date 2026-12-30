@@ -67,3 +67,29 @@ test('transfer counts remain scoped, show an empty journal explicitly and never 
   assert.equal(getSyncStatus().lastUpload,undefined)
   other.end()
 })
+
+test('transfer breakdown stays scoped and contains only validated counts from a complete journal',()=>{
+  const report=beginSyncStatus()
+  const counts={note:1,task:2,privateId:'sensitive'}
+  const result={...done,remoteCount:3,remoteByKind:counts,sequence:4,highWater:4}
+  report.complete({...result,sequence:1,more:true})
+  assert.equal(getSyncStatus().remoteByKind,undefined)
+  report.complete({...result,sequence:1})
+  assert.equal(getSyncStatus().state,'pending')
+  assert.equal(getSyncStatus().remoteByKind,undefined)
+  report.complete(result)
+  counts.task=9
+  assert.deepEqual(getSyncStatus().remoteByKind,{note:1,task:2})
+  assert.ok(Object.isFrozen(getSyncStatus().remoteByKind))
+  assert.doesNotMatch(JSON.stringify(getSyncStatus()),/sensitive|privateId/)
+  report.complete(result)
+  assert.equal(getSyncStatus().remoteByKind,undefined)
+  report.complete({...result,remoteByKind:{note:-1,task:4}})
+  assert.equal(getSyncStatus().remoteByKind,undefined)
+  report.complete({...done,remoteCount:0,remoteByKind:{},sequence:0,highWater:0})
+  assert.deepEqual(getSyncStatus().remoteByKind,{})
+  const next=beginSyncStatus()
+  report.complete(result)
+  assert.equal(getSyncStatus().remoteByKind,undefined)
+  next.end()
+})

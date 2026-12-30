@@ -365,3 +365,43 @@ test('an old pending deletion cannot be sent when an unassigned record might be 
   assert.ok(f.calls.slice(count).every(c=>c.req.method==='GET'))
   assert.deepEqual(f.disk().pending.get('note:a'),stale)
 })
+
+test('transfer breakdown counts active remote identities per kind, including conflicts, not edits or tombstones', async () => {
+  const f=fixture()
+  assert.deepEqual((await f.sync()).remoteByKind,{})
+  const {id,...value}=note('same')
+  const {id:canvasId,...canvas}=board(id,2,1)
+  f.rows.push({kind:'note',id,op:'put',seq:1,version:1,value},
+    {kind:'canvas',id:canvasId,op:'put',seq:2,version:1,value:canvas},
+    {kind:'note',id,op:'put',seq:3,version:2,value:{...value,title:'Version 2'}},
+    {kind:'note',id:'trash',op:'put',seq:4,version:1,value},
+    {kind:'note',id:'trash',op:'delete',seq:5,version:2})
+  f.next(8000)
+  const first=await f.sync()
+  assert.deepEqual(first.remoteByKind,{note:1,canvas:1})
+  assert.equal(first.remoteCount,2)
+  f.state.notes[0].content='local'
+  f.rows.push({kind:'note',id,op:'delete',seq:6,version:3})
+  f.reject=r=>r.method==='POST'?full:undefined
+  const blocked=await f.restart()()
+  assert.equal(blocked.conflicts.length,1)
+  assert.deepEqual(blocked.remoteByKind,{canvas:1})
+  assert.equal(blocked.remoteCount,1)
+  assert.equal(f.state.notes[0].content,'local')
+  assert.deepEqual((await f.restart()()).remoteByKind,{canvas:1})
+})
+
+test('a resumed download distinguishes a partial import from an empty project', async () => {
+  const f=fixture()
+  for (let n=0;n<207;n++) received(f,'transfer'+n)
+  const partial=await f.sync()
+  assert.equal(partial.more,true)
+  assert.equal(partial.sequence,200)
+  assert.deepEqual(partial.remoteByKind,{note:200})
+  const complete=await f.restart()()
+  assert.equal(complete.more,false)
+  assert.deepEqual(complete.remoteByKind,{note:207})
+  assert.equal(complete.remoteCount,207)
+  assert.equal(f.state.notes.length,207)
+  assert.equal(f.calls.some(c=>c.req.method==='POST'),false)
+})
