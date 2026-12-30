@@ -33,7 +33,7 @@ function fixture(client='main') {
     connections:async req=>{calls.push(req);return {items:[agent]}},
     devices:async req=>{calls.push(req);return {items:[{id:'device',client,expiresAt:agent.expiresAt}]}},
   }
-  const session={client,native,refresh:async()=>auth}
+  const session={client,native,isLinked:value=>value===linked,refresh:async()=>auth}
   const ctx={linked,workspace,agent,session}
   return {source,report,controller,tasks,planning,channel,ctx,calls}
 }
@@ -66,7 +66,7 @@ test('a replaced sync owner, offline state, partial sync and changed planning in
     f=>f.report.phase('paused'), f=>f.report.phase('offline'), f=>f.report.complete({...empty,pending:1}),
     f=>f.report.complete({...empty,conflicts:[{}]}), ()=>beginSyncStatus().complete(empty),
     f=>f.tasks[0].title='changed', f=>f.planning.revision++, f=>f.planning.generation='fresh',
-    f=>f.controller.abort(), f=>f.ctx.linked.auth.expiresAt=Date.now(),
+    f=>f.controller.abort(), f=>f.ctx.session.isLinked=()=>false, f=>f.ctx.linked.auth.expiresAt=Date.now(),
     f=>f.ctx.linked.auth.role='owner', f=>f.ctx.linked.auth={...f.ctx.linked.auth},
   ]) {
     const f=fixture()

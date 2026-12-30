@@ -133,12 +133,13 @@ export function AgentDesk({access,children,terminal=false}:{key?:string,access?:
   const plan=hasPlanChat()
   const [selected,select]=useState(plan?'personal':'orders')
   const [proposal,propose]=useState<Entry>()
-  const mode=selected==='orders'&&!access?(plan?'personal':'plugin'):selected
+  const mode=selected==='plugin'&&!children ? (access?'orders':'personal') :
+    selected==='orders'&&!access?(plan?'personal':'plugin'):selected
   return <div className="na-desk">
     <div className="na-tabs" role="group" aria-label="Chatmodus">
       {plan && <button aria-pressed={mode==='personal'} onClick={()=>select('personal')}>ChatGPT</button>}
       {access && <button aria-pressed={mode==='orders'} onClick={()=>select('orders')}>Aufträge{proposal?' · 1':''}</button>}
-      {children && <button aria-pressed={mode==='plugin'} onClick={()=>select('plugin')}>Plugin</button>}
+      {children && <button aria-pressed={mode==='plugin'} onClick={()=>select('plugin')}>{terminal?'Chat & Zeiten':'Plugin'}</button>}
       {terminal && access && <button onClick={()=>window.dispatchEvent(new CustomEvent('nexus-cloud-hub',{detail:'chat'}))}>Agent öffnen ↗</button>}
     </div>
     {plan && <div className="na-screen" hidden={mode!=='personal'}><PersonalChat
@@ -149,6 +150,8 @@ export function AgentDesk({access,children,terminal=false}:{key?:string,access?:
         select('orders')
       }}/></div>}
     {access && <div className="na-screen" hidden={mode!=='orders'}><Orders access={access} proposal={proposal} propose={propose}/></div>}
-    {children && <div hidden={mode!=='plugin'}>{children}</div>}
+    {/* Unmount on a mode change so a pending time transfer cannot survive it.
+        Ordinary drafts remain owned by the linked session. */}
+    {children && mode==='plugin' && <div className="na-plugin">{children}</div>}
   </div>
 }

@@ -9,6 +9,9 @@ function fixture(mobile) {
     import React from 'react'
     import { createRoot } from 'react-dom/client'
     import { HubChat } from '@nexus/core/cloud/HubChat'
+    import { AgentDesk } from '@nexus/core/cloud/AgentDesk'
+    import { TerminalAgent } from '@nexus/core/cloud/TerminalAgent'
+    import { publishDesk } from '@nexus/core/cloud/deskAccess'
     import { chatPlanning } from '@nexus/core/cloud/cerebriChat'
     import { beginSyncStatus, scopedSyncStatus, onSyncStatus } from '@nexus/core/cloud/syncStatus'
     import { emptyPlanningDocument } from '@nexus/core/planning/domain'
@@ -34,17 +37,21 @@ function fixture(mobile) {
       sync:()=>scopedSyncStatus(owner),blocked:()=>false,subscribe:onSyncStatus,
     })
     const auth={account:'account',role:'developer',expiresAt:Date.now()+180000}
-    const workspace={id:'remote',agentEligible:true,planTier:'pro'}
+    const workspace={id:'remote',name:'Test',agentEligible:true,planTier:'pro'}
     const agent={name:'ChatGPT',id:'grant',status:'connected',agentEligible:true,workspaceWide:true,
       scopes:['notes:read'],expiresAt:new Date(auth.expiresAt).toISOString()}
-    const linked={device:'device',signal:new AbortController().signal,workspace,auth,runtime:{chatPlanning:source}}
+    const linked={device:'device',signal:new AbortController().signal,workspace,auth,
+      runtime:{chatPlanning:source,agentBrief(){throw Error('Never attach the workspace brief')}}}
     const mail={autoReply:true,messages:[],events:[]}
     window.sent=[]
     const native={
       workspaces:async()=>({items:[workspace]}),
       devices:async()=>({items:[{id:'device',client,expiresAt:agent.expiresAt}]}),
       connections:async req=>{
-        if (!req.conversation) return {items:window.revoked?[]:[agent]}
+        if (!req.conversation) {
+          if (window.hold) await new Promise(resolve=>{window.resume=resolve})
+          return {items:window.revoked?[]:[agent]}
+        }
         if (req.conversation==='send') {
           window.sent.push(req)
           mail.messages.push({id:req.messageId,at:Date.now(),text:req.text,autoStatus:req.autoReply?'answered':undefined})
@@ -52,11 +59,19 @@ function fixture(mobile) {
         return {mail:structuredClone(mail)}
       },
     }
-    const session={client,native,refresh:async()=>auth}
+    const session={client,native,isLinked:value=>value===linked,refresh:async()=>auth}
     const props={linked,workspace,agent,session,drafts:new Map(),focused:true,daily:false,check(){},review(){},expand(){}}
     const wrapper=(className,child)=>React.createElement('div',{className,'data-chat':true},child)
-    createRoot(document.getElementById('root')).render(wrapper('nx-hub',wrapper('nh-content',wrapper('nh-grid',
-      wrapper('nh-agent',React.createElement(HubChat,props))))))
+    const root=createRoot(document.getElementById('root'))
+    if (location.search.includes('terminal')) {
+      if (location.search.includes('limited')) agent.workspaceWide=false
+      publishDesk({session,linked,agents:[agent],chat:{workspace,daily:false,refresh(){},drafts:props.drafts}})
+      root.render(wrapper('nx-terminal-agent',React.createElement(TerminalAgent,{onBack(){}})))
+    } else {
+      root.render(wrapper('nx-hub',wrapper('nh-content',wrapper('nh-grid',
+        wrapper('nh-agent',React.createElement(AgentDesk,{access:{linked,session,agent}},
+          React.createElement(HubChat,props)))))))
+    }
   `
 }
 
@@ -76,14 +91,24 @@ async function check(browser,mobile) {
     page.on('pageerror',error=>errors.push(error.message))
     page.setDefaultTimeout(10000)
     const button=name=>page.getByRole('button',{name,exact:true})
-    for (const mode of ['plugin','direct','revoked']) {
-      await page.goto(origin+'/')
-      const direct=mode==='direct'
+    for (const mode of ['plugin','direct','revoked','switch','terminal-plugin','terminal-direct','terminal-switch','terminal-limited']) {
+      const terminal=mode.startsWith('terminal')
+      await page.goto(origin+'/?'+mode)
+      const chatTab=page.getByRole('group',{name:'Chatmodus'}).getByRole('button',{name:terminal?'Chat & Zeiten':'Plugin',exact:true})
+      if (mode==='terminal-limited') {
+        await button('Aufträge').waitFor()
+        assert.equal(await chatTab.count(),0)
+        assert.equal(await page.evaluate(()=>window.sent.length),0)
+        continue
+      }
+      await chatTab.click()
+      const direct=mode.endsWith('direct')
       if (direct) {
         await button('Direkt').click()
         await button('Aktivieren').click()
       }
-      await page.locator('textarea').fill('Unrelated message')
+      const composer=page.getByLabel('Anweisung an ChatGPT')
+      await composer.fill('Unrelated message')
       await button('Zeit mit Cerebri finden').click()
       await page.getByLabel('Aufgabe für die Zeitsuche').selectOption('secret-task')
       await button('Vorschläge suchen').click()
@@ -93,16 +118,25 @@ async function check(browser,mobile) {
       assert.doesNotMatch(text,/08:00|secret|Private|Unrelated/)
       assert.equal(text.split('\n').length,6)
       assert.equal(await page.evaluate(()=>window.sent.length),0)
+      if (terminal) assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
       if (mode==='revoked') await page.evaluate(()=>{window.revoked=true})
+      if (mode.endsWith('switch')) await page.evaluate(()=>{window.hold=true})
       await button(direct?'Direkt an ChatGPT senden':'Für ChatGPT im Plugin bereitstellen').click()
+      if (mode.endsWith('switch')) {
+        await page.waitForFunction(()=>!!window.resume)
+        await button('Aufträge').click()
+        await page.evaluate(()=>window.resume())
+        await chatTab.click()
+        await composer.waitFor()
+      }
       await page.locator('.nh-time-draft').waitFor({state:'detached'})
       const sent=await page.evaluate(()=>window.sent)
-      assert.equal(sent.length,mode==='revoked'?0:1)
+      assert.equal(sent.length,mode==='revoked'||mode.endsWith('switch')?0:1)
       if (sent.length) {
         assert.equal(sent[0].text,text)
         assert.equal(!!sent[0].autoReply,direct)
       }
-      assert.equal(await page.locator('textarea').inputValue(),'Unrelated message')
+      assert.equal(await composer.inputValue(),'Unrelated message')
       assert.ok(await page.evaluate(()=>window.unchanged()))
       assert.deepEqual(errors,[])
       console.log(mobile?'Mobile':'Main',mode,'OK')

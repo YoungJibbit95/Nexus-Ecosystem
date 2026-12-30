@@ -10,6 +10,17 @@
 }
 .na-desk,.na-chat,.na-screen {display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;min-width:0}
 .na-desk [hidden]{display:none!important}
+.na-plugin,.na-workspace-chat {
+  display:flex;flex-direction:column;min-height:0;min-width:0;flex:1;overflow:auto;
+}
+.na-workspace-chat {
+  --hub-text:var(--na-type);--hub-sub:var(--na-muted);--hub-line:var(--na-line);
+  --hub-accent:var(--na-accent);--hub-surface:var(--na-surface);--nh-soft:var(--na-tint);
+  --nh-positive:#68efc1;--nh-purple:#cdb5ff;--nh-orange:#ffcc85;
+  color:var(--hub-text);
+}
+.na-workspace-chat.nh-agent[data-chat=true] .nh-chat {min-height:360px;gap:8px;padding:10px}
+.na-workspace-chat .nh-time {min-width:0}
 .na-chat {background:linear-gradient(140deg,#20c5ec11,transparent 45%,#966cff12),var(--na-surface);border:1px solid var(--na-line);border-radius:18px;gap:0;overflow:hidden}
 .na-desk :is(.na-screen,.na-tabs) *, .na-chat * {box-sizing:border-box;min-width:0}
 .na-feed{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:15px;flex:1;min-height:0}

@@ -40,14 +40,17 @@ assumes a trusted local app package.
 2. In *Zeit einplanen*, choose the task, enter the duration and click *Passende Zeit
    finden*. Select one window if multiple windows exist. Optionally narrow it and
    click *Vorschläge suchen*. This search cannot persist, move or book anything.
-3. For an optional chat comparison, open the focused ChatGPT tab in a linked
-   Main or Mobile client with a current sync and workspace-wide read access.
+3. For an optional chat comparison, use a linked Main or Mobile client with
+   a current sync and workspace-wide read access. Enter `agent` in the terminal
+   and select *Chat & Zeiten*, or open *Plugin* in the Cloud Agent tab.
    Choose *Zeit mit Cerebri finden*, search, then *Als Chat-Entwurf übernehmen*.
    Check the visible text and delivery mode. Only the separate send button
    transfers a message through the existing direct or plugin path. Discarding
    the draft leaves the ordinary composer untouched. The plugin path makes a
    message available for retrieval in ChatGPT. Direct replies also require the
-   existing direct-mode consent and account capability.
+   existing direct-mode consent and account capability. Switching to another
+   Agent mode discards the transient time draft and cancels pending verification.
+   The personal desktop chat and local orders never receive the draft.
 
 ## Boundaries
 

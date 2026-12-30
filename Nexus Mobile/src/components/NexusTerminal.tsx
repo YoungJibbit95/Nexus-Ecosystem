@@ -120,6 +120,11 @@ export function NexusTerminal({ setView, openPalette, available, authorize }: Pr
     const area = log.current
     if (!area || panel || !active || !history.length) return
     const bottom = () => {
+      // Private agent commands emit only a warning, with no input row to anchor.
+      if (history[history.length - 1].type === 'warn') {
+        area.scrollTop = area.scrollHeight
+        return
+      }
       const inputs = area.querySelectorAll<HTMLElement>('.nt-line[data-kind=input]')
       const last = inputs[inputs.length - 1]
       if (!last) return

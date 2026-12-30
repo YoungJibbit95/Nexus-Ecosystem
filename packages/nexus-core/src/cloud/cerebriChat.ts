@@ -27,7 +27,7 @@ export type ChatPlanning = {
 
 // An individual note selection never grants access to the planning calendar.
 export function permitsPlanning({session,linked,workspace,agent}:ChatContext) {
-  return !linked.signal.aborted && workspace.id===linked.workspace.id && !!linked.device &&
+  return session.isLinked(linked) && !linked.signal.aborted && workspace.id===linked.workspace.id && !!linked.device &&
     (session.client==='main' || session.client==='mobile') &&
     (!workspace.connectionStatus || workspace.connectionStatus==='ready') &&
     agent.workspaceWide===true && activeAgents(linked.auth,workspace,[agent]).length===1
