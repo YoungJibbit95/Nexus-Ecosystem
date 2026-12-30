@@ -5,8 +5,10 @@ import { Glyph } from './CloudGuide'
 import { followChanges, followUntil, onFollowChange } from './syncCadence'
 import { getSyncStatus, onSyncStatus, type SyncStatus } from './syncStatus'
 import { WorkspaceId } from './WorkspaceId'
-import { transferGroups } from './transferUi'
+import { obstacleGroups, transferGroups, uploadProgress } from './transferUi'
+import { ConflictReview, useRetrySeconds } from './TransferReview'
 import './TransferOverview.css'
+export { SyncNow } from './TransferReview'
 
 const digits = new Intl.NumberFormat('de-DE')
 const stamp = new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short'})
@@ -20,8 +22,9 @@ export function transferState(sync: SyncStatus, workspace?: Workspace) {
   const empty = confirmed && remoteCount === 0
   const done = state === 'ready' && (!workspace || confirmed) && !partial && !pending && !blocked && !quotaFull && !waiting && !conflicts
   const listed = workspace?.changeCount
+  const deferred = (sync.nextAttemptAt ?? 0) > Date.now()
   const title = state === 'offline' ? 'Du bist offline'
-    : state === 'retrying' ? 'Verbindung unterbrochen'
+    : state === 'retrying' ? deferred ? 'Kurze Pause beim Abgleich' : 'Verbindung unterbrochen'
     : state === 'conflict' ? 'Beide Fassungen prüfen'
     : quotaFull ? 'Upload pausiert'
     : blocked ? 'Einträge bleiben lokal'
@@ -34,9 +37,9 @@ export function transferState(sync: SyncStatus, workspace?: Workspace) {
     : !confirmed ? 'Cloud-Stand wird geprüft' : 'Abgleich läuft'
   const description = state === 'offline' || state === 'retrying'
     ? 'Deine lokalen Inhalte bleiben auf diesem Gerät. Nexus versucht es automatisch wieder.'
-    : state === 'conflict' ? 'Wähle im Abgleich für jeden Konflikt die passende Fassung.'
+    : state === 'conflict' ? 'Entscheide für jeden Konflikt, welche Fassung auf allen Geräten gelten soll.'
     : quotaFull ? 'Das Cloud-Limit ist erreicht. Änderungen bleiben lokal vorgemerkt. Downloads sind weiterhin möglich.'
-    : blocked ? 'Prüfe im Abgleich, welche Einträge noch nicht übertragen werden können.'
+    : blocked ? 'Öffne die blockierten Einträge, um die Gründe und mögliche Korrekturen zu sehen.'
     : state === 'paused' ? 'Prüfe die Verbindung, die Gerätefreigabe und den lokalen Speicher.'
     : partial ? 'Der Import ist noch nicht abgeschlossen. Weitere Einträge können hinzukommen.'
     : state === 'waiting' ? 'Nexus wartet auf zugehörige Einträge. Du kannst im Workspace weiterarbeiten.'
@@ -57,27 +60,40 @@ const areas = new Map([
   ['block','Zeitblock'], ['availability','Verfügbarkeit'], ['reminderOccurrence','Wiederholung'],
 ])
 
+const sizeLimit = (kind:string) => kind === 'note' ? 'bis 2 MiB mit aktuellem Cloud-Dienst' : 'bis 32 KiB'
+
 function BlockedRecords({sync}: {sync: SyncStatus}) {
   const [limit, setLimit] = useState(5)
   const records = React.useMemo(() => {
     const rows = sync.blockedRecords ?? []
     return rows.filter(row => row.reason === 'id').concat(rows.filter(row => row.reason !== 'id'))
   }, [sync.blockedRecords])
+  const groups = React.useMemo(() => obstacleGroups(records), [records])
   if (!sync.blocked) return null
   return <details className="nxb-obstacles">
     <summary>Blockierte Einträge prüfen ({count(sync.blocked)})</summary>
-    <small>Prüfe die Einträge auf diesem Gerät. Nach der Korrektur werden sie beim nächsten Abgleich erneut geprüft.</small>
+    {!!groups.length && <dl className="nxb-obstacle-reasons">{groups.map(row=>
+      <div key={row.kind}><dt>{row.label}</dt><dd>{[
+        row.size && count(row.size)+' an der Größen- oder Strukturgrenze · '+sizeLimit(row.kind),
+        row.schema && count(row.schema)+' mit ungültigem Format',
+        row.id && count(row.id)+' mit fehlender oder ungültiger ID',
+      ].filter(Boolean).join(' · ')}</dd></div>)}</dl>}
+    {groups.some(row=>row.size>0) && <small>Das Limit gilt für den ganzen Eintrag im JSON-Format, einschließlich der Zusatzdaten. Teile große Inhalte bei Bedarf auf.</small>}
+    {groups.some(row=>row.schema>0) && <small>Prüfe die Pflichtfelder und verknüpften Inhalte im betreffenden Bereich.</small>}
+    {groups.some(row=>row.id>0) && <small>Fehlerhafte Kennungen lassen sich nicht sicher zuordnen. Sichere eine Kopie, bevor du den Eintrag neu anlegst.</small>}
+    {records.length < sync.blocked && <small>Für {count(sync.blocked-records.length)} fehlen noch Einzelheiten.</small>}
+    <small>Diese Einträge bleiben lokal. Nach einer Korrektur prüft Nexus sie beim nächsten Abgleich erneut.</small>
     {!!records.length && <ul>
       {records.slice(0,limit).map(({kind,reason,position},i) => <li key={i}>
         <strong>{areas.get(kind) ?? 'Eintrag'}{known(position) && position > 0 ? ' · Position ' + count(position) : ''}</strong>
-        <span>{reason === 'id' ? 'Fehlende oder ungültige ID' : reason === 'size' ? 'Größer als 32 KiB' : 'Datenformat prüfen'}</span>
+        <span>{reason === 'id' ? 'Fehlende oder ungültige ID' : reason === 'size' ? 'Größen- oder Strukturgrenze · '+sizeLimit(kind) : 'Datenformat prüfen'}</span>
       </li>)}
     </ul>}
     {records.length > limit && <button type="button" onClick={() => setLimit(n => n + 10)}>Weitere anzeigen</button>}
   </details>
 }
 
-function RetryUpload() {
+function RetryUpload({locked}:{locked:boolean}) {
   const [requested, setRequested] = useState(false)
   useEffect(() => {
     if (!requested) return
@@ -85,8 +101,8 @@ function RetryUpload() {
     return () => clearTimeout(timeout)
   }, [requested])
   return <div className="nxb-upload-retry">
-    <small>Wenn wieder Speicher verfügbar ist, kannst du den Upload erneut anstoßen.</small>
-    <button type="button" disabled={requested} onClick={() => {
+    <small>Sobald wieder Platz in der Cloud frei ist, kannst du den Upload fortsetzen.</small>
+    <button type="button" disabled={requested || locked} onClick={() => {
       setRequested(true)
       window.dispatchEvent(new Event('nexus-cloud-retry-upload'))
     }}><Glyph name="sync"/>{requested ? 'Upload angefordert' : 'Upload erneut versuchen'}</button>
@@ -97,11 +113,14 @@ export function TransferOverview({ workspace, sync, first = false }: {workspace:
   const {title,description,partial,confirmed,empty,done} = transferState(sync,workspace)
   const {state,sequence,highWater,lastUpload} = sync
   const groups = transferGroups(sync)
+  const seconds = useRetrySeconds(sync)
+  const locked = !!seconds || state==='working' || state==='offline'
+  const upload = uploadProgress(sync)
   const moving = state === 'working' || state === 'pending'
   const measured = known(sequence) && known(highWater) && highWater > 0 && sequence < highWater
   const observed = known(sync.remoteCount) || known(sync.downloaded) || known(sync.uploaded)
   const uploadDate = known(lastUpload) && Number.isFinite(new Date(lastUpload).getTime()) ? new Date(lastUpload) : undefined
-  return <section className="nxb-transfer-overview" aria-label="Transferübersicht" data-first={first}
+  return <section key={workspace.id} className="nxb-transfer-overview" aria-label="Transferübersicht" data-first={first}
     data-tone={done && !empty ? 'done' : moving || state === 'idle' ? 'busy' : 'attention'}>
     <header>
       <span title={workspace.name}><Glyph name="cloud"/><bdi>{workspace.name}</bdi></span>
@@ -111,11 +130,13 @@ export function TransferOverview({ workspace, sync, first = false }: {workspace:
       <h3>{title}</h3>
       {(!done || empty) && <small>{description}</small>}
     </div>}
+    {!!seconds && <div className="nxb-cooldown"><Glyph name="sync"/>Nächster Versuch frühestens in {seconds} s</div>}
+    {!first && !!sync.conflicts && <ConflictReview sync={sync} locked={locked}/>}
     {measured && <div className="nxb-transfer-progress">
       <small>{count(sequence)} von {count(highWater)} Änderungen verarbeitet</small>
       <progress aria-label="Verarbeitete Änderungen" max={highWater} value={sequence}/>
     </div>}
-    {moving && !measured && <div className="nxb-indefinite" role="progressbar" aria-label="Abgleich läuft"><span/></div>}
+    {moving && !measured && !upload && !seconds && <div className="nxb-indefinite" role="progressbar" aria-label="Abgleich läuft"><span/></div>}
     <dl className="nxb-cloud-stamp">
       <div><dt>{partial ? 'Bisher erfasste Einträge' : 'Cloud-Einträge'}</dt>
         <dd>{known(sync.remoteCount) ? count(sync.remoteCount) : 'Unbekannt'}</dd>
@@ -139,12 +160,18 @@ export function TransferOverview({ workspace, sync, first = false }: {workspace:
       <div data-warn={!!sync.pending}><dt>Ausstehend</dt><dd>{observed || sync.pending ? count(sync.pending) : '–'}</dd></div>
       <div data-warn={!!sync.blocked}><dt>Blockiert</dt><dd>{observed || sync.blocked ? count(sync.blocked ?? 0) : '–'}</dd></div>
     </dl>
+    {upload && <div className="nxb-transfer-progress nxb-upload-progress">
+      <small>{count(upload.sent)} gesendet · {count(sync.pending)} noch in der Warteschlange</small>
+      <progress aria-label="Gesendete und wartende Änderungen" max={upload.total} value={upload.sent}/>
+      {(!!sync.blocked || !!sync.conflicts || !!sync.waiting) &&
+        <small>Blockierte Einträge, Konflikte und offene Zuordnungen zählen separat.</small>}
+    </div>}
     {done && empty && !!sync.downloaded && <small>Auch Löschungen zählen zu den geladenen Änderungen.</small>}
     {confirmed && empty && !done && <small>Beim letzten vollständigen Abruf war die Cloud leer.</small>}
     {!!sync.waiting && <small>Warten auf Zuordnung · {count(sync.waiting)}</small>}
-    {!!sync.conflicts && <small>Offene Konflikte · {count(sync.conflicts)}</small>}
+    {first && !!sync.conflicts && <small>Offene Konflikte · {count(sync.conflicts)}</small>}
     {!first && <>
-      {sync.quotaFull && state !== 'offline' && <RetryUpload/>}
+      {sync.quotaFull && state !== 'offline' && <RetryUpload locked={locked}/>}
       <BlockedRecords sync={sync}/>
     </>}
   </section>
@@ -154,11 +181,12 @@ export function LiveSync({workspace}: {workspace?: Workspace} = {}) {
   const sync = useSyncExternalStore(onSyncStatus, getSyncStatus)
   return <>
     {workspace && <TransferOverview workspace={workspace} sync={sync}/>}
-    <QuickSync/>
+    <QuickSync sync={sync}/>
   </>
 }
 
-function QuickSync() {
+function QuickSync({sync}:{sync:SyncStatus}) {
+  const wait = useRetrySeconds(sync)
   const end = useSyncExternalStore(onFollowChange, followUntil)
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -174,7 +202,7 @@ function QuickSync() {
     <div><h3>Schnellabgleich</h3>
       <small>{active ? 'Noch ' + Math.floor(remaining/60) + ':' + String(remaining%60).padStart(2,'0') +
         ' Min. · Nur im Vordergrund' : 'Zehn Minuten lang etwa alle vier Sekunden nach Änderungen suchen.'}</small></div>
-    <button aria-pressed={active} onClick={() => followChanges(!active)}>
+    <button type="button" disabled={!active && (!!wait || sync.state==='offline' || sync.state==='working')} aria-pressed={active} onClick={() => followChanges(!active)}>
       <Glyph name="sync"/>{active ? 'Stoppen' : 'Starten'}
     </button>
   </section>

@@ -1,7 +1,7 @@
 import type { Store } from './replica'
 import type { createBrowserPlanningStore } from '../planning/browserPlanningStore'
 import { prepareReminderHandoff } from '../workspace/reminderHandoff'
-import { exportReminderPortable, type ReminderDeliveryLedger, type ReminderPortableOccurrence } from '../reminders/reminderDomain'
+import { exportReminderPortable, validateReminder, type ReminderSource, type ReminderDeliveryLedger, type ReminderPortableOccurrence } from '../reminders/reminderDomain'
 import { persistenceRegistry } from '../storage/browserPersistence'
 
 type Planning = ReturnType<typeof createBrowserPlanningStore>
@@ -32,11 +32,24 @@ export async function readyForSync(stores:{persist:{
   })))
 }
 
+// A malformed reminder cannot be reconciled with the local dispatch ledger.
+// Never substitute an empty ledger or infer removal of a delivery record.
+function damagedSources(sources: ReminderSource[]) {
+  const ids=new Set<string>()
+  for (const source of sources) {
+    try { validateReminder(source) } catch { return true }
+    if (ids.has(source.id)) return true
+    ids.add(source.id)
+  }
+  return false
+}
+
 export function workspaceStore(app:Slice, planning:Planning, local:LocalStores, check:()=>void) {
   const {canvas,collections,reminders} = local
   let occurrences:Occurrence[]=[]
   let received=false
   const store: Store = {
+    holdOccurrences: () => damagedSources(app.getState().reminders),
     initialDefault() {
       return collections.getInitialState?.().workspaces?.find((w:{id:string}) => w.id === 'default')
     },
@@ -81,6 +94,12 @@ export function workspaceStore(app:Slice, planning:Planning, local:LocalStores, 
     check()
     if (!await persistenceRegistry.flush()) return false
     check()
+    if (damagedSources(app.getState().reminders)) {
+      // If the sources changed during a page, replay it before advancing
+      // the cursor. A later tick can defer the occurrence until repair.
+      if (received) { received=false; throw new Error('applying') }
+      return true
+    }
     const ledger=await reminders.captureLocalLedger()
     check()
     const sources=app.getState().reminders

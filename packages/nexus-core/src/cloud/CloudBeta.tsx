@@ -12,7 +12,7 @@ import { requestEntityNavigation } from '../planning/entityNavigation'
 import { localRoute, type Destination } from './localNavigation'
 import type { Drafts } from './agentPost'
 import { HubHost } from './HubHost'
-import { Activity, LiveSync } from './CloudActivity'
+import { Activity, LiveSync, SyncNow } from './CloudActivity'
 import { WorkspaceId } from './WorkspaceId'
 import { connectionReference } from './connectionReference'
 import { WorkspaceSelect } from './WorkspaceSelect'
@@ -672,7 +672,7 @@ function Account({ session }: { session: BetaSession }) {
           })
         }} sync={<>
         <LiveSync workspace={linked.workspace}/>
-        <button onClick={() => { window.dispatchEvent(new Event('nexus-cloud-sync')); setShow(false) }}>Jetzt abgleichen</button>
+        <SyncNow/>
         <details><summary>Notiz aus einer Datei übernehmen oder wiederherstellen</summary>
           <p>Eine Text- oder Markdown-Datei bis 16 KB als neue Notiz hinzufügen. Das Original bleibt erhalten. Die Kopie wird synchronisiert. Wenn der gesamte Workspace für ChatGPT freigegeben ist, gilt das auch für neue Notizen.</p>
           <input type="file" accept=".md,.txt,.markdown" aria-label="Notiz auswählen" disabled={busy}

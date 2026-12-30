@@ -1,5 +1,6 @@
-import { createDeviceClient, CloudError, journalIssue, type Change, type Mutation, type Transport } from '../../../../tools/cloud-foundation/client.mts'
+import { createDeviceClient, CloudError, journalIssue, largeNoteBytes, type Change, type Mutation, type Transport } from '../../../../tools/cloud-foundation/client.mts'
 
+import { validInstant } from '../reminders/reminderDomain.ts'
 import { kinds, tables, otherRecord } from './catalog.ts'
 import type { Kind } from '../../../../tools/cloud-foundation/client.mts'
 type RecordValue = Record<string, any>
@@ -12,22 +13,28 @@ type SyncResult = {
   remoteCount:number, sequence:number, highWater:number
   remoteByKind:Readonly<Partial<Record<Kind,number>>>
   blocked:{kind:Kind, reason:Obstacle, position?:number}[]
-  conflicts:{key:string,version:number,title:string}[]
+  conflicts:{key:string,version:number,title:string,localRevision:string}[]
 }
 type State = {
   cursor: string
   sequence: number
   highWater?: number
+  acknowledgedThrough?: number
   quotaFull?: boolean
   lastUpload?: number
   unassigned?: Set<string>
   waitingForSource?: Map<string, Revision>
   base: Map<string, Revision>
   pending: Map<string, Mutation>
+  // Jobs lacking this marker may have reached the server, including jobs
+  // written by a previous client. Always replay those unchanged.
+  unattempted?: Set<string>
+  largeNoteJobs?: Set<string>
   rejectedSize?: Map<string,string>
   conflicts: Map<string, Revision>
 }
 export type Store = {
+  holdOccurrences?(): boolean
   initialDefault?(): RecordValue | undefined
   getState(): { notes: any[], reminders: any[], tasks: any[], events: any[], openNoteIds: string[], activeNoteId: string | null
     codes?: any[], openCodeIds?: string[], activeCodeId?: string|null, folders?: any[], workspaces?: any[],
@@ -71,7 +78,7 @@ function canonical(kind: Kind, id: string, value: RecordValue) {
   if (kind === 'task') {
     const allowed = ['title','desc','status','priority','deadline','deadlineTimeZone','durationMinutes','tags','color','subtasks',
       'blocked','blockedReason','dependsOnTaskIds','linkedCanvasNodeId','created','updated',
-      'linkedNoteId','folderId','notes']
+      'linkedNoteId','folderId','notes','entityLinks','promotionSource']
     assertValid(Object.keys(value).every(k => allowed.includes(k)))
     assertValid(typeof value.title === 'string' && typeof value.desc === 'string')
     assertValid(['todo','doing','done'].includes(value.status) && ['low','mid','high'].includes(value.priority))
@@ -86,6 +93,15 @@ function canonical(kind: Kind, id: string, value: RecordValue) {
     for (const k of ['notes','color','blockedReason','linkedNoteId','linkedCanvasNodeId']) {
       assertValid(value[k] === undefined || typeof value[k] === 'string')
     }
+    const reference = (ref:unknown) => {
+      if (!ref || typeof ref!=='object' || Array.isArray(ref)) return false
+      const r=ref as RecordValue
+      const id=(s:unknown)=>typeof s==='string' && !!s.trim() && s.length<=128
+      return id(r.id) && (r.kind==='note' ? Object.keys(r).length===2 :
+        r.kind==='canvas-node' && id(r.canvasId) && Object.keys(r).length===3)
+    }
+    assertValid(value.entityLinks===undefined || (Array.isArray(value.entityLinks) && value.entityLinks.every(reference)))
+    assertValid(value.promotionSource===undefined || reference(value.promotionSource))
     assertValid(Array.isArray(value.subtasks))
     const seen = new Set<string>()
     const subtasks = value.subtasks.map((v: unknown) => {
@@ -107,21 +123,28 @@ function canonical(kind: Kind, id: string, value: RecordValue) {
     assertValid(value.pinned === undefined || typeof value.pinned === 'boolean')
     assertValid(value.backlinks === undefined || tags(value.backlinks))
   } else {
-    assertValid(typeof value.msg === 'string' && stamp(value.datetime) && typeof value.done === 'boolean')
+    assertValid(typeof value.msg === 'string' && validInstant(value.datetime) && typeof value.done === 'boolean')
     assertValid(['none','daily','weekly','monthly'].includes(value.repeat))
-    assertValid(value.snoozeUntil === undefined || stamp(value.snoozeUntil))
+    assertValid(value.snoozeUntil === undefined || validInstant(value.snoozeUntil))
     for (const k of ['notes','linkedNoteId','linkedTaskId']) assertValid(value[k] === undefined || typeof value[k] === 'string')
   }
   assertValid(value.folderId == null || typeof value.folderId === 'string')
   return Object.fromEntries(keys.filter(k => value[k] !== undefined).map(k => [k, value[k]]))
 }
-function snapshot(store: Store) {
+function snapshot(store: Store, large=false, target?:Mutation) {
   const missing:SyncResult['blocked'] = []
   const incomplete = new Set<Kind>()
-  const items = Object.assign(new Map<string, Entry>(),{missing,incomplete})
+  const positions=new Map<string,number>()
+  const items = Object.assign(new Map<string, Entry>(),{missing,incomplete,positions})
   const current = store.getState()
   for (const kind of kinds) {
+    if (target && kind!==target.kind) continue
+    if (kind==='reminderOccurrence' && store.holdOccurrences?.()) {
+      incomplete.add(kind)
+      continue
+    }
     for (const [index,row] of (current[tables[kind]] ?? []).entries()) {
+      if (target?.op==='put' && row?.id!==target.id) continue
       // A damaged record has no safe journal key. Its current local position
       // is diagnostic only and never sent, persisted or used as an identity.
       if (typeof row?.id !== 'string' || !row.id.trim()) {
@@ -131,7 +154,9 @@ function snapshot(store: Store) {
       }
       const {id,dirty,...fields}=row
       const key = kind + ':' + id
-      if (items.has(key)) {
+      positions.set(key,index+1)
+      if (items.has(key) || journalIssue(kind,id,null)==='id') {
+        incomplete.add(kind)
         items.set(key,{kind,id,value:null,blocked:'id'})
         continue
       }
@@ -143,7 +168,7 @@ function snapshot(store: Store) {
       }
       try {
         const value = canonical(kind,id,fields)
-        const blocked = journalIssue(kind,id,value)
+        const blocked = journalIssue(kind,id,value,large)
         if (blocked==='id') incomplete.add(kind)
         items.set(key,blocked ? {kind,id,value:null,blocked} : {kind,id,value:structuredClone(value)})
       } catch (error) {
@@ -157,6 +182,18 @@ function snapshot(store: Store) {
 const uncertain = (local:ReturnType<typeof snapshot>,key:string) =>
   !local.has(key) && local.incomplete.has(key.slice(0,key.indexOf(':')) as Kind)
 const equal = (a: unknown,b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+// Importing the source first can cause the reminder controller to synthesize
+// a pristine local occurrence before a later page conveys its delivery status.
+// A real delivery, snooze or local reschedule must still require review.
+function generatedOccurrence(key:string, value:RecordValue|null, local:ReturnType<typeof snapshot>, state:State) {
+  if (!key.startsWith('reminderOccurrence:') || state.base.has(key) || state.pending.has(key) ||
+      !value || value.outcome!=='idle' || value.index!==0 || value.skipped!==0 || value.anchor!==value.datetime) return false
+  const parent='reminder:'+value.reminderId
+  const source=state.base.get(parent)?.value
+  return !!source && equal(source,local.get(parent)?.value) &&
+    ['repeat','datetime','done','snoozeUntil'].every(k => source[k]===value[k])
+}
+
 function change(store: Store, kind: Kind, id: string, value: RecordValue | null) {
   const s = store.getState()
   const field = tables[kind]
@@ -185,7 +222,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
   // Leave headroom below the per-device 240 requests/minute limit. Short
   // interactive exchanges can burst. Initial sync yields after each slice,
   // rather than holding the workspace busy for the entire upload.
-  let debt = 0, serverWait = 0
+  let debt = 0, serverWait = 0, large = false
   const guard = () => { if (!current()) throw new CloudError('unauthorized') }
   const cooldown = () => Math.ceil(Math.max(0,debt-now()))
   const checkServer = () => {
@@ -193,12 +230,13 @@ export function createReplica(store: Store, journal: Journal, request: Transport
     if (wait>0) throw new CloudError('rate_limited',Math.ceil(wait))
   }
   const client = createDeviceClient(async input => {
-    debt = Math.max(now(),debt)+330
+    debt = Math.max(now(),debt)+290
     return request(input)
   })
   let last: SyncResult | undefined
+  let posted=0, received=0
   let busy = false
-  let choices = new Map<string, RecordValue|null>()
+  let choices = new Map<string, {value:RecordValue|null,localRevision:string}>()
   const decode = (row:Change) => {
     assertValid(store.getState()[tables[row.kind]])
     if (row.kind === 'availability') assertValid(row.id === 'availability')
@@ -223,6 +261,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         guard()
         const page = await client.pull(next.cursor,50)
         guard()
+        large=page.noteBytes===largeNoteBytes
         water ??= page.highWater
         assertValid(page.highWater === water)
         for (const row of page.changes) {
@@ -238,7 +277,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       assertValid(next.sequence === water)
       if (!await flush()) throw new Error('storage')
       guard()
-      const local = snapshot(store)
+      const local = snapshot(store,large)
       for (const key of new Set([...local.keys(),...next.base.keys()])) {
         const remote = next.base.get(key) ?? {version:0,value:null}
         if (local.get(key)?.blocked || !equal(local.get(key)?.value ?? null,remote.value)) next.conflicts.set(key,remote)
@@ -252,7 +291,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       throw error
     } finally { busy=false }
   }
-  async function sync(decision?: { key:string, version:number, keepLocal:boolean }, retryUpload=false): Promise<SyncResult> {
+  async function sync(decision?: { key:string, version:number, localRevision:string, keepLocal:boolean }, retryUpload=false): Promise<SyncResult> {
     if (busy) throw new CloudError('unavailable')
     guard()
     checkServer()
@@ -270,8 +309,25 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         cursor:'0', sequence:0, base:new Map(), pending:new Map(), conflicts:new Map()
       }
       guard()
-      const save = async () => { guard(); await journal.write(state); guard() }
       let uploaded=0, downloaded=0
+      const save = async () => {
+        guard()
+        await journal.write(state)
+        guard()
+        // Count only durable work. If a later page fails, report these
+        // changes exactly once on the next completed result.
+        posted+=uploaded
+        received+=downloaded
+        uploaded=downloaded=0
+      }
+      const retire = (key:string) => {
+        const job=state.pending.get(key)
+        if (job) {
+          state.unattempted?.delete(job.key)
+          state.largeNoteJobs?.delete(job.key)
+        }
+        state.pending.delete(key)
+      }
       const blocked = new Map<string,{kind:Kind,reason:Obstacle}>()
       // If a former record lost its ID, an absent key isn't evidence of a
       // deletion. Also hold already queued jobs for that absent key. Persist
@@ -279,7 +335,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       // resolves the discrepancy after repairing the damaged row.
       const held = new Set<string>()
       const queue = () => {
-        const local = snapshot(store)
+        const local = snapshot(store,large)
         blocked.clear()
         held.clear()
         for (const key of new Set([...state.base.keys(),...state.pending.keys(),...state.conflicts.keys()])) {
@@ -302,6 +358,11 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         }
         for (const [key,job] of state.pending) {
           if (held.has(key)) continue
+          if (state.unattempted?.has(job.key) && !blocked.has(key) &&
+              !equal(local.get(key)?.value ?? null,job.value ?? null)) {
+            retire(key)
+            continue
+          }
           // Older clients persisted locally rejected mutations before the
           // transport could validate them. Retire only provably unsent jobs
           // or explicit server rejections, never an ambiguous acknowledgement.
@@ -312,17 +373,26 @@ export function createReplica(store: Store, journal: Journal, request: Transport
               continue
             }
             state.rejectedSize.delete(key)
-          } else if (!journalIssue(job.kind,job.id,job.op === 'put' ? job.value : null)) continue
-          state.pending.delete(key)
+          } else if (!journalIssue(job.kind,job.id,job.op === 'put' ? job.value : null,
+              state.largeNoteJobs?.has(job.key)===true)) continue
+          retire(key)
         }
         for (const key of new Set([...local.keys(), ...state.base.keys()])) {
           if (held.has(key) || blocked.has(key) || state.pending.has(key) || state.conflicts.has(key) || state.waitingForSource?.has(key)) continue
           const base = state.base.get(key)
           const value = local.get(key)?.value ?? null
           if (equal(base?.value ?? null,value)) continue
+          if (state.highWater!==undefined && generatedOccurrence(key,value,local,state)) continue
           const sep = key.indexOf(':')
+          const idempotencyKey=crypto.randomUUID()
+          state.unattempted ??= new Set()
+          state.unattempted.add(idempotencyKey)
+          if (large && value && key.startsWith('note:') && journalIssue('note',key.slice(sep+1),value)==='size') {
+            state.largeNoteJobs ??= new Set()
+            state.largeNoteJobs.add(idempotencyKey)
+          }
           state.pending.set(key, {kind:key.slice(0,sep) as Kind, id:key.slice(sep+1),
-            key:crypto.randomUUID(), baseVersion:base?.version ?? 0,
+            key:idempotencyKey, baseVersion:base?.version ?? 0,
             ...(value ? {op:'put' as const,value} : {op:'delete' as const})})
         }
         return local
@@ -335,11 +405,13 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         guard()
         if (probe.highWater !== state.sequence || probe.changes.length) throw new Error('stale')
         const remote = state.conflicts.get(key)
-        assertValid(remote && remote.version === version)
+        if (!remote || remote.version!==version) throw new Error('stale')
         // Do not discard an edit made while the user was reading the choice.
-        const fresh = snapshot(store)
+        const fresh = snapshot(store,large)
         const entry = fresh.get(key)
-        if (uncertain(fresh,key) || entry?.blocked || !choices.has(key) || !equal(choices.get(key),entry?.value ?? null)) {
+        const shown=choices.get(key)
+        if (uncertain(fresh,key) || entry?.blocked || !shown || shown.localRevision!==decision.localRevision ||
+            !equal(shown.value,entry?.value ?? null)) {
           throw new Error('stale')
         }
         if (!keepLocal) {
@@ -356,39 +428,69 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         }
         state.base.set(key,remote)
         state.conflicts.delete(key)
-        state.pending.delete(key)
+        retire(key)
         state.rejectedSize?.delete(key)
       }
       queue()
       await save()
       // Verify the journal generation before writing after restore or re-pairing.
       async function pull() {
-        try { return await client.pull(state.cursor,50) }
+        try {
+          const page=await client.pull(state.cursor,50)
+          if (large!== (page.noteBytes===largeNoteBytes)) {
+            large=page.noteBytes===largeNoteBytes
+            // A previously rejected note may be retried under the larger
+            // negotiated limit. Keep the original operation and exact key.
+            if (large) for (const key of state.rejectedSize?.keys() ?? []) {
+              if (key.startsWith('note:')) state.rejectedSize?.delete(key)
+            }
+          }
+          return page
+        }
         catch (e) {
           if (e instanceof CloudError && e.code === 'conflict') throw new CloudError('expired')
           throw e
         }
       }
       const mayWrite = !state.quotaFull || retryUpload
-      if (mayWrite && state.pending.size && state.cursor !== '0') {
+      const pendingLargeNote = !large && [...state.pending.values()].some(job =>
+        job.kind==='note' && job.op==='put' && journalIssue(job.kind,job.id,job.value)==='size')
+      if (mayWrite && state.pending.size && (state.cursor !== '0' || pendingLargeNote)) {
+        const previousLimit=large
         const probe = await pull()
         guard()
         assertValid(probe.highWater >= state.sequence && (probe.changes[0]?.seq ?? state.sequence+1) === state.sequence+1)
+        if (previousLimit!==large) queue()
       }
-      // This complete queue is durable before the first POST. A crash before
-      // the slice checkpoint replays the same immutable idempotency keys.
-      let writes=0
+      // Mark only this slice as potentially sent before making any POST. A
+      // crash must never allow changing an ambiguous idempotency key.
+      const slice=new Map<string,Mutation>()
+      const reserved=new Set<string>()
+      if (mayWrite) for (const [key,job] of state.pending) {
+        if (held.has(key) || state.conflicts.has(key) || blocked.has(key) ||
+            journalIssue(job.kind,job.id,job.op==='put'?job.value:null,large)) continue
+        slice.set(key,job)
+        if (state.unattempted?.delete(job.key)) reserved.add(job.key)
+        if (slice.size===12) break
+      }
+      if (reserved.size) await save()
       try {
-        for (const [key,job] of state.pending) {
+        for (const [key,job] of slice) {
           guard()
-          if (!mayWrite || writes>=12) break
-          if (held.has(key) || state.conflicts.has(key) || blocked.has(key)) continue
-          writes++
+          if (reserved.has(job.key)) {
+            // The generation check or an earlier POST may have overlapped
+            // an edit. Do not publish a retired draft or a restored deletion.
+            const fresh=snapshot(store,large,job)
+            const item=fresh.get(key)
+            if (uncertain(fresh,key) || item?.blocked || !equal(item?.value ?? null,job.value ?? null)) continue
+            reserved.delete(job.key)
+          }
           try {
-            const ack = await client.push(job)
+            const ack = await client.push(job,large)
             guard()
+            state.acknowledgedThrough=Math.max(state.acknowledgedThrough??0,ack.seq)
             state.base.set(key,{ version:ack.version,value:job.op === 'put' ? job.value : null })
-            state.pending.delete(key)
+            retire(key)
             state.lastUpload=now()
             delete state.quotaFull
             uploaded++
@@ -406,7 +508,10 @@ export function createReplica(store: Store, journal: Journal, request: Transport
             // Keep a conflicting job until the corresponding remote version arrives.
           }
         }
-      } finally { if (writes) await save() }
+      } finally {
+        for (const id of reserved) state.unattempted?.add(id)
+        if (slice.size) await save()
+      }
       let more = true
       for (let pages=0; more && pages<4; pages++) {
         guard()
@@ -422,12 +527,12 @@ export function createReplica(store: Store, journal: Journal, request: Transport
           updates.set(row.kind+':'+row.id,row)
         }
         assertValid(page.hasMore || page.highWater === state.sequence)
-        const local = snapshot(store)
+        const local = snapshot(store,large)
         for (const [key,row] of updates) {
           const base = state.base.get(key)
           if (row.version <= (base?.version ?? 0)) continue
           const remote = {version:row.version,value:row.op === 'put' ? row.value : null}
-          if (local.get(key)?.blocked || blocked.has(key) ||
+          if (local.get(key)?.blocked || state.rejectedSize?.has(key) ||
               (uncertain(local,key) && (base || state.pending.has(key)))) {
             state.waitingForSource?.delete(key)
             state.conflicts.set(key,remote)
@@ -448,7 +553,10 @@ export function createReplica(store: Store, journal: Journal, request: Transport
             seed = id === row.id && equal(here, canonical('collection', id, fields)) &&
               equal(here, state.pending.get(key)?.value)
           }
-          if (state.conflicts.has(key) || (!seed && !waitingOnly && !equal(here,remote.value) &&
+          const generated = row.kind==='reminderOccurrence' && row.op==='put' &&
+            generatedOccurrence(key,here,local,state) && here &&
+            ['repeat','datetime','done','snoozeUntil'].every(k=>here[k]===row.value[k])
+          if (state.conflicts.has(key) || (!seed && !waitingOnly && !generated && !equal(here,remote.value) &&
               (state.pending.has(key) || !equal(here,base?.value ?? null)))) {
             state.waitingForSource?.delete(key)
             state.conflicts.set(key,remote)
@@ -467,7 +575,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
             }
           }
           state.base.set(key,remote)
-          state.pending.delete(key)
+          retire(key)
         }
         for (const [key,revision] of state.waitingForSource ?? []) {
           if (uncertain(local,key) || local.get(key)?.blocked || blocked.has(key)) continue
@@ -482,14 +590,21 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         }
         if (!await flush()) throw new Error('storage')
         state.cursor = page.cursor
-        more = page.hasMore
+        if ((state.acknowledgedThrough??0)<=state.sequence) delete state.acknowledgedThrough
+        // A pinned read can end behind a write acknowledged in this slice.
+        // Leave the pinned cursor intact and fetch a new window before ready.
+        more = page.hasMore || state.acknowledgedThrough!==undefined
         await save()
       }
       const latest = queue()
       if (!state.pending.size) delete state.quotaFull
       await save()
       const conflicts = [...state.conflicts].filter(([key]) => !held.has(key) && !blocked.has(key))
-      choices = new Map(conflicts.map(([k]) => [k,latest.get(k)?.value ?? null]))
+      choices = new Map(conflicts.map(([key]) => {
+        const value=latest.get(key)?.value ?? null
+        const previous=choices.get(key)
+        return [key,previous && equal(value,previous.value) ? previous : {value,localRevision:crypto.randomUUID()}]
+      }))
       const pending=[...state.pending.keys()].filter(k=>!held.has(k) && !blocked.has(k) && !state.conflicts.has(k)).length
       // Count active remote identities, not journal operations. A conflict
       // supersedes the last shared revision, including a remote deletion.
@@ -506,11 +621,13 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         if (!state.conflicts.has(key)) countRemote(key,revision)
       }
       for (const [key,revision] of state.conflicts) countRemote(key,revision)
+      const detail=[...blocked.entries()].map(([key,row])=>({...row,position:latest.positions.get(key)}))
       last = { pending, waiting:state.waitingForSource?.size ?? 0, more, retryAfterMs:cooldown()>1980 ? cooldown() : 0,
-        uploaded, downloaded, lastUpload:state.lastUpload, quotaFull:state.quotaFull===true, remoteCount, remoteByKind:Object.freeze(remoteByKind),
-        sequence:state.sequence, highWater:state.highWater??state.sequence,
-        blocked:[...blocked.values(),...latest.missing], conflicts:conflicts.map(([key,v]) =>
-          ({key,version:v.version,title:v.value?.title ?? v.value?.name ?? (v.value ? key : 'Gelöschter Eintrag')})) }
+        uploaded:posted, downloaded:received, lastUpload:state.lastUpload, quotaFull:state.quotaFull===true, remoteCount, remoteByKind:Object.freeze(remoteByKind),
+        sequence:state.sequence, highWater:Math.max(state.highWater??state.sequence,state.acknowledgedThrough??0),
+        blocked:[...detail,...latest.missing], conflicts:conflicts.map(([key,v]) =>
+          ({key,version:v.version,localRevision:choices.get(key)!.localRevision,title:v.value?.title ?? v.value?.name ?? (v.value ? key : 'Gelöschter Eintrag')})) }
+      posted=received=0
       return last
     } catch (error) {
       if (error instanceof CloudError && error.code==='rate_limited') serverWait=now()+(error.retryAfterMs ?? 60000)

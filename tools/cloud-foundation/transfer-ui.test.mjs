@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { openCloudSettings } from '../../packages/nexus-core/src/cloud/betaScope.ts'
-import { workspaceFilter, transferGroups } from '../../packages/nexus-core/src/cloud/transferUi.ts'
+import { workspaceFilter, transferGroups, obstacleGroups, uploadProgress } from '../../packages/nexus-core/src/cloud/transferUi.ts'
 
 const a = {name:'Planung',id:'11111111-2222-4333-8444-5555abcdefff'}
 const b = {name:'Planung',id:'22222222-2222-4333-8444-5555abcdefff'}
@@ -38,4 +38,21 @@ test('the sync badge requests transfer status without opening the connection man
   window.addEventListener('nexus-cloud-settings',event=>events.push(event.detail))
   openCloudSettings()
   assert.deepEqual(events,['sync'])
+})
+
+test('upload progress counts only sent and queued operations, never the cloud inventory or conflicts',()=>{
+  const counts={remoteCount:457,uploaded:456,pending:114,blocked:24,conflicts:1}
+  assert.deepEqual(uploadProgress(counts),{sent:456,total:570})
+  assert.deepEqual(uploadProgress({uploaded:0,pending:2}),{sent:0,total:2})
+  for(const delta of [{pending:0},{pending:-1},{uploaded:undefined},{uploaded:-2},{pending:1.5},
+      {uploaded:Number.MAX_SAFE_INTEGER}]) assert.equal(uploadProgress({...counts,...delta}),undefined)
+})
+
+test('obstacles retain only per-type reason counts, never titles or keys',()=>{
+  const note={kind:'note',reason:'size',key:'private',position:12}
+  assert.deepEqual(obstacleGroups([note,{...note,reason:'id'},{kind:'event',reason:'schema'},note]),[
+    {kind:'note',label:'Notizen',size:2,schema:0,id:1},
+    {kind:'event',label:'Termine',size:0,schema:1,id:0},
+  ])
+  assert.deepEqual(obstacleGroups(),[])
 })

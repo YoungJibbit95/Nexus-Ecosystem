@@ -31,9 +31,10 @@ function fixture() {
     }
     const p=new URLSearchParams(r.path.split('?')[1])
     const offset=Number(p.get('cursor'))
-    const changes=rows.slice(offset,offset+Number(p.get('limit')))
+    const changes=rows.slice(offset,offset+(f.short ? 1 : Number(p.get('limit'))))
     const cursor=String(offset+changes.length)
-    return ok({cursor,changes:structuredClone(changes),hasMore:Number(cursor)<rows.length,highWater:rows.length})
+    return ok({cursor,...(f.large ? {noteBytes:2097152} : {}),
+      ...(f.short && Number(cursor)<rows.length ? {byteLimited:true} : {}),changes:structuredClone(changes),hasMore:Number(cursor)<rows.length,highWater:rows.length})
   }
   const restart=()=>createReplica(store,journal,request,async()=>true,()=>true,()=>time)
   return Object.assign(f,{state,restart,sync:restart()})
@@ -53,7 +54,7 @@ test('first association paces 558 linked tasks and 25 notes independently of lar
   let result=await f.sync()
   assert.equal(result.pending,585-12)
   assert.ok(result.retryAfterMs>0)
-  assert.deepEqual(result.blocked,Array(3).fill({kind:'canvas',reason:'size'}))
+  assert.deepEqual(result.blocked,[1,2,3].map(position=>({kind:'canvas',reason:'size',position})))
   const count=f.calls.length
   assert.ok((await f.sync()).retryAfterMs>0)
   assert.equal(f.calls.length,count)
@@ -80,7 +81,7 @@ test('incompatible local metadata and malformed IDs remain private and never bec
   f.state.notes[0].localMetadata='private'
   f.state.notes.push(note('invalid id'),note('good'))
   const result=await f.sync()
-  assert.deepEqual(result.blocked,[{kind:'note',reason:'schema'},{kind:'note',reason:'id'}])
+  assert.deepEqual(result.blocked,[{kind:'note',reason:'schema',position:1},{kind:'note',reason:'id',position:2}])
   assert.doesNotMatch(JSON.stringify(result),/private|invalid id/)
   assert.deepEqual(f.rows.map(r=>[r.op,r.id]),[['put','a'],['put','good']])
   assert.equal(f.disk().base.get('note:a').version,1)
@@ -97,7 +98,7 @@ test('oversized UTF-8 data preserve new remote edits as conflicts until locally 
   const {id,...value}=note('a')
   f.rows.push({kind:'note',id,op:'put',seq:2,version:2,value:{...value,content:'remote'}})
   const result=await f.sync()
-  assert.deepEqual(result.blocked,[{kind:'note',reason:'size'}])
+  assert.deepEqual(result.blocked,[{kind:'note',reason:'size',position:1}])
   assert.deepEqual(result.conflicts,[])
   assert.equal(f.disk().conflicts.get('note:a').value.content,'remote')
   assert.equal(f.state.notes[0].content,'ü'.repeat(17_000))
@@ -132,7 +133,7 @@ test('an explicit size refusal is isolated, remembered over restart and released
     return {status:400,body:{ok:false,error:{code:'invalid',reason:'entry_too_large'}}}
   }
   const first=await f.sync()
-  assert.deepEqual(first.blocked,[{kind:'note',reason:'size'}])
+  assert.deepEqual(first.blocked,[{kind:'note',reason:'size',position:1}])
   assert.deepEqual(f.rows.map(r=>r.id),['ok'])
   const sync=f.restart()
   assert.equal((await sync()).blocked.length,1)
@@ -404,4 +405,46 @@ test('a resumed download distinguishes a partial import from an empty project', 
   assert.equal(complete.remoteCount,207)
   assert.equal(f.state.notes.length,207)
   assert.equal(f.calls.some(c=>c.req.method==='POST'),false)
+})
+
+test('24 large UTF-8 notes negotiate first, drain across slices and restore without truncation',async()=>{
+  const f=fixture()
+  f.state.notes=Array.from({length:24},(_,i)=>({...note('n'+i),content:'über die Cloud 🌱'.repeat(2500)+i}))
+  f.large=true
+  let result=await f.sync()
+  assert.equal(f.calls[0].req.method,'GET')
+  for(let n=0;n<8 && (result.pending||result.more);n++) {
+    f.next(5000)
+    result=await f.sync()
+  }
+  assert.equal(f.rows.length,24)
+  assert.equal(result.blocked.length,0)
+  const target=fixture()
+  target.large=true
+  target.short=true
+  target.rows.push(...f.rows)
+  for(let i=0;i<8;i++){
+    const r=await target.sync()
+    target.next(5000)
+    if(!r.more)break
+  }
+  assert.equal(target.disk().sequence,24)
+  assert.equal(target.state.notes.length,24)
+  for (const n of f.state.notes) assert.ok(target.state.notes.find(v=>v.id===n.id)?.content===n.content)
+  assert.equal(target.calls.some(c=>c.req.method==='POST'),false)
+})
+
+test('the extended limit applies only to note text with a negotiated capability',async()=>{
+  const f=fixture()
+  f.large=true
+  await f.sync()
+  f.state.notes=[{...note('title'),title:'y'.repeat(33000)},{...note('huge'),content:'ü'.repeat(1048576)}]
+  f.state.canvases=[board('c',550,535)]
+  const r=await f.sync()
+  assert.equal(r.blocked.length,3)
+  assert.equal(f.rows.length,0)
+  const old=fixture()
+  old.state.notes=[{...note('n'),content:'abc'.repeat(12000)}]
+  assert.equal((await old.sync()).blocked.length,1)
+  assert.equal(old.rows.length,0)
 })

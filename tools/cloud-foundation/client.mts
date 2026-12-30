@@ -21,7 +21,8 @@ type RecordKey = { kind: Kind, id: string }
 type Operation = { op: 'put', value: { [key: string]: Json } } | { op: 'delete', value?: never }
 export type Mutation = RecordKey & Operation & { key: string, baseVersion: number }
 export type Change = RecordKey & Operation & { seq: number, version: number }
-export type Page = { cursor: string, highWater: number, hasMore: boolean, changes: Change[] }
+export const largeNoteBytes = 2 * 1024 * 1024
+export type Page = { noteBytes?:number, cursor: string, highWater: number, hasMore: boolean, changes: Change[] }
 
 const statuses = {
   invalid: 400, unauthorized: 401, forbidden: 403, missing: 404, conflict: 409,
@@ -114,7 +115,7 @@ function inboxEntry(row: unknown) {
 }
 
 const reserved = new Set(['constructor', 'prototype', '__proto__'])
-function payloadIssue(value: unknown): 'size'|'schema'|undefined {
+function payloadIssue(value: unknown, limit=32768): 'size'|'schema'|undefined {
   let nodes = 0
   function visit(v: unknown, depth: number): boolean {
     if (++nodes > 4096 || depth > 16) return false
@@ -126,7 +127,11 @@ function payloadIssue(value: unknown): 'size'|'schema'|undefined {
   }
   if (!object(value) || !visit(value, 0)) return nodes > 4096 ? 'size' : 'schema'
   const encoded = JSON.stringify(value)
-  if (encoded.length > 32768 || new TextEncoder().encode(encoded).length > 32768) return 'size'
+  if (encoded.length > limit) return 'size'
+  const encoder = new TextEncoder()
+  const size = encoder.encode(encoded).length
+  if (size > limit || (size > 32768 && (typeof value.content!=='string' ||
+      encoder.encode(JSON.stringify({...value,content:''})).length>32768))) return 'size'
 }
 
 function recordKey(row: Fields): row is Fields & RecordKey {
@@ -136,13 +141,13 @@ function recordKey(row: Fields): row is Fields & RecordKey {
 
 // The replica must use exactly the same preflight as the transport. An
 // unsendable row is a local-only record, never a request to delete it.
-export function journalIssue(kind: Kind, id: string, value: unknown): 'id'|'size'|'schema'|undefined {
+export function journalIssue(kind: Kind, id: string, value: unknown, large=false): 'id'|'size'|'schema'|undefined {
   if (!recordKey({kind,id})) return 'id'
-  return value === null ? undefined : payloadIssue(value)
+  return value === null ? undefined : payloadIssue(value,large && kind==='note' ? largeNoteBytes : 32768)
 }
 
-function operation(row: Fields): row is Fields & Operation {
-  return row.op === 'put' ? payloadIssue(row.value) === undefined : row.op === 'delete' && !Object.prototype.hasOwnProperty.call(row, 'value')
+function operation(row: Fields,large=false): row is Fields & Operation {
+  return row.op === 'put' ? payloadIssue(row.value,large && row.kind==='note' ? largeNoteBytes : 32768) === undefined : row.op === 'delete' && !Object.prototype.hasOwnProperty.call(row, 'value')
 }
 
 function page(item: unknown, cursor: string, limit: number): Page {
@@ -150,9 +155,12 @@ function page(item: unknown, cursor: string, limit: number): Page {
     count(item.highWater) && typeof item.hasMore === 'boolean' &&
     Array.isArray(item.changes) && item.changes.length <= limit)
   const { highWater, hasMore } = item
+  const large = item.noteBytes===largeNoteBytes
+  check(item.noteBytes===undefined || large)
+  check(item.byteLimited===undefined || (large && item.byteLimited===true && hasMore && item.changes.length>0 && item.changes.length<limit))
   let previous = cursor === '0' ? 0 : undefined
   const changes = item.changes.map((row: unknown): Change => {
-    check(object(row) && recordKey(row) && operation(row) &&
+    check(object(row) && recordKey(row) && operation(row,large) &&
       count(row.seq) && row.seq > 0 && row.seq <= highWater &&
       count(row.version) && row.version > 0 && row.version <= row.seq &&
       (previous === undefined || row.seq === previous + 1))
@@ -163,8 +171,8 @@ function page(item: unknown, cursor: string, limit: number): Page {
   check((highWater === 0) === (item.cursor === '0'))
   if (changes.length === 0) check(!hasMore && item.cursor === cursor)
   else check(item.cursor !== cursor && hasMore === (changes[changes.length - 1].seq < highWater) &&
-    (!hasMore || changes.length === limit))
-  return { cursor: item.cursor, highWater, hasMore, changes }
+    (!hasMore || changes.length === limit || item.byteLimited===true))
+  return { cursor: item.cursor, highWater, hasMore, changes, ...(large ? {noteBytes:largeNoteBytes} : {}) }
 }
 
 export function createDeviceClient(request: Transport) {
@@ -183,8 +191,8 @@ export function createDeviceClient(request: Transport) {
       const route = '/changes?cursor=' + encodeURIComponent(cursor) + '&limit=' + limit
       return page(await call('GET', route), cursor, limit)
     },
-    async push(mutation: Mutation) {
-      check(object(mutation) && recordKey(mutation) && operation(mutation) &&
+    async push(mutation: Mutation,large=false) {
+      check(object(mutation) && recordKey(mutation) && operation(mutation,large) &&
         text(mutation.key) && /^[A-Za-z0-9._-]{8,100}$/.test(mutation.key) &&
         count(mutation.baseVersion), 'invalid')
       const { id, kind, op, baseVersion } = mutation

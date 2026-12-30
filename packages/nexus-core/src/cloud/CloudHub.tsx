@@ -61,7 +61,7 @@ function Usage({workspace:w,own}:{workspace:Workspace,own?:number}) {
 }
 
 const lastTime=new Intl.DateTimeFormat('de-DE',{hour:'2-digit',minute:'2-digit'})
-function SyncLine({close}:{close:()=>void}) {
+function SyncLine({review}:{review:()=>void}) {
   const sync=useSyncExternalStore(onSyncStatus,getSyncStatus)
   if (sync.state==='idle') return null
   const title={
@@ -75,17 +75,17 @@ function SyncLine({close}:{close:()=>void}) {
     pending:sync.more?'Weitere Änderungen werden geladen.':sync.pending ? number(sync.pending)+(sync.pending===1?' lokale Änderung offen':' lokale Änderungen offen') : 'Neue Änderungen werden vorbereitet.',
     offline:'Deine Eingaben bleiben auf diesem Gerät.',
     paused:sync.blocked?number(sync.blocked)+(sync.blocked===1?' Eintrag bleibt':' Einträge bleiben')+' lokal. '+
-      (sync.oversized?number(sync.oversized)+' über dem Limit von 32 KiB. ':'')+
+      (sync.oversized?number(sync.oversized)+' an der Größen- oder Strukturgrenze. ':'')+
       (sync.pending?number(sync.pending)+' Änderungen stehen noch aus.':'Prüfe die Details im Workspace.'):
       'Prüfe die Meldung im Workspace, bevor du das Gerät wechselst.',
-    conflict:'Wähle im Workspace die Fassung, die du behalten möchtest.',
+    conflict:'Öffne den Abgleich und wähle die passende Fassung.',
     waiting:'Die zugehörigen Daten fehlen noch.',
     retrying:'Nexus versucht den Abgleich automatisch erneut.',
   }[sync.state]
   return <div className="nh-sync-line" data-state={sync.state}>
     <Glyph name={sync.state==='ready'?'check':'sync'}/>
     <div><strong>{title}</strong><small>{detail}</small></div>
-    {(sync.state==='conflict'||sync.state==='paused') && <button className="nh-plain" onClick={close}>Ansehen</button>}
+    {(sync.state==='conflict'||sync.state==='paused') && <button className="nh-plain" onClick={review}>Ansehen</button>}
   </div>
 }
 
@@ -214,7 +214,7 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
           </button>
           <section className="nh-card nh-usage">
             <div className="nh-row"><h3><span className="nh-icon"><Glyph name="cloud"/></span>Deine Cloud</h3>{tier && <span className="nh-plan">Nexus {tier}</span>}</div>
-            <SyncLine close={close}/>
+            <SyncLine review={()=>openSettings('sync')}/>
             <Usage workspace={active} own={other.length ? undefined : personal.length}/>
             <div className="nh-tools">
               <button onClick={()=>openSettings('sync')}><Glyph name="sync"/>Abgleich</button>

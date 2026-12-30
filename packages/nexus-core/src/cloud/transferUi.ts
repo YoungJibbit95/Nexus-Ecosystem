@@ -40,3 +40,26 @@ export function transferGroups(sync:SyncStatus) {
   if (rows.length!==Object.keys(counts).length || rows.reduce((sum,row) => sum + row.value,0)!==total) return []
   return rows
 }
+
+type Obstacle = NonNullable<SyncStatus['blockedRecords']>[number]
+
+// Report operations and current queue separately from the remote inventory.
+export function uploadProgress(sync:SyncStatus) {
+  const { uploaded, pending } = sync
+  if (uploaded === undefined || !Number.isSafeInteger(uploaded) || uploaded < 0 ||
+      !Number.isSafeInteger(pending) || pending <= 0 || !Number.isSafeInteger(uploaded + pending)) return
+  return { sent: uploaded, total: uploaded + pending }
+}
+
+export function obstacleGroups(records:readonly Obstacle[] = []) {
+  const counts = new Map<Kind,Record<Obstacle['reason'],number>>()
+  for (const {kind,reason} of records) {
+    const row = counts.get(kind) ?? { size:0, schema:0, id:0 }
+    row[reason]++
+    counts.set(kind,row)
+  }
+  return order.flatMap(kind => {
+    const row = counts.get(kind)
+    return row ? [{kind,label:titles[kind],...row}] : []
+  })
+}

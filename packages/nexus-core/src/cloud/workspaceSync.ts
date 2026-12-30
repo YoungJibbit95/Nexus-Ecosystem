@@ -1,4 +1,4 @@
-import { beginSyncStatus } from './syncStatus.ts'
+import { beginSyncStatus, getSyncConflict } from './syncStatus.ts'
 import { followChanges, idleDelay, onFollowChange } from './syncCadence.ts'
 import { workspaceOperation } from '../storage/workspaceOperation'
 import type { createBrowserPlanningStore } from '../planning/browserPlanningStore'
@@ -52,9 +52,11 @@ function openJournal() {
 export function startWorkspaceSync(client:Channel['client'], session:{user:{id:string},expiresAt:number},
     workspace:string, app:Omit<Store,'getState'> & {getState():Omit<ReturnType<Store['getState']>,'events'>},
     channel:Channel, planning:ReturnType<typeof createBrowserPlanningStore>, local:LocalStores, owner?:symbol) {
+  const isOffline = () => navigator.onLine === false
   function ensureReady() {
     if (!valid()) throw new Error('unauthorized')
-    if (workspaceOperation.isActive() || planning.getError()) throw new Error('storage')
+    if (planning.getError() || workspaceOperation.getSnapshot().kind==='recovery') throw new Error('storage')
+    if (workspaceOperation.isActive()) throw new Error('applying')
   }
   const {store,flush}=workspaceStore(app,planning,local,ensureReady)
   const account = session.user.id
@@ -111,6 +113,19 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     return createReplica(store,journal(db,key), r => { ensureReady(); return channel.request(r) },flush,valid)
   })
   let resumeAt=0
+  let choice:{key:string,version:number,localRevision:string,action:NonNullable<ReturnType<typeof getSyncConflict>>}|undefined
+  // Recheck the live scope and the exact conflict on click. The replica also
+  // verifies the current server version and the unmodified local record.
+  function choose(key:string,version:number,title:string,localRevision:string) {
+    if (choice?.key===key && choice.version===version && choice.localRevision===localRevision && choice.action.title===title) return choice.action
+    const select=(keepLocal:boolean) => {
+      if (!valid() || busy || stopped || resumeAt>Date.now() || getSyncConflict()!==action) return
+      void tick({key,version,localRevision,keepLocal})
+    }
+    const action={title,keepLocal:()=>select(true),takeRemote:()=>select(false)}
+    choice={key,version,localRevision,action}
+    return action
+  }
   const schedule = (ms=450) => {
     if (!active || stopped) return
     clearTimeout(timer)
@@ -130,14 +145,15 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     if (!stopped) report.phase('offline')
     if (!stopped) status.textContent='Cloud offline · lokale Änderungen bleiben erhalten'
   }
-  async function tick(decision?: {key:string,version:number,keepLocal:boolean}, recover=false) {
+  async function tick(decision?: {key:string,version:number,localRevision:string,keepLocal:boolean}, recover=false) {
     if (!active || stopped) return
     if (busy) { again=true; return }
+    if (isOffline()) { offline(); return }
     if (resumeAt>Date.now()) { schedule(0); return }
     busy=true
     const retry=uploadRequested
     uploadRequested=false
-    report.phase(navigator.onLine===false ? 'offline' : 'working')
+    report.phase('working')
     clearTimeout(timer)
     panel.dataset.state='working'
     panel.replaceChildren(status)
@@ -152,8 +168,12 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
       })
       if (!valid()) throw new Error('unauthorized')
       failures=0
-      if (navigator.onLine===false) report.phase('offline')
-      else report.complete(result)
+      resumeAt=result.retryAfterMs>0 ? Date.now()+result.retryAfterMs : 0
+      const first=result.conflicts[0]
+      if (!first) choice=undefined
+      const selected=first ? choose(first.key,first.version,first.title,first.localRevision) : undefined
+      report.complete({...result,nextAttemptAt:resumeAt||undefined},selected)
+      if (isOffline()) report.phase('offline')
       const counts=new Map<string,number>()
       const labels:Record<string,string>={note:'Notizen',task:'Aufgaben',event:'Termine',reminder:'Erinnerungen',canvas:'Canvas',
         folder:'Ordner',code:'Code',collection:'Sammlungen',block:'Zeitblöcke',availability:'Verfügbarkeit',reminderOccurrence:'Wiederholungen'}
@@ -164,15 +184,18 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
       status.textContent = result.conflicts.length ? 'Konflikt · '+result.conflicts[0].title
         : result.quotaFull ? 'Upload pausiert · Cloud-Limit erreicht · Downloads laufen weiter'+
           (result.pending?' · '+result.pending+' ausstehend':'')+(blocked?' · Nur lokal · '+blocked:'')
-        : blocked ? 'Nur lokal · '+blocked+(oversized?' · '+oversized+' über 32 KiB':'')+
+        : blocked ? 'Nur lokal · '+blocked+(oversized?' · '+oversized+' über der Übertragungsgrenze':'')+
           (oversized<result.blocked.length?' · Format prüfen':'')+(result.pending?' · '+result.pending+' ausstehend':'')
         : result.waiting ? 'Nexus Cloud · Zugehörige Erinnerung steht aus'
         : result.pending ? 'Nexus Cloud · '+result.pending+' ausstehend'
         : result.more ? 'Nexus Cloud · Änderungen ausstehend' : 'Nexus Cloud · Synchronisiert'
-      if (result.conflicts.length) {
-        const {key,version} = result.conflicts[0]
-        button('Lokale Fassung behalten',()=>void tick({key,version,keepLocal:true}))
-        button('Cloud-Fassung übernehmen',()=>void tick({key,version,keepLocal:false}))
+      if (selected) {
+        for (const [label,apply] of [['Lokale Fassung behalten',selected.keepLocal],['Cloud-Fassung übernehmen',selected.takeRemote]] as const) {
+          button(label,()=>{
+            if (resumeAt>Date.now()) { status.textContent='Abgleich läuft · bitte kurz warten'; return }
+            if (window.confirm(label+'? Die andere Fassung wird ersetzt.')) apply()
+          })
+        }
       }
       if (result.quotaFull) button('Upload erneut versuchen',retryUpload)
       const damaged=result.blocked.filter(row=>row.reason==='id' && row.position)
@@ -187,18 +210,21 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
       if (!active) return
       panel.dataset.state='warning'
       const code = e instanceof Error ? e.message : ''
-      if(retry && ['rate_limited','transport','unavailable'].includes(code)) uploadRequested=true
+      if(retry && ['rate_limited','transport','unavailable','applying'].includes(code)) uploadRequested=true
       if(code==='rate_limited'){
         const delay=Number((e as {retryAfterMs?:number}).retryAfterMs)
         resumeAt=Date.now()+(Number.isFinite(delay)?Math.max(1000,Math.min(60000,delay)):60000)
       }
       const denied = ['unauthorized','forbidden','owner'].includes(code)
       stopped = denied || ['expired','protocol','invalid','storage'].includes(code)
-      report.phase(stopped ? 'paused' : navigator.onLine===false ? 'offline' : 'retrying')
+      const delay=code==='applying' ? 600 : Math.min(60000,1000*2**Math.min(6,failures++))
+      report.phase(stopped ? 'paused' : isOffline() ? 'offline' : 'retrying',
+        stopped ? undefined : Math.max(resumeAt,Date.now()+delay))
       status.textContent = denied ? 'Cloud getrennt · Konto und Gerätefreigabe prüfen'
         : code === 'expired' ? 'Wiederherstellung erkannt · lokale Änderungen vor neuem Abgleich sichern'
         : code === 'rate_limited' ? 'Viele Änderungen · Nexus setzt den Abgleich gleich fort.'
         : code === 'full' ? 'Cloud-Limit erreicht · Download wird später erneut versucht.'
+        : code === 'applying' ? 'Lokale Änderung wird abgeschlossen · Abgleich folgt'
         : code === 'storage' ? 'Cloud pausiert · Lokales Speichern fehlgeschlagen. Prüfe den Gerätespeicher.'
         : code === 'invalid' ? 'Cloud pausiert · Ein Eintrag passt nicht zum Datenformat. Sichere den Workspace lokal.'
         : code === 'protocol' ? 'Cloud pausiert · Datenformat beim Abgleich nicht erkannt. Prüfe die App-Version.'
@@ -210,7 +236,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
         void tick(undefined,true)
       })
       if (code==='stale') status.textContent='Lokale Fassung geändert · Konflikt wird neu geladen'
-      if (!stopped) schedule(Math.min(60000,1000*2**Math.min(6,failures++)))
+      if (!stopped) schedule(delay)
     } finally {
       busy=false
       if (again) { again=false; schedule() }
