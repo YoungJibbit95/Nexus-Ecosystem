@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownLeft, ArrowUp, ArrowUpRight, ChevronRight, ChevronsDown, CircleStop, Command, Copy, History, List, MessageCircle, Play, Terminal, Trash2, X } from 'lucide-react'
+import { hasPlanChat } from '@nexus/core/cloud/personalBridge'
 import { TerminalAgentPanel, useTerminalAgent } from '@nexus/core/cloud/TerminalAgentPanel'
 import { writeClipboardTextSafely } from '@nexus/core/canvas/markdownSafety'
 import { requestEntityNavigation } from '@nexus/core/planning/entityNavigation'
@@ -42,7 +43,7 @@ export function NexusTerminal({ setView, openPalette, available, authorize }: Pr
   const views = useMemo(() => terminalViews(available), [available])
   const mode = useTheme(t => t.mode)
   const { available: agentAvailable, showChat } = useTerminalAgent(
-    isOpen && agentOpen, views.includes('settings'), false, dismissAgent,
+    isOpen && agentOpen, views.includes('settings'), hasPlanChat(), dismissAgent,
   )
   const recent = useMemo(() => history.filter(line => line.type === 'input').map(line => line.text).reverse(), [history])
   const catalogue = useMemo<Entry[]>(() => [

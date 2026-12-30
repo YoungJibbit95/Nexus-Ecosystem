@@ -42,6 +42,8 @@ const config: CapacitorConfig = {
     webContentsDebuggingEnabled: enableDevelopmentWebViewDebugging,
   },
   ios: {
+    // Native personal chat messages must not appear in WebView bridge logs.
+    loggingBehavior: 'none',
     ...(deviceTarget ? { path: deviceTarget } : {}),
     contentInset: 'always',
     allowsLinkPreview: false,

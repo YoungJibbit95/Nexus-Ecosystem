@@ -1,16 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
 import './agentDesk.css'
+import { bridge } from './personalBridge'
+export { hasPlanChat } from './personalBridge'
 
 type Model = {slug:string,name:string}
 type Profile = {id:string,name:string,email:string,signedIn:boolean,planEnabled:boolean}
 type Status = {active:string|null, profiles:Profile[],revocationConfirmed?:boolean}
 type Pair = {question:string,answer:string}
-type Bridge = <T>(op:string,input?:Record<string,unknown>,receive?:(delta:string)=>void)=>Promise<{value?:T,error?:string}>
-function bridge() {
-  return (window as Window & {api?:{planChat?:Bridge}}).api?.planChat
-}
-export function hasPlanChat() { return typeof bridge()==='function' }
-
 const errors:Record<string,string> = {
   PLAN_NETWORK:'Keine Verbindung zu OpenAI. Bitte prüfe deine Internetverbindung.',
   PLAN_BUSY:'Eine Anfrage läuft schon. Warte kurz, bevor du weitermachst.',
@@ -36,7 +32,7 @@ function Welcome({close}:{close:()=>void}) {
     el.showModal()
     return ()=>el.close()
   },[])
-  return <dialog className="na-welcome" ref={panel} onCancel={close}>
+  return <dialog className="na-welcome" ref={panel} onCancel={close} onKeyDown={e=>e.stopPropagation()}>
     <h3>Du nutzt deinen ChatGPT-Tarif</h3>
     <p>Nachrichten an ChatGPT verbrauchen dein Kontingent oder verfügbare Credits. In ChatGPT kannst du die Nutzung für Nexus verwalten.</p>
     <button onClick={usage}>Nutzung verwalten</button> <button className="na-primary" onClick={close}>Verstanden</button>
@@ -167,6 +163,7 @@ export function PersonalChat({onImport,tasks,notes,settings=false}:{
       <div className="na-identity">
         <b>{settings?'Persönliches ChatGPT':'ChatGPT'}</b>
         {account && <span>{account.name} · {account.email}</span>}
+        {pairs.length>0 && <button disabled={!!busy} onClick={()=>{setPairs([]);setInclude(false)}}>Verlauf leeren</button>}
         {accounts && !!accounts.profiles.length && <details>
           <summary>Konten</summary>
           {accounts.profiles.map(p=><div key={p.id} className="na-line">
@@ -183,7 +180,7 @@ export function PersonalChat({onImport,tasks,notes,settings=false}:{
       </div>
       {(settings || !enabled) && <div className="na-intro">
         <strong>Mit deinem ChatGPT-Tarif in Nexus schreiben</strong>
-        <p>Deine Anmeldung gilt auf diesem Computer. ChatGPT verwendet dein Kontingent oder Credits. Die Nexus Cloud und das Plugin bleiben getrennt.</p>
+        <p>Deine Anmeldung gilt auf diesem Gerät. ChatGPT verwendet dein Kontingent oder Credits. Die Nexus Cloud und das Plugin bleiben getrennt.</p>
         <p>Öffne das Terminal und gib <code>agent</code> ein. Die Anmeldung bestätigst du einmal im Browser.</p>
         {!enabled && accounts && <button className="na-continue" disabled={!!busy}
           onClick={()=>void run('login',{confirm:true,id:account?.id,consent:!!account})}>Continue with ChatGPT</button>}
@@ -221,13 +218,14 @@ export function PersonalChat({onImport,tasks,notes,settings=false}:{
         {models.length>0 && <select aria-label="ChatGPT-Modell" value={model} disabled={!!busy} onChange={e=>setModel(e.target.value)}>
           {models.map(m=><option key={m.slug} value={m.slug}>{m.name}</option>)}
         </select>}
-        <small>ChatGPT-Tarif aktiv</small><button onClick={usage}>Nutzung verwalten</button>
-        {pairs.length>0 && <button disabled={!!busy} onClick={()=>{setPairs([]);setInclude(false)}}>Verlauf leeren</button>}
+        <button className="na-usage" aria-label="ChatGPT-Tarif aktiv · Nutzung verwalten" onClick={usage}>
+          <small>ChatGPT-Tarif aktiv</small><span>Nutzung verwalten ↗</span>
+        </button>
       </div>
       <div className="na-entry">
         <textarea rows={2} placeholder="Nachricht an ChatGPT" aria-label="Nachricht an ChatGPT" maxLength={12000} value={text} readOnly={!!busy}
           onChange={e=>setText(e.target.value)} onKeyDown={e=>{
-            if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && canSend){e.preventDefault();void run('send')}
+            if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && canSend && matchMedia('(pointer:fine)').matches){e.preventDefault();void run('send')}
           }}/>
         <button className="na-primary" disabled={!canSend} onClick={()=>void run('send')}>Senden</button>
       </div>
