@@ -13,6 +13,8 @@ import { localRoute, type Destination } from './localNavigation'
 import type { Drafts } from './agentPost'
 import { HubHost } from './HubHost'
 import { Activity, LiveSync } from './CloudActivity'
+import { WorkspaceId } from './WorkspaceId'
+import { connectionReference } from './connectionReference'
 import { WorkspaceSelect } from './WorkspaceSelect'
 import { SetupMotion } from './SetupMotion'
 import { FirstSync, GrantMotion } from './SetupProgress'
@@ -48,6 +50,17 @@ function explain(error: unknown) {
 }
 
 type Tab = 'chat'|'devices'|'sync'
+
+function ReadReference({id}:{id:string}) {
+  const [label,setLabel]=useState<string>()
+  useEffect(()=>{
+    let current=true
+    setLabel(undefined)
+    void connectionReference(id).then(value=>{if(current)setLabel(value)},()=>{})
+    return ()=>{current=false}
+  },[id])
+  return label ? <small>Vergleichskennung <bdi dir="ltr">{label}</bdi></small> : null
+}
 
 function Connections({ session, linked, daily, sync, open, initial, chat }: { chat:(id?:string)=>void, initial: Tab, session: BetaSession, linked: Linked, daily: boolean, sync: React.ReactNode, open: (target:Destination) => void }) {
   const { workspace, auth, device, signal } = linked
@@ -143,7 +156,8 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
   const ready=activeAgents(auth, workspace, connections)
   const justLinked=ready.find(item=>item.id===created)
   const waiting = connections.some(item => item.status === 'pending')
-  const connected = connections.some(item => item.status === 'connected')
+  const connected = connections.some(item => item.status === 'connected' && Date.parse(item.expiresAt)>Date.now())
+  const expired = !connected && connections.some(item => item.status==='connected' && Date.parse(item.expiresAt)<=Date.now())
   useEffect(() => {
     if (section==='sync') return
     let poll: number
@@ -243,9 +257,22 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
         {connected&&!justLinked&&<Bridge linked={connected && available}/>}
         <div className="nxb-flex"><h3>Nexus × ChatGPT</h3>
           <small>{!available ? message ? 'Zurzeit nicht erreichbar' : 'Verfügbarkeit wird geprüft' :
-            justLinked ? 'Freigabe bestätigt · Bereit für deinen ersten Auftrag' : connected ? 'Verbunden' : waiting ? 'Bestätigung ausstehend' : 'Noch nicht verbunden'}</small></div>
+            justLinked ? 'Freigabe bestätigt · Bereit für deinen ersten Auftrag' : connected ? 'Verbunden' : waiting ? 'Bestätigung ausstehend' : expired ? 'Freigabe abgelaufen' : 'Noch nicht verbunden'}</small></div>
         <button disabled={pending} onClick={() => void perform()} aria-label="Verbindungen aktualisieren"><Glyph name="sync"/></button>
       </div>}
+      {!step && !code && <section className="nxb-page nxb-connection-check" aria-label="Workspace und ChatGPT">
+        <strong><bdi>{workspace.name}</bdi></strong>
+        <WorkspaceId id={workspace.id}/>
+        {available && !connected && !waiting && <small>
+          {expired ? 'Verbinde ChatGPT erneut.' : 'Der Cloud-Abgleich gibt ChatGPT keinen Zugriff. In diesem Workspace ist keine Freigabe aktiv.'}
+        </small>}
+        {available && connected && <details>
+          <summary>Welche Verbindung liest meine Notiz?</summary>
+          <p>Vergleiche die Kennung bei der Freigabe unten mit der Kennung aus der Nexus-Notizsuche in ChatGPT, falls sie dort angezeigt wird. Bei gleichen Namen hilft die Workspace-ID in Nexus.</p>
+          <p><strong>Anmeldung erforderlich</strong> · Melde dich bei der betroffenen Verbindung in ChatGPT erneut an. Deine Cloud-Anmeldung bleibt davon getrennt.</p>
+          <p><strong>Notiz nicht gefunden</strong> · Prüfe Workspace, Auswahl und Sync. Die Meldung allein bedeutet weder eine abgelaufene Anmeldung noch eine gelöschte Notiz.</p>
+        </details>}
+      </section>}
       {code && <PairCode workspace={workspace.name} device={device} code={code} daily={daily} hide={() => setCode(undefined)}/>}
       {step > 0 && !available && <button disabled={pending} onClick={() => void perform()}>Verbindung erneut prüfen</button>}
       {(step===3||step===4) && <WorkspaceGrant name={workspace.name} readOnly={step===4} busy={pending || !available || !canShareAll || (step===4&&!canRead)}
@@ -285,13 +312,14 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
         <small>Kein Code mehr? Brich die offene Anfrage unten ab. Danach kannst du die Freigabe erneut prüfen.</small>
       </section>}
       {!step && <>
-    {connections.map(item => <div key={item.id} className="nxb-row nxb-device nxb-link-row">
-      <div><strong>{item.name}</strong> · {item.status === 'pending' ? 'Freigabe ausstehend' : 'Verbunden'}
+    {available && connections.map(item => <div key={item.id} className="nxb-row nxb-device nxb-link-row">
+      <div><strong>{item.name}</strong> · {item.status === 'pending' ? 'Freigabe ausstehend' : Date.parse(item.expiresAt)<=Date.now() ? 'Abgelaufen' : 'Verbunden'}
         {item.workspaceWide ? item.status==='pending'
           ? <small>Gesamter Workspace · {workspaceAccess(item.scopes).summary} angefragt. Die Bestätigung legt den Zugriff fest.</small>
           : <><small><strong>Gesamter Workspace · {workspaceAccess(item.scopes).summary}</strong></small>
             <small>{workspaceAccess(item.scopes).details}</small></>
           : <small>{item.scopes.map(s => permissions[s as Permission] ?? s).join(' · ')}</small>}
+        {item.status==='connected' && item.scopes.includes('notes:read') && Date.parse(item.expiresAt)>Date.now() && <ReadReference key={item.id} id={item.id}/>}
         <small>{item.status === 'pending' ? 'Code bis ' : 'Zugriff bis '}{expires(item.expiresAt)} · …{item.id.slice(-6)}</small></div>
       {available && ready.length>1 && ready.includes(item) && <button disabled={pending && !silent} aria-label={'Chat öffnen · …'+item.id.slice(-6)} onClick={()=>chat(item.id)}><Glyph name="spark"/>Chat</button>}
       <button disabled={pending} onClick={() => {
