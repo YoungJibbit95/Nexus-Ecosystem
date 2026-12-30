@@ -4,7 +4,7 @@ import { mobileProjectMode, registerCloudControl } from './cloudControl'
 import { useAccountEntry } from './hubAccess'
 import { activeAgents, eligibleEntry } from './hubGate'
 import { ChangePreview, WorkspaceGrant } from './WorkspaceGrant'
-import { connectionRequest, wholeWorkspaceRequest, errorCode, localScope, permissions, type BetaCloud, type Client, type Connection, type DeviceInfo, type Identity, type Permission, type Workspace } from './betaAccount'
+import { connectionRequest, wholeWorkspaceRequest, workspaceAccess, errorCode, localScope, permissions, type BetaCloud, type Client, type Connection, type DeviceInfo, type Identity, type Permission, type Workspace } from './betaAccount'
 import { BetaSession, type Linked, type OpenWorkspace } from './betaSession'
 import { Bridge, Glyph, PairCode, SetupGuide, Waiting } from './CloudGuide'
 import { followUntil, onFollowChange } from './syncCadence'
@@ -219,13 +219,13 @@ function Connections({ session, linked, daily, sync, open, initial, whole, chat 
         <h3>Wie soll ChatGPT mitarbeiten?</h3>
         <small>Wähle die Freigabe für „{workspace.name}“. Du kannst sie jederzeit wieder trennen.</small>
         {canShareAll && <button className="nxb-grant-choice nxb-primary" disabled={pending} onClick={()=>setStep(3)}>
-          <Glyph name="spark"/><span>Gesamter Workspace<small>Alle verfügbaren Projektfunktionen, auch für neue Inhalte</small></span><Glyph name="arrow"/></button>}
+          <Glyph name="spark"/><span>Gesamter Workspace<small>Auch künftige Inhalte. Die Rechte bestätigst du im nächsten Schritt.</small></span><Glyph name="arrow"/></button>}
         <button disabled={pending} className="nxb-grant-choice" onClick={() => setStep(1)}>
           <Glyph name="note"/><span>Einzelne Notizen und Rechte<small>Lege selbst fest, was ChatGPT lesen und ändern darf.</small></span><Glyph name="arrow"/></button>
       </div>}
       {available && !step && !code && ready.length>0 &&
         <button disabled={pending && !silent} className="nxb-grant-choice nxb-primary nxb-go-chat" onClick={()=>chat(justLinked?.id)}><Glyph name="spark"/>
-          <span>Agentenchat öffnen<small>{justLinked ? 'Deine neue Verbindung mit „'+workspace.name+'“ nutzen' : 'Aufträge schreiben und Vorschläge direkt im Chat prüfen'}</small></span><Glyph name="arrow"/></button>}
+          <span>Agentenchat öffnen<small>{justLinked ? 'Deine neue Verbindung mit „'+workspace.name+'“ nutzen' : 'Aufträge schreiben und Antworten hier lesen'}</small></span><Glyph name="arrow"/></button>}
       {connected && !step && !code && available && <Activity connections={connections} notes={notes} open={open}/>}
       {available && connected && !ready.length && !step && !code && <small>
         Die Freigabe kannst du in ChatGPT nutzen. Für den Chat in Nexus müssen Konto, Tarif und Workspace freigeschaltet sein.
@@ -240,7 +240,11 @@ function Connections({ session, linked, daily, sync, open, initial, whole, chat 
       {!step && <>
     {connections.map(item => <div key={item.id} className="nxb-row nxb-device nxb-link-row">
       <div><strong>{item.name}</strong> · {item.status === 'pending' ? 'Freigabe ausstehend' : 'Verbunden'}
-        <small>{item.workspaceWide ? 'Gesamter Workspace · einschließlich künftiger Inhalte' : item.scopes.map(s => permissions[s as Permission] ?? s).join(' · ')}</small>
+        {item.workspaceWide ? item.status==='pending'
+          ? <small>Gesamter Workspace · vier Rechte angefragt. Die Bestätigung legt den Zugriff fest.</small>
+          : <><small><strong>Gesamter Workspace · {workspaceAccess(item.scopes).summary}</strong></small>
+            <small>{workspaceAccess(item.scopes).details}</small></>
+          : <small>{item.scopes.map(s => permissions[s as Permission] ?? s).join(' · ')}</small>}
         <small>{item.status === 'pending' ? 'Code bis ' : 'Zugriff bis '}{expires(item.expiresAt)} · …{item.id.slice(-6)}</small></div>
       {available && ready.length>1 && ready.includes(item) && <button disabled={pending && !silent} aria-label={'Chat öffnen · …'+item.id.slice(-6)} onClick={()=>chat(item.id)}><Glyph name="spark"/>Chat</button>}
       <button disabled={pending} onClick={() => {
@@ -267,7 +271,7 @@ function Connections({ session, linked, daily, sync, open, initial, whole, chat 
     }))}
       {available && !code && (connected || waiting) && canShareAll && !connections.some(item=>item.workspaceWide) &&
         <button className="nxb-grant-choice nxb-primary" disabled={pending} onClick={()=>setStep(3)}><Glyph name="spark"/>
-          <span>Gesamten Workspace verbinden<small>Neue Freigabe mit allen Projektfunktionen</small></span><Glyph name="arrow"/></button>}
+          <span>Gesamten Workspace verbinden<small>Vier Rechte für alle synchronisierten Inhalte anfragen</small></span><Glyph name="arrow"/></button>}
       {available && !code && (connected || waiting) && <button className="nxb-add" disabled={pending} onClick={() => setStep(1)}>
         <Glyph name="add"/>Weitere Verbindung einrichten</button>}
       </>}
