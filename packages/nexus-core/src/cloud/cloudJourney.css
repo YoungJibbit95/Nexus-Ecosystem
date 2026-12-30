@@ -1,0 +1,73 @@
+.nxb-account .nxb-next { width:100%; margin-top:9px; text-align:center }
+.nxb-account .nxb-project button.nxb-next { margin:8px 0 0 }
+.nxb-account ol.nxb-path {
+  display:flex; align-items:center; gap:9px; padding:0; margin:15px 0;
+  color:var(--nxb-dim); font-size:13px; font-weight:600;
+}
+.nxb-account .nxb-path li { display:flex; align-items:center; gap:7px; margin:0 }
+.nxb-account .nxb-path li:not(:last-child) { flex:1 0 auto }
+.nxb-account .nxb-path li:not(:last-child)::after {
+  content:""; flex:1; height:2px; background:var(--nxb-line); border-radius:1px;
+}
+.nxb-account .nxb-path span,.nxb-account .nxb-directions span {
+  border-radius:50%; width:25px; height:25px; display:grid; place-items:center;
+  flex:none; border:1px solid var(--nxb-line); background:var(--nxb-panel);
+  font-size:13px; font-weight:700; font-variant-numeric:tabular-nums;
+}
+.nxb-account .nxb-path [aria-current],.nxb-account .nxb-directions span { color:var(--nxb-cyan) }
+.nxb-account .nxb-path [aria-current] span,.nxb-account .nxb-directions[data-next=true] li:first-child span {
+  border-color:currentColor; background:#00c7ff1f; box-shadow:0 0 0 4px #00c6ff0b;
+}
+.nxb-account .nxb-path [data-done=true] span,.nxb-account .nxb-pair[data-connected=true] .nxb-bridge span:last-child {
+  background:#14e0ab1a; border-color:#17deaa6e; color:color-mix(in srgb,#00db98 70%,currentColor);
+}
+.nxb-account .nxb-path li[data-done=true]::after { background:linear-gradient(90deg,#14dca381,#00c7ff70) }
+.nxb-account .nxb-picker { margin:14px 0 }
+.nxb-account .nxb-picker .nxb-row button { width:44px; padding:0 }
+.nxb-account .nxb-picker .nxb-flex { overflow-wrap:anywhere; font-size:15px }
+.nxb-account .nxb-picker .nxb-flex small { margin:2px 0 0; font-size:13px; font-variant-numeric:tabular-nums }
+.nxb-account .nxb-picker .nxb-choices { overscroll-behavior:contain; scrollbar-width:thin; margin:8px -4px 0 }
+.nxb-account .nxb-picker .nxb-destination { text-align:center; margin:6px 0 2px }
+.nxb-account .nxb-handoff progress { width:100%; accent-color:var(--nxb-cyan); margin:10px 0 0; height:6px }
+.nxb-account .nxb-handoff .nxb-count { font-variant-numeric:tabular-nums; min-width:54px; text-align:center }
+.nxb-account .nxb-handoff .nxb-row button { flex:auto }
+.nxb-account ol.nxb-directions { padding:0; margin:16px 0 3px; list-style:none }
+.nxb-account .nxb-directions li { display:flex; align-items:baseline; gap:10px; margin:9px 0; color:var(--nxb-dim) }
+.nxb-account .nxb-directions strong { font-weight:700; color:var(--nxb-cyan) }
+.nxb-account .nxb-pending {
+  border-radius:16px; background:var(--nxb-aurora); padding:15px;
+  margin:12px 0; border:1px solid var(--nxb-line);
+}
+.nxb-account .nxb-pending button { margin:0 8px 8px 0 }
+.nxb-account .nxb-pending a { margin-bottom:8px }
+.nxb-account .nxb-link-row button { flex-shrink:0 }
+@media (hover:hover) and (pointer:fine) {
+  .nxb-account .nxb-choices button:enabled:hover { border-color:var(--nxb-cyan); transform:translateY(-1px) }
+}
+@media (max-width:520px) {
+  .nxb-account .nxb-path li { gap:5px }
+  .nxb-account ol.nxb-path { gap:6px; font-size:12px }
+  .nxb-account .nxb-path span { width:21px; height:21px; font-size:12px }
+  .nxb-account .nxb-link-row > div { flex-basis:100% }
+  .nxb-account .nxb-pending { padding:12px }
+  .nxb-account .nxb-pending button,.nxb-account .nxb-pending a { width:100%; margin-right:0 }
+  .nxb-account .nxb-handoff .nxb-row button { padding-inline:9px }
+  .nxb-account .nxb-picker .nxb-choices { max-height:32dvh; min-height:72px }
+}
+@media (max-width:355px) {
+  .nxb-account .nxb-path li { gap:3px }
+  .nxb-account ol.nxb-path { gap:3px }
+  .nxb-account .nxb-handoff .nxb-row button { width:100% }
+  .nxb-account .nxb-handoff h3 { flex:1 }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .nxb-account .nxb-go-chat,.nxb-account .nxb-picker,.nxb-account .nxb-pending,
+  .nxb-account .nxb-directions li,.nxb-account .nxb-path [aria-current] span { animation:nxb-appear .24s ease-out backwards }
+  .nxb-account .nxb-directions li:nth-child(2) { animation-delay:.06s }
+  .nxb-account .nxb-directions li:nth-child(3) { animation-delay:.12s }
+  .nxb-account .nxb-go-chat > svg:first-child { animation:nxb-ready .62s cubic-bezier(.16,1,.3,1) .14s backwards }
+  @keyframes nxb-ready {
+    from { opacity:0; transform:scale(.3) rotate(-35deg) }
+    55% { opacity:1; transform:scale(1.25) rotate(12deg) }
+  }
+}

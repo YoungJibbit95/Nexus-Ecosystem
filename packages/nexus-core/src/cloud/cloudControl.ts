@@ -9,6 +9,7 @@ type Control = {
   local?:string
   name:string
   connected:boolean
+  linkedProject?:boolean
   username?:string
   open:(chat:boolean)=>void
   stop?:()=>void
@@ -33,11 +34,14 @@ function subscribe(fn:()=>void) {
 export function useCloudControl() {
   return useSyncExternalStore(subscribe,()=>current,()=>undefined)
 }
+export function openAgentChat() {
+  window.dispatchEvent(new CustomEvent('nexus-cloud-hub',{detail:'chat'}))
+}
 export function openProjectCloud(chat=false) {
   current?.open(chat)
 }
 export function installProject(local:string,name:string, prompt:boolean, open:Control['open']) {
-  registerCloudControl({local:prompt?local:undefined,name,connected:false,open})
+  registerCloudControl({local:prompt?local:undefined,name,connected:false,linkedProject:!prompt,open})
   window.addEventListener('nexus-cloud-hub',()=>{
     if (!current?.connected) open(true)
   })

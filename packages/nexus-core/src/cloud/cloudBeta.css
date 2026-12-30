@@ -202,7 +202,7 @@ main.nxb-account { position:fixed; inset:0; height:fit-content; z-index:12000 }
 }
 [style*="color-scheme: light"] .nxb-integrated :is(h2,h3,small,p strong,button,summary,a,output,input:not([type=checkbox]),.nxb-warning) { color:var(--nxb-ink) }
 [style*="color-scheme: light"] .nxb-integrated :is(.nxb-segments,.nxb-actions,.nxb-welcome,.nxb-pair,.nxb-options label,.nxb-choices button,a,output,input:not([type=checkbox])) { background:var(--nxb-surface) }
-[style*="color-scheme: light"] .nxb-integrated :is(.nxb-options label:has(:checked),button[aria-pressed=true],button:hover) { background:#00bcff1c; border-color:#0483ad }
+[style*="color-scheme: light"] .nxb-integrated :is(.nxb-options label:has(:checked),button[aria-pressed=true],button:hover,label:hover,a:hover) { background:#00bcff1c; border-color:#0483ad }
 [style*="color-scheme: light"] .nxb-integrated :is(.nxb-tile,.nxb-bridge span,.nxb-rights svg) { color:#006282 }
 
 .nxb-account button.nxb-grant-choice {

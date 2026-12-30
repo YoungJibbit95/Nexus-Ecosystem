@@ -3,6 +3,7 @@ import type { Connection, Workspace } from './betaAccount'
 import type { BetaSession, Linked } from './betaSession'
 import { setHubAccess } from './hubAccess'
 import { activeAgents, authorizedWorkspace } from './hubGate'
+import type { Drafts } from './agentPost'
 import { localRoute } from './localNavigation'
 
 const Hub = lazy(() => import('./CloudHub'))
@@ -10,14 +11,18 @@ export type Snapshot = { workspaces: Workspace[], active: Workspace, agents: Con
 
 // Mounted only for the current linked account, never by a standalone local shell.
 // A UI event can request a recheck, never supply membership, a tier or identities.
-export function HubHost({ session, linked, launch=false }: { session:BetaSession, linked:Linked, launch?:boolean }) {
+export function HubHost({ session, linked, launch=false, daily=false, memory, preferred }: {
+  session:BetaSession, linked:Linked, launch?:boolean, daily?:boolean, memory?:Drafts, preferred?:string
+}) {
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [visible, setVisible] = useState(false)
   const [issue, setIssue] = useState('')
   const [loading, setLoading] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const opened = useRef(launch)
-  const drafts = useRef(new Map<string,string>())
+  const position = useRef({chat:launch,agent:preferred})
+  const remember = (chat:boolean, agent?:string) => { position.current={chat,agent} }
+  const drafts = useRef<Drafts>(memory ?? new Map())
   const recheck = useRef<() => void>(() => {})
   const close = () => { opened.current=false; setIssue(''); setVisible(false); setLoading(false) }
   useEffect(() => {
@@ -25,7 +30,7 @@ export function HubHost({ session, linked, launch=false }: { session:BetaSession
     const { auth, signal, workspace } = linked
     let disposed = false, running = false, requested = false, timer: number
     const hide = () => {
-      drafts.current.clear()
+      if (signal.aborted) drafts.current.clear()
       setHubAccess(owner,false)
       close()
       setSnapshot(undefined)
@@ -46,6 +51,7 @@ export function HubHost({ session, linked, launch=false }: { session:BetaSession
         if (disposed || signal.aborted || document.hidden) return
         const active = items.find(w => w.id === workspace.id)
         if (!active || !authorizedWorkspace(auth,active)) {
+          drafts.current.clear()
           return unavailable('Nexus konnte die Berechtigung für diesen Workspace nicht bestätigen. Prüfe Konto, Tarif und Gerätefreigabe.')
         }
         const grants = await session.native.connections({ account:auth.account, workspace:workspace.id })
@@ -55,7 +61,7 @@ export function HubHost({ session, linked, launch=false }: { session:BetaSession
         const agents = activeAgents(auth, active, grants?.items ?? [])
         if (opened.current && !localRoute('settings')) return hide()
         const until = Math.min(auth.expiresAt, ...agents.map(link => Date.parse(link.expiresAt)))
-        for (const id of drafts.current.keys()) {
+        if (grants) for (const id of drafts.current.keys()) {
           if (!agents.some(a=>a.id===id)) drafts.current.delete(id)
         }
         setHubAccess(owner,true)
@@ -74,8 +80,9 @@ export function HubHost({ session, linked, launch=false }: { session:BetaSession
         }
       }
     }
-    const open = () => {
+    const open = (event?:Event) => {
       if (document.hidden || signal.aborted) return
+      if (event) position.current.chat=(event as CustomEvent<unknown>).detail==='chat'
       opened.current=true
       setIssue('')
       if (!navigator.onLine) return unavailable('Du bist offline. Verbinde dieses Gerät mit dem Internet und versuche es erneut.')
@@ -97,7 +104,7 @@ export function HubHost({ session, linked, launch=false }: { session:BetaSession
     else void check()
     return () => {
       disposed=true
-      drafts.current.clear()
+      if (signal.aborted) drafts.current.clear()
       clearTimeout(timer)
       setHubAccess(owner,false)
       window.removeEventListener('nexus-cloud-hub',open)
@@ -107,12 +114,29 @@ export function HubHost({ session, linked, launch=false }: { session:BetaSession
       signal.removeEventListener('abort',hide)
     }
   }, [session,linked])
+  // Don't cover the composer with the software keyboard. Ignore pinch zoom.
   const ready = !!issue || loading || (!!snapshot && visible)
   useEffect(() => {
     const panel = dialog.current
     if (!ready || !panel) return
     if (!panel.open) panel.showModal()
-    return () => panel.close()
+    const viewport=window.visualViewport
+    const resize=()=>{
+      const active=viewport && viewport.scale===1 && viewport.height < window.innerHeight-80
+      panel.toggleAttribute('data-keyboard',!!active)
+      if (active) {
+        panel.style.setProperty('--nh-visible',viewport.height+'px')
+        panel.style.setProperty('--nh-top',viewport.offsetTop+'px')
+      }
+    }
+    resize()
+    viewport?.addEventListener('resize',resize)
+    viewport?.addEventListener('scroll',resize)
+    return () => {
+      viewport?.removeEventListener('resize',resize)
+      viewport?.removeEventListener('scroll',resize)
+      panel.close()
+    }
   }, [ready])
   if (!ready) return null
   if (issue || !snapshot) return <dialog ref={dialog} className="nxb-account" aria-label="Cloud und Agent"
@@ -125,7 +149,7 @@ export function HubHost({ session, linked, launch=false }: { session:BetaSession
   const load = <div role="status" style={{padding:24,color:'#c4f1ff'}}>Verbindung wird geprüft … <progress aria-label="Verbindung"/></div>
   return <dialog ref={dialog} className="nx-hub" data-mode={session.main && getComputedStyle(document.querySelector('.nxb-account') ?? document.body).colorScheme==='light'?'light':'dark'} aria-label="Cloud und Agent" onCancel={e=>{ e.preventDefault(); close() }}>
     {loading ? load : <Suspense fallback={load}>
-      <Hub focusChat={launch} drafts={drafts.current} session={session} linked={linked} snapshot={snapshot} close={close} refresh={()=>recheck.current()}/>
+      <Hub daily={daily} preferred={position.current.agent} focusChat={position.current.chat} remember={remember} drafts={drafts.current} session={session} linked={linked} snapshot={snapshot} close={close} refresh={()=>recheck.current()}/>
     </Suspense>}
   </dialog>
 }

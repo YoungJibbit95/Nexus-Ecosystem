@@ -4,11 +4,13 @@ import { requestEntityNavigation } from '../planning/entityNavigation'
 import { localRoute } from './localNavigation'
 import { Glyph } from './CloudGuide'
 import { HubFiles, type HubFile } from './HubFiles'
+import { selectAgent, type Drafts } from './agentPost'
 import { HubChat } from './HubChat'
 import type { Snapshot } from './HubHost'
 import type { Linked, BetaSession } from './betaSession'
 import type { Workspace } from './betaAccount'
 import './cloudHub.css'
+import './chatFlow.css'
 
 const format = new Intl.NumberFormat('de-DE',{maximumFractionDigits:1})
 const number = (value:number) => format.format(value)
@@ -41,15 +43,21 @@ function Usage({workspace:w,own}:{workspace:Workspace,own:number}) {
     <small>Inklusive früherer Versionen. Das Änderungslimit gilt pro Workspace.</small>
   </div>
 }
-type Props = {drafts:Map<string,string>,session:BetaSession,linked:Linked,snapshot:Snapshot,close:()=>void,refresh:()=>void}
+type Props = {daily:boolean, preferred?:string, drafts:Drafts,session:BetaSession,linked:Linked,snapshot:Snapshot,close:()=>void,refresh:()=>void}
 const tabs = [['summary','Übersicht','cloud'],['agent','Agent','spark'],['files','Dateien','folder'],['spaces','Workspaces','desktop']] as const
 type Section = typeof tabs[number][0]
 
-export default function CloudHub({session,linked,snapshot,close,refresh,drafts,focusChat}:Props & { focusChat?:boolean }) {
+export default function CloudHub({session,linked,snapshot,close,refresh,drafts,focusChat,daily,preferred,remember}:Props & { focusChat?:boolean, remember:(chat:boolean,agent?:string)=>void }) {
   const { workspaces,active,agents }=snapshot
   const [tab,setTab]=useState<Section>(focusChat || drafts.size || (!agents.length && session.client==='mobile') ? 'agent' : 'summary')
-  const [selected,setSelected]=useState(agents.length===1 ? agents[0].id : '')
-  const agent=agents.length===1 ? agents[0] : agents.find(a=>a.id===selected)
+  const [selected,setSelected]=useState(preferred ?? (agents.length===1 ? agents[0].id : ''))
+  const agent=selectAgent(agents,selected)
+  useEffect(()=>{
+    if (agent && !selected) setSelected(agent.id)
+  },[agent,selected])
+  // Preserve the destination across an app switch. HubHost verifies access
+  // again before remounting this view.
+  useEffect(()=>{ remember(tab==='agent',selected || undefined) },[tab,selected,remember])
   const [query,setQuery]=useState('')
   const [notice,setNotice]=useState('')
   const [moving,setMoving]=useState(false)
@@ -109,7 +117,7 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
       {tabs.map(([id,label,icon])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}><Glyph name={icon} size={17}/>{label}</button>)}
       <button className="nh-end" onClick={()=>openSettings('chat')}>Freigaben <Glyph name="arrow" size={15}/></button>
     </nav>
-    <div className="nh-content" ref={top}>
+    <div className="nh-content" ref={top} data-chat={tab==='agent' && !!agent}>
       {notice && <p role="status">{notice}</p>}
       <div className="nh-grid">
         {tab==='summary' && <div className="nh-stack">
@@ -133,7 +141,7 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
             {rows([active,...workspaces.filter(w=>w.id!==active.id)].slice(0,3))}
           </section>
         </div>}
-        <div key={agent?.id??'choose'} className="nh-agent" hidden={tab!=='summary'&&tab!=='agent'}>
+        <div key={agent?.id??'choose'} className="nh-agent" data-chat={!!agent} hidden={tab!=='summary'&&tab!=='agent'}>
           {agents.length===0 && <section className="nh-card nh-setup">
             <div className="nh-orbit-mark"><Emblem/></div>
             <small>{active.name}</small>
@@ -149,13 +157,13 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
             <button onClick={()=>openSettings('chat')}><Glyph name="spark"/>{snapshot.pending?'Freigabe verwalten':'ChatGPT einrichten'} <Glyph name="arrow"/></button>
             <button className="nh-plain" onClick={refresh}><Glyph name="sync"/>Verbindung prüfen</button>
           </section>}
-          {agents.length>1 && <label className="nh-choose">Verbindung auswählen
+          {(agents.length>1 || (agents.length===1 && !agent)) && <label className="nh-choose">Verbindung auswählen
             <select value={agent?.id??''} onChange={e=>setSelected(e.target.value)}>
               <option value="" disabled>ChatGPT-Verbindung …</option>
               {agents.map(a=><option key={a.id} value={a.id}>ChatGPT · …{a.id.slice(-6)} · {a.workspaceWide?'Gesamter Workspace':a.scopes.length+' Rechte'}</option>)}
             </select>
           </label>}
-          {agent && <HubChat drafts={drafts} linked={linked} session={session} agent={agent} check={refresh}
+          {agent && <HubChat daily={daily} drafts={drafts} linked={linked} session={session} agent={agent} check={refresh}
             focused={tab==='agent'} review={()=>openSettings('chat')} expand={()=>setTab('agent')}/>}
         </div>
         {tab==='files' && <section className="nh-card nh-files">

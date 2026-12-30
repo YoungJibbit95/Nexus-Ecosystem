@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Glyph } from './CloudGuide'
 import { useCloudHubAvailable } from './hubAccess'
-import { choiceKey, useCloudControl } from './cloudControl'
+import { choiceKey, openAgentChat, useCloudControl } from './cloudControl'
 import './cloudControl.css'
 
 export function CloudAccount({compact=false}:{compact?:boolean}) {
@@ -10,6 +10,7 @@ export function CloudAccount({compact=false}:{compact?:boolean}) {
   const eligible=useCloudHubAvailable()
   const [confirm,ask]=useState(false)
   const on=!!control?.connected
+  const resume=control?.linkedProject && !on
   const stop=()=>{ask(false);control?.stop?.()}
   return <section className="nx-cloud-control" aria-label="Konto und Cloud">
     <div className="nc-line">
@@ -20,7 +21,8 @@ export function CloudAccount({compact=false}:{compact?:boolean}) {
         onClick={()=>on?ask(!confirm):control?.open(false)}><span/></button>
     </div>
     {!control ? <p>Diese Ausgabe enthält keine native Cloud-Verbindung. Öffne den Workspace in der Cloud-Ausgabe von Nexus.</p>
-      : <p>{on ? 'Automatischer Abgleich ist aktiv. ChatGPT-Freigaben kannst du unabhängig verwalten.' :
+      : <p>{on ? 'Der Abgleich ist aktiv. ChatGPT-Freigaben verwaltest du separat.' :
+        resume ? 'Dieser Workspace ist verknüpft. Prüfe das Konto, um den Abgleich auf diesem Gerät fortzusetzen.' :
         'Dieser Workspace bleibt lokal. Beim Einschalten prüfst du zuerst das Konto und bestätigst die Verknüpfung.'}</p>}
     {confirm && on && <div className="nc-confirm">
       <strong>Cloud auf diesem Gerät ausschalten?</strong>
@@ -28,8 +30,10 @@ export function CloudAccount({compact=false}:{compact?:boolean}) {
       <button onClick={stop}>Abgleich beenden</button><button onClick={()=>ask(false)}>Abbrechen</button>
     </div>}
     {control && <div className="nc-actions">
-      <button onClick={()=>control.open(false)}><Glyph name="sync"/>{on?'Verwalten':'Cloud einrichten'}</button>
-      {eligible && <button className="nc-main" onClick={()=>window.dispatchEvent(new Event('nexus-cloud-hub'))}><Glyph name="spark"/>Cloud &amp; Agent</button>}
+      <button onClick={()=>control.open(false)}><Glyph name="sync"/>{on?'Abgleich':resume?'Cloud fortsetzen':'Cloud einrichten'}</button>
+      {eligible && <button className="nc-main" aria-haspopup="dialog" onClick={()=>on?openAgentChat():control.open(true)}>
+        <Glyph name="spark"/>{on?'Zum Agenten':'Mit ChatGPT nutzen'}
+      </button>}
     </div>}
     {!compact && on && <div className="nc-actions">
       <button onClick={()=>control?.open(true)}><Glyph name="spark"/>Freigaben</button>

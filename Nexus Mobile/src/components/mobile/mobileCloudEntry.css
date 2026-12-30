@@ -29,3 +29,18 @@
   .nx-mobile-cloud button:active { transform:scale(.97) }
 }
 @keyframes nx-mc-rise { from { opacity:.25; transform:translateY(4px) } }
+.nx-mobile-cloud .nx-mc-chat {
+  display:flex; gap:9px; align-items:center; justify-content:center; width:100%;
+  color:#f8f6ff; font:inherit; font-weight:650; margin:14px 0 -7px; padding:10px;
+  min-height:46px; border:1px solid #8991ff94; border-radius:12px; touch-action:manipulation;
+  background:linear-gradient(115deg,#008fcd47,#8e5dea52);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .nx-mobile-cloud button { transition:transform .15s,background-color .15s }
+  .nx-mobile-cloud button:active { transform:scale(.974) }
+}
+@media (max-width:375px) {
+  .nx-mobile-cloud .nx-mc-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .nx-mobile-cloud .nx-mc-grid:has(> :only-child),.nx-mobile-cloud .nx-mc-grid:has(> :nth-child(2):last-child) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .nx-mobile-cloud .nx-mc-grid button { font-size:13px }
+}

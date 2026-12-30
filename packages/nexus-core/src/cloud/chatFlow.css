@@ -1,0 +1,88 @@
+/* Keep the conversation and the composer in one viewport, including the iOS keyboard. */
+.nh-content[data-chat=true] .nh-grid {
+  height:100%; min-height:0; grid-template-rows:minmax(0,1fr);
+}
+.nh-content[data-chat=true] .nh-agent { min-height:0; gap:9px }
+.nh-agent[data-chat=true] .nh-chat {
+  min-height:0; gap:10px; padding:15px;
+  background:radial-gradient(ellipse at 90% 0%,#8f5eff12,transparent 58%),var(--hub-surface);
+}
+.nh-chat .nh-chat-title { justify-content:flex-start; gap:10px }
+.nh-chat-title>div { flex:1 }
+.nh-chat-title small { margin-top:1px; font-size:12px }
+.nh-chat-title .nh-icon { width:42px; height:42px; background:linear-gradient(130deg,#a065ff37,#5f72ff16) }
+.nh-chat-title .nh-square[aria-expanded=true],.nh-compose .nh-square[aria-expanded=true] { border-color:var(--hub-accent);color:var(--hub-accent) }
+.nh-chat .nh-activity { border-radius:14px; padding:9px 13px; font-size:13px }
+.nh-chat .nh-activity strong { overflow-wrap:anywhere }
+.nh-chat .nh-history { scrollbar-gutter:stable; gap:12px; overscroll-behavior:contain }
+.nh-content[data-chat=true] .nh-history { flex:1 1 0; min-height:86px }
+.nh-content[data-chat=true] .nh-msg { max-width:min(85%,65ch) }
+.nh-content[data-chat=true] .nh-msg div { font-size:15px; line-height:1.55 }
+.nh-chat .nh-msg.mine div { background:linear-gradient(140deg,#16c8ff1f,#2688ff17) }
+.nh-chat .nh-msg div { border-color:#a784fe47; background:linear-gradient(120deg,#af73ff18,#7585ff12); user-select:text }
+.nh-chat .nh-msg small { font-size:12px; margin-bottom:4px }
+.nh-chat .nh-tip,.nh-decisions { max-height:40%; overflow:auto; flex:none; scrollbar-width:thin }
+.nh-tip .nh-plain { display:flex; margin-bottom:8px; color:var(--hub-accent) }
+.nh-chat .nh-timeline { flex:none; max-height:24% }
+.nh-decisions { border:1px solid #ffc37940; border-radius:14px; background:#ffa82208 }
+.nh-decisions .nh-review,.nh-decisions>div[role=status] { display:flex; width:100%; border:none; padding:8px 11px; align-items:center; gap:9px; font-size:13px }
+.nh-decisions>div[role=status] { justify-content:space-between; padding-block:0; color:var(--nh-positive) }
+.nh-review svg:last-child { margin-left:auto; transition:transform .15s }
+.nh-review[aria-expanded=true] svg:last-child { transform:rotate(90deg) }
+.nh-proposal { padding:12px; display:grid; gap:9px; overflow-wrap:anywhere }
+.nh-proposal p { color:var(--hub-text);font-size:14px }
+.nh-proposal .nh-tools { margin-top:0; flex-wrap:wrap }
+.nh-proposal .nh-approve { border-color:#52e9ab66; color:var(--nh-positive); background:#27c79116 }
+.nh-proposal .nxb-change { display:grid; gap:6px; font-size:14px }
+.nh-proposal .nxb-change>div { padding:8px; background:var(--nh-soft); border-radius:8px; white-space:pre-wrap }
+.nh-proposal .nxb-change>div:last-child { background:#17df8e11; color:var(--nh-positive) }
+.nh-handoff,.nh-alert { font-size:13px; border-radius:13px; padding:11px 13px; background:linear-gradient(110deg,#06d9f612,#935bf614); border:1px solid #77beec44; margin-bottom:9px }
+.nh-handoff strong { display:block; color:var(--hub-accent); margin-bottom:3px }
+.nh-handoff span { color:var(--hub-sub) }
+.nh-handoff>div { display:flex; gap:7px; flex-wrap:wrap; margin-top:8px }
+.nh-handoff a,.nh-handoff button { flex:1; display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:13px; line-height:1.25; padding:7px; text-align:center; min-height:44px }
+.nh-handoff a { color:var(--hub-accent); text-decoration:none; border-radius:12px; border:1px solid #5ae6ff66; background:#06d9f615; font-weight:650 }
+.nh-handoff bdi { user-select:all; display:block; color:var(--hub-text); padding-top:5px }
+.nh-chat .nh-compose { min-height:0; flex:none }
+.nh-compose .nh-prompts { margin-bottom:9px }
+.nh-chat .nh-compose form { padding:6px; gap:5px; background:var(--nh-page); transition:box-shadow .16s,border-color .16s }
+.nh-compose form:focus-within { box-shadow:0 0 0 3px #30d9ff14 }
+.nh-compose textarea { field-sizing:content; max-height:130px; min-height:44px; padding:10px 6px; resize:none; overflow:auto }
+.nh-compose form .nh-square { background:transparent; color:var(--hub-sub) }
+.nh-chat .nh-send:enabled { color:var(--hub-accent); background:linear-gradient(140deg,#0cf4ff40,#3778ff28); border-color:#5ceeff88 }
+.nh-chat .nh-compose small { line-height:1.4; font-size:12px; margin:6px 2px 0 }
+.nh-wait { margin:auto; display:grid; gap:12px; color:var(--hub-sub); text-align:center }
+.nh-wait progress { width:100%; accent-color:var(--hub-accent) }
+.nx-hub :is(button,a) { -webkit-tap-highlight-color:transparent; touch-action:manipulation }
+.nh-chat .nh-empty>svg { height:44px; width:44px; padding:9px; border-radius:15px; background:linear-gradient(135deg,#277de029,#934cfd29); border:1px solid #ae82ff73 }
+.nh-chat .nh-empty strong { font-size:21px }
+.nh-chat .nh-prompts button { text-wrap:pretty; font-weight:580 }
+@media(prefers-reduced-motion:no-preference) {
+ .nh-handoff,.nh-proposal,.nh-tip,.nh-timeline { animation:nh-in .19s ease-out }
+ .nh-chat .nh-send:enabled svg { transition:transform .16s }
+ .nh-chat .nh-send:active svg { transform:translateY(-3px) rotate(-90deg) }
+}
+@media(max-width:850px) {
+ .nh-agent[data-chat=true] .nh-chat { padding:11px; gap:8px; border-radius:18px }
+ .nh-content[data-chat=true] .nh-msg { max-width:94% }
+ .nh-content[data-chat=true] .nh-msg div { padding:10px; font-size:14px }
+ .nh-chat .nh-history { scrollbar-gutter:auto; padding:3px }
+ .nh-chat .nh-empty { width:100% }
+ .nh-chat .nh-activity { padding:9px; gap:8px }
+ .nh-handoff { padding:9px 10px }
+ .nh-compose textarea { font-size:16px; max-height:88px }
+ .nh-chat-title .nh-icon { width:36px; height:36px }
+ .nh-handoff>div { gap:5px; margin-top:6px }
+ .nh-handoff :is(a,button) { padding:5px; font-size:12.5px }
+}
+dialog.nx-hub[data-keyboard] { height:var(--nh-visible);top:var(--nh-top);bottom:auto; padding-bottom:0 }
+dialog.nx-hub[data-keyboard] .nh-content[data-chat=true] { padding-block:4px }
+dialog.nx-hub[data-keyboard]:has(.nh-content[data-chat=true]) :is(.nh-shell nav,.nh-chat-title,.nh-activity,.nh-title small,.nh-compose small) { display:none }
+dialog.nx-hub[data-keyboard] .nh-head { padding-block:3px }
+dialog.nx-hub[data-keyboard] .nh-handoff span { display:none }
+@media(max-height:650px) {
+ .nh-content[data-chat=true] .nh-agent { height:auto }
+ .nh-content[data-chat=true] .nh-chat { min-height:min-content }
+ .nh-content[data-chat=true] .nh-history { min-height:130px }
+}
+@media (max-width:640px),(pointer:coarse) { .nh-key-hint { display:none } }

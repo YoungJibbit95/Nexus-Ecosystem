@@ -93,6 +93,6 @@ export function connectionRequest(scopes: Permission[], selected: string[], note
 
 export function errorCode(error: unknown) {
   const candidate = error as { code?: string, message?: string } | null
-  return ['pending-device', 'unauthorized', 'forbidden', 'offline', 'expired', 'permissions', 'selection', 'unpaired', 'storage']
+  return ['pending-device', 'unauthorized', 'forbidden', 'offline', 'expired', 'permissions', 'selection', 'unpaired', 'storage', 'conflict', 'full']
     .find(code => [candidate?.code, candidate?.message].includes(code)) ?? 'unavailable'
 }
