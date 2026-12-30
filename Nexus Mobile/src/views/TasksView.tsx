@@ -1,15 +1,16 @@
 import { useMemo, useRef, useState } from 'react'
 import './tasks/tasks.css'
-import { Bell, CalendarClock, CheckCircle2, CheckSquare, Circle, CircleDashed, Clock3, Ellipsis, Filter, Flag, ListChecks, LockKeyhole, Plus, Search, Square, Trash2 } from 'lucide-react'
+import { ArrowDownUp, CalendarDays, Bell, CalendarClock, CheckCircle2, CheckSquare, Circle, CircleDashed, Clock3, Ellipsis, Filter, Flag, ListChecks, LockKeyhole, Plus, Search, Square, Trash2 } from 'lucide-react'
 import { taskRevision, type TaskRecord } from '@nexus/core/planning/domain'
 import { MobileSheet, MobileStickyBar } from '../components/mobile/MobileViewContract'
 import { useProductNavigationTarget } from '../app/useProductNavigation'
-import { planningCommands, planningStore } from '../store/planningStore'
+import { usePlanning, planningCommands, planningStore } from '../store/planningStore'
 import { useApp, type Task } from '../store/appStore'
 import { useProductOverview } from './product/useProductOverview'
 import { NavigationNotice, planTask, ProductStatus, type Navigate } from './product/MobileProductParts'
 import { useOrganizer, useSavedChoice, useShortcuts, ViewPicker } from './planning/organizer'
 import { modeLabels, modes, priorities, statuses, taskFilter, taskLanes, templates, type Mode } from './tasks/taskModel'
+import { localDay } from './dashboard/mobilePulse'
 import { TaskEditor } from './tasks/TaskEditor'
 import { formatDeadline } from './tasks/taskDeadline'
 import { useTaskEditorRequest } from './tasks/taskNavigation'
@@ -17,7 +18,7 @@ import { useTaskEditorRequest } from './tasks/taskNavigation'
 type Tool = 'options' | 'batch' | 'filters' | null
 type Editing = { id?: string; template?: keyof typeof templates }
 const lanes = ['all','todo','doing','done'] as const
-const labels = { all:'Alle', ...statuses }
+const labels = { all:'Alle', ...statuses, done:'Fertig' }
 
 export function TasksView({setView}: {setView?: Navigate} = {}) {
   const {generation} = useOrganizer()
@@ -57,7 +58,35 @@ function Tasks({navigate}: {navigate?: Navigate}) {
   const tags = useMemo(() => Array.from(new Set(tasks.flatMap(task => task.tags || []))).sort(), [tasks])
   const filtered = useMemo(() => taskFilter(tasks,reasons,mode,query,priority,tag), [tasks,reasons,mode,query,priority,tag])
   const buckets = useMemo(() => taskLanes(filtered, showDone), [filtered, showDone])
-  const visible = buckets[lane]
+  const [sort, setSort] = useState('default')
+  const [expandDone,setExpandDone] = useState(false)
+  const { blocks, durations } = usePlanning()
+  const day = overview.overview?.day
+  const planned = useMemo(() => {
+    const slots = new Map<string, typeof blocks[number]>()
+    for (const block of blocks) {
+      if (block.state !== 'active' || localDay(new Date(block.start)) !== day) continue
+      const first = slots.get(block.taskId)
+      if (!first || Date.parse(first.start) > Date.parse(block.start)) slots.set(block.taskId, block)
+    }
+    return slots
+  }, [blocks, day])
+  const grouped = useMemo(() => {
+    const today: Task[] = [], later: Task[] = [], finished: Task[] = []
+    for (const item of buckets[lane]) {
+      if (lane === 'all' && item.status === 'done') finished.push(item)
+      else if (item.status !== 'done' && planned.has(item.id)) today.push(item)
+      else later.push(item)
+    }
+    today.sort((a,b) => Date.parse(planned.get(a.id)!.start) - Date.parse(planned.get(b.id)!.start))
+    const weight = { high:0, mid:1, low:2 }
+    if (sort === 'priority') later.sort((a,b) => weight[a.priority] - weight[b.priority])
+    if (sort === 'deadline') later.sort((a,b) => (Date.parse(a.deadline || '') || Infinity) - (Date.parse(b.deadline || '') || Infinity))
+    if (sort === 'title') later.sort((a,b) => a.title.localeCompare(b.title,'de-DE'))
+    return { today, later, finished }
+  }, [buckets, lane, planned, sort])
+  const visible = [...grouped.today, ...grouped.later, ...(expandDone ? grouped.finished : [])]
+  const slotTime = (iso:string) => new Date(iso).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})
   const done = tasks.filter(task => task.status === 'done').length
   const edited = editing?.id ? byId.get(editing.id) : undefined
   const hasFilters = mode !== 'board' || Boolean(priority.length || tag || query) || !showDone
@@ -157,7 +186,7 @@ function Tasks({navigate}: {navigate?: Navigate}) {
       {lanes.filter(id => id !== 'done' || mode === 'board' && showDone).map(id => (
         <button key={id} type="button" aria-pressed={lane === id} data-status={id}
           onClick={() => {setLane(id); setLimit(35)}}>
-          <span><i aria-hidden/>{buckets[id].length}</span>{labels[id]}
+          {labels[id]}<span>· {buckets[id].length}</span>
         </button>
       ))}
     </div>
@@ -167,20 +196,36 @@ function Tasks({navigate}: {navigate?: Navigate}) {
       <button className="bare" onClick={reset}>Zurücksetzen</button>
     </div>}
     <div className="group">
-      {!visible.length ? <div className="empty">
+      {!buckets[lane].length ? <div className="empty">
         <CheckSquare size={34}/>
         <h3>{!tasks.length ? 'Noch keine Aufgaben' : 'Keine Aufgaben in dieser Ansicht'}</h3>
         {tasks.length > 0 && <button onClick={reset}>Alle anzeigen</button>}
         <button className="primary" onClick={() => create()} disabled={locked}><Plus size={18}/>Aufgabe erstellen</button>
       </div> : <div className="task-list">
-        {visible.slice(0,limit).map(task => {
+        {visible.slice(0,limit).map((task,index) => {
           const finished = task.status === 'done'
           const facts = reasons.get(task.id)
           const Icon = selecting ? picked.has(task.id) ? CheckSquare : Square : finished ? CheckCircle2 : task.status === 'doing' ? CircleDashed : Circle
           const deadline = formatDeadline(task)
           const steps = task.subtasks || []
           const checked = steps.filter(item => item.done).length
-          return <article key={task.id} data-status={task.status} data-selected={picked.has(task.id)}>
+          const slot = planned.get(task.id)
+          const duration = Number((task as Task & { durationMinutes?:number }).durationMinutes ?? durations[task.id])
+          return <div key={task.id}>
+            {index === 0 && !!grouped.today.length && <div className="ny-heading"><h3>Heute geplant</h3>
+              <button className="bare" onClick={() => navigate?.('calendar')}><CalendarDays size={16}/>Agenda</button>
+            </div>}
+            {index === grouped.today.length && !!grouped.later.length && <div className="ny-heading">
+              <h3>{lane === 'done' ? 'Erledigt' : grouped.today.length ? 'Weitere Aufgaben' : 'Aufgaben'}</h3>
+              <label className="ny-sort"><ArrowDownUp size={16}/>Sortieren
+                <select aria-label="Aufgaben sortieren" value={sort} onChange={event => setSort(event.target.value)}>
+                  <option value="default">Standard</option><option value="priority">Priorität</option>
+                  <option value="deadline">Frist</option><option value="title">Titel</option>
+                </select>
+              </label>
+            </div>}
+            {index === grouped.today.length + grouped.later.length && <button className="bare" onClick={() => setExpandDone(false)} aria-expanded>Erledigt · {grouped.finished.length} ausblenden</button>}
+            <article data-scheduled={Boolean(slot && !finished)} data-status={task.status} data-selected={picked.has(task.id)}>
             <div className="nt-line">
               <button className="icon bare nt-check" disabled={locked}
                 aria-label={(selecting ? 'Auswählen ' : finished ? 'Wieder öffnen ' : 'Abschließen ') + task.title} aria-pressed={selecting ? picked.has(task.id) : undefined}
@@ -193,11 +238,13 @@ function Tasks({navigate}: {navigate?: Navigate}) {
                 aria-label={'Zeit planen für ' + task.title} onClick={() => planTask(task.id,navigate)}><CalendarClock size={19}/></button>}
             </div>
             <div className="nt-details">
-              {lane === 'all' && <span className="nt-status">{statuses[task.status]}</span>}
-              <span data-priority={task.priority}><Flag size={14} fill={task.priority === 'high' ? 'currentColor' : 'none'}/>{priorities[task.priority]}</span>
+              {slot && !finished ? <span className="ny-slot"><Clock3 size={14}/>{slotTime(slot.start)}–{slotTime(slot.end)}</span> :
+                task.status === 'doing' ? <span className="nt-status"><CircleDashed size={14}/>In Arbeit</span> : null}
+              {task.priority !== 'mid' && <span data-priority={task.priority}><Flag size={14}/>{priorities[task.priority]}</span>}
+              {!slot && duration > 0 && <span><Clock3 size={14}/>{duration} Min.</span>}
               {facts?.includes('blocked') && <span><LockKeyhole size={14}/>Blockiert</span>}
               {counts.has(task.id) && <span><Bell size={14} aria-label="Erinnerungen"/>{counts.get(task.id)}</span>}
-              {deadline && <span className={facts?.includes('overdue') ? 'danger' : undefined}><Clock3 size={14}/>{facts?.includes('overdue') ? 'Überfällig · ' : ''}{deadline}</span>}
+              {deadline && <span className={facts?.includes('overdue') ? 'danger' : undefined}><Flag size={14}/>{facts?.includes('overdue') ? 'Überfällig · ' : 'Frist '}{deadline}</span>}
               {task.tags?.slice(0,3).map((value,index) => <span key={index}>#{value}</span>)}
             </div>
             {!!steps.length && !selecting && <details className="nt-steps">
@@ -219,13 +266,14 @@ function Tasks({navigate}: {navigate?: Navigate}) {
                 <span className={step.done ? 'checked' : undefined}>{step.title}</span>
               </label>)}
             </details>}
-          </article>
+          </article></div>
         })}
+        {!!grouped.finished.length && !expandDone && <button className="bare ny-finished" onClick={() => setExpandDone(true)} aria-expanded={false}>Erledigt · {grouped.finished.length} anzeigen</button>}
       </div>}
       {visible.length > limit && <button className="more" onClick={() => setLimit(limit + 35)}>Weitere Aufgaben</button>}
     </div>
     {selecting && <MobileStickyBar><div className="row spread wrap">
-      <button onClick={() => setSelected(visible.map(task => task.id))}>Alle sichtbaren</button>
+      <button onClick={() => setSelected(visible.slice(0,limit).map(task => task.id))}>Alle sichtbaren</button>
       <button className="primary" disabled={!selection.length || locked} onClick={() => setTool('batch')}>{selection.length} bearbeiten</button>
       <button className="bare" onClick={toggleBatch}>Abbrechen</button>
     </div></MobileStickyBar>}

@@ -1,3 +1,4 @@
+import { InlineViewTools } from "../app/InlineViewTools";
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { AlarmClock, CalendarDays, CircleSlash, Clock3, Flag, History, ListFilter, RotateCcw, Zap } from 'lucide-react'
 import { openApplicationCapture, getApplicationCapture } from '@nexus/core/application/captureNavigation'
@@ -9,7 +10,7 @@ import { useTheme } from '../store/themeStore'
 import { AttentionRow, ProductCapture, ProductStatus } from './product/ProductOverviewParts'
 import { attentionReasonLabels, type AttentionItem, type AttentionReason } from './product/productAttention'
 import { useProductOverview } from './product/useProductOverview'
-
+import './flux/FluxWorkspace.css'
 const presets = ['all', 'overdue', 'due-soon', 'high-priority', 'blocked', 'unresolved', 'focus', 'reminder-triage', 'task-backlog'] as const
 type Preset = typeof presets[number]
 const labels: Record<Preset, string> = { all: 'Alles', overdue: 'Überfällig', 'due-soon': 'Nächste 48 Stunden', 'high-priority': 'Hohe Priorität', blocked: 'Blockiert', unresolved: 'Klärung nötig', focus: 'Handlungsfähig', 'reminder-triage': 'Erinnerungen', 'task-backlog': 'Noch nicht eingeplant' }
@@ -112,7 +113,7 @@ export function FluxView({ setView }: { setView?: (view: string) => void } = {})
     setHistoryMessage('Das ursprüngliche Ziel ist nicht mehr eindeutig verfügbar. Der Verlauf bleibt erhalten.')
   }
   const usable = state.ready && !state.error && overview !== null
-  return <div className="nx-flux-v6 nx-flux-v7 nx-release-view custom-scrollbar"><section className="nx-product-overview" data-product-overview="flux" data-today-tasks={usable ? overview.todayTaskCount : undefined} style={{ '--nx-product-accent': accent } as React.CSSProperties}>
+  return <div className="flux-workspace nx-flux-v6 nx-flux-v7 nx-release-view custom-scrollbar"><section className="nx-product-overview" data-product-overview="flux" data-today-tasks={usable ? overview.todayTaskCount : undefined} style={{ '--nx-product-accent': accent } as React.CSSProperties}>
     <header className="nx-product-header">
       <div className="nx-product-identity">
         <div className="nx-product-emblem"><Zap size={24} aria-hidden="true" /></div>
@@ -122,7 +123,8 @@ export function FluxView({ setView }: { setView?: (view: string) => void } = {})
       <button type="button" className="nx-product-primary" disabled={!setView || !usable || state.operation.kind !== 'idle'} onClick={() => overview && openProductTarget({ kind: 'agenda', day: overview.day }, setView)}>
         <CalendarDays size={16} aria-hidden="true" />Heutige Agenda
       </button>
-    </header>
+        <InlineViewTools />
+      </header>
     <ProductStatus state={state} />
     {(presetError || kindError || sortError || focusError || sourceError) && <p role="status" className="nx-product-notice">Filter gelten für diese Sitzung; ihre Speicherung ist derzeit nicht möglich.</p>}
     <fieldset className="nx-product-content" disabled={!usable || state.operation.kind !== 'idle'}>
@@ -143,11 +145,17 @@ export function FluxView({ setView }: { setView?: (view: string) => void } = {})
         <button type="button" aria-pressed={focus === '1'} onClick={() => setFocus(value => value === '1' ? '0' : '1')}><ListFilter size={16} aria-hidden="true" />Handlungsfähig</button>
       </div>
       {usable && <>
+      <div className="flux-panel">
+        <div className="nx-product-section-heading">
+          <h2 aria-live="polite"><Zap size={19}/> Als Nächstes <span>{filtered.length} {filtered.length === 1 ? 'Eintrag' : 'Einträge'}</span></h2>
+          <button type="button" onClick={clear}><RotateCcw size={15} aria-hidden="true" />Filter zurücksetzen</button>
+        </div>
+        {!!filtered.length && <div aria-hidden="true" className="flux-columns"><span>Eintrag</span><span>Warum hier?</span><span>Zeit und Kontext</span><span>Aktion</span></div>}
+        {filtered.length ? <><ul className="nx-product-list">{filtered.slice(0, visibleCount).map(item => <AttentionRow key={item.key} item={item} navigate={setView} />)}</ul>{filtered.length > visibleCount && <button type="button" onClick={() => setVisibleCount(count => count + 50)}>Weitere Einträge anzeigen ({filtered.length - visibleCount})</button>}</> : <p className="nx-product-empty">{overview.attention.length ? 'Keine Einträge für diese Filter. Setze die Filter zurück, um alles zu sehen.' : 'Aktuell nichts zu klären. Neue Aufgaben und Erinnerungen erscheinen hier, sobald sie Aufmerksamkeit brauchen.'}</p>}
+      </div>
       <details ref={historyRef} className="nx-product-history" onToggle={event => setHistoryOpen(event.currentTarget.open)}><summary><History aria-hidden="true" size={15} /> Letzte Aktivitäten</summary><p>Lokale Quellen: Notes, Code, Tasks, Reminder und Systemereignisse.</p>
         {historyOpen && <><div className="nx-product-filters"><label>Verlaufsquelle<select value={source} onChange={event => setSource(event.target.value as typeof source)}>{sources.map(value => <option key={value} value={value}>{value === 'all' ? 'Alle' : value}</option>)}</select></label></div>{historyMessage && <p role="status">{historyMessage}</p>}<ul className="nx-product-list">{history.map(entry => <li key={entry.id} className="nx-product-row"><div className="nx-product-row-body"><h3>{entry.targetName}</h3><p>{entry.type} · {entry.action} · {new Date(entry.timestamp).toLocaleString('de-DE')}</p></div>{entry.type !== 'system' && <button type="button" disabled={!setView} onClick={() => openHistory(entry)}>Ziel öffnen</button>}</li>)}</ul>{!history.length && <p className="nx-product-empty">Keine passenden Aktivitäten.</p>}</>}
       </details>
-      <div className="nx-product-section-heading"><h2 aria-live="polite">{filtered.length} {filtered.length === 1 ? 'Eintrag' : 'Einträge'}</h2><button type="button" onClick={clear}><RotateCcw size={15} aria-hidden="true" />Filter zurücksetzen</button></div>
-        {filtered.length ? <><ul className="nx-product-list">{filtered.slice(0, visibleCount).map(item => <AttentionRow key={item.key} item={item} navigate={setView} />)}</ul>{filtered.length > visibleCount && <button type="button" onClick={() => setVisibleCount(count => count + 50)}>Weitere Einträge anzeigen ({filtered.length - visibleCount})</button>}</> : <p className="nx-product-empty">{overview.attention.length ? 'Keine Einträge für diese Filter. Setze die Filter zurück, um alles zu sehen.' : 'Aktuell nichts zu klären. Neue Aufgaben und Erinnerungen erscheinen hier, sobald sie Aufmerksamkeit brauchen.'}</p>}
       </>}
     </fieldset>
   </section></div>

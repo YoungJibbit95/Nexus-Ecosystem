@@ -94,3 +94,24 @@
   .nx-manual-body main {padding:12px;}
   .nx-manual-key {flex-wrap:wrap;text-align:left;}
 }
+
+@container book (min-width: 900px) {
+  .nx-manual-top {
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    border-radius: 14px;
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .nx-manual-top h1 { font-size: 22px; margin-right: auto; }
+  .nx-manual-top label { flex: 0 1 338px; min-width: 180px; }
+  .nx-manual-body { grid-template-columns: 248px minmax(0, 1fr); gap: 16px; }
+  .nx-manual-body nav { border-radius: 16px; border: 1px solid var(--rule); padding: 16px; }
+  .nx-manual-body main:has(.nx-manual-welcome) { padding: 0 2px 12px; }
+  .nx-manual-body main > *+* { margin-top: 16px; }
+  .nx-manual-welcome { padding: 20px 24px; }
+  .nx-manual-welcome p { margin: 6px 0 14px; }
+  .nx-manual-directory { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+  .nx-manual-directory button { padding: 15px 18px; min-height: 92px; align-items: center; }
+  .nx-manual-directory button b { font-size: 15px; }
+}

@@ -82,3 +82,23 @@
   .nx-finder {overflow:auto;}
   .nx-command-results {min-height:55px;}
 }
+
+.nx-finder .nx-finder-text {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  text-align: left;
+}
+.nx-finder-text > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (min-width: 740px) and (min-height: 600px) {
+  .nx-spotlight { width: min(672px,calc(100vw - 48px)); }
+  .nx-finder header { padding: 18px 22px; }
+  .nx-finder .nx-finder-fast { padding-inline: 20px; gap: 8px; }
+  .nx-finder .nx-finder-fast button { min-height: 32px; border-radius: 8px; font-size: 13px; }
+  .nx-finder .nx-command-results { padding-inline: 14px; }
+  .nx-finder .nx-finder-meta { padding: 14px 22px 10px; }
+  .nx-finder .nx-finder-option { padding: 11px 14px; min-height: 62px; gap: 14px; }
+  .nx-finder .nx-finder-icon { width: 37px; height: 37px; border-radius: 11px; }
+  .nx-finder .nx-finder-text { font-size: 15px; }
+  .nx-finder footer { padding: 14px 22px; }
+}

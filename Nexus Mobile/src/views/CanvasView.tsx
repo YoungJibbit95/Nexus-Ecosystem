@@ -271,16 +271,25 @@ function Workspace({ canvas, generation, setView }: Props & { canvas?: Canvas; g
     {message}
     <header className="cb-bar">
       <button className="cb-fill" onClick={() => show('list')} aria-label={`Canvas wechseln: ${canvas.name}`}>
-        <span className="cb-name">{canvas.name || 'Ohne Titel'}</span><ChevronDown size={17} />
+        <span className="nt-board-title">
+          <span><strong className="cb-name">{canvas.name || 'Ohne Titel'}</strong><ChevronDown size={17}/></span>
+          <small>Canvas · {nodes.length} {nodes.length === 1 ? 'Karte' : 'Karten'}</small>
+        </span>
       </button>
       <button aria-label="Karten finden" onClick={() => show('find')}><Search size={20} /></button>
       <button title="Projekt Panel" aria-label={selected ? 'Karte bearbeiten' : 'Projektübersicht'} onClick={() => show(selected ? 'edit' : 'find')}><Pencil size={19} /></button>
       <button aria-label="Canvas-Werkzeuge" onClick={() => show('tools')}><Ellipsis size={22} /></button>
     </header>
     <div className="cb-context" ref={context} tabIndex={-1} aria-label={`Kontext: ${selected?.title || canvas.name}`}>
-      <MobileContextUsage target={selected ? { kind: 'canvas-node', canvasId: canvas.id, id: selected.id } : { kind: 'canvas', id: canvas.id }} navigate={setView} />
+      <MobileContextUsage hideEmpty target={selected ? { kind: 'canvas-node', canvasId: canvas.id, id: selected.id } : { kind: 'canvas', id: canvas.id }} navigate={setView} />
     </div>
-    <BoardStage canvas={canvas} nodes={nodes} selected={selected} size={size} stage={stage} prefs={prefs}
+    <BoardStage
+      historyControls={<div>
+          <button disabled={!history.can(canvas, false)} aria-label="Rückgängig" onClick={() => restore(false)}><Undo2 size={19}/></button>
+          <button disabled={!history.can(canvas, true)} aria-label="Wiederholen" onClick={() => restore(true)}><Redo2 size={19}/></button>
+        </div>}
+      templates={<button aria-label="Vorlagen" onClick={() => show('templates')}><LayoutTemplate size={18}/><span>Vorlagen</span></button>}
+      canvas={canvas} nodes={nodes} selected={selected} size={size} stage={stage} prefs={prefs}
       onMove={(id, point) => change(s => s.moveNode(id, point.x, point.y))}
       onTap={tap} onFit={() => fit(nodes)} onAdd={() => show('add')} active={enabled && !sheet} connecting={connecting} />
     {feedback && <span className="cb-feedback" role="status">{feedback}</span>}
@@ -290,15 +299,12 @@ function Workspace({ canvas, generation, setView }: Props & { canvas?: Canvas; g
         <button onClick={() => connect(false)}>Abbrechen</button>
       </> : selected ? <>
         <button aria-label="Auswahl aufheben" onClick={() => tap()}><X size={18} /></button>
-        <button className="cb-fill" aria-label={`Bearbeiten: ${selected.title}`} onClick={() => show('edit')}><Pencil size={16} /><span className="cb-name">{selected.title || 'Bearbeiten'}</span></button>
+        <button className="cb-fill" aria-label={`Bearbeiten: ${selected.title}`} onClick={() => show('edit')}><Pencil size={16} /><span className="cb-name">Bearbeiten</span></button>
         <button aria-label="Karte verbinden" disabled={canvas.nodes.length < 2} onClick={() => { setLocal(false); connect(true) }}><Link2 size={19} /></button>
         <button aria-label="Fokus umschalten" aria-pressed={local} onClick={() => local ? (setLocal(false), fit(canvas.nodes)) : focus(selected.id, true)}><Focus size={19} /></button>
-      </> : <>
-        <button disabled={!history.can(canvas, false)} aria-label="Rückgängig" onClick={() => restore(false)}><Undo2 size={19} /></button>
-        <button disabled={!history.can(canvas, true)} aria-label="Wiederholen" onClick={() => restore(true)}><Redo2 size={19} /></button>
-        <span className="cb-fill cb-count">{nodes.length} Karten</span>
-        <button aria-label="Vorlagen" onClick={() => show('templates')}><LayoutTemplate size={19} /></button>
-      </>}
+      </> : <button className="cb-fill" onClick={() => fit(nodes)} disabled={!nodes.length}>
+        <Focus size={18}/>Alle Karten einpassen
+      </button>}
       {!connecting && <button className="cb-primary" aria-label="Karte hinzufügen" onClick={() => show('add')}><Plus size={22} /></button>}
     </div>
 

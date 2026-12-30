@@ -222,7 +222,7 @@ export function CanvasTopBar({
   const linkCount = canvas?.connections.length ?? 0;
   const zoomLabel = `${Math.round(viewportZoom * 100)}%`;
   const nodeLabel = nodeCount === 1 ? "Karte" : "Karten";
-  const linkLabel = linkCount === 1 ? "Link" : "Links";
+  const linkLabel = linkCount === 1 ? "Verbindung" : "Verbindungen";
   const gridLabel = gridLabels[gridMode];
   const zoomStep = 0.15;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -319,6 +319,7 @@ export function CanvasTopBar({
               (editCanvasName ? (
                 <input
                   autoFocus
+                  aria-label="Canvas umbenennen"
                   className="nx-canvas-title-input"
                   value={canvas.name}
                   onChange={(event) => renameCanvas(canvas.id, event.target.value)}
@@ -344,7 +345,8 @@ export function CanvasTopBar({
                   {canvas.name || "Untitled Canvas"}
                 </button>
               ))}
-            <div className="nx-canvas-status-chips" aria-label="Canvas status">
+            <div className="nx-canvas-status-chips" aria-label="Canvas-Status">
+              <span className="nx-canvas-kicker">Canvas ·</span>
               <StatusChip
                 value={nodeCount}
                 label={nodeLabel}
@@ -366,6 +368,14 @@ export function CanvasTopBar({
           >
             <Search size={13} />
             <span>Suchen</span>
+          </button>
+          <button
+            className="nx-canvas-add-primary"
+            type="button"
+            onClick={onOpenQuickAddMenu}
+            aria-expanded={quickAddOpen}
+          >
+            <Plus size={16}/> Karte hinzufügen
           </button>
         </section>
 
@@ -466,6 +476,7 @@ export function CanvasTopBar({
               ))}
             <ToolBtn
               icon={Plus}
+              className="nx-canvas-add-fallback"
               tooltip="Alle Karten und Vorlagen"
               label="Alle"
               onClick={onOpenQuickAddMenu}

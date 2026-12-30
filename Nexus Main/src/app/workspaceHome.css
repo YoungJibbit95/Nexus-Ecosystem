@@ -400,3 +400,33 @@
   .nx-workspace-home-actions button { flex: none; }
   .nx-workspace-home-form-actions { flex-wrap: wrap; }
 }
+
+/* Keep the glass entry panel and size its actions for pointer and touch. */
+@media (min-width: 860px) {
+  .nx-workspace-home-main {
+    width: min(1000px,100%);
+    padding-top: clamp(36px, 11vh, 132px);
+    gap: 20px;
+  }
+  .nx-workspace-home-main .nx-workspace-home-hero { padding: 20px 24px; flex-wrap: wrap; }
+  .nx-workspace-home-hero > div:first-of-type { flex: 1 1 295px; }
+  .nx-workspace-home-main .nx-workspace-home-hero h1 {
+    font-size: clamp(26px,2.2vw,32px);
+    letter-spacing: -.035em;
+    line-height: 1.16;
+  }
+  .nx-workspace-home-main .nx-workspace-home-actions {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 228px;
+  }
+  .nx-workspace-home-main .nx-workspace-home-actions button {
+    justify-content: flex-start;
+    font-size: 15px;
+    min-height: 44px;
+  }
+  .nx-workspace-home-main .nx-workspace-home-grid { gap: 20px; }
+  .nx-workspace-home-library li > button { padding-block: 16px; }
+  .nx-workspace-home-row-text strong { font-size: 16px; }
+}

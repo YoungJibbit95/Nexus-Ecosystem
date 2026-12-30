@@ -336,20 +336,27 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
     }} />
     <NavigationNotice message={contextMessage} />
     <header className="nn-bar">
+      {!focal && <button className="ny-notes-list" aria-haspopup="dialog" onClick={() => show('library')}>Notizen <ChevronRight size={16}/></button>}
       {!focal && <button className="nn-notebook" aria-label="Notizenliste öffnen" aria-haspopup="dialog" onClick={() => show('library')}><NotebookTabs size={21} /></button>}
       {note ? <>
-        <input ref={titleRef} className="nn-title" aria-label="Notiztitel" placeholder="Titel..." value={note.title}
-          onChange={event => updateNote(note.id, { title: event.target.value })}
-          onKeyDown={event => { if (event.key === 'Enter') { setMode('edit'); requestAnimationFrame(() => editor.current?.focus()) } }} />
         <button className="nn-view" aria-label={mode === 'edit' ? 'Dokument anzeigen' : 'Markdown bearbeiten'} onClick={() => setMode(mode === 'edit' ? 'preview' : 'edit')}>
           {mode === 'edit' ? <Eye size={20} /> : <Pencil size={19} />}
         </button>
-        <button aria-label={draft.dirty ? 'Änderungen speichern' : 'Speichern'} className={draft.dirty ? 'nn-changed' : undefined}
-          onClick={() => void draft.save()}>{!draft.dirty && draft.status === 'Gespeichert' ? <Check size={19} /> : <Save size={19} />}</button>
         {focal ? <button aria-label="Fokus beenden" onClick={() => changePreferences({ focusMode: false })}><Maximize2 size={19} /></button>
           : <button aria-label="Notizaktionen" onClick={() => show('menu')}><Ellipsis size={22} /></button>}
-      </> : <strong>Notizen</strong>}
+      </> : null}
+      {!focal && <button className="ny-plus" aria-label="Notiz erstellen" onClick={() => create()}><Plus size={23}/></button>}
     </header>
+    {note && <div className="ny-document">
+      {!focal && <button aria-label={draft.dirty ? 'Änderungen speichern' : 'Speichern'} className="ny-save" onClick={() => void draft.save()}>
+        {draft.dirty || draft.failure ? <Save size={16}/> : <Check size={16}/>}
+        {draft.failure ? 'Erneut versuchen' : draft.status || (draft.dirty ? 'Änderungen speichern' : 'Zuletzt bearbeitet · ' + new Date(note.updated).toLocaleString('de-DE',{ day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }))}
+      </button>}
+        <input ref={titleRef} className="nn-title" aria-label="Notiztitel" placeholder="Titel..." value={note.title}
+          onChange={event => updateNote(note.id, { title: event.target.value })}
+          onKeyDown={event => { if (event.key === 'Enter') { setMode('edit'); requestAnimationFrame(() => editor.current?.focus()) } }} />
+      {!focal && !!note.tags.length && <button className="ny-note-tags" onClick={() => show('tags')}>{note.tags.map(tag => '#' + tag).join('   ')}</button>}
+    </div>}
     {!focal && note && <MobileContextUsage hideEmpty target={{ kind: 'note', id: note.id }} navigate={setView} />}
     {!draft.failure && <span className="sr-only" role="status">{draft.status}</span>}
     {status && <div role={draft.failure ? 'alert' : 'status'} className="nn-status">{status}</div>}

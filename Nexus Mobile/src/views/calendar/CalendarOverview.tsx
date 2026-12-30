@@ -1,10 +1,11 @@
-import { useRef, type TouchEvent } from 'react'
+import { Fragment, useRef, type TouchEvent } from 'react'
 import { ChevronRight, Clock3 } from 'lucide-react'
 import { kindLabel, longDate, weekRange, type CalendarDate, type CalendarEntry, type Period } from './calendarModel'
 
 type Times = { day: string; time: (value: string) => string }
 type EntryListProps = Times & {
   items: CalendarEntry[]
+  now?: Date
   frozen: boolean
   open: (item: CalendarEntry) => void
   schedule: (id: string) => void
@@ -18,11 +19,14 @@ export function timeLabel(item: CalendarEntry, {day, time}: Times) {
   return start + ' – ' + end
 }
 
-export function EntryList({ items, day, time, open, schedule, frozen }: EntryListProps) {
+export function EntryList({ items, day, time, open, schedule, frozen, now }: EntryListProps) {
+  const next = now ? items.findIndex(row => !row.allDay && row.start && Date.parse(row.start) > +now) : -1
+  const marker = now && !!items.length && <div className="ny-now"><time>{time(now.toISOString())}</time><i/></div>
   return <div className="cal-list">
-    {items.map(item => {
+    {items.map((item,index) => {
       const [start, end] = timeLabel(item, {day, time}).split(' – ')
-      return <article key={item.kind + item.id} data-kind={item.kind}>
+      return <Fragment key={item.kind + item.id}>{index === next && marker}
+      <article data-kind={item.kind} data-past={!!now && !item.allDay && Date.parse(item.end || item.start!) < +now}>
         <button disabled={frozen} className="cal-item" onClick={() => open(item)}>
           <time className={item.allDay ? 'cal-whole' : undefined} dateTime={item.start}><b>{start}</b>{end}</time>
           <span>
@@ -33,8 +37,9 @@ export function EntryList({ items, day, time, open, schedule, frozen }: EntryLis
         {item.kind === 'task' && !item.done
           ? <button className="icon bare" aria-label={'Zeit planen für ' + item.title} disabled={frozen} onClick={() => schedule(item.id)}><Clock3 size={18}/></button>
           : <ChevronRight className="cal-disclosure" size={16} aria-hidden/>}
-      </article>
+      </article></Fragment>
     })}
+    {next === -1 && marker}
   </div>
 }
 
@@ -84,12 +89,13 @@ export function DateGrid({ dates, period, day, today, time, select, page }: Date
     {period === 'week' && <div className="cal-scale" aria-hidden>{tickHours.map(hour =>
       <span key={hour} style={{top:hour / 24 * 100 + '%'}}>{String(hour).padStart(2, '0')}</span>)}</div>}
     <div className="cal-days">
-      {weekdays.map(name => <span aria-hidden key={name}>{name}</span>)}
-      {dates.map(({ value, items }) => <button key={value}
+      {period !== 'agenda' && weekdays.map(name => <span aria-hidden key={name}>{name}</span>)}
+      {dates.map(({ value, items },index) => <button key={value}
         aria-label={longDate(value) + ', ' + items.length + (items.length === 1 ? ' Eintrag' : ' Einträge')}
         aria-current={value === today ? 'date' : undefined}
         aria-pressed={value === day} data-outside={period === 'month' && value.slice(0,7) !== day.slice(0,7)}
         onClick={() => select(value)}>
+        {period === 'agenda' && <span className="ny-weekday" aria-hidden>{weekdays[index]}</span>}
         <span className="cal-number">{Number(value.slice(-2))}</span>
         <span className="cal-dots" aria-hidden>{[...new Set(items.map(item => item.kind))].map(kind => <i key={kind} data-kind={kind}/>)}</span>
         {period === 'week' && <WeekTrack value={value} items={items} time={time}/>}

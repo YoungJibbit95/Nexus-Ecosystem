@@ -1,6 +1,9 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import './index.css'
+import './mobileTodayLayout.css'
+import './mobileNavigationLayout.css'
+import './mobileToolsLayout.css'
 import { installProject, mobileProjectMode, observeNativeAccount } from '@nexus/core/cloud/cloudControl'
 
 const root = ReactDOM.createRoot(document.getElementById('root')!)

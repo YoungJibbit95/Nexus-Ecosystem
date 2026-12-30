@@ -111,7 +111,10 @@ export function CommandPanel({
               <button type="button" className="nx-finder-option" id={uid+i} role="option" aria-selected={i===selIdx}
                 tabIndex={-1} title={item.label} onClick={()=>onSelectItem(item)}>
                 <span className="nx-finder-icon"><Icon /></span>
-                <span className="nx-finder-text">{item.label}</span>
+                <span className="nx-finder-text">
+                  <span>{item.label}</span>
+                  {item.hint && item.hint !== item.label && <small>{item.hint}</small>}
+                </span>
                 {recent.has(item.id) && <Clock aria-label="Kürzlich verwendet" />}
                 <small>{typeLabel(item)}</small>
               </button>
