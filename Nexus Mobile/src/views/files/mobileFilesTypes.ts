@@ -15,6 +15,7 @@ export interface FileItem {
   title: string
   type: ItemType
   updated: string
+  scheduled?: string
   preview?: string
   tags?: string[]
   status?: string

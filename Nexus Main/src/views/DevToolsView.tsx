@@ -1,3 +1,4 @@
+import { InlineViewTools } from "../app/InlineViewTools";
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { Copy, Check, RefreshCw, Play, Code2, Calculator, Monitor, Tablet, Smartphone, Download, Trash2, Edit3, MoreVertical, Layout, Sliders, Save, Rocket } from 'lucide-react'
 import {
@@ -17,6 +18,8 @@ import {
 import { Glass } from '../components/Glass'
 import { useTheme } from '../store/themeStore'
 import { hexToRgb } from '../lib/utils'
+import './ToolsWorkspace.css'
+import './DevToolsLayout.css'
 import { VisualBuilder } from './devtools/VisualBuilder'
 import { DevToolsArtifactLibraryPanel } from './devtools/DevToolsArtifactLibraryPanel'
 import { useDevToolsArtifactLibrary } from './devtools/useDevToolsArtifactLibrary'
@@ -135,7 +138,7 @@ function CodePane({ value, onChange, lang }: { value: string; onChange: (v:strin
   const rgb = hexToRgb(t.accent)
   const colors: Record<string,string> = { html: '#f97316', css: '#a78bfa', js: '#fbbf24', ts: '#60a5fa' }
   const handleTab = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key !== 'Tab') return
+    if (e.key !== 'Tab' || e.shiftKey) return
     e.preventDefault()
     const el = e.currentTarget, s = el.selectionStart
     const v = el.value.slice(0,s) + '  ' + el.value.slice(el.selectionEnd)
@@ -146,6 +149,7 @@ function CodePane({ value, onChange, lang }: { value: string; onChange: (v:strin
     <div style={{ flex:1, position:'relative', overflow:'hidden', display:'flex', flexDirection:'column', minHeight:0 }}>
       <div style={{ position:'absolute', top:8, right:10, zIndex:10, padding:'2px 8px', borderRadius:6, background:`rgba(${rgb},0.15)`, border:`1px solid rgba(${rgb},0.2)`, fontSize:9, fontWeight:800, color:colors[lang]||t.accent, letterSpacing:0.5, textTransform:'uppercase', pointerEvents:'none' }}>{lang}</div>
       <textarea
+        aria-label={lang + " Quelltext"}
         value={value} onChange={e=>onChange(e.target.value)} onKeyDown={handleTab} spellCheck={false}
         style={{ flex:1, width:'100%', padding:'12px 16px', paddingRight:60, background:'rgba(0,0,0,0.3)', border:'none', outline:'none', resize:'none', fontSize:12.5, fontFamily:"'Fira Code','JetBrains Mono',monospace", lineHeight:1.7, color: colors[lang]==='#f97316'?'#fdba74':colors[lang]==='#a78bfa'?'#c4b5fd':'#fde68a', tabSize:2, caretColor:t.accent }}
       />
@@ -499,7 +503,7 @@ function WebBuilder() {
   }, [files])
   const bundles = bundleResult.bundles
   const activeMode = BUILDER_MODES.find((mode) => mode.id === subTab) ?? BUILDER_MODES[0]
-  const fileCountLabel = `${files.length} file${files.length === 1 ? '' : 's'}`
+  const fileCountLabel = `${files.length} Datei${files.length === 1 ? '' : 'en'}`
 
   const updateFile = (id: string, content: string) =>
     setFiles(fs => fs.map(f => f.id===id ? {...f, content} : f))
@@ -834,7 +838,7 @@ function WebBuilder() {
           <select
             value={saveKind}
             onChange={(event) => setSaveKind(event.target.value as DevToolsArtifactKind)}
-            title="Artifact type"
+            aria-label="Art des Artefakts" title="Art des Artefakts"
             style={{ padding:'6px 7px', borderRadius:7, background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.1)', color:'inherit', fontSize:10, fontWeight:800 }}
           >
             <option value="recipe">Recipe</option>
@@ -846,7 +850,7 @@ function WebBuilder() {
           <input
             value={saveLabel}
             onChange={(event) => setSaveLabel(event.target.value)}
-            placeholder="Optional name"
+            aria-label="Name des Artefakts" placeholder="Name (optional)"
             className="nx-devtools-save-name"
             style={{ width:140, minWidth:0, padding:'6px 8px', borderRadius:7, background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.1)', color:'inherit', fontSize:10 }}
           />
@@ -854,16 +858,16 @@ function WebBuilder() {
             onClick={saveCurrentArtifact}
             style={{ display:'flex', alignItems:'center', gap:4, padding:'6px 10px', borderRadius:7, background:`rgba(${rgb},0.18)`, border:`1px solid rgba(${rgb},0.28)`, cursor:'pointer', fontSize:10, fontWeight:800, color:t.accent }}
           >
-            <Save size={11}/> Save
+            <Save size={14}/> Speichern
           </button>
         </ToolbarGroup>
 
         <ToolbarGroup label="Actions">
           <button onClick={downloadProject} style={{ display:'flex', alignItems:'center', gap:4, padding:'6px 10px', borderRadius:7, background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.1)', cursor:'pointer', fontSize:10, fontWeight:700, color:'inherit' }}>
-            <Download size={11}/> Export
+            <Download size={15}/> Export
           </button>
-          <button onClick={run} style={{ display:'flex', alignItems:'center', gap:5, padding:'6px 13px', borderRadius:8, background:t.accent, border:'none', cursor:'pointer', fontSize:11, fontWeight:800, color:'#fff', boxShadow:`0 2px 12px rgba(${rgb},0.4)` }}>
-            <Play size={11} fill="currentColor"/> Run
+          <button className="nt-action nt-primary" onClick={run} style={{ display:'flex', alignItems:'center', gap:5, padding:'6px 13px', borderRadius:8, background:t.accent, border:'none', cursor:'pointer', fontSize:11, fontWeight:800, color:'#fff', boxShadow:`0 2px 12px rgba(${rgb},0.4)` }}>
+            <Play size={14} fill="currentColor"/> Starten
           </button>
         </ToolbarGroup>
       </div>
@@ -875,15 +879,15 @@ function WebBuilder() {
           <div className="nx-devtools-file-panel" style={{ width:248, flexShrink:0, borderRight:'1px solid rgba(255,255,255,0.07)', background:'rgba(0,0,0,0.12)', overflow:'hidden', display:'flex', flexDirection:'column' }}>
             <div style={{ padding:'9px 10px 5px', borderBottom:'1px solid rgba(255,255,255,0.06)' }}>
               <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:8, marginBottom:7 }}>
-                <span style={{ fontSize:10, fontWeight:900, opacity:0.52, textTransform:'uppercase', letterSpacing:0.8 }}>Project</span>
+                <span style={{ fontSize:10, fontWeight:900, opacity:0.52, textTransform:'uppercase', letterSpacing:0.8 }}>Projekt</span>
                 <span style={{ fontSize:10, opacity:0.48 }}>{fileCountLabel}</span>
               </div>
               <div className="nx-devtools-pane-tabs" style={{ display:'flex', gap:4 }}>
                 <button onClick={() => setLeftPane('files')} aria-pressed={leftPane==='files'} style={{ flex:1, padding:'6px 8px', borderRadius:7, border:`1px solid ${leftPane==='files'?`rgba(${rgb},0.24)`:'rgba(255,255,255,0.1)'}`, background:leftPane==='files'?`rgba(${rgb},0.12)`:'rgba(255,255,255,0.03)', color:leftPane==='files'?t.accent:'inherit', fontSize:10, fontWeight:800, cursor:'pointer' }}>
-                  Files
+                  Dateien
                 </button>
                 <button onClick={() => setLeftPane('library')} aria-pressed={leftPane==='library'} style={{ flex:1, padding:'6px 8px', borderRadius:7, border:`1px solid ${leftPane==='library'?`rgba(${rgb},0.24)`:'rgba(255,255,255,0.1)'}`, background:leftPane==='library'?`rgba(${rgb},0.12)`:'rgba(255,255,255,0.03)', color:leftPane==='library'?t.accent:'inherit', fontSize:10, fontWeight:800, cursor:'pointer' }}>
-                  Library ({artifacts.length})
+                  Bibliothek ({artifacts.length})
                 </button>
               </div>
             </div>
@@ -906,7 +910,7 @@ function WebBuilder() {
           <div className="nx-devtools-code-panel" style={{ flex:'0 0 42%', display:'flex', flexDirection:'column', overflow:'hidden', minHeight:0, borderRight:'1px solid rgba(255,255,255,0.07)' }}>
             <div className="nx-devtools-panel-header" style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:10, padding:'8px 12px', borderBottom:'1px solid rgba(255,255,255,0.07)', background:'rgba(0,0,0,0.12)', flexShrink:0 }}>
               <div style={{ minWidth:0 }}>
-                <div style={{ fontSize:11, fontWeight:900, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{activeFile?.name ?? 'No file selected'}</div>
+                <div style={{ fontSize:11, fontWeight:900, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{activeFile?.name ?? 'Keine Datei ausgewählt'}</div>
                 <div style={{ fontSize:9, opacity:0.46, textTransform:'uppercase', letterSpacing:0.7 }}>{activeFile?.type ?? 'file'}</div>
               </div>
               {activeFile && (
@@ -914,7 +918,7 @@ function WebBuilder() {
                   onClick={() => copy(activeFile.content, 'active-file')}
                   style={{ display:'flex', alignItems:'center', gap:5, padding:'5px 8px', borderRadius:7, border:'1px solid rgba(255,255,255,0.1)', background:copied==='active-file'?`rgba(${rgb},0.14)`:'rgba(255,255,255,0.05)', color:copied==='active-file'?t.accent:'inherit', cursor:'pointer', fontSize:10, fontWeight:800 }}
                 >
-                  {copied==='active-file'?<Check size={11}/>:<Copy size={11}/>} Copy
+                  {copied==='active-file'?<Check size={11}/>:<Copy size={11}/>} Kopieren
                 </button>
               )}
             </div>
@@ -925,11 +929,11 @@ function WebBuilder() {
           <div className="nx-devtools-preview-panel" style={{ flex:1, display:'flex', flexDirection:'column', overflow:'hidden', minHeight:0 }}>
             <div className="nx-devtools-panel-header" style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:10, padding:'8px 12px', borderBottom:'1px solid rgba(255,255,255,0.07)', background:'rgba(0,0,0,0.12)', flexShrink:0 }}>
               <div style={{ minWidth:0 }}>
-                <div style={{ fontSize:11, fontWeight:900 }}>{activeMode.label} Preview</div>
+                <div style={{ fontSize:11, fontWeight:900 }}>Live-Vorschau</div>
                 <div style={{ fontSize:9, opacity:0.46 }}>{activeMode.summary} / {vp}</div>
               </div>
               <button onClick={run} style={{ display:'flex', alignItems:'center', gap:5, padding:'5px 9px', borderRadius:7, background:`rgba(${rgb},0.16)`, border:`1px solid rgba(${rgb},0.24)`, color:t.accent, cursor:'pointer', fontSize:10, fontWeight:800 }}>
-                <Play size={11} fill="currentColor"/> Run
+                <Play size={14} fill="currentColor"/> Starten
               </button>
             </div>
             <PreviewFrame viewport={vp} viewportWidth={vpWidth} iframeRef={iframeRef} />
@@ -947,11 +951,11 @@ function WebBuilder() {
           <div className="nx-devtools-preview-panel" style={{ flex:1, overflow:'hidden', display:'flex', flexDirection:'column', minHeight:0 }}>
             <div className="nx-devtools-panel-header" style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:10, padding:'8px 12px', borderBottom:'1px solid rgba(255,255,255,0.07)', background:'rgba(0,0,0,0.12)', flexShrink:0 }}>
               <div style={{ minWidth:0 }}>
-                <div style={{ fontSize:11, fontWeight:900 }}>Project Preview</div>
-                <div style={{ fontSize:9, opacity:0.46 }}>Current builder files / {vp}</div>
+                <div style={{ fontSize:11, fontWeight:900 }}>Projektvorschau</div>
+                <div style={{ fontSize:9, opacity:0.46 }}>Aktuelle Dateien · {vp}</div>
               </div>
               <button onClick={run} style={{ display:'flex', alignItems:'center', gap:5, padding:'5px 9px', borderRadius:7, background:`rgba(${rgb},0.16)`, border:`1px solid rgba(${rgb},0.24)`, color:t.accent, cursor:'pointer', fontSize:10, fontWeight:800 }}>
-                <Play size={11} fill="currentColor"/> Run
+                <Play size={14} fill="currentColor"/> Starten
               </button>
             </div>
             <PreviewFrame viewport={vp} viewportWidth={vpWidth} iframeRef={iframeRef} />
@@ -971,12 +975,12 @@ const DEVTOOLS_TABS = [
   {
     id: 'builder',
     label: 'Builder',
-    summary: 'Code, Visual Builder und Live Preview',
+    summary: 'Lokales Projekt · Code und Live-Vorschau',
     Icon: Code2,
   },
   {
     id: 'calc',
-    label: 'Calculator',
+    label: 'Rechner',
     summary: 'Layout-, Motion- und CSS-Rechner',
     Icon: Calculator,
   },
@@ -994,22 +998,11 @@ export function DevToolsView() {
   const t = useTheme()
   const [tab, setTab] = useState<DevToolsTab>('builder')
   const activeTab = DEVTOOLS_TABS.find((entry) => entry.id === tab) ?? DEVTOOLS_TABS[0]
-  const ActiveIcon = activeTab.Icon
-  const titleRgb = hexToRgb(t.accent)
 
   return (
-    <div className="nx-devtools-v6 nx-release-view" style={{ display:'flex',flexDirection:'column',height:'100%',overflow:'hidden' }}>
-      {/* Header */}
-      <div className="nx-devtools-toolbar nx-release-toolbar" style={{ display:'flex',alignItems:'center',gap:12,padding:'10px 16px',borderBottom:'1px solid rgba(255,255,255,0.07)',flexShrink:0,background:'rgba(0,0,0,0.12)', flexWrap:'wrap' }}>
-        <div className="nx-devtools-titleblock" style={{ display:'flex', alignItems:'center', gap:10, minWidth:0 }}>
-          <div style={{ width:34, height:34, borderRadius:11, display:'grid', placeItems:'center', color:t.accent, background:`rgba(${titleRgb},0.14)`, border:`1px solid rgba(${titleRgb},0.2)` }}>
-            <ActiveIcon size={16}/>
-          </div>
-          <div style={{ minWidth:0 }}>
-            <div style={{ fontSize:15,fontWeight:950,background:`linear-gradient(135deg,${t.accent},${t.accent2})`,WebkitBackgroundClip:'text',WebkitTextFillColor:'transparent' }}>DevTools</div>
-            <div className="nx-devtools-active-summary" style={{ fontSize:10,opacity:0.58,marginTop:2 }}>{activeTab.summary}</div>
-          </div>
-        </div>
+    <div className="nx-devtools-v6 nx-tools-page">
+      <div className="nt-row nt-heading">
+        <div><h1>DevTools</h1><p>{activeTab.summary}</p></div>
         <div className="nx-devtools-tabs" style={{ display:'flex',background:'rgba(255,255,255,0.05)',borderRadius:10,overflow:'hidden',marginLeft:'auto',padding:3,border:'1px solid rgba(255,255,255,0.08)' }}>
           {DEVTOOLS_TABS.map(({ id, label, Icon }) => (
             <button
@@ -1024,6 +1017,7 @@ export function DevToolsView() {
             </button>
           ))}
         </div>
+        <InlineViewTools />
       </div>
 
       <div style={{ flex:1,overflow:'hidden',display:'flex',flexDirection:'column',minHeight:0 }}>

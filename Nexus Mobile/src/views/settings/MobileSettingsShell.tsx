@@ -1,6 +1,6 @@
 import { DotAddress } from '../dots/DotAddress'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronLeft, Contrast, Moon, Search, Waves, X } from 'lucide-react'
+import { ChevronLeft, CircleHelp, Contrast, Moon, Search, Waves, X } from 'lucide-react'
 import { MobileSheet, MobileViewHeader } from '../../components/mobile/MobileViewContract'
 import { useTheme } from '../../store/themeStore'
 import { AppleSettings } from './AppleSettings'
@@ -16,7 +16,8 @@ import './mobileSettings.css'
 const normalize = (text: string) => text.toLocaleLowerCase('de-DE')
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss')
 
-function Overview({ query, search, open }: {
+function Overview({ query, search, open, onHelp }: {
+  onHelp?: () => void
   query: string
   search: (value: string) => void
   open: (id: ModuleId) => void
@@ -35,7 +36,7 @@ function Overview({ query, search, open }: {
       onChange: (highContrast: boolean) => theme.setQOL({ highContrast }) },
   ].filter(item => matches(item.label + ' ' + item.terms))
   return <>
-    <MobileViewHeader title="Einstellungen" />
+    <MobileViewHeader title="Einstellungen" right={onHelp && <button className="nt-link" aria-label="Kurztour öffnen" onClick={onHelp}><CircleHelp size={22} /></button>} />
     <div className="ns-body">
       <div className="ns-search">
         <Search size={19} aria-hidden />
@@ -97,7 +98,7 @@ export function MobileSettingsShell({ onOpenWalkthrough }: { onOpenWalkthrough?:
     setPage(null)
   }
 
-  return <div className="nx-mobile-view-screen ns-settings" onKeyDown={event => {
+  return <div data-overview={!current} className="nx-mobile-view-screen ns-settings" onKeyDown={event => {
     if (event.key === 'Escape' && page && !pending && !(event.target as Element).closest('dialog')) {
       event.preventDefault()
       goBack()
@@ -110,7 +111,7 @@ export function MobileSettingsShell({ onOpenWalkthrough }: { onOpenWalkthrough?:
       <h1>{current.title}</h1>
     </header>}
     <div className="ns-scroll" ref={scroll}>
-      {!current ? <Overview query={query} search={setQuery} open={open} /> :
+      {!current ? <Overview onHelp={onOpenWalkthrough} query={query} search={setQuery} open={open} /> :
         <div className="ns-body" key={page}>
           {page === 'account' ? <MobileAccountSettings /> :
            page === 'dots' ? <DotAddress /> :

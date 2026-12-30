@@ -249,3 +249,54 @@
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 }
+
+.nx-settings-content .nx-appearance-sample-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 288px),1fr));
+}
+.nx-appearance-sample {
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  border-radius: var(--nx-panel-radius, 16px);
+  border: 1px solid color-mix(in srgb,var(--sample-ink) 35%,transparent);
+  background: radial-gradient(ellipse at 90% 15%,color-mix(in srgb,var(--sample-glow) 17%,transparent),transparent 65%),
+    linear-gradient(120deg,color-mix(in srgb,var(--sample-ink) 20%,transparent),var(--nx-panel-bg));
+  padding: clamp(16px,2vw,24px);
+}
+.nx-appearance-sample strong { font-size: 1.55em; letter-spacing: -.03em; }
+.nx-appearance-sample small { opacity: .8; }
+.nx-sample-entry {
+  border-inline-start: 3px solid var(--sample-ink);
+  padding: 9px 12px;
+  background: color-mix(in srgb,var(--sample-ink) 10%,transparent);
+  border-radius: 8px;
+  margin-top: 6px;
+}
+.nx-profile-tiles button { min-width: 0; overflow-wrap: anywhere; }
+.nx-profile-tiles button::before {
+  content: "";
+  display: block;
+  background: linear-gradient(90deg, var(--nx-ui-accent),var(--nx-v6-view-accent));
+  height: 5px;
+  border-radius: 8px;
+  margin-bottom: 9px;
+}
+.nx-profile-tiles button[data-profile="focus"]::before { opacity: .48; }
+.nx-profile-tiles button[data-profile="performance"]::before { background: var(--nx-ui-accent); }
+@media (min-width: 1080px) and (min-height: 680px) {
+  #root .nx-settings-v6 { padding: 0 !important; gap: 16px !important; }
+  #root .nx-settings-sidebar { width: clamp(246px,19.5vw,284px) !important; }
+  #root .nx-settings-sidebar .nx-settings-module-button { min-height: 43px; padding: 8px 12px !important; }
+  #root .nx-settings-sidebar .nx-settings-module-button > span:last-child > span + span {
+    display: none;
+  }
+  #root .nx-settings-sidebar .nx-settings-module-button > span:last-child > span:first-child {
+    font-size: 14px !important;
+    font-weight: 600 !important;
+  }
+  #root .nx-settings-content .nx-settings-module-card { padding: 16px 18px !important; }
+  .nx-settings-v6 .nx-settings-content { padding-inline: 18px !important; }
+}

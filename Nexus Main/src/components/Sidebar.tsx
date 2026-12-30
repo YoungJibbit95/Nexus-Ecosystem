@@ -128,7 +128,7 @@ function NavRow({
             : 'transparent',
         color: active ? `color-mix(in srgb, ${color} 52%, var(--nx-v6-text))` : t.mode === 'dark' ? 'rgba(255,255,255,0.72)' : 'rgba(0,0,0,0.68)',
         cursor: 'pointer',
-        fontSize: 12,
+        fontSize: 14,
         fontWeight: active ? 700 : 550,
         transition:
           `background-color ${quickMs}ms ease, color ${quickMs}ms ease, border-color ${quickMs}ms ease, opacity ${quickMs}ms ease`,
@@ -207,7 +207,7 @@ function NavRow({
             background: active && iconOnly ? `rgba(${rgb},0.22)` : 'transparent',
           }}
         >
-          <Icon size={iconOnly ? 16 : 14} style={{ opacity: active ? 1 : 0.75 }} />
+          <Icon size={iconOnly ? 16 : 17} style={{ opacity: active ? 1 : 0.75 }} />
         </div>
         {!iconOnly && <span style={{ whiteSpace: 'nowrap' }}>{label}</span>}
       </motion.div>
@@ -389,7 +389,7 @@ export function Sidebar({
         ['--nx-sidebar-border-right' as any]: !isRight && !isFloating ? (t.mode === 'dark' ? '1px solid rgba(255,255,255,0.08)' : '1px solid rgba(0,0,0,0.08)') : '0 solid transparent',
         ['--nx-sidebar-border-left' as any]: isRight && !isFloating ? (t.mode === 'dark' ? '1px solid rgba(255,255,255,0.08)' : '1px solid rgba(0,0,0,0.08)') : '0 solid transparent',
         ['--nx-sidebar-tint-bg' as any]: sidebarTintBg,
-        padding: iconOnly ? '12px 6px' : '12px 10px',
+        padding: iconOnly ? '12px 6px' : '16px 12px 12px',
         gap: 4,
       }}
     >
@@ -425,7 +425,7 @@ export function Sidebar({
                 <div
                   className="nx-sidebar-wordmark"
                   style={{
-                    fontSize: 19,
+                    fontSize: 21,
                     fontWeight: 900,
                     letterSpacing: '-0.02em',
                     background: `linear-gradient(110deg, color-mix(in srgb, ${t.accent} 54%, var(--nx-v6-text)), color-mix(in srgb, ${t.accent2} 60%, var(--nx-v6-text)))`,
@@ -435,7 +435,7 @@ export function Sidebar({
                 >
                   Nexus
                 </div>
-                <div style={{ fontSize: 9, opacity: 0.45, letterSpacing: '0.15em', textTransform: 'uppercase' }}>Productivity OS</div>
+                <div style={{ fontSize: 10, opacity: 0.8, letterSpacing: '0.15em', textTransform: 'uppercase' }}>Productivity OS</div>
               </div>
               <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#34c759', boxShadow: '0 0 10px #34c759' }} />
             </div>

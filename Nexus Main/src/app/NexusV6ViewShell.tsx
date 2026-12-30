@@ -18,6 +18,7 @@ import {
 import type { View } from "../components/Sidebar";
 import { useTheme } from "../store/themeStore";
 import { MoreHorizontal, X } from "lucide-react";
+import { ViewToolContext } from "./InlineViewTools";
 import "./NexusV6ViewShell.css";
 
 type Props = {
@@ -127,6 +128,15 @@ export function NexusV6ViewShell({
   );
   const [inspectorOpen, setInspectorOpen] = React.useState(false);
   const [focusMode, setFocusMode] = React.useState(false);
+  const inlineTools = React.useMemo(() => ({
+    focused: focusMode,
+    inspecting: inspectorOpen && !focusMode,
+    toggleFocus: () => setFocusMode((value) => !value),
+    toggleDetails: () => {
+      setFocusMode(false);
+      setInspectorOpen((value) => focusMode || !value);
+    },
+  }), [focusMode, inspectorOpen]);
   const [activePanelId, setActivePanelId] = React.useState<string | null>(null);
   const [lastCommandId, setLastCommandId] = React.useState<string | null>(null);
   const [shellState, setShellState] =
@@ -426,7 +436,7 @@ export function NexusV6ViewShell({
                 title={primaryAction.shortcut || primaryAction.intent}
                 onClick={() => runShellCommand(primaryAction)}
               >
-                {primaryAction.title}
+                {viewId === "tasks" && primaryAction.title === "Neuer Task" ? "Neue Aufgabe" : primaryAction.title}
               </button>
             ) : null}
             {toolbarActions.map((action) => (
@@ -446,7 +456,7 @@ export function NexusV6ViewShell({
               type="button"
               className="nx-v6-action"
               aria-pressed={focusMode}
-              onClick={() => setFocusMode((next) => !next)}
+              onClick={inlineTools.toggleFocus}
             >
               {focusMode ? "Zurück" : "Fokus"}
             </button>
@@ -454,7 +464,7 @@ export function NexusV6ViewShell({
               type="button"
               className="nx-v6-action"
               aria-pressed={inspectorOpen && !focusMode}
-              onClick={() => { setFocusMode(false); setInspectorOpen((next) => focusMode || !next); }}
+              onClick={inlineTools.toggleDetails}
             >
               Details
             </button>
@@ -543,7 +553,9 @@ export function NexusV6ViewShell({
       </header>
 
       <div className="nx-v6-workbench">
-        <div className="nx-v6-content-frame">{children}</div>
+        <div className="nx-v6-content-frame">
+          <ViewToolContext.Provider value={inlineTools}>{children}</ViewToolContext.Provider>
+        </div>
 
         {inspectorOpen ? (
           <aside

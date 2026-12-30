@@ -1,5 +1,6 @@
 import React, { useDeferredValue, useMemo, useState } from 'react'
 import { Check, CheckCircle2, ChevronRight, Ellipsis, Folder, Pin, Search, Trash2 } from 'lucide-react'
+import { resourceTime } from '../../components/mobile/resourceTime'
 import { isViewCommandScopeActive, useActiveViewCommandScope } from '../../app/ViewCommandScope'
 import type { Folder as LibraryFolder } from '../../store/appStore'
 import { useWorkspaces, type Workspace } from '../../store/workspaceStore'
@@ -45,7 +46,8 @@ export function FileCard({ item, location, onOpen, onMenu, grid }: {
 }) {
   const { label } = TYPE_META[item.type]
   const date = stamp(item.updated)
-  const detail = item.status || location || (item.type === 'code' || item.type === 'canvas' ? item.preview : item.tags?.[0])
+  const scheduled = item.status === 'Erledigt' ? '' : resourceTime(item.scheduled)
+  const detail = scheduled || item.status || location || (item.type === 'code' || item.type === 'canvas' ? item.preview : '') || date
   return <li className="nf-entry nx-mobile-file-list-row">
     <button className="nf-main" onClick={onOpen}>
       <FileSymbol item={item} />
@@ -53,9 +55,9 @@ export function FileCard({ item, location, onOpen, onMenu, grid }: {
         <div>{item.title}</div>
         {grid && item.preview && <p>{item.preview}</p>}
         <small>{item.pinned && <span className="nf-sr">Angeheftet · </span>}
-          {[label, !grid && detail].filter(Boolean).join(' · ')}</small>
+          {[label, grid ? item.status : detail].filter(Boolean).join(' · ')}</small>
       </div>
-      {!grid && date && <time dateTime={item.updated}>{date}</time>}
+      {!grid && date && detail !== date && !scheduled && <time className="nf-sr" dateTime={item.updated}>Aktualisiert {date}</time>}
     </button>
     <button aria-label={'Aktionen für ' + item.title} onClick={onMenu}><Ellipsis size={19} /></button>
   </li>

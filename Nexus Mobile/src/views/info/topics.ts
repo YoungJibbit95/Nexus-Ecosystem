@@ -11,7 +11,7 @@ export type Topic = {
 
 export const topics: Topic[] = [
   {
-    id: 'start', title: 'Spotlight & Schnellzugriff', hint: 'Suchen, anlegen und Favoriten wählen', terms: 'Lupe Befehl Spotlight Schnellsuche Mehr Favoriten Toolbar',
+    id: 'start', title: 'Suche & Schnellzugriff', hint: 'Finden, anlegen und anheften', terms: 'Lupe Befehl Spotlight Schnellsuche Mehr Favoriten Toolbar',
     steps: [
       'Tippe auf die Lupe in der Navigationsleiste. Spotlight sucht im aktuellen Workspace. Gib einen Titel, ein Wort oder einen Tag ein und tippe auf einen Treffer, um ihn zu öffnen.',
       'Mit „task: Unterkunft suchen“ bereitest du eine Aufgabe vor. „note: Packliste“ beginnt eine Notiz und „goto: Agenda“ sucht den Bereich. Häufige Befehle kannst du mit der Stecknadel anheften.',
@@ -20,14 +20,14 @@ export const topics: Topic[] = [
     ],
   },
   {
-    id: 'dashboard', title: 'Den Tag beginnen', hint: 'Heute und eigene Widgets', view: 'dashboard', terms: 'Overview Dashboard Startseite Layout',
+    id: 'dashboard', title: 'Den Tag beginnen', hint: 'Vorschlag und Tagesplan lesen', view: 'dashboard', terms: 'Overview Dashboard Startseite Layout',
     steps: [
       'Öffne „Heute“ für den nächsten Schritt und anstehende Aufgaben. Tippe auf einen Eintrag, um die zugehörigen Details zu öffnen.',
       'Unter „Mein Überblick“ kannst du über „Anpassen“ Widgets einblenden, ausblenden und verschieben. Wähle ein Layout oder nimm Änderungen mit den Pfeilen zurück.',
     ],
   },
   {
-    id: 'workspaces', title: 'Workspaces wechseln', hint: 'Arbeit und Privates trennen', terms: 'Bereich Arbeitsplatz Konto Projekte lokal Speicher',
+    id: 'workspaces', title: 'Workspace wechseln', hint: 'Arbeit und Privates trennen', terms: 'Bereich Arbeitsplatz Konto Projekte lokal Speicher',
     steps: [
       'Tippe auf den Titel „Heute“ oder öffne „Mehr“. Wähle deinen Workspace aus oder lege für ein anderes Projekt einen neuen an.',
       'Jeder Workspace hat eigene Inhalte. Wenn etwas fehlt, prüfe zuerst den aktiven Workspace und dann die Filter im jeweiligen Bereich.',
@@ -45,7 +45,7 @@ export const topics: Topic[] = [
     ],
   },
   {
-    id: 'dots', title: 'ChatGPT Dots & Dotmail', hint: 'Auftrag vorbereiten und Antwort übernehmen', terms: 'Sparkles Sterne KI Mail E-Mail Auftrag GPT Dot OpenAI teilen iPhone Anruf Eingang Apple Reminders Nexus Planning Import',
+    id: 'dots', title: 'ChatGPT Dots & Dotmail', hint: 'Auftrag und Antwort prüfen', terms: 'Sparkles Sterne KI Mail E-Mail Auftrag GPT Dot OpenAI teilen iPhone Anruf Eingang Apple Reminders Nexus Planning Import',
     steps: [
       'Tippe unter „Heute“ auf die Sterne. Du findest ChatGPT Dots auch unter „Mehr“ und in Spotlight.',
       'Beschreibe deinen Auftrag. Wähle die benötigten Inhalte aus und entscheide, ob auch Texte, Unteraufgaben und Kartentitel enthalten sein sollen. Tippe auf „Vorschau prüfen“, bevor du kopierst oder teilst.',

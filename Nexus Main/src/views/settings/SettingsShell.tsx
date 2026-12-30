@@ -513,6 +513,7 @@ export function SettingsShell({
                 key={item.id}
                 onClick={() => openModule(item.id)}
                 className="nx-settings-module-button"
+                title={item.desc}
                 aria-current={active ? "page" : undefined}
                 style={{
                   display: "flex",

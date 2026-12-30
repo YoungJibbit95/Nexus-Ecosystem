@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, Check, ChevronLeft, Copy, Mail, Share2, X } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Check, ChevronLeft, Copy, Eye, Layers, Mail, Pencil, Share2, X } from 'lucide-react'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
 import { applicationCommands } from '../../app/applicationCommands'
 import { useApp } from '../../store/appStore'
@@ -22,7 +22,7 @@ const choices = Object.keys(names) as Kind[]
 const instructions = [
   ['Planen', 'Schlage eine realistische Reihenfolge mit Zeitfenstern vor. Zeige mögliche Konflikte und frage vor Änderungen nach.'],
   ['Zusammenfassen', 'Fasse die wichtigsten Punkte zusammen und nenne offene Fragen.'],
-  ['Nächste Schritte', 'Erstelle eine kurze Liste konkreter nächster Schritte. Nenne fehlende Informationen.'],
+  ['Schritte', 'Erstelle eine kurze Liste konkreter nächster Schritte. Nenne fehlende Informationen.'],
 ]
 const stamp = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
 const when = (value?: string) => !value || !Number.isFinite(Date.parse(value)) ? undefined :
@@ -57,8 +57,8 @@ function SourcePicker({ available, view, chosen, update }: Pick<Props, 'availabl
   }, [tasks, reminders, notes, active, canvases, events, kind, available])
   const results = items.filter(item => item.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   if (!sources.length) return null
-  return <details>
-    <summary>Inhalte auswählen · {chosen.length} von 8</summary>
+  return <details className="nn-choices">
+    <summary><strong>Inhalte · {chosen.length} von 8</strong><span><Pencil size={15}/>{chosen.length ? 'Ändern' : 'Auswählen'}</span></summary>
     <div className="nd-filter">
       <select aria-label="Quelle" value={kind} onChange={event => { pick(event.target.value as Kind); search(''); more(12) }}>
         {sources.map(id => <option key={id} value={id}>{names[id]}</option>)}
@@ -155,20 +155,20 @@ export function DotSheet({ authorize, view, available, close, navigate }: Props)
         <label>Was soll dein Dot tun?
           <textarea rows={3} value={instruction} placeholder="Schlage einen Plan für morgen vor …" onChange={e => edit(e.target.value)}/>
         </label>
-        <div className="nd-actions">{instructions.map(([label, prompt]) => <button key={label} onClick={() => edit(instruction ? instruction + '\n' + prompt : prompt)}>{label}</button>)}</div>
+        <div className="nd-actions nn-instructions">{instructions.map(([label, prompt]) => <button key={label} onClick={() => edit(instruction ? instruction + '\n' + prompt : prompt)}>{label}</button>)}</div>
         <SourcePicker available={available} view={view} chosen={chosen} update={select}/>
-        {chosen.map(item => <button key={item.key} className="nd-item" aria-label={item.title + ' entfernen'}
-          onClick={() => select(chosen.filter(entry => entry !== item))}><span>{item.label} · {item.title}</span><X size={18}/></button>)}
+        {chosen.map(item => <button key={item.key} className="nd-item nn-selected" aria-label={item.title + ' entfernen'}
+          onClick={() => select(chosen.filter(entry => entry !== item))}><Layers size={18}/><span>{item.title}<small>{item.label}</small></span><X size={18}/></button>)}
         {chosen.length > 0 && <label className="nd-check"><input type="checkbox" checked={include} onChange={e => details(e.target.checked)}/>Auch Texte, Unteraufgaben und Kartentitel einfügen</label>}
         <label className="nd-check"><input type="checkbox" checked={asPlan} onChange={event => requestPlan(event.target.checked)}/>Nexus-Plan anfordern</label>
         {asPlan && <p>Die Vorschau enthält eine JSON-Vorlage mit deiner Zeitzone. Füge die Antwort unter „Plan“ ein und prüfe sie vor dem Import.</p>}
-        <p>Nur ausgewählte Inhalte gelangen in die Vorschau. Prüfe den Text vor der Übergabe.</p>
+        <p className="nn-guidance"><Eye size={18}/>Prüfe zuerst die Vorschau. Erst danach entscheidest du über die Übergabe an ChatGPT.</p>
         <button className="nd-main" disabled={!instruction.trim()} onClick={() => { if (revised && !window.confirm('Bearbeitete Vorschau durch die neue Auswahl ersetzen?')) return
           const prompt = asPlan ? instruction.trim() + '\n\n' + planRequest(available, crypto.randomUUID(),
             Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC') : instruction
           write(dotRequest(prompt, chosen, include))
           revise(false)
-          go('preview') }}>Vorschau prüfen</button>
+          go('preview') }}><ArrowRight size={18}/>Vorschau prüfen</button>
       </> : page === 'preview' ? <>
         <button onClick={() => go('draft')}><ChevronLeft size={17}/> Auswahl ändern</button>
         <label>Dein Auftrag<textarea ref={textBox} rows={7} value={preview} onChange={event => { write(event.target.value); revise(true); notify('') }}/></label>

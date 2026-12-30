@@ -1,3 +1,4 @@
+import { InlineViewTools } from '../../app/InlineViewTools';
 import React from 'react'
 import { ArrowRight, CalendarDays, CalendarPlus, Clock3, LayoutGrid, SlidersHorizontal, Target, Zap } from 'lucide-react'
 import { useTheme } from '../../store/themeStore'
@@ -29,10 +30,11 @@ export function DashboardOverview({ navigate, prefetch, editLayout, onEditLayout
         </div>
         <div>
           <h1>Dein Tag</h1>
-          {usable && date && <p>{date.toLocaleDateString('de-DE', { timeZone: overview.timeZone, weekday: 'long', day: 'numeric', month: 'long' })}</p>}
+          {usable && date && <p>{date.toLocaleDateString('de-DE', { timeZone: overview.timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>}
         </div>
       </div>
       <ProductCapture navigate={navigate} disabled={!usable || busy} />
+      <InlineViewTools />
     </header>
     <ProductStatus state={state} />
     <fieldset className="nx-product-content" disabled={busy || !usable}>
@@ -47,8 +49,8 @@ export function DashboardOverview({ navigate, prefetch, editLayout, onEditLayout
                   <CommitmentRow key={item.key} item={item} zone={overview.timeZone} navigate={navigate} current now={overview.now} />
                 )}</ul>
               </> : shownSuggestion ? <>
-                <p>Vorschlag aus deinen offenen Aufgaben</p>
-                <ul className="nx-product-list"><AttentionRow item={shownSuggestion} navigate={navigate} /></ul>
+                <svg viewBox="0 0 280 108" className="nx-daily-thread" aria-hidden="true">{Array.from({length: 17}, (_, i) => <path key={i} d={"M0 94 C120 80, 146 "+(10+i*5)+", 280 "+(7+i*4)} />)}</svg>
+                <ul className="nx-product-list"><AttentionRow item={shownSuggestion} featured navigate={navigate} /></ul>
               </> : <p className="nx-product-empty">Gerade ist kein Termin oder Arbeitsblock eingetragen. Plane deine Zeit in der Agenda.</p>}
             </section>
           </Glass>
@@ -58,7 +60,7 @@ export function DashboardOverview({ navigate, prefetch, editLayout, onEditLayout
               <button className="nx-product-primary" type="button" disabled={!navigate}
                 onPointerEnter={() => prefetch?.('calendar')} onFocus={() => prefetch?.('calendar')}
                 onClick={() => openProductTarget({ kind: 'agenda', day: overview.day }, navigate)}>
-                <CalendarDays size={16} aria-hidden="true" />Heutige Agenda
+                <CalendarDays size={16} aria-hidden="true" />Agenda öffnen
               </button>
             </div>
             {overview.next.length ? <ul className="nx-product-list">{overview.next.slice(0, 3).map(item =>
@@ -69,7 +71,7 @@ export function DashboardOverview({ navigate, prefetch, editLayout, onEditLayout
         <section className="nx-product-attention" aria-label="Braucht Aufmerksamkeit">
           <div className="nx-product-section-heading">
             <h2><Zap aria-hidden="true" />Braucht Aufmerksamkeit <span>{attention.length}</span></h2>
-            <button type="button" disabled={!navigate} onPointerEnter={() => prefetch?.('flux')} onFocus={() => prefetch?.('flux')} onClick={() => navigate?.('flux')}>Alles in Flux <ArrowRight size={16} aria-hidden="true" /></button>
+            <button type="button" disabled={!navigate} onPointerEnter={() => prefetch?.('flux')} onFocus={() => prefetch?.('flux')} onClick={() => navigate?.('flux')}>Alle in Flux <ArrowRight size={16} aria-hidden="true" /></button>
           </div>
           {attention.length ? <ul className="nx-product-list">{attention.slice(0, 3).map(item =>
             <AttentionRow key={item.key} item={item} navigate={navigate} />
@@ -79,7 +81,7 @@ export function DashboardOverview({ navigate, prefetch, editLayout, onEditLayout
     </fieldset>
     <section className="nx-product-section-heading nx-product-widgets">
       <h2><LayoutGrid aria-hidden="true" />Deine Widgets</h2>
-      <button type="button" disabled={busy} aria-pressed={editLayout} onClick={onEditLayout}><SlidersHorizontal size={16} aria-hidden="true" />{editLayout ? 'Layout fertig' : 'Widgets anpassen'}</button>
+      <button type="button" disabled={busy} aria-pressed={editLayout} onClick={onEditLayout}><SlidersHorizontal size={16} aria-hidden="true" />{editLayout ? 'Layout fertig' : 'Anpassen'}</button>
     </section>
   </section>
 }

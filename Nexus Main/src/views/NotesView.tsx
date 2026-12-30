@@ -12,6 +12,9 @@ import React, {
 import { createPortal } from "react-dom";
 import { canHandleViewKeyboardEvent, isEditableShortcutTarget, useActiveViewCommandScope } from "../app/ViewCommandScope";
 import "./notes/NotesViewPolish.css";
+import "./notes/mainCapture.css";
+import "./notes/notesDaily.css";
+import {openApplicationCapture} from "@nexus/core/application/captureNavigation";
 import {
   Plus,
   Settings,
@@ -171,7 +174,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
   const [splitEditorRatio, setSplitEditorRatio] = useState(46);
   const [showSettings, setShowSettings] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [showSearch, setShowSearch] = useState(false);
+  const [showSearch, setShowSearch] = useState(true);
   const [sortBy, setSortBy] = useState<"updated" | "title" | "created">(
     "updated",
   );
@@ -782,7 +785,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
   }, [contextFocus, active?.id, activeCommandScope]);
   const convertNoteToTask = useCallback(async () => {
     if (!active) return;
-    try { const result = await planningStore.promoteEntity({ kind: 'note', id: active.id }); setPromotionMessage(result.ok === true ? `Aufgabe dauerhaft bestätigt: ${result.ids.join(', ')}. Wiederholen öffnet dieselbe Zuordnung.` : result.message); }
+    try { const result = await planningStore.promoteEntity({ kind: 'note', id: active.id }); setPromotionMessage(result.ok === true ? `Aufgabe mit „${active.title || "Ohne Titel"}“ verknüpft.` : result.message); }
     catch (error) { setPromotionMessage(String(error instanceof Error ? error.message : error)); }
   }, [active]);
 
@@ -1028,7 +1031,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                 <Search size={14} />
               </InteractiveActionButton>
               <InteractiveActionButton
-                onClick={addNote}
+                onClick={() => openApplicationCapture("main","note",setView)}
                 title="Neue Notiz"
                 motionId="notes-sidebar-add"
                 areaHint={46}
@@ -1248,8 +1251,8 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
               style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}
             >
               <input
-                autoFocus
-                placeholder="Suchen..."
+                aria-label="Notizen durchsuchen"
+                placeholder="Notizen durchsuchen"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 style={{
@@ -1266,7 +1269,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
             </div>
           )}
 
-          {allTags.length > 0 && (
+          {allTags.length > 0 && <details className="nx-daily-tag-list" open={Boolean(tagFilter)}><summary>Tags filtern {tagFilter ? "#"+tagFilter : ""}</summary>
             <div
               className="nx-notes-sidebar-tags px-4 py-3 shrink-0 flex flex-wrap gap-1.5"
               data-expanded={sidebarTagsExpanded ? "true" : "false"}
@@ -1339,7 +1342,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
                 </InteractiveActionButton>
               )}
             </div>
-          )}
+          </details>}
 
           <div
             className="nx-notes-sidebar-sort px-4 py-3 shrink-0 flex gap-1.5"

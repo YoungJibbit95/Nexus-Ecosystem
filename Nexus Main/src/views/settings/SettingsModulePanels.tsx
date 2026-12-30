@@ -472,15 +472,16 @@ export function SettingsModulePanels({
                   title="Darstellungsprofile"
                   desc="Ein Klick passt Farben, Glas und Bewegung gemeinsam an."
                 >
-                  <div
+                  <div className="nx-profile-tiles"
                     style={{
                       display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))",
+                      gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))",
                       gap: 8,
                     }}
                   >
                     {visibleExperiencePresets.map((preset) => (
                       <button
+                        data-profile={preset.id}
                         key={preset.id}
                         onClick={() => {
                           preset.apply(t);
@@ -523,6 +524,7 @@ export function SettingsModulePanels({
                   />
                 </ModuleCard>
 
+                <div className="nx-appearance-sample-grid">
                 <ModuleCard title="Akzentfarben und Helligkeit">
                   <Row>
                     <div>
@@ -533,6 +535,7 @@ export function SettingsModulePanels({
                       </div>
                       <input
                         type="color"
+                        aria-label="Hauptfarbe"
                         value={t.accent}
                         onChange={(event) =>
                           t.setColors({ accent: event.target.value })
@@ -554,6 +557,7 @@ export function SettingsModulePanels({
                       </div>
                       <input
                         type="color"
+                        aria-label="Zweite Farbe"
                         value={t.accent2}
                         onChange={(event) =>
                           t.setColors({ accent2: event.target.value })
@@ -592,11 +596,24 @@ export function SettingsModulePanels({
                           alignSelf: "end",
                         }}
                       >
-                        Accent tauschen
+                        Farben tauschen
                       </button>
                     </Row>
                   </div>
                 </ModuleCard>
+                <aside className="nx-appearance-sample" aria-label="Darstellungsvorschau"
+                  style={{
+                    "--sample-ink": t.accent,
+                    "--sample-glow": t.accent2,
+                    fontFamily: t.globalFont,
+                    fontSize: t.qol.fontSize,
+                  } as React.CSSProperties}>
+                  <small>Vorschau</small>
+                  <strong>Dein Tag</strong>
+                  <span>{new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long" }).format(new Date())}</span>
+                  <span className="nx-sample-entry">Projektbesprechung · 10:00</span>
+                </aside>
+                </div>
 
                 <ModuleCard
                   title="Schrift"

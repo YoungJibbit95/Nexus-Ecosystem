@@ -23,10 +23,10 @@ import { Glass } from "../components/Glass";
 import { useApp, type Reminder } from "../store/appStore";
 import { shallow } from "zustand/shallow";
 import { useTheme } from "../store/themeStore";
-import { hexToRgb } from "../lib/utils";
+
 import { AnimatePresence } from "framer-motion";
 import {
-  calculateNexusViewQuality,
+
   computeTodayLayerSummary,
 } from "@nexus/core";
 import {
@@ -45,17 +45,18 @@ import {
 import { useVisibleClock } from './useVisibleClock';
 import { ReminderSlot } from './reminders/ReminderSlot';
 import { indexReminders, reminderBuckets, searchReminders, groupRemindersByDay } from './reminders/reminderList';
-
+import './reminders/ReminderWorkspace.css'
+import { Sun } from 'lucide-react'
 const REMINDER_FILTER_STORAGE_KEY = "nx-reminders-filter-v1";
 const REMINDER_SEARCH_STORAGE_KEY = "nx-reminders-search-v1";
 
 // Updating the text field or opening the editor doesn't change the list.
-const ReminderRows = React.memo(function ReminderRows({ filtered, byDay, now, onEdit, setView }: {
+const ReminderRows = React.memo(function ReminderRows({ filtered, byDay, now, onEdit, selectedId }: {
   filtered: Reminder[];
   byDay: boolean;
   now: Date;
   onEdit: (id: string) => void;
-  setView?: (viewId: string) => void;
+  selectedId?: string;
 }) {
   const grouped = useMemo(
     () => byDay ? groupRemindersByDay(filtered, now) : null,
@@ -65,35 +66,21 @@ const ReminderRows = React.memo(function ReminderRows({ filtered, byDay, now, on
   const renderReminder = (r: Reminder) => (
     <ReminderSlot key={r.id} label={r.title} eager={filtered.length <= 12 || firstPage.has(r)}
       last={r === filtered[filtered.length - 1]}>
-      <ReminderCard r={r} now={now} onEdit={onEdit} setView={setView} />
+      <button className="rm-row" aria-pressed={r.id === selectedId} onClick={() => onEdit(r.id)}
+        data-state={r.done ? 'done' : Date.parse(r.snoozeUntil || r.datetime) < now.getTime() ? 'late' : 'active'}>
+        {r.done ? <CircleCheck size={19}/> : <Bell size={19}/>}
+        <span>{r.title}<small>{new Date(r.snoozeUntil || r.datetime).toLocaleString('de-DE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small></span>
+        <small>{r.done ? 'Erledigt' : Date.parse(r.snoozeUntil || r.datetime) < now.getTime() ? 'Überfällig' : r.snoozeUntil ? 'Verschoben' : 'Anstehend'}</small>
+      </button>
     </ReminderSlot>
   );
   return grouped ? (
     Array.from(grouped.entries()).map(([day, items]) => (
       <div key={day} style={{ marginBottom: 20 }}>
-        <div
-          style={{
-            fontSize: 11,
-            fontWeight: 800,
-            opacity: 0.4,
-            textTransform: "uppercase",
-            letterSpacing: 1,
-            marginBottom: 8,
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          <Calendar size={10} /> {day}
-          <div
-            style={{
-              flex: 1,
-              height: 1,
-              background: "rgba(255,255,255,0.07)",
-              marginLeft: 4,
-            }}
-          />
-          <span style={{ opacity: 0.6 }}>{items.length}</span>
+        <div className="rm-heading">
+          {day === 'Today' ? <Sun size={18}/> : <Calendar size={18}/>}
+          {day === 'Today' ? 'Heute' : day === 'Tomorrow' ? 'Morgen' : day}
+          <span>{items.length}</span>
         </div>
         <AnimatePresence>
           {items.map(renderReminder)}
@@ -112,9 +99,8 @@ export function RemindersView({
 }: { setView?: (viewId: string) => void } = {}) {
   const activeCommandScope = useActiveViewCommandScope();
   const t = useTheme();
-  const rgb = hexToRgb(t.accent);
-  const { reminders, tasks, updateReminder, delRem, addRem, snoozeRem } = useApp(s => ({
-    reminders: s.reminders, tasks: s.tasks, updateReminder: s.updateReminder,
+  const { reminders, tasks, delRem, addRem, snoozeRem } = useApp(s => ({
+    reminders: s.reminders, tasks: s.tasks,
     delRem: s.delRem, addRem: s.addRem, snoozeRem: s.snoozeRem,
   }), shallow);
 
@@ -188,46 +174,9 @@ export function RemindersView({
     () => computeTodayLayerSummary(tasks, reminders, now),
     [tasks, reminders, now],
   );
-  const activeFilterCount = useMemo(() => {
-    let count = 0;
-    if (search.trim()) count += 1;
-    if (filter !== "upcoming") count += 1;
-    return count;
-  }, [filter, search]);
 
-  const staleDoneCount = useMemo(() => {
-    const cutoff = now.getTime() - 14 * 24 * 60 * 60 * 1000;
-    return done.filter(
-      ({ reminder }) => Date.parse(reminder.datetime) < cutoff,
-    ).length;
-  }, [done, now]);
 
-  const reminderQuality = useMemo(
-    () =>
-      calculateNexusViewQuality({
-        totalItems: reminders.length,
-        visibleItems: filtered.length,
-        searchActive: Boolean(search.trim()),
-        filtersActive: activeFilterCount,
-        overdueItems: overdue.length,
-        staleItems: staleDoneCount,
-        synced: notifyAvailable,
-      }),
-    [
-      activeFilterCount,
-      filtered.length,
-      notifyAvailable,
-      overdue.length,
-      reminders.length,
-      search,
-      staleDoneCount,
-    ],
-  );
 
-  const resetReminderView = useCallback(() => {
-    setSearch("");
-    setFilter("upcoming");
-  }, []);
 
   const runHealthCheck = useCallback(() => {
     setLastHealthCheckAt(new Date().toISOString());
@@ -343,7 +292,8 @@ export function RemindersView({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeCommandScope, newOpen]);
-
+  const [pickedId, setPickedId] = useState('')
+  const picked = filtered.find(item => item.id === pickedId) ?? filtered[0]
   return (
     <div
       className="nx-reminders-v6 nx-release-view"
@@ -356,74 +306,12 @@ export function RemindersView({
     >
       {/* ── Header ── */}
       {navigationMessage && <p role="alert">{navigationMessage}</p>}
-      <div
-        className="nx-reminders-toolbar nx-release-toolbar"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 10,
-          padding: "10px 14px",
-          borderBottom: "1px solid rgba(255,255,255,0.07)",
-          flexShrink: 0,
-          background: "rgba(0,0,0,0.1)",
-        }}
-      >
-        <div style={{ position: "relative", flex: 1, maxWidth: 520 }}>
-          <Search
-            size={13}
-            style={{
-              position: "absolute",
-              left: 10,
-              top: "50%",
-              transform: "translateY(-50%)",
-              opacity: 0.4,
-            }}
-          />
-          <input
-            ref={searchInputRef}
-            aria-label="Erinnerungen durchsuchen"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search reminders…"
-            style={{
-              width: "100%",
-              padding: "7px 10px 7px 32px",
-              borderRadius: 9,
-              background: "rgba(255,255,255,0.07)",
-              border: "1px solid rgba(255,255,255,0.1)",
-              outline: "none",
-              fontSize: 12,
-              color: "inherit",
-            }}
-          />
-        </div>
-        <button
-          onClick={() => setNewOpen(true)}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            padding: "7px 14px",
-            borderRadius: 9,
-            background: t.accent,
-            border: "none",
-            cursor: "pointer",
-            color: "#fff",
-            fontSize: 12,
-            fontWeight: 700,
-            boxShadow: `0 2px 14px rgba(${rgb},0.4)`,
-            flexShrink: 0,
-          }}
-        >
-          <Plus size={15} /> Erinnerung erstellen
-        </button>
-      </div>
-
-      <div className="nx-reminders-stats nx-release-strip" role="group" aria-label="Erinnerungen nach Status">
+      <div className="rm-toolbar">
+      <div className="rm-filters" role="group" aria-label="Erinnerungen nach Status">
         {([
           { id: "all", label: "Alle", val: reminders.length, color: t.accent, Icon: Bell },
           { id: "upcoming", label: "Anstehend", val: upcoming.length, color: t.accent, Icon: Calendar },
-          { id: "soon", label: "Nächste 30 Min.", val: soonCount, color: "#ffad39", Icon: Clock3 },
+          { id: "soon", label: "In 30 Min.", val: soonCount, color: "#ffad39", Icon: Clock3 },
           { id: "overdue", label: "Überfällig", val: overdue.length, color: "#ff657d", Icon: BellRing },
           { id: "done", label: "Erledigt", val: done.length, color: "#30d58a", Icon: CircleCheck },
         ] as const).map(({ id, Icon, color, label, val }) => (
@@ -434,7 +322,11 @@ export function RemindersView({
           </button>
         ))}
       </div>
-
+        <label><Search size={16} /><input ref={searchInputRef} aria-label="Erinnerungen durchsuchen" type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Erinnerungen suchen" /></label>
+        <button aria-expanded={controlOpen} onClick={() => setControlOpen(!controlOpen)} aria-label="Benachrichtigungen verwalten" title="Benachrichtigungen verwalten"><Settings2 size={17}/></button>
+        <button className="rm-main" onClick={() => setNewOpen(true)}><Plus size={16}/> Erinnerung erstellen</button>
+      </div>
+      {controlOpen ? <div className="rm-settings">
       <div
         className="nx-reminders-today-strip nx-release-strip"
         style={{
@@ -497,32 +389,10 @@ export function RemindersView({
               fontWeight: 700,
             }}
           >
-            Zu Tasks
-          </button>
-          <button
-            onClick={() => setControlOpen((open) => !open)}
-            style={{
-              padding: "6px 10px",
-              borderRadius: 8,
-              border: "1px solid rgba(255,255,255,0.14)",
-              background: controlOpen
-                ? `rgba(${rgb},0.12)`
-                : "rgba(255,255,255,0.06)",
-              color: controlOpen ? t.accent : "inherit",
-              cursor: "pointer",
-              fontSize: 11,
-              fontWeight: 700,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-            }}
-          >
-            <ShieldCheck size={12} /> Control Center
+            Zu Aufgaben
           </button>
         </div>
       </div>
-
-      {controlOpen ? (
         <div
           style={{
             padding: "8px 14px",
@@ -874,10 +744,11 @@ export function RemindersView({
             ) : null}
           </Glass>
         </div>
-      ) : null}
+      </div> : null}
 
       {/* ── List ── */}
-      <div data-reminder-list="" style={{ flex: 1, overflowY: "auto", padding: "12px 14px" }}>
+      <div className="rm-split" data-empty={!picked}>
+      <div data-reminder-list="" className="rm-list">
         {filtered.length === 0 ? (
           <div className="nx-reminders-empty">
             <Bell size={34} aria-hidden="true" />
@@ -893,9 +764,12 @@ export function RemindersView({
             </button>}
           </div>
         ) : (
-          <ReminderRows filtered={filtered} byDay={filter === "all" || filter === "upcoming"}
-            now={now} onEdit={setEditId} setView={setView} />
+          <ReminderRows filtered={filtered} byDay now={now} onEdit={setPickedId} selectedId={picked?.id} />
         )}
+      </div>
+      {picked && <aside className="rm-detail" aria-label="Details">
+        <ReminderCard key={picked.id} r={picked} now={now} onEdit={setEditId} setView={setView} />
+      </aside>}
       </div>
 
       {/* Modals */}

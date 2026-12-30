@@ -1,0 +1,38 @@
+#root .nx-agenda-workspace{padding:0;gap:11px;--agenda-muted:var(--nx-v6-control-text,#bdcde6)}
+#root .nx-agenda-workspace h1{font-size:clamp(23px,2.4vw,30px);margin:0}
+.nx-agenda-workspace .nx-agenda-header{flex-wrap:wrap;gap:8px}
+.nx-agenda-workspace .nx-agenda-header .nx-agenda-eyebrow{display:none}
+.nx-agenda-workspace .nx-agenda-header p{font-size:14px}
+.nx-agenda-workspace .nx-agenda-datebar,.nx-agenda-workspace .nx-agenda-week{background:var(--nx-calm-panel,#7883ae21);border:1px solid var(--agenda-line);padding:14px 18px}
+.nx-agenda-workspace .nx-agenda-datebar{border-radius:16px 16px 0 0;border-bottom:0;flex-wrap:wrap}
+.nx-agenda-workspace .nx-agenda-week{border-radius:0 0 16px 16px;border-top:0;margin-top:-11px;padding-top:0}
+.nx-agenda-workspace .nx-agenda-week button{min-height:48px;border-radius:11px;font-size:14px}
+.nx-agenda-workspace .nx-agenda-week button[aria-pressed=true],.nx-agenda-workspace .nx-agenda-button--primary{background:linear-gradient(140deg,#1979da,#095eba);color:white;box-shadow:0 5px 16px #157de93b;border-color:#5bb7ff}
+.nx-agenda-workspace .nx-agenda-overview{display:flex;flex-wrap:wrap;gap:8px}
+.nx-agenda-workspace .nx-agenda-overview>div{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px}
+.nx-agenda-workspace .nx-agenda-overview>div strong{font-size:14px}
+.nx-agenda-workspace .nx-agenda-coverage{background:none;border:0;padding:0}
+.nx-agenda-workspace .nx-agenda-tools{padding-bottom:0;border-bottom:0}
+.nx-agenda-workspace .nx-agenda-columns{gap:16px}
+.nx-agenda-workspace .nx-agenda-task-card{padding:15px;border-radius:13px;background:#819ac71c}
+.nx-agenda-workspace .nx-agenda-time-entry{padding:16px 0}
+#root .nx-agenda-workspace .nx-agenda-editor-layer{position:absolute;justify-content:center;align-items:center;backdrop-filter:blur(7px);background:#030b1d99;z-index:60}
+#root .nx-agenda-workspace .nx-agenda-editor{max-width:100%;width:530px;height:auto;max-height:100%;display:flex;flex-direction:column;padding:10px}
+#root .nx-agenda-workspace .nx-agenda-editor-sheet{display:flex;flex-direction:column;overflow-y:auto!important;overscroll-behavior:contain;height:auto;max-height:100%;min-height:0;border-radius:19px!important;border:1px solid var(--agenda-line)!important}
+#root .nx-agenda-workspace[data-theme=dark] .nx-agenda-editor-sheet{background:linear-gradient(145deg,#243452,#161e33)!important}
+.nx-agenda-workspace .nx-agenda-editor-head{padding:17px 22px}
+.nx-agenda-workspace .nx-agenda-editor-head>div{display:flex;flex-direction:column-reverse;gap:6px}
+.nx-agenda-workspace .nx-agenda-editor-head .nx-agenda-eyebrow{font-size:13px;letter-spacing:0;color:var(--agenda-muted);font-weight:400}
+.nx-agenda-workspace .nx-agenda-editor-content{padding:16px 22px;flex:auto;overflow:auto}
+.nx-agenda-workspace .nx-planning-editor nav{display:flex;flex-wrap:wrap;gap:4px}
+.nx-agenda-workspace .nx-planning-editor nav button{min-height:34px;font-size:12px;padding:6px 9px;flex:auto}
+.nx-agenda-workspace .nx-planning-editor .nx-planning-check{background:#ffbb3417;border-radius:11px;padding:12px;border:1px solid #ffc36752;gap:10px}
+.nx-agenda-workspace .nx-planning-editor fieldset>p{font-size:13px}
+.nx-agenda-workspace .nx-planning-editor label{margin:4px 0}
+.nx-agenda-workspace .nx-planning-editor button[type=submit]{background:linear-gradient(145deg,#1979da,#095eba);color:white}
+@media(min-width:1000px) and (min-height:740px){.nx-agenda-workspace .nx-agenda-columns{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
+@media(max-width:1020px),(max-height:740px){#root .nx-agenda-workspace{overflow:auto}#root .nx-agenda-workspace .nx-agenda-content{flex:none;overflow:visible}
+#root .nx-agenda-workspace .nx-agenda-columns{height:auto;grid-template-columns:minmax(0,1fr)}
+#root .nx-agenda-workspace .nx-agenda-editor-layer{position:fixed;inset:0}
+.nx-agenda-workspace .nx-agenda-week{padding-inline:6px}
+.nx-agenda-workspace .nx-agenda-editor-content{padding:12px}}

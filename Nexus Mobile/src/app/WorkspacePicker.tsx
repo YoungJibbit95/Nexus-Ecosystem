@@ -41,12 +41,13 @@ export function WorkspacePicker() {
     {import.meta.env.MODE==='cloud-beta' && <button className="nx-result" disabled={busy} onClick={()=>void change(null,true)}>
       <Cloud size={19}/><span>Cloud-Workspaces öffnen</span>
     </button>}
-    {catalog.items.map(item => <button disabled={busy || item.id === workspace.id} key={item.id} className="nx-result"
+    {[...catalog.items].sort((a,b) => Number(b.id === workspace.id) - Number(a.id === workspace.id)).map(item => <button disabled={busy || item.id === workspace.id} key={item.id} className="nx-result"
       aria-current={item.id === workspace.id} onClick={() => void change(item.id)}>
-      <Folder size={19}/><span>{item.name}</span>{item.id === workspace.id && <Check size={18}/>}
+      <Folder size={19}/><span>{item.name}{item.id === workspace.id && <small>Aktiver Workspace</small>}</span>{item.id === workspace.id && <Check size={18}/>}
     </button>)}
+    <h3>Workspace anlegen</h3>
     <form className="nx-new-canvas" onSubmit={event => { event.preventDefault(); void change(null) }}>
-      <input maxLength={72} required aria-label="Neuer Workspace" value={name} onChange={event => setName(event.target.value)} placeholder="Neuer Workspace"/>
+      <input maxLength={72} required aria-label="Neuer Workspace" value={name} onChange={event => setName(event.target.value)} placeholder="Name des Workspace"/>
       <button className="nx-touch-icon" aria-label="Workspace erstellen" disabled={!name.trim() || busy}><Plus/></button>
     </form>
     {message && <div className="nx-mc-busy" role="status">{busy && <progress aria-label="Speichern"/>}{message}</div>}

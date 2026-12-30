@@ -1,0 +1,53 @@
+#root .nx-dashboard-layout .nx-dashboard-v6 {padding:0 0 12px!important}
+.nx-product-dashboard .nx-product-header{padding:10px 14px;margin-bottom:14px}
+.nx-product-dashboard h1{font-size:clamp(20px,2.4cqi,23px)}
+.nx-product-dashboard .nx-product-orientation{gap:14px;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.nx-product-dashboard :is(.nx-product-next,.nx-product-attention,.nx-product-now){padding:15px 18px}
+.nx-product-dashboard .nx-product-attention{margin-top:14px;padding-block:10px}
+.nx-product-dashboard .nx-product-now{position:relative;min-height:218px;align-content:center;overflow:hidden;border-radius:inherit;background:linear-gradient(125deg,color-mix(in srgb,var(--nx-product-accent) 7%,transparent),transparent 82%)}
+.nx-daily-thread{position:absolute;right:0;top:17px;width:42%;fill:none;stroke:var(--product-ink);stroke-width:1;opacity:.16;pointer-events:none;mask-image:linear-gradient(90deg,transparent,black)}
+.nx-product-dashboard .nx-product-now .nx-product-row{grid-template-columns:auto minmax(0,1fr);gap:13px 12px;position:relative}
+.nx-product-dashboard .nx-product-now .nx-product-actions{grid-column:2;gap:8px;justify-content:start}
+.nx-product-dashboard .nx-product-now .nx-product-actions>button:first-child{background:color-mix(in srgb,var(--nx-product-accent) 17%,var(--nx-v6-control-bg));border-color:color-mix(in srgb,var(--nx-product-accent) 46%,var(--nx-v6-line));box-shadow:0 3px 10px color-mix(in srgb,var(--nx-product-accent) 12%,transparent);color:var(--nx-v6-text)}
+.nx-product-dashboard .nx-product-now h3{font-size:clamp(18px,2cqi,23px);line-height:1.28}
+.nx-product-dashboard .nx-product-now p{font-size:13px;margin-top:7px}
+.nx-daily-description{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.nx-daily-widget-head button{background:none;border:0;padding:5px;color:var(--product-ink,var(--nx-v6-control-text));min-height:32px;cursor:pointer}
+.nx-daily-widget-head button:hover{text-decoration:underline}
+@container(max-width:930px){
+.nx-product-dashboard .nx-product-header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:10px 12px}
+.nx-product-dashboard .nx-product-create{grid-column:1/-1;grid-row:2}
+.nx-product-dashboard .nx-product-create button{flex:1 1 124px}
+.nx-product-dashboard .nx-inline-view-tools{grid-area:1/2}
+}
+@container(max-width:490px){
+.nx-product-dashboard .nx-product-now .nx-product-actions{grid-column:1/-1}
+.nx-product-dashboard .nx-product-identity{gap:8px}
+.nx-product-dashboard .nx-product-identity p{font-size:12px}
+.nx-product-dashboard .nx-product-emblem{flex-basis:42px;height:44px;font-size:18px}
+}
+@container(max-width:310px){
+.nx-product-dashboard .nx-product-header{display:flex}
+.nx-product-dashboard .nx-product-create{order:2}
+}
+.nx-product-dashboard .nx-product-attention .nx-product-row{padding:9px 0}
+.nx-product-dashboard .nx-product-widgets{margin:12px 0}
+.nx-daily-widget-head,.nx-daily-widget-head button,.nx-daily-tasks,.nx-daily-tasks dl>div{display:flex;align-items:center;gap:9px}
+.nx-daily-widget-head button{margin-left:auto;font-size:13px}
+.nx-daily-widget-head>svg{color:#ffb342}
+.nx-daily-tasks{flex-wrap:wrap;gap:8%;padding-top:8px}
+.nx-daily-tasks dl{flex:1;min-width:110px;margin:0}
+.nx-daily-tasks dl>div{justify-content:space-between;line-height:2;font-size:14px}
+.nx-daily-tasks dd{margin:0;font-weight:700}
+.nx-daily-tasks dt:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:9px;background:#ffc567}
+.nx-daily-tasks div:nth-child(2) dt:before{background:#85bfff}
+.nx-daily-tasks div:nth-child(3) dt:before{background:#67e2bd}
+.nx-daily-ring{width:106px;aspect-ratio:1;border-radius:50%;padding:11px}
+.nx-daily-ring span{border-radius:50%;background:var(--nx-v6-surface,#17223a);display:grid;height:100%;place-content:center;text-align:center;font-size:12px}
+.nx-daily-ring strong{font-size:21px}
+.nx-dashboard-layout [data-dashboard-widget-id=notes] button{font-size:13px!important;opacity:1!important;color:inherit!important}
+@container(max-width:820px){
+.nx-product-dashboard .nx-product-orientation{grid-template-columns:minmax(0,1fr)}
+.nx-product-dashboard :is(.nx-product-now,.nx-product-attention,.nx-product-next){padding:14px}
+.nx-product-dashboard .nx-product-now{min-height:auto}
+}

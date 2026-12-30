@@ -5,6 +5,7 @@ import { entityIdentity, type EntityCatalog } from '@nexus/core/planning/entityL
 import type { TaskRecord } from '@nexus/core/planning/domain'
 import { requestEntityNavigation, type EntityNavigationTarget } from '@nexus/core/planning/entityNavigation'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
+import { usePlanning } from '../../store/planningStore'
 import { useApp } from '../../store/appStore'
 import { useCanvas } from '../../store/canvasStore'
 import { openProductTarget } from '../../app/useProductNavigation'
@@ -73,10 +74,28 @@ export function MobileTaskContext({ taskId, navigate }: { taskId: string; naviga
 }
 
 function UsageList({ tasks, navigate }: { tasks: ContextUsage[]; navigate: Navigate }) {
+  const { blocks } = usePlanning()
+  const labels = useMemo(() => {
+    const next = new Map<string,typeof blocks[number]>()
+    for (const block of blocks) {
+      if (block.state !== 'active' || Date.parse(block.end) <= Date.now()) continue
+      const first = next.get(block.taskId)
+      if (!first || Date.parse(first.start) > Date.parse(block.start)) next.set(block.taskId,block)
+    }
+    const time = new Intl.DateTimeFormat('de-DE',{hour:'2-digit',minute:'2-digit'})
+    const date = new Intl.DateTimeFormat('de-DE',{day:'numeric',month:'short'})
+    const today = date.format(new Date())
+    return new Map(tasks.map(task => {
+      const row = next.get(task.id)
+      if (!row || task.status === 'done') return [task.id,task.status === 'done' ? 'Erledigt' : task.status === 'doing' ? 'In Arbeit' : 'Offen']
+      const day = date.format(new Date(row.start))
+      return [task.id,'Aufgabe · ' + (day === today ? 'Heute' : day) + ', ' + time.format(new Date(row.start)) + '–' + time.format(new Date(row.end))]
+    }))
+  }, [tasks,blocks])
   return <ul>{tasks.map(task => <li key={task.id}>
     <button className="nc-target" type="button" disabled={!navigate} aria-label={'Aufgabe öffnen: ' + task.title}
       onClick={() => openProductTarget({ kind: 'task', id: task.id }, navigate)}>
-      <CheckCircle2 size={18}/><span>{task.title}<small>{task.status === 'done' ? 'Erledigt' : task.status === 'doing' ? 'In Arbeit' : 'Offen'}</small></span><ArrowUpRight size={17}/>
+      <CheckCircle2 size={18}/><span>{task.title}<small>{labels.get(task.id)}</small></span><ArrowUpRight size={17}/>
     </button>
   </li>)}</ul>
 }
@@ -103,6 +122,10 @@ export function MobileContextUsage({ target, navigate, inline = false, hideEmpty
   // Notes also expose all relations in their contents sheet. Avoid taking a
   // row from the editor when there are no task backlinks.
   if (hideEmpty && !all.length && !error) return null
+  if (hideEmpty && !error && all.length === 1 && usage.length === 1)
+    return <MobileProductFrame className="nx-mobile-context nc-links ny-note-link">
+      <fieldset disabled={operation.kind !== 'idle'}><UsageList tasks={usage} navigate={navigate}/></fieldset>
+    </MobileProductFrame>
   return <MobileProductFrame className="nx-mobile-context nc-links">
     <details data-context-usage onToggle={event => setOpen(event.currentTarget.open)}>
       <summary>{error ? 'Kontext nicht verfügbar' : title}</summary>

@@ -824,7 +824,7 @@ export const useTheme = create<Theme>()(
       accent2: '#5E5CE6',
       bg: '#1a1a2e',
       globalFont: 'system-ui',
-      sidebarWidth: 240,
+      sidebarWidth: 206,
       sidebarPosition: 'left',
       sidebarStyle: 'default',
       sidebarLabels: true,

@@ -1,3 +1,4 @@
+import { InlineViewTools } from '../../app/InlineViewTools';
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bell,
@@ -47,6 +48,7 @@ import {
 } from '../../app/ViewCommandScope'
 import { agendaMessage } from './agendaMessages'
 import './mainAgendaWorkspace.css'
+import './agendaDaily.css'
 
 type EditorIntent = {
   mode: 'task' | 'event' | 'schedule' | 'availability'
@@ -440,52 +442,8 @@ export function MainAgendaWorkspace(props: MainAgendaWorkspaceProps) {
           <span className="nx-agenda-eyebrow">
             <Calendar size={15} /> DEIN TAG
           </span>
-          <h1 ref={headingRef} tabIndex={-1}>Agenda</h1>
-          <p>Termine im Blick. Aufgaben in Zeit verwandeln.</p>
-        </div>
-        <div className="nx-agenda-header-controls">
-          {props.viewSwitcher}
-          <button
-            className="nx-agenda-button"
-            type="button"
-            onClick={() => setTool('settings')}
-            aria-label="Agenda-Einstellungen"
-          >
-            <Settings2 size={17} />
-          </button>
-        </div>
-      </header>
-      <div className="nx-agenda-datebar">
-        <div className="nx-agenda-date-navigation">
-          <button
-            type="button"
-            aria-label="Vorheriger Tag"
-            onClick={() => setDay(shiftDay(day, -1))}
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setDay(zonedDate(new Date().toISOString(), zone))}
-          >
-            Heute
-          </button>
-          <button
-            type="button"
-            aria-label="Naechster Tag"
-            onClick={() => setDay(shiftDay(day, 1))}
-          >
-            <ChevronRight size={18} />
-          </button>
-          <h2>
-            {dateLabel(day, { weekday: 'long', day: 'numeric', month: 'long' })}
-          </h2>
-          <input
-            type="date"
-            aria-label="Agenda-Tag"
-            value={day}
-            onChange={(event) => setDay(event.target.value)}
-          />
+          <h1 ref={headingRef} tabIndex={-1}>Kalender</h1>
+          <p>{dateLabel(day,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p>
         </div>
         <div className="nx-agenda-create-actions">
           <button
@@ -516,6 +474,51 @@ export function MainAgendaWorkspace(props: MainAgendaWorkspaceProps) {
           >
             <Plus size={16} />
             Neue Aufgabe
+          </button>
+        </div>
+        <InlineViewTools />
+      </header>
+      <div className="nx-agenda-datebar">
+        <div className="nx-agenda-date-navigation">
+          <button
+            type="button"
+            aria-label="Vorheriger Tag"
+            onClick={() => setDay(shiftDay(day, -1))}
+          >
+            <ChevronLeft size={18} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setDay(zonedDate(new Date().toISOString(), zone))}
+          >
+            Heute
+          </button>
+          <button
+            type="button"
+            aria-label="Naechster Tag"
+            onClick={() => setDay(shiftDay(day, 1))}
+          >
+            <ChevronRight size={18} />
+          </button>
+          <h2>
+            {dateLabel(day, {month:'long',year:'numeric'})}
+          </h2>
+          <input
+            type="date"
+            aria-label="Agenda-Tag"
+            value={day}
+            onChange={(event) => setDay(event.target.value)}
+          />
+        </div>
+        <div className="nx-agenda-header-controls">
+          {props.viewSwitcher}
+          <button
+            className="nx-agenda-button"
+            type="button"
+            onClick={() => setTool('settings')}
+            aria-label="Agenda-Einstellungen"
+          >
+            <Settings2 size={17} />
           </button>
         </div>
       </div>
@@ -757,7 +760,7 @@ export function MainAgendaWorkspace(props: MainAgendaWorkspaceProps) {
                       )}
                       {item.kind === 'block' &&
                         item.block.acceptedIssues.length > 0 && (
-                          <span>Mit bestätigtem Konflikt eingeplant</span>
+                          <span>{item.block.acceptedIssues.every(issue => issue.code === 'unknown-coverage') ? 'Freie Zeit unbestätigt' : 'Mit bestätigtem Konflikt eingeplant'}</span>
                         )}
                       {item.kind === 'reminder' && item.overdue && (
                         <span>Fällig</span>
@@ -1103,11 +1106,11 @@ export function MainAgendaWorkspace(props: MainAgendaWorkspaceProps) {
           >
             <header className="nx-agenda-editor-head">
               <div>
-                <span className="nx-agenda-eyebrow">DEIN NÄCHSTER SCHRITT</span>
+                <span className="nx-agenda-eyebrow">{dateLabel(day,{weekday:'long',day:'numeric',month:'long'})} · {zone}</span>
                 <h2 id="nx-agenda-editor-title">
                   {editorIntent.blockId
                     ? 'Fokuszeit verschieben'
-                    : 'Eintrag hinzufügen'}
+                    : editorIntent.mode === 'schedule' ? 'Zeit planen' : 'Eintrag hinzufügen'}
                 </h2>
               </div>
               <button
