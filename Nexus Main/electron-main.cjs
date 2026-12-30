@@ -71,6 +71,10 @@ if (!gotLock) {
   app.whenReady().then(() => {
     applySecurityHeaders({ isDev: isDevInstance || !app.isPackaged });
     registerIpcHandlers(() => mainWindow, require('./electron/agent-bridge.cjs').registerAgentBridge);
+    if (app.isPackaged && !isDevInstance && require('./package.json').name === 'nexus') {
+      require('./electron/plan-chat.cjs').registerPlanChat(() => mainWindow,
+        require('./electron/ipc-handlers.cjs').registerTrustedHandler, require('electron'));
+    }
     if (cloudBeta || mode.hub) {
       require('./electron/cloud-beta.cjs').registerBeta(() => mainWindow,
         require('./electron/ipc-handlers.cjs').registerTrustedHandler, require('electron'));

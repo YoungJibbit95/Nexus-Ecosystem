@@ -1,0 +1,129 @@
+.nxt-console {
+  --nxt-ink: #f2f6ff;
+  --nxt-muted: #b7c8e3;
+  --nxt-accent: #80c4ff;
+  --nxt-ok: #60e8b6;
+  --nxt-warn: #ffbf74;
+  --nxt-error: #ff9aab;
+  --nxt-line: rgb(180 204 245 / .2);
+  --nxt-chip: rgb(182 213 255 / .056);
+  --nxt-input: #122443;
+  --nxt-gap: clamp(12px,1.58vw,24px);
+  --nxt-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  flex: none;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  container: nexus-console / inline-size;
+  height: clamp(245px,35dvh,385px);
+  max-height: 65%;
+  margin: 8px var(--nxt-gap) 12px;
+  padding: 8px var(--nxt-gap) 18px;
+  border-radius: 17px;
+  border: 1px solid rgb(118 181 255 / .36);
+  background: linear-gradient(126deg,#080e1a,#11182a);
+  box-shadow: 0 9px 28px rgb(3 9 20 / .22);
+  color: var(--nxt-ink);
+  overflow: hidden;
+  font: 500 14px/1.35 system-ui, sans-serif;
+  box-sizing: border-box;
+}
+.nxt-console[data-mode=light] {
+  --nxt-ink: #111f37;
+  --nxt-muted: #465a76;
+  --nxt-accent: #055baf;
+  --nxt-ok: #007759;
+  --nxt-warn: #924800;
+  --nxt-error: #b32939;
+  --nxt-line: rgb(42 80 145 / .2);
+  --nxt-chip: rgb(22 85 147 / .05);
+  --nxt-input: #f4f9ff;
+  background: linear-gradient(126deg,#fff,#edf4ff);
+}
+.nxt-console[data-size=large] { height: 75%; max-height: 75%; }
+.nxt-console[data-size=mini] { height: 46px; padding-block: 0; }
+.nxt-console[data-size=mini] .nxt-head { border: 0; }
+.nxt-console[data-size=chat] { height: min(74dvh,720px); max-height: 86%; padding: 0; }
+.nxt-console[data-size=chat] .nx-terminal-agent { animation: none; }
+.nxt-console:not([data-size=chat]) :is(button,input) {
+  appearance: none; cursor: pointer; display: inline-flex; align-items: center; flex: none; gap: 7px;
+  border-radius: 10px; padding: 6px; background: transparent; color: inherit; border: 0; font: inherit;
+  font-weight: 600; white-space: nowrap; touch-action: manipulation;
+}
+.nxt-console:not([data-size=chat]) button:where(:hover,:active):not(:disabled) { background: var(--nxt-line); }
+.nxt-console:not([data-size=chat]) :is(button,.nxt-log):focus-visible { outline: 2px solid var(--nxt-accent); outline-offset: -2px; }
+.nxt-head, .nxt-quick, .nxt-prompt, .nxt-chips, .nxt-line { display: flex; align-items: center; }
+.nxt-head, .nxt-prompt, .nxt-quick { flex: none; }
+.nxt-head { gap: 3px; min-height: 44px; border-bottom: 1px solid var(--nxt-line); padding-bottom: 3px; }
+.nxt-head .nxt-title { padding-left: 0; font-size: 15px; font-weight: 700; }
+.nxt-head .nxt-title svg, .nxt-quick .nxt-agent, .nxt-line button { color: var(--nxt-accent); }
+.nxt-head .nxt-clear { margin-right: 6px; }
+.nxt-badge, .nxt-count, .nxt-record { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nxt-badge {
+  max-width: 22%; padding: 4px 9px; margin-inline: 8px;
+  font-size: 12px; font-weight: 650; color: var(--nxt-ok);
+  border-radius: 7px; background: color-mix(in srgb,var(--nxt-ok) 11%,transparent);
+}
+.nxt-count { color: var(--nxt-muted); }
+.nxt-space { flex: 1; }
+.nxt-head .nxt-record { color: var(--nxt-warn); max-width: 20%; }
+.nxt-log {
+  min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; user-select: text;
+  padding-block: 10px; font: 500 14px/1.54 var(--nxt-mono); scrollbar-width: thin;
+}
+.nxt-line { gap: 10px; align-items: start; padding: 5px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nxt-line > span { min-width: 0; }
+.nxt-line svg { flex: none; color: var(--nxt-ok); margin-top: 2px; }
+.nxt-line[data-kind=warn] { color: var(--nxt-warn); }
+.nxt-line[data-kind=error] { color: var(--nxt-error); }
+.nxt-line[data-kind=success] { color: var(--nxt-ok); }
+.nxt-line time { margin-left: auto; color: var(--nxt-muted); font: 13px/1.56 system-ui, sans-serif; }
+.nxt-line:has(.nxt-dot) { font-weight: 600; margin-bottom: 6px; }
+.nxt-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; margin-top: 7px; background: var(--nxt-ok); box-shadow: 0 0 9px var(--nxt-ok); }
+.nxt-console .nxt-line button { display: inline; padding: 0; border-radius: 4px; color: var(--nxt-accent); }
+.nxt-quick { gap: 12px; }
+.nxt-quick strong { color: var(--nxt-muted); text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
+.nxt-chips {
+  gap: 9px; min-width: 0; flex: none; overflow-x: auto; scrollbar-width: thin;
+  overscroll-behavior-inline: contain; padding-block: 4px;
+}
+.nxt-quick .nxt-chips { flex: 1; }
+.nxt-console .nxt-chips button.nxt-agent { color: var(--nxt-accent); }
+.nxt-console .nxt-chips button {
+  background: var(--nxt-chip); border: 1px solid var(--nxt-line); min-height: 33px;
+  font-size: 13px; padding-inline: 11px;
+}
+.nxt-prompt {
+  gap: 10px; background: var(--nxt-input); border: 1px solid var(--nxt-line);
+  margin: 10px 0 0; padding: 0 14px; min-height: 46px; border-radius: 11px;
+}
+.nxt-prompt:focus-within { border-color: color-mix(in srgb, var(--nxt-accent) 70%, transparent); }
+.nxt-prompt svg { flex: none; color: var(--nxt-ok); }
+.nxt-console .nxt-prompt input {
+  min-width: 0; flex: 1; font: 14px/1.4 var(--nxt-mono); cursor: text; outline: none;
+  padding: 0; align-self: stretch; color: var(--nxt-ink);
+}
+.nxt-prompt input::placeholder { color: var(--nxt-muted); }
+.nxt-console .nxt-prompt button { border: 1px solid var(--nxt-line); font-size: 11px; padding: 3px 7px; border-radius: 6px; }
+.nxt-prompt button:disabled { cursor: default; color: var(--nxt-muted); }
+@container nexus-console (width < 700px) {
+  .nxt-quick strong, .nxt-clear span, .nxt-count { display: none; }
+}
+@container nexus-console (width < 445px) {
+  .nxt-badge, .nxt-prompt button, .nxt-head .nxt-record, .nxt-line time { display: none; }
+  .nxt-head, .nxt-quick { gap: 0; }
+  .nxt-head .nxt-title { font-size: 13px; }
+}
+@media (max-height: 720px) {
+  .nxt-console { padding-block: 3px 8px; }
+  .nxt-prompt { min-height: 38px; margin-top: 4px; }
+  .nxt-head { min-height: 36px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nxt-console[data-reduced=false], .nxt-console[data-reduced=false] .nx-terminal-agent {
+    animation: nxt-rise 170ms cubic-bezier(.12,.75,.32,1);
+  }
+  .nxt-console[data-reduced=false] button { transition: background-color 120ms ease-out; }
+}
+@keyframes nxt-rise { from { opacity: .6; transform: translateY(8px); } }

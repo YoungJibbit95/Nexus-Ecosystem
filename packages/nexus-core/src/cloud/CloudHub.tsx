@@ -6,6 +6,7 @@ import { localRoute } from './localNavigation'
 import { Glyph } from './CloudGuide'
 import { HubFiles, type HubFile } from './HubFiles'
 import { selectAgent, type Drafts } from './agentPost'
+import { AgentDesk } from './AgentDesk'
 import { HubChat } from './HubChat'
 import type { Snapshot } from './HubHost'
 import type { Linked, BetaSession } from './betaSession'
@@ -185,7 +186,7 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
   const files=React.useMemo(()=>tab==='files' ? linked.runtime.hubFiles?.() ?? [] : [],[linked,tab,v,snapshot])
   const access=agent?.workspaceWide ? workspaceAccess(agent.scopes) : undefined
   const blocked=active.connectionStatus==='disabled'||active.connectionStatus==='pending'
-  const status=blocked ? active.connectionStatus==='pending'?'ChatGPT wird eingerichtet':'ChatGPT ist deaktiviert' : agents.length ? 'ChatGPT verbunden' : snapshot.unavailable ? 'Verbindung prüfen' : snapshot.pending ? 'Bestätigung ausstehend' : 'ChatGPT verbinden'
+  const status=blocked ? active.connectionStatus==='pending'?'ChatGPT wird eingerichtet':'ChatGPT ist deaktiviert' : agents.length ? 'ChatGPT-Plugin verbunden' : snapshot.unavailable ? 'Verbindung prüfen' : snapshot.pending ? 'Bestätigung ausstehend' : 'ChatGPT verbinden'
   const tier=active.planTier==='admin'?'Admin':active.planTier==='lifetime_pro'?'Lifetime Pro':active.planTier==='lifetime'?'Lifetime':active.planTier==='pro'?'Pro':''
   return <div className="nh-shell" data-page={tab}>
     <header className="nh-head">
@@ -247,8 +248,10 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
               {agents.map(a=><option key={a.id} value={a.id}>ChatGPT · …{a.id.slice(-6)} · {a.workspaceWide?'Workspace · '+workspaceAccess(a.scopes).summary:a.scopes.length===1?'1 Recht':a.scopes.length+' Rechte'}</option>)}
             </select>
           </label>}
-          {agent && <HubChat daily={daily} drafts={drafts} linked={linked} session={session} agent={agent} check={refresh}
-            focused={tab==='agent'} review={()=>openSettings('chat')} expand={()=>setTab('agent')}/>}
+          {agent && <AgentDesk key={JSON.stringify([linked.auth.account,active.id,agent.id,agent.scopes,agent.workspaceWide])} access={{linked,session,agent}}>
+            <HubChat daily={daily} drafts={drafts} linked={linked} session={session} agent={agent} check={refresh}
+            focused={tab==='agent'} review={()=>openSettings('chat')} expand={()=>setTab('agent')}/>
+          </AgentDesk>}
         </div>
         {tab==='files' && <section className="nh-card nh-files">
           <div className="nh-row"><strong>{active.name}</strong><button className="nh-plain" onClick={()=>{setVersion(n=>n+1);refresh()}}><Glyph name="sync"/>Aktualisieren</button></div>

@@ -65,7 +65,8 @@ async function start() {
     const { useWorkspaces: collections } = await import('./store/workspaceStore')
     const { planningStore } = await import('./store/planningStore')
     const { mobileReminderController: reminders } = await import('./lib/mobileReminderService')
-    return betaRuntime(scope.id, useApp, planningStore, { canvas, collections, reminders })
+    const { applicationCommands } = await import('./app/applicationCommands')
+    return betaRuntime(scope.id, useApp, planningStore, { canvas, collections, reminders }, applicationCommands)
     },ios ? {
       project, links, auto, mobile:true, preferAgent, openLocal:onDevice,
       openOnDevice:()=>onDevice(),

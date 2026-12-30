@@ -4,6 +4,7 @@ import {
   ArrowRight, BookOpen, ChevronDown, Cloud, Command, Download, FileCog, LayoutGrid,
   Monitor, Palette, RotateCcw, Sparkles, TerminalSquare, Upload, Waves, Wrench,
 } from "lucide-react";
+import { PersonalChat, hasPlanChat } from "@nexus/core/cloud/PersonalChat";
 import { SettingsBackupRestorePanel } from "./SettingsBackupRestorePanel";
 import { SettingsAssistantPlanningPanel } from "./SettingsAssistantPlanningPanel";
 import "./workspaceTools.css";
@@ -82,6 +83,13 @@ export function SettingsWorkspaceModule({
         </section>
       )}
 
+      {hasPlanChat() && <details className="nx-safe-card nx-safe-plans">
+        <summary><span className="nx-safe-icon"><TerminalSquare size={19} /></span>
+          <span><strong>ChatGPT im Terminal</strong><small>Eigenen Tarif verwenden und Konten verwalten</small></span>
+          <ChevronDown size={18} />
+        </summary>
+        <PersonalChat settings />
+      </details>}
       <SettingsBackupRestorePanel toast={toast} />
 
       <details className="nx-safe-card nx-safe-plans">
