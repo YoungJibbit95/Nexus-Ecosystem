@@ -81,7 +81,7 @@ export function createBrowserPlanningStore(client: 'main' | 'mobile', tasks: Pla
       ownsWorkspaceOperation = true
       try { return await owner.execute(command) }
       finally { ownsWorkspaceOperation = false }
-    }, 'Plan wird sicher gespeichert …')
+    }, 'Plan wird sicher gespeichert …', 'planning')
     if (result.ok === false || command.kind !== 'complete-task' || !command.stopAttachedReminderIds?.length) return result
     // Explicit user selection only; legacy linked reminders have no automatic
     // discriminator. Native/source stop belongs to the elected App reminder owner.

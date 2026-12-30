@@ -10,6 +10,14 @@ function Icon({path}:{path:string}) {
 
 const TerminalAgent = lazy(() => import('./TerminalAgent').then(m => ({ default: m.TerminalAgent })))
 
+function subscribePlan(update: () => void) {
+  window.addEventListener('nexus-personal-plan-changed',update)
+  return ()=>window.removeEventListener('nexus-personal-plan-changed',update)
+}
+function planAvailable() {
+  try { return localStorage.getItem('nexus.chat.shortcut') === 'enabled' } catch { return false }
+}
+
 // Navigation hint only. TerminalAgent checks the current connection again.
 // A revoked workspace chat must close even if a separate local sign-in is possible.
 export function useTerminalAgent(
@@ -18,10 +26,14 @@ export function useTerminalAgent(
   localBridge: boolean,
   dismiss: (message: string) => void,
 ) {
-  const updating = useSyncExternalStore(workspaceOperation.subscribe, workspaceOperation.isActive, () => false)
+  const operation = useSyncExternalStore(workspaceOperation.subscribe, workspaceOperation.getSnapshot)
+  // The mutation guard keeps the planner modal while it writes. Do not
+  // unmount the chat that requested this save and lose its receipt.
+  const updating = operation.kind !== 'idle' && operation.purpose !== 'planning'
+  const personal = useSyncExternalStore(subscribePlan, planAvailable, () => false)
   const cloud = useCloudHubAvailable() && settingsAvailable
   const startedWithCloud = useRef(false)
-  const available = !updating && cloud
+  const available = operation.kind === 'idle' && (cloud || (localBridge && personal))
   const showChat = requested && !updating && (cloud || (localBridge && !startedWithCloud.current))
   useLayoutEffect(() => {
     if (!requested) startedWithCloud.current = false

@@ -71,7 +71,7 @@ function createMainWindow(onClosed) {
       additionalArguments: [
         ...(mode.hub ? ['--nexus-main-hub', '--nexus-cloud-beta'] : cloudBeta ? ['--nexus-cloud-beta'] :
           !app.isPackaged && process.argv.includes('--cloud-acceptance') ? ['--nexus-cloud-lab'] : []),
-        ...(app.isPackaged && require('../package.json').name === 'nexus' ? ['--nexus-plan-chat'] : []),
+        ...(app.isPackaged && !forceDev && require('../package.json').name === 'nexus' ? ['--nexus-plan-chat'] : []),
       ],
       backgroundThrottling: false,
       devTools: isDev,
