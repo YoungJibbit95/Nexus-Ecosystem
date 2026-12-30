@@ -60,7 +60,11 @@
   padding: 10px 12px; border-radius: 12px; border: 1px solid var(--nx-line); background: var(--nx-soft);
   color: inherit; margin-bottom: 4px; min-height: 44px; font: inherit; width: 100%;
 }
-.nx-capture > div { display: flex; gap: 8px; margin-top: 6px; }
+.nx-capture > div {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5em), 1fr));
+  gap: 8px; margin-top: 6px;
+}
+.nx-capture button { overflow-wrap: anywhere; }
 .nx-capture button:last-child { background: var(--nx-accent); color: var(--nx-page); font-weight: 650; }
 .nx-capture p { overflow-wrap: anywhere; font-size: .875rem; }
 .nx-dock {

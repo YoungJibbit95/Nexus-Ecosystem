@@ -17,6 +17,7 @@ export function MobileCapture({ navigate }: { navigate: Navigate }) {
 
 function Capture({ request, navigate }: { request: CaptureRequest; navigate: Navigate }) {
   const label = useId()
+  const statusId = label + '-status'
   const note = request.kind === 'note'
   const [title, setTitle] = useState(request.initialTitle || '')
   const [content, setContent] = useState(note ? request.initialNoteContent || '' : '')
@@ -59,7 +60,7 @@ function Capture({ request, navigate }: { request: CaptureRequest; navigate: Nav
   }
 
   return <div data-application-capture="mobile">
-    <MobileSheet open onClose={close} title={note ? 'Neue Notiz' : 'Neue Erinnerung'}>
+    <MobileSheet open onClose={close} describedBy={statusId} title={note ? 'Neue Notiz' : 'Neue Erinnerung'}>
       <form className="nx-capture" onSubmit={submit}>
         <label htmlFor={label}>Titel</label>
         <input id={label} data-initial-focus required placeholder={note ? 'Titel der Notiz' : 'Titel der Erinnerung'} value={title} onChange={event => setTitle(event.target.value)} disabled={busy || !!saved}/>
@@ -73,9 +74,9 @@ function Capture({ request, navigate }: { request: CaptureRequest; navigate: Nav
             <option value="none">Keine</option><option value="daily">Täglich (UTC)</option><option value="weekly">Wöchentlich (UTC)</option><option value="monthly">Monatlich (UTC)</option>
           </select>
         </>}
-        {note && !saved && !error && <p role="status">{busy ? 'Wird gespeichert …' : 'Entwurf · Noch nicht gespeichert'}</p>}
-        {error && <p role="alert">{error}</p>}
-        {saved && <p role="status">Gespeichert. ID: {saved}</p>}
+        <p id={statusId} role="status" aria-live="polite" aria-atomic="true">
+          {error || (saved ? 'Gespeichert. ID: ' + saved : busy ? 'Wird gespeichert …' : 'Entwurf · Noch nicht gespeichert')}
+        </p>
         <div>
           <button type="button" disabled={busy} onClick={close}>{saved ? 'Schließen' : 'Abbrechen'}</button>
           {saved ? <button type="button" onClick={() => {
@@ -86,9 +87,9 @@ function Capture({ request, navigate }: { request: CaptureRequest; navigate: Nav
         </div>
       </form>
     </MobileSheet>
-    <MobileSheet open={confirmDiscard} onClose={() => setConfirmDiscard(false)} title="Entwurf verwerfen?">
+    <MobileSheet open={confirmDiscard} onClose={() => setConfirmDiscard(false)} title="Entwurf verwerfen?" describedBy={label + '-discard'}>
       <div className="nx-capture">
-        <p>Die Notiz ist noch nicht gespeichert. Beim Verwerfen geht dein Text verloren.</p>
+        <p id={label + '-discard'}>Die Notiz ist noch nicht gespeichert. Beim Verwerfen geht dein Text verloren.</p>
         <button type="button" onClick={dismiss}>Entwurf verwerfen</button>
         <button type="button" data-initial-focus onClick={() => setConfirmDiscard(false)}>Weiterschreiben</button>
       </div>
