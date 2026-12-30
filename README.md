@@ -19,7 +19,8 @@
 </p>
 
 <p>
-  <img src="https://komarev.com/ghpvc/?username=YoungJibbit95-Nexus-Ecosystem&label=repository%20views&color=7aa2f7&style=flat" alt="Repository views" />
+  <a href="https://github.com/YoungJibbit95/Nexus-Ecosystem/blob/traffic-badges/traffic.json"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FYoungJibbit95%2FNexus-Ecosystem%2Ftraffic-badges%2Ftraffic.json&query=%24.badges.views&label=repository%20views&color=7aa2f7&style=flat&labelColor=1a1b27" alt="Recorded repository views" /></a>
+  <a href="https://github.com/YoungJibbit95/Nexus-Ecosystem/blob/traffic-badges/traffic.json"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FYoungJibbit95%2FNexus-Ecosystem%2Ftraffic-badges%2Ftraffic.json&query=%24.badges.clones&label=repository%20clones&color=73daca&style=flat&labelColor=1a1b27" alt="Recorded repository clones" /></a>
   <img src="https://img.shields.io/github/last-commit/YoungJibbit95/Nexus-Ecosystem?style=flat&logo=git&color=7dcfff&labelColor=1a1b27" alt="Last commit" />
   <img src="https://img.shields.io/github/stars/YoungJibbit95/Nexus-Ecosystem?style=flat&logo=github&color=e0af68&labelColor=1a1b27" alt="GitHub stars" />
   <img src="https://img.shields.io/github/issues/YoungJibbit95/Nexus-Ecosystem?style=flat&logo=github&color=f7768e&labelColor=1a1b27" alt="Open issues" />
