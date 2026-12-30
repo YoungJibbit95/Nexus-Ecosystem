@@ -131,3 +131,12 @@ dialog.nx-hub[data-keyboard] .nh-handoff span { display:none }
 dialog.nx-hub[data-keyboard] .nh-direct > small { display:none }
 dialog.nx-hub[data-keyboard] .nh-direct { margin-bottom:4px }
 dialog.nx-hub[data-keyboard] .nh-chat:has(.nh-direct) .nh-compose { max-height:80%; overflow:auto }
+
+.nh-time .nh-plain { color:var(--hub-accent); min-height:40px; font-size:13px }
+.nh-time[data-open=true] { min-height:0; flex:1 1 0; overflow:auto; overscroll-behavior:contain }
+.nh-chat:has(.nh-time[data-open=true]) :is(.nh-history,.nh-activity,.nh-timeline,.nh-tip,.nh-decisions) { display:none }
+.nh-chat:has(.nh-time[data-open=true]) .nh-compose { max-height:40%; overflow:auto }
+.nh-time-draft { border:1px solid var(--hub-line); border-radius:14px; padding:12px; background:var(--nh-soft) }
+.nh-time-draft p { white-space:pre-wrap; margin:10px 0; color:var(--hub-text); line-height:1.55 }
+.nh-time-draft button { margin:4px 6px 0 0 }
+.nh-time-draft button:first-of-type { color:var(--hub-accent) }

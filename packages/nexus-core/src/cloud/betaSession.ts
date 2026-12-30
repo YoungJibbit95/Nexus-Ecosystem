@@ -4,6 +4,7 @@ import { connectDevice } from './nativeChannel.ts'
 import type { Channel } from './workspaceSync'
 
 export type BetaRuntime = {
+  chatPlanning?: import('./cerebriChat').ChatPlanning
   agentBrief?: () => ReturnType<typeof import('./agentActions').agentBrief>
   notes: () => NoteLabel[]
   hubFiles?: () => import('./HubFiles').HubFile[]
