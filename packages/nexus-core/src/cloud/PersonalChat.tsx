@@ -66,12 +66,20 @@ export function PersonalChat({onImport,tasks,notes,settings=false}:{
   const canSend=!!enabled && !!model && !!text.trim() && !busy
   const api=bridge()
 
+  function resetView() {
+    setPartial(''); setAttempt(''); setWelcome('')
+    setPairs([]); setInclude(false); setText(''); setModel(''); setModels([])
+  }
   function cancel() {
     if (current.current) void api?.('cancel',{key:current.current}).catch(()=>undefined)
   }
   async function run(op:string,input:Record<string,unknown>={}) {
     if (!api || current.current) return
     const key=current.current=crypto.randomUUID()
+    if(op==='logout' || op==='switch' || op==='login') {
+      setPartial(''); setAttempt(''); setWelcome('')
+      if(op==='logout') resetView()
+    }
     setBusy(op)
     setError('')
     let frame=0, content=''
@@ -104,9 +112,13 @@ export function PersonalChat({onImport,tasks,notes,settings=false}:{
       const next=result.value
       const active=next.profiles.find(p=>p.id===next.active)
       if (next.active!==accounts?.active || op==='logout') {
-        setPairs([]); setInclude(false); setText(''); setModel(''); setModels([])
+        resetView()
       }
       setAccounts(next)
+      try {
+        if(active?.signedIn && active.planEnabled) localStorage.setItem('nexus.chat.shortcut','enabled')
+        else localStorage.removeItem('nexus.chat.shortcut')
+      } catch { /* Typed commands still work if storage is unavailable. */ }
       if (op!=='status') window.dispatchEvent(new CustomEvent(statusEvent,{detail:key}))
       if(next.revocationConfirmed===false) setError('REVOKE')
       if (!active?.signedIn || !active.planEnabled) return
@@ -136,7 +148,7 @@ export function PersonalChat({onImport,tasks,notes,settings=false}:{
       if((e as CustomEvent).detail===current.current) return
       cancel()
       current.current=''
-      setAccounts(undefined); setModel(''); setModels([]); setPairs([]); setInclude(false); setText('')
+      setAccounts(undefined); resetView()
       void run('status')
     }
     void run('status')
