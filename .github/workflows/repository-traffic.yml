@@ -1,0 +1,89 @@
+name: Update Repository Traffic Badges
+
+on:
+  schedule:
+    - cron: '23 12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repository-traffic-badges
+
+jobs:
+  publish:
+    if: github.repository == 'YoungJibbit95/Nexus-Ecosystem' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch GitHub traffic
+        env:
+          # Fine-grained token for this repo with Administration (read-only).
+          GH_TOKEN: ${{ secrets.REPOSITORY_TRAFFIC_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::error::Set the REPOSITORY_TRAFFIC_TOKEN Actions secret to a repo-scoped token with Administration read access.'
+            exit 1
+          fi
+          for metric in views clones; do
+            gh api "repos/$GITHUB_REPOSITORY/traffic/$metric?per=day" > "$RUNNER_TEMP/$metric.json"
+          done
+
+      - name: Publish badge totals
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          mkdir "$RUNNER_TEMP/traffic-badges"
+          cd "$RUNNER_TEMP/traffic-badges"
+          git init --initial-branch=traffic-badges
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          remote_ref=$(git ls-remote origin refs/heads/traffic-badges)
+          if [[ -n "$remote_ref" ]]; then
+            git fetch --depth=1 origin refs/heads/traffic-badges
+            git switch -C traffic-badges FETCH_HEAD
+          fi
+
+          python3 - <<'PY'
+          import json
+          import os
+          from datetime import UTC, date, datetime, timedelta
+          from pathlib import Path
+
+          archive = Path('traffic.json')
+          # GitHub's oldest available daily traffic at the initial capture.
+          totals = json.loads(archive.read_text()) if archive.exists() else {
+              'since': '2026-12-16', 'through': '2026-12-28',
+              'views': 71, 'clones': 903, 'hasGaps': False,
+          }
+          today = datetime.now(UTC).date()
+          # Allow the most recent UTC day to settle before adding it permanently.
+          through = today - timedelta(days=2)
+          next_day = date.fromisoformat(totals['through']) + timedelta(days=1)
+          # The 14-day API window may include today.
+          first_day = max(next_day, today - timedelta(days=13))
+          if first_day <= through:
+              for metric in ('views', 'clones'):
+                  response = Path(os.environ['RUNNER_TEMP'], f'{metric}.json')
+                  rows = json.loads(response.read_text())[metric]
+                  totals[metric] += sum(
+                      row['count'] for row in rows
+                      if first_day.isoformat() <= row['timestamp'][:10] <= through.isoformat()
+                  )
+              totals['hasGaps'] |= first_day > next_day
+              totals['through'] = through.isoformat()
+
+          suffix = ' recorded' if totals['hasGaps'] else f" since {totals['since']}"
+          totals['badges'] = {metric: f'{totals[metric]:,}{suffix}' for metric in ('views', 'clones')}
+          archive.write_text(json.dumps(totals, indent=2) + '\n')
+          PY
+
+          git add -- traffic.json
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Update repository traffic totals'
+          git push origin HEAD:refs/heads/traffic-badges

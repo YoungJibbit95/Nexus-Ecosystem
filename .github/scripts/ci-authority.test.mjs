@@ -15,6 +15,7 @@ const authorizedWrites = {
   'pages-wiki.yml:deploy': ['id-token', 'pages'],
   'build-installers.yml:publish': ['contents'],
   'build-android.yml:publish': ['contents'],
+  'repository-traffic.yml:publish': ['contents'],
 }
 
 // Deliberately narrow checks for the repository's workflow layout. Hosted
