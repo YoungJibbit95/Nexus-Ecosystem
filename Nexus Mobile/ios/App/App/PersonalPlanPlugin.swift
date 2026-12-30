@@ -38,7 +38,7 @@ public final class PersonalPlanPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             if op == "usage" {
                 if let url = URL(string: "https://chatgpt.com/settings/usage") {
-                    UIApplication.shared.open(url)
+                    _ = await UIApplication.shared.open(url)
                 }
                 call.resolve(["value":true])
                 return
