@@ -1,4 +1,4 @@
-import { createDeviceClient, CloudError, journalIssue, largeNoteBytes, type Change, type Mutation, type Transport } from '../../../../tools/cloud-foundation/client.mts'
+import { createDeviceClient, CloudError, journalIssue, largeNoteBytes, largeCanvasBytes, type Change, type Mutation, type Transport } from '../../../../tools/cloud-foundation/client.mts'
 
 import { validInstant } from '../reminders/reminderDomain.ts'
 import { kinds, tables, otherRecord } from './catalog.ts'
@@ -30,6 +30,7 @@ type State = {
   // written by a previous client. Always replay those unchanged.
   unattempted?: Set<string>
   largeNoteJobs?: Set<string>
+  largeCanvasJobs?: Set<string>
   rejectedSize?: Map<string,string>
   conflicts: Map<string, Revision>
 }
@@ -131,7 +132,7 @@ function canonical(kind: Kind, id: string, value: RecordValue) {
   assertValid(value.folderId == null || typeof value.folderId === 'string')
   return Object.fromEntries(keys.filter(k => value[k] !== undefined).map(k => [k, value[k]]))
 }
-function snapshot(store: Store, large=false, target?:Mutation) {
+function snapshot(store: Store, large=false, boards=false, target?:Mutation) {
   const missing:SyncResult['blocked'] = []
   const incomplete = new Set<Kind>()
   const positions=new Map<string,number>()
@@ -162,13 +163,13 @@ function snapshot(store: Store, large=false, target?:Mutation) {
       }
       // A large board may contain megabytes of media. Reject an already
       // oversized payload before sorting or cloning the nested node graph.
-      if (kind === 'canvas' && journalIssue(kind,id,fields) === 'size') {
+      if (kind === 'canvas' && journalIssue(kind,id,fields,large,boards) === 'size') {
         items.set(key,{kind,id,value:null,blocked:'size'})
         continue
       }
       try {
         const value = canonical(kind,id,fields)
-        const blocked = journalIssue(kind,id,value,large)
+        const blocked = journalIssue(kind,id,value,large,boards)
         if (blocked==='id') incomplete.add(kind)
         items.set(key,blocked ? {kind,id,value:null,blocked} : {kind,id,value:structuredClone(value)})
       } catch (error) {
@@ -222,7 +223,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
   // Leave headroom below the per-device 240 requests/minute limit. Short
   // interactive exchanges can burst. Initial sync yields after each slice,
   // rather than holding the workspace busy for the entire upload.
-  let debt = 0, serverWait = 0, large = false
+  let debt = 0, serverWait = 0, large = false, boards = false
   const guard = () => { if (!current()) throw new CloudError('unauthorized') }
   const cooldown = () => Math.ceil(Math.max(0,debt-now()))
   const checkServer = () => {
@@ -262,6 +263,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         const page = await client.pull(next.cursor,50)
         guard()
         large=page.noteBytes===largeNoteBytes
+        boards=page.canvasBytes===largeCanvasBytes
         water ??= page.highWater
         assertValid(page.highWater === water)
         for (const row of page.changes) {
@@ -277,7 +279,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       assertValid(next.sequence === water)
       if (!await flush()) throw new Error('storage')
       guard()
-      const local = snapshot(store,large)
+      const local = snapshot(store,large,boards)
       for (const key of new Set([...local.keys(),...next.base.keys()])) {
         const remote = next.base.get(key) ?? {version:0,value:null}
         if (local.get(key)?.blocked || !equal(local.get(key)?.value ?? null,remote.value)) next.conflicts.set(key,remote)
@@ -325,6 +327,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         if (job) {
           state.unattempted?.delete(job.key)
           state.largeNoteJobs?.delete(job.key)
+          state.largeCanvasJobs?.delete(job.key)
         }
         state.pending.delete(key)
       }
@@ -335,7 +338,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       // resolves the discrepancy after repairing the damaged row.
       const held = new Set<string>()
       const queue = () => {
-        const local = snapshot(store,large)
+        const local = snapshot(store,large,boards)
         blocked.clear()
         held.clear()
         for (const key of new Set([...state.base.keys(),...state.pending.keys(),...state.conflicts.keys()])) {
@@ -374,7 +377,8 @@ export function createReplica(store: Store, journal: Journal, request: Transport
             }
             state.rejectedSize.delete(key)
           } else if (!journalIssue(job.kind,job.id,job.op === 'put' ? job.value : null,
-              state.largeNoteJobs?.has(job.key)===true)) continue
+              state.largeNoteJobs?.has(job.key)===true || state.largeCanvasJobs?.has(job.key)===true,
+              state.largeCanvasJobs?.has(job.key)===true)) continue
           retire(key)
         }
         for (const key of new Set([...local.keys(), ...state.base.keys()])) {
@@ -390,6 +394,10 @@ export function createReplica(store: Store, journal: Journal, request: Transport
           if (large && value && key.startsWith('note:') && journalIssue('note',key.slice(sep+1),value)==='size') {
             state.largeNoteJobs ??= new Set()
             state.largeNoteJobs.add(idempotencyKey)
+          }
+          if (boards && value && key.startsWith('canvas:') && journalIssue('canvas',key.slice(sep+1),value)==='size') {
+            state.largeCanvasJobs ??= new Set()
+            state.largeCanvasJobs.add(idempotencyKey)
           }
           state.pending.set(key, {kind:key.slice(0,sep) as Kind, id:key.slice(sep+1),
             key:idempotencyKey, baseVersion:base?.version ?? 0,
@@ -407,7 +415,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         const remote = state.conflicts.get(key)
         if (!remote || remote.version!==version) throw new Error('stale')
         // Do not discard an edit made while the user was reading the choice.
-        const fresh = snapshot(store,large)
+        const fresh = snapshot(store,large,boards)
         const entry = fresh.get(key)
         const shown=choices.get(key)
         if (uncertain(fresh,key) || entry?.blocked || !shown || shown.localRevision!==decision.localRevision ||
@@ -437,12 +445,13 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       async function pull() {
         try {
           const page=await client.pull(state.cursor,50)
-          if (large!== (page.noteBytes===largeNoteBytes)) {
+          if (large!== (page.noteBytes===largeNoteBytes) || boards!== (page.canvasBytes===largeCanvasBytes)) {
             large=page.noteBytes===largeNoteBytes
-            // A previously rejected note may be retried under the larger
+            boards=page.canvasBytes===largeCanvasBytes
+            // A previously rejected record may be retried under the larger
             // negotiated limit. Keep the original operation and exact key.
             if (large) for (const key of state.rejectedSize?.keys() ?? []) {
-              if (key.startsWith('note:')) state.rejectedSize?.delete(key)
+              if (key.startsWith('note:') || (boards && key.startsWith('canvas:'))) state.rejectedSize?.delete(key)
             }
           }
           return page
@@ -453,14 +462,14 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         }
       }
       const mayWrite = !state.quotaFull || retryUpload
-      const pendingLargeNote = !large && [...state.pending.values()].some(job =>
-        job.kind==='note' && job.op==='put' && journalIssue(job.kind,job.id,job.value)==='size')
-      if (mayWrite && state.pending.size && (state.cursor !== '0' || pendingLargeNote)) {
-        const previousLimit=large
+      const pendingExtended = [...state.pending.values()].some(job =>
+        ((job.kind==='note' && !large) || (job.kind==='canvas' && !boards)) && job.op==='put' && journalIssue(job.kind,job.id,job.value)==='size')
+      if (mayWrite && state.pending.size && (state.cursor !== '0' || pendingExtended)) {
+        const previousLimit=large, previousBoards=boards
         const probe = await pull()
         guard()
         assertValid(probe.highWater >= state.sequence && (probe.changes[0]?.seq ?? state.sequence+1) === state.sequence+1)
-        if (previousLimit!==large) queue()
+        if (previousLimit!==large || previousBoards!==boards) queue()
       }
       // Mark only this slice as potentially sent before making any POST. A
       // crash must never allow changing an ambiguous idempotency key.
@@ -468,7 +477,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       const reserved=new Set<string>()
       if (mayWrite) for (const [key,job] of state.pending) {
         if (held.has(key) || state.conflicts.has(key) || blocked.has(key) ||
-            journalIssue(job.kind,job.id,job.op==='put'?job.value:null,large)) continue
+            journalIssue(job.kind,job.id,job.op==='put'?job.value:null,large,boards)) continue
         slice.set(key,job)
         if (state.unattempted?.delete(job.key)) reserved.add(job.key)
         if (slice.size===12) break
@@ -480,13 +489,13 @@ export function createReplica(store: Store, journal: Journal, request: Transport
           if (reserved.has(job.key)) {
             // The generation check or an earlier POST may have overlapped
             // an edit. Do not publish a retired draft or a restored deletion.
-            const fresh=snapshot(store,large,job)
+            const fresh=snapshot(store,large,boards,job)
             const item=fresh.get(key)
             if (uncertain(fresh,key) || item?.blocked || !equal(item?.value ?? null,job.value ?? null)) continue
             reserved.delete(job.key)
           }
           try {
-            const ack = await client.push(job,large)
+            const ack = await client.push(job,large,boards)
             guard()
             state.acknowledgedThrough=Math.max(state.acknowledgedThrough??0,ack.seq)
             state.base.set(key,{ version:ack.version,value:job.op === 'put' ? job.value : null })
@@ -527,7 +536,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
           updates.set(row.kind+':'+row.id,row)
         }
         assertValid(page.hasMore || page.highWater === state.sequence)
-        const local = snapshot(store,large)
+        const local = snapshot(store,large,boards)
         for (const [key,row] of updates) {
           const base = state.base.get(key)
           if (row.version <= (base?.version ?? 0)) continue

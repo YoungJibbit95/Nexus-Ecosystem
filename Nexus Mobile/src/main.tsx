@@ -35,6 +35,8 @@ async function start() {
   const { Capacitor, registerPlugin } = await import('@capacitor/core')
   if (!Capacitor.isNativePlatform()) throw new Error('Das native Cloud-Betaprofil fehlt.')
   const native = registerPlugin<import('@nexus/core/cloud/betaAccount').BetaCloud>('NexusCloud')
+  const { bindNativeViews } = await import('./app/nativeViews')
+  bindNativeViews(native)
   const { startCloudBeta } = await import('@nexus/core/cloud/CloudBeta')
   const { bindBetaScope } = await import('@nexus/core/cloud/betaScope')
   const { App: lifecycle } = await import('@capacitor/app')

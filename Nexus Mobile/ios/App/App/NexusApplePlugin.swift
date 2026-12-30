@@ -846,9 +846,11 @@ private enum NexusCloudWire {
         var reason: Reason? = nil
         var retryAfterSeconds: Int? = nil
         var entryTooLarge = false
+        var updateRequired = false
         var journalError: [String: Any] {
             var result: [String: Any] = ["code": code]
             if let seconds = retryAfterSeconds { result["retryAfterSeconds"] = seconds }
+            if updateRequired { result["reason"] = "update_required" }
             if entryTooLarge { result["reason"] = "entry_too_large" }
             return result
         }
@@ -1099,7 +1101,10 @@ private enum NexusCloudWire {
         if diagnose { request.timeoutInterval = 3 }
         request.httpMethod = method
         request.httpShouldHandleCookies = false
-        if journal { request.setValue("notes-v2", forHTTPHeaderField: "X-Nexus-Journal") }
+        if journal {
+            request.setValue("notes-v2", forHTTPHeaderField: "X-Nexus-Journal")
+            request.setValue("boards-v1", forHTTPHeaderField: "X-Nexus-Canvas")
+        }
         if !betaLogin { request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization") }
         if beta && (betaLogin || path == "/api/v1/session") {
             request.setValue(NexusBetaVault.deviceID, forHTTPHeaderField:"X-Nexus-Device-Id")
@@ -1137,6 +1142,9 @@ private enum NexusCloudWire {
                     } else if http.statusCode == 400 && reply.error.code == "invalid" &&
                                 reply.error.reason == "entry_too_large" {
                         failure.entryTooLarge = true
+                    } else if http.statusCode == 400 && reply.error.code == "invalid" &&
+                                reply.error.reason == "update_required" {
+                        failure.updateRequired = true
                     }
                 }
             }
@@ -1215,6 +1223,7 @@ private enum NexusCloudWire {
             let userId: String
             let cloudRole: String?
             let agentPlanTier: String?
+            let mobileViews: [String: Bool]?
             let cloudEligible: Bool
             let username: String
             let deviceId: String?
@@ -1248,6 +1257,7 @@ private enum NexusCloudWire {
         username = user.username
         self.role = role
         self.plan = user.agentPlanTier
+        self.mobileViews = user.mobileViews?.filter { $0.key == "canvas" || $0.key == "flux" }
         expiresAt = user.expiresAt
         end = Date(timeIntervalSince1970: Double(user.expiresAt) / 1000)
         guard current else { throw Failure.inactive }
@@ -1274,6 +1284,7 @@ private enum NexusCloudWire {
     }
 
     private var plan: String?
+    private var mobileViews: [String: Bool]?
     private(set) var role = ""
     private(set) var username = ""
     var known = Set<String>()
@@ -1281,6 +1292,7 @@ private enum NexusCloudWire {
     func identity() throws -> [String: Any] {
         guard current else { throw Failure.inactive }
         var result: [String:Any] = ["account":account,"username":username,"role":role,"expiresAt":expiresAt]
+        if let views = mobileViews { result["mobileViews"] = views }
         if let tier = plan, ["pro","lifetime","lifetime_pro"].contains(tier) || (tier == "admin" && role != "developer") {
             result["agentPlanTier"] = tier
         }
@@ -1848,7 +1860,8 @@ public final class NexusCloudPlugin: CAPPlugin, CAPBridgedPlugin {
                 guard let change = call.getObject("mutation") else { throw Failure.invalid }
                 let bytes = try JSONSerialization.data(withJSONObject: change, options: [.withoutEscapingSlashes])
                 let largeNote = change["kind"] as? String == "note" && change["op"] as? String == "put"
-                guard bytes.count <= (largeNote ? 2_101_248 : 65_536) else { throw Failure.invalid }
+                let board = change["kind"] as? String == "canvas" && change["op"] as? String == "put"
+                guard bytes.count <= (largeNote ? 2_101_248 : board ? 1_052_672 : 65_536) else { throw Failure.invalid }
                 data = try await connection.push(device: device, mutation: bytes)
             } else {
                 data = try await connection.pull(device: device, cursor: call.getString("cursor") ?? "", limit: call.getInt("limit") ?? 0)

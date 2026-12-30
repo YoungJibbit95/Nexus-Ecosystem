@@ -25,6 +25,9 @@ import './cloudJourney.css'
 
 function explain(error: unknown) {
   switch (errorCode(error)) {
+    case 'workspace-busy': return 'Ein anderer Workspace ist noch geöffnet. Sichere deine Änderungen und beende Nexus vollständig, auf dem Mac mit ⌘Q. Öffne dann den gewünschten Workspace erneut.'
+    case 'missing': return 'Dieser Eintrag ist in der Cloud nicht mehr verfügbar. Aktualisiere die Liste und prüfe das ausgewählte Konto.'
+    case 'invalid': return 'Nexus kann die Daten in dieser Form nicht verarbeiten. Bitte prüfe die App-Version und aktualisiere die Liste.'
     case 'pending-device': return 'Dieses Gerät wartet auf Freigabe. Bitte die Person, die dein Konto verwaltet, es unter „Geräte“ zu bestätigen. Melde dich anschließend erneut an.'
     case 'pending-email': return 'Bestätige die E-Mail von Nexus in deinem Postfach und melde dich dann erneut an.'
     case 'pending-role': return 'Dein Konto hat noch keinen Cloud-Zugang. Bitte die Kontoverwaltung um Freischaltung.'
