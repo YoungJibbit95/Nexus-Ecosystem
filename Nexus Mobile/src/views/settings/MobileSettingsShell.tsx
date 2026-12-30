@@ -9,6 +9,7 @@ import { Action, Group, Toggle } from './SettingsPrimitives'
 import { SettingsModulePanels } from './SettingsModulePanels'
 import { SettingsTransfer } from './SettingsTransfer'
 import { SettingsWorkspaceModule } from './SettingsWorkspaceModule'
+import { PersonalChat, hasPlanChat } from '@nexus/core/cloud/PersonalChat'
 import { MobileAccountSettings } from '../../components/mobile/MobileAccountScreen'
 import type { Confirmation, ModuleId } from './settingsTypes'
 import './mobileSettings.css'
@@ -113,7 +114,7 @@ export function MobileSettingsShell({ onOpenWalkthrough }: { onOpenWalkthrough?:
     <div className="ns-scroll" ref={scroll}>
       {!current ? <Overview onHelp={onOpenWalkthrough} query={query} search={setQuery} open={open} /> :
         <div className="ns-body" key={page}>
-          {page === 'account' ? <MobileAccountSettings /> :
+          {page === 'account' ? <><MobileAccountSettings />{hasPlanChat() && <PersonalChat settings />}</> :
            page === 'dots' ? <DotAddress /> :
            page === 'apple' ? <AppleSettings /> :
            page === 'workspace' ? <SettingsWorkspaceModule notify={notify} confirm={confirm} onOpenWalkthrough={onOpenWalkthrough} /> :

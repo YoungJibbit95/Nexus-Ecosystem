@@ -96,3 +96,13 @@ dialog.na-welcome p{margin-block:14px}
 @media(max-width:600px){
  .nh-shell[data-page=agent] .nh-agent .na-chat{height:clamp(320px,calc(var(--nh-visible,100dvh) - 224px - env(safe-area-inset-bottom)),710px)}
 }
+.na-chat .na-line .na-usage{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;line-height:1.2;padding:4px 8px;gap:2px}
+.na-chat .na-usage :is(small,span){font-size:12px;line-height:1.2}
+.na-chat .na-usage span{color:var(--na-accent)}
+.na-chat .na-identity button{font-size:12px}
+.na-chat.na-plan .na-compose .na-line:first-child select{flex:1;min-width:0;max-width:235px;text-overflow:ellipsis}
+@container(max-width:480px){
+ .na-plan .na-compose .na-line:first-child{justify-content:space-between}
+ .na-plan .na-identity>span{flex-basis:40%}
+ .na-chat .na-usage :is(small,span){font-size:11.5px}
+}

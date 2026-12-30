@@ -129,7 +129,7 @@ export async function mutateMobileWorkspaceSources(builder: (state: WorkspaceRun
       if (mobileHandoffJournal.hasPending()) workspaceOperation.requireRecovery('Der Capture benötigt Wiederherstellung. Gespeicherte Daten und Recovery-Punkt wurden beibehalten.')
       throw error
     }
-  }, 'Capture wird gespeichert …')
+  }, 'Capture wird gespeichert …', 'capture')
 }
 export async function applyWorkspaceHandoff(snapshot: WorkspaceRuntimeSnapshot, mode: 'replace' | 'merge', selected: HandoffSelection, keepCheckpoint = true, checkpointLedger?: ReminderDeliveryLedger) {
   validateRuntimeExchange(snapshot)

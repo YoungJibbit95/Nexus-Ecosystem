@@ -13,6 +13,7 @@ final class NexusBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(NexusApplePlugin())
         bridge?.registerPluginInstance(NexusDisplayPlugin())
         bridge?.registerPluginInstance(NexusCloudPlugin())
+        bridge?.registerPluginInstance(PersonalPlanPlugin())
     }
 }
 

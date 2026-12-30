@@ -1,5 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
+import { installPersonalPlan } from './lib/personalPlan'
 import './index.css'
 import './mobileTodayLayout.css'
 import './mobileNavigationLayout.css'
@@ -29,6 +30,7 @@ async function launch() {
 }
 
 async function start() {
+  installPersonalPlan()
   if (import.meta.env.MODE !== 'cloud-beta') return launch()
   const { Capacitor, registerPlugin } = await import('@capacitor/core')
   if (!Capacitor.isNativePlatform()) throw new Error('Das native Cloud-Betaprofil fehlt.')
