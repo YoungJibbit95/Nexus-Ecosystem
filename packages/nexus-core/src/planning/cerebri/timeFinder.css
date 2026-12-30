@@ -1,0 +1,100 @@
+.nx-time-finder {
+  --tf-accent: var(--nx-agenda-accent, #367dcc);
+  --tf-line: color-mix(in srgb, currentColor 20%, transparent);
+  min-width: 0;
+  max-width: 100%;
+  margin-block: 4px;
+  padding: 12px;
+  border: 1px solid var(--tf-line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--tf-accent) 6%, transparent);
+  color: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.nx-time-finder, .nx-time-finder * { box-sizing: border-box; }
+.nx-time-finder .nx-tf-body, .nx-time-finder .nx-tf-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 10px;
+}
+.nx-time-finder .nx-tf-body p { margin: 0; font-size: 13px; line-height: 1.55; }
+.nx-time-finder .nx-tf-body label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  margin: 0;
+  font-weight: 600;
+}
+.nx-time-finder :is(button, input, select) {
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 9px;
+  border: 1px solid var(--tf-line);
+  background: transparent;
+  padding: 8px 10px;
+  font: inherit;
+  color: inherit;
+}
+.nx-time-finder :is(input, select) { width: 100%; font-weight: 400; }
+.nx-time-finder select { text-overflow: ellipsis; }
+.nx-time-finder button { cursor: pointer; font-weight: 600; white-space: normal; }
+.nx-time-finder button:disabled { cursor: not-allowed; opacity: .6; }
+.nx-time-finder :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.nx-time-finder button.nx-tf-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.nx-time-finder .nx-tf-toggle::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin: 0 6px;
+  flex: none;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.nx-time-finder .nx-tf-toggle[aria-expanded=true]::after { transform: rotate(225deg); }
+.nx-time-finder .nx-tf-window {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  font-size: 13px;
+}
+.nx-time-finder .nx-tf-bounds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 8px;
+}
+.nx-time-finder .nx-tf-body .nx-tf-search {
+  background: color-mix(in srgb, var(--tf-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--tf-accent) 54%, transparent);
+}
+.nx-time-finder .nx-tf-result { margin: 0; padding-top: 12px; border-top: 1px solid var(--tf-line); }
+.nx-time-finder .nx-tf-result ol {
+  margin: 0;
+  padding: 0 0 0 1.6em;
+  font-variant-numeric: tabular-nums;
+}
+.nx-time-finder .nx-tf-result li { padding-block: 6px; }
+.nx-time-finder .nx-tf-result li::marker { font-weight: 600; }
+@media (hover: hover) {
+  .nx-time-finder button:enabled:hover { background-color: color-mix(in srgb, var(--tf-accent) 12%, transparent); }
+}
+@media (pointer: coarse) {
+  .nx-time-finder :is(input, select) { font-size: 16px; }
+}

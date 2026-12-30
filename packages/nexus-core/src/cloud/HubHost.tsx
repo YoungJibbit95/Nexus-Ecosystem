@@ -117,8 +117,14 @@ export function HubHost({ session, linked, launch=false, daily=false, memory, pr
   }, [session,linked])
   useEffect(()=>{
     if(snapshot && snapshot.agents.length && session.isLinked(linked) && !linked.signal.aborted &&
-       snapshot.active.id===linked.workspace.id) return publishDesk({session,linked,agents:snapshot.agents})
-  },[snapshot,session,linked])
+       snapshot.active.id===linked.workspace.id) return publishDesk({
+         session,linked,agents:snapshot.agents,
+         // Never host a second live composer while the Cloud dialog is open.
+         chat:visible || loading ? undefined : {
+           workspace:snapshot.active,drafts:drafts.current,daily,refresh:()=>recheck.current(),
+         },
+       })
+  },[snapshot,session,linked,visible,loading,daily])
   // Don't cover the composer with the software keyboard. Ignore pinch zoom.
   const ready = !!issue || loading || (!!snapshot && visible)
   useEffect(() => {

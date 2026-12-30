@@ -51,7 +51,7 @@ function openJournal() {
 
 export function startWorkspaceSync(client:Channel['client'], session:{user:{id:string},expiresAt:number},
     workspace:string, app:Omit<Store,'getState'> & {getState():Omit<ReturnType<Store['getState']>,'events'>},
-    channel:Channel, planning:ReturnType<typeof createBrowserPlanningStore>, local:LocalStores) {
+    channel:Channel, planning:ReturnType<typeof createBrowserPlanningStore>, local:LocalStores, owner?:symbol) {
   function ensureReady() {
     if (!valid()) throw new Error('unauthorized')
     if (workspaceOperation.isActive() || planning.getError()) throw new Error('storage')
@@ -62,7 +62,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
   if (!account || !remote || !workspace || workspace === 'local' || channel.workspace !== workspace ||
       channel.account !== account || channel.client !== client || !channel.device ||
       !Number.isSafeInteger(session.expiresAt)) return () => {}
-  const report=beginSyncStatus()
+  const report=beginSyncStatus(owner)
   let active = true
   const valid = () => active && session.user.id === account && channel.account === account && channel.workspace === workspace &&
     channel.remote === remote && channel.device === device && channel.client === client && Date.now() < session.expiresAt
