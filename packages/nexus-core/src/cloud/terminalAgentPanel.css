@@ -51,3 +51,7 @@
   .nx-terminal-agent { animation: nx-ta-in 165ms cubic-bezier(.16,.76,.32,1); }
 }
 @keyframes nx-ta-in { from { opacity: .55; transform: translateX(6px); } }
+
+/* The floating status covers Send in the terminal. The workspace card
+   retains the full notice when the chat is closed. */
+body:has(.nx-terminal-agent) .nxb-sync-panel { display:none }

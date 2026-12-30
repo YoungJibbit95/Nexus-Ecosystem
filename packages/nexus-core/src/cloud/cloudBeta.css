@@ -238,3 +238,20 @@ main.nxb-account { position:fixed; inset:0; height:fit-content; z-index:12000 }
 .nxb-account .nxb-change div:last-child { background:#25e0a614; border-color:#36dca675 }
 .nxb-account .nxb-change small { font-weight:600; margin:0 }
 @media(prefers-reduced-motion:no-preference){.nxb-account .nxb-change div:last-child{animation:nxb-appear .23s ease-out backwards}}
+
+/* The status sits beside the command bar. Keep editors and the minimap clear. */
+.nxb-sync-panel:has(>span:only-child){max-width:min(235px,76vw);padding-inline:6px}
+.nxb-sync-panel:has(>span:only-child) > span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:30px}
+.nxb-sync-panel:has(>span:only-child) > span:before{display:inline-block;margin-right:8px}
+.nxb-sync-panel:has(>span:only-child):is(:hover,:focus-within){max-width:min(330px,86vw)}
+.nxb-sync-panel:has(>span:only-child):is(:hover,:focus-within) > span{white-space:normal;line-height:1.55}
+.nxb-sync-panel[data-state=warning]{border-color:#ffbe616e;color:#ffe1b3}
+@media(min-width:1200px){
+  .nxb-sync-panel[data-client=main]{top:49px;right:24px;bottom:auto}
+  .nxb-sync-panel[data-client=main]:has(>span:only-child):not(:hover,:focus-within){max-width:min(235px,calc(50vw - 484px))}
+}
+@media(max-width:1199px){
+  .nxb-sync-panel:has(>span:only-child):not(:hover,:focus-within){width:44px;height:44px;border-radius:22px;overflow:hidden}
+  .nxb-sync-panel:has(>span:only-child):not(:hover,:focus-within)>span{font-size:0;padding:7px 0;text-align:center;line-height:30px}
+  .nxb-sync-panel:has(>span:only-child):not(:hover,:focus-within)>span:before{margin:0;width:11px;height:11px;vertical-align:middle}
+}

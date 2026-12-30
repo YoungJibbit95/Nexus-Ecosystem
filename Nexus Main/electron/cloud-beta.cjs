@@ -177,6 +177,17 @@ async function request(method,route,token,payload,deviceId) {
   return response
 }
 
+// Forward two bounded journal hints only. Error messages, auth data and
+// arbitrary response fields never cross the renderer boundary.
+function journalHint(status,body) {
+  const err=body?.ok===false && body.error
+  if (status===429 && err?.code==='rate_limited') {
+    const n=err.retryAfterSeconds
+    return {code:'rate_limited',retryAfterSeconds:Number.isInteger(n) && n>=1 && n<=60 ? n : 60}
+  }
+  if (status===400 && err?.code==='invalid' && err.reason==='entry_too_large')
+    return {code:'invalid',reason:'entry_too_large'}
+}
 async function exchange(method,route,token,payload,deviceId,diagnose=false) {
   if(diagnose)ensure(dailyBuild() && method==='GET' && route==='/api/v1/session' && /^nxt_[A-Za-z0-9_-]{32}$/.test(token))
   const login=route==='/auth/login' && method==='POST'
@@ -195,6 +206,20 @@ async function exchange(method,route,token,payload,deviceId,diagnose=false) {
     method,headers,body,redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(diagnose?3000:12000)
   })
   if (response.status!==(diagnose?403:200)) {
+    if (journal && [400,429].includes(response.status) &&
+        response.headers.get('content-type')?.split(';')[0]==='application/json') {
+      try {
+        const chunks=[]
+        let size=0
+        for await (const part of response.body) {
+          size+=part.length
+          if (size>1024) return {status:response.status}
+          chunks.push(part)
+        }
+        const error=journalHint(response.status,JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))))
+        return {status:response.status,...(error?{body:{ok:false,error}}:{})}
+      } catch { return {status:response.status} }
+    }
     await response.body?.cancel()
     return {status:response.status}
   }
@@ -468,6 +493,8 @@ function createBetaHost(vault,prompt,send=request) {
     ensure(opened===handle,'unauthorized')
     if (res.status!==200) {
       if ([401,403].includes(res.status)) forget(handle.ws,d.id)
+      const hint=journalHint(res.status,res.body)
+      if (hint) return {status:res.status,body:{ok:false,error:hint}}
       return rejected(Object.hasOwn(errors,res.status) ? res.status : 503)
     }
     ensure(res.body?.ok===true && res.body.item && typeof res.body.item==='object')

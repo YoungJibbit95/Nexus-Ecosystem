@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { applyAgentAction } from './agentActions'
 import { answer, entry, parseOrder, type Entry, type EntryKind } from './agentIntent'
 import { canRead, readBrief, type Access } from './deskAccess'
-import { hasPlanChat, PersonalChat } from './PersonalChat'
+import { hasPlanChat, PersonalChat, type PlanProfile } from './PersonalChat'
 import { workspaceAccess } from './betaAccount'
 
 const labels={task:'Aufgabe',note:'Notiz',reminder:'Erinnerung'}
@@ -129,26 +129,38 @@ function Orders({access,proposal,propose}:{access:Access,proposal?:Entry,propose
   </section>
 }
 
-export function AgentDesk({access,children,terminal=false}:{key?:string,access?:Access,children?:React.ReactNode,terminal?:boolean}){
+const ManagerPanel=React.lazy(()=>import('./ManagerPanel'))
+export function AgentDesk({access,children,terminal=false,focused=true,settings,leave}:{
+  focused?:boolean,settings?:()=>void,leave?:()=>void,key?:string,access?:Access,children?:React.ReactNode,terminal?:boolean}){
   const plan=hasPlanChat()
   const [selected,select]=useState(plan?'personal':'orders')
   const [proposal,propose]=useState<Entry>()
-  const mode=selected==='plugin'&&!children ? (access?'orders':'personal') :
+  const [profile,setProfile]=useState<PlanProfile>()
+  const mode=selected==='manage'&&!(access&&plan)?(plan?'personal':'orders'):selected==='plugin'&&!children ? (access?'orders':'personal') :
     selected==='orders'&&!access?(plan?'personal':'plugin'):selected
   return <div className="na-desk">
     <div className="na-tabs" role="group" aria-label="Chatmodus">
       {plan && <button aria-pressed={mode==='personal'} onClick={()=>select('personal')}>ChatGPT</button>}
+      {access && plan && <button aria-pressed={mode==='manage'} onClick={()=>select('manage')}>Verwalter</button>}
       {access && <button aria-pressed={mode==='orders'} onClick={()=>select('orders')}>Aufträge{proposal?' · 1':''}</button>}
       {children && <button aria-pressed={mode==='plugin'} onClick={()=>select('plugin')}>{terminal?'Chat & Zeiten':'Plugin'}</button>}
       {terminal && access && <button onClick={()=>window.dispatchEvent(new CustomEvent('nexus-cloud-hub',{detail:'chat'}))}>Agent öffnen ↗</button>}
     </div>
-    {plan && <div className="na-screen" hidden={mode!=='personal'}><PersonalChat
+    {plan && <div className="na-screen" hidden={mode!=='personal'}><PersonalChat onProfile={setProfile}
       tasks={access?.agent.scopes.includes('planning:propose')} notes={access?.agent.scopes.includes('notes:create')}
       onImport={!access||proposal?undefined:(kind,body)=>{
         const title=body.trim().split('\n')[0].slice(0,160)
         propose({...entry(kind,'',crypto.randomUUID()),title,content:body})
         select('orders')
       }}/></div>}
+    {access && mode==='manage' && focused && <div className="na-screen">
+      <React.Suspense fallback={<p role="status">Verwalter wird geladen …</p>}>
+        <ManagerPanel access={access} profile={profile} leave={leave}
+          key={JSON.stringify([access.linked.auth.account,access.linked.auth.role,access.linked.device,access.linked.workspace.id,
+            access.agent.id,access.agent.workspaceWide,access.agent.scopes,profile?.id,profile?.model])}
+          personal={()=>select('personal')} settings={settings??(()=>window.dispatchEvent(new CustomEvent('nexus-cloud-settings',{detail:'chat'})))}/>
+      </React.Suspense>
+    </div>}
     {access && <div className="na-screen" hidden={mode!=='orders'}><Orders access={access} proposal={proposal} propose={propose}/></div>}
     {/* Unmount on a mode change so a pending time transfer cannot survive it.
         Ordinary drafts remain owned by the linked session. */}

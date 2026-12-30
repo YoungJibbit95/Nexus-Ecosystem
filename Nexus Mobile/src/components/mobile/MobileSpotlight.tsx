@@ -1,6 +1,7 @@
 import { useCloudHubAvailable } from '@nexus/core/cloud/hubAccess'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, CircleX, Clock3, Cloud, Layers, Moon, Palette, Pin, Plus, Search, Sparkles, Sun, Terminal, Waves, type LucideIcon } from 'lucide-react'
+import { openAgentStudio } from '@nexus/core/devtools/studioBridge'
+import { ArrowUpRight, PanelsTopLeft, CircleX, Clock3, Cloud, Layers, Moon, Palette, Pin, Plus, Search, Sparkles, Sun, Terminal, Waves, type LucideIcon } from 'lucide-react'
 import { zonedDate } from '@nexus/core/planning/domain'
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
@@ -109,6 +110,7 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
         else command('new-' + type, label, Plus, run, prefix, 'Erstellen')
       }
       if (kind !== 'search') return results
+      command('agent-studio', 'Agentenstudio öffnen', PanelsTopLeft, () => { openAgentStudio() }, 'devtools studio prototyp diagramm visualisierung')
       command('terminal', 'Terminal', Terminal, () => useTerminal.getState().setOpen(true), 'cmd befehl')
       command('dots', 'ChatGPT Dots', Sparkles, () => signal('nx-open-dots'), 'dotmail auftrag openai')
       command('workspace', 'Workspace wechseln', Layers, () => signal('nx-open-workspace'), 'arbeitsbereich')

@@ -28,7 +28,8 @@
 }
 
 #root .nx-app-shell .nx-notes-redesign .nx-notes-sidebar {
-  width: clamp(190px, 17vw, 260px) !important;
+  width: clamp(250px, 23vw, 380px) !important;
+  max-width: 40% !important;
   background: var(--notes-paper) !important;
   color: var(--notes-ink);
   box-shadow: none !important;
@@ -37,7 +38,53 @@
 
 .nx-notes-redesign .nx-notes-list-row {
   content-visibility: auto;
-  contain-intrinsic-block-size: auto 58px;
+  contain-intrinsic-block-size: auto 104px;
+}
+.nx-notes-list-row .nx-note-select {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.nx-note-select:focus-visible { outline: 2px solid var(--notes-accent, #69c5ff); outline-offset: 3px; }
+.nx-note-entry-title {
+  color: var(--notes-ink);
+  font-size: clamp(14px, .84vw, 15.5px);
+  font-weight: 650;
+  line-height: 1.34;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.nx-note-entry-title span { font-size: .75em; vertical-align: 1px; }
+.nx-note-entry-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--notes-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  margin-top: 4px;
+}
+.nx-note-entry-summary:empty { display: none; }
+.nx-notes-redesign .nx-notes-list-row .nx-notes-list-tags {
+  display: flex;
+  min-width: 0;
+  margin-top: 0 !important;
+  align-items: center;
+  gap: 5px !important;
+}
+.nx-notes-redesign .nx-notes-list-tags time {
+  flex: none;
+  color: var(--notes-muted);
+}
+@media (pointer: coarse) {
+  .nx-notes-redesign .nx-notes-list-row .nx-daily-note-actions button {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .nx-notes-redesign .nx-notes-sidebar-search input { font: inherit; }

@@ -25,15 +25,17 @@ export type Page = { cursor: string, highWater: number, hasMore: boolean, change
 
 const statuses = {
   invalid: 400, unauthorized: 401, forbidden: 403, missing: 404, conflict: 409,
-  expired: 410, full: 429, unavailable: 503,
+  expired: 410, full: 429, rate_limited: 429, unavailable: 503,
 } as const
 type ApiCode = keyof typeof statuses
-type Code = ApiCode | 'transport' | 'protocol'
+type Code = ApiCode | 'transport' | 'protocol' | 'entry_too_large'
 export class CloudError extends Error {
   readonly code: Code
-  constructor(code: Code) {
+  readonly retryAfterMs?: number
+  constructor(code: Code, retryAfterMs?: number) {
     super(code)
     this.name = 'CloudError'
+    if (retryAfterMs !== undefined) this.retryAfterMs = retryAfterMs
     this.code = code
   }
 }
@@ -78,6 +80,12 @@ function endpoint(request: Transport, scope: Request['scope']) {
       check(object(body.error) && typeof body.error.code === 'string' && Object.prototype.hasOwnProperty.call(statuses, body.error.code))
       const code = body.error.code as ApiCode
       check(statuses[code] === status)
+      if (code === 'rate_limited') {
+        const seconds = body.error.retryAfterSeconds
+        throw new CloudError(code, 1000 * (typeof seconds === 'number' && Number.isInteger(seconds) &&
+          seconds >= 1 && seconds <= 60 ? seconds : 60))
+      }
+      if (code === 'invalid' && body.error.reason === 'entry_too_large') throw new CloudError('entry_too_large')
       throw new CloudError(code)
     }
     check(status === 200 && body.ok === true && Object.prototype.hasOwnProperty.call(body, 'item'))
@@ -106,7 +114,7 @@ function inboxEntry(row: unknown) {
 }
 
 const reserved = new Set(['constructor', 'prototype', '__proto__'])
-function payload(value: unknown) {
+function payloadIssue(value: unknown): 'size'|'schema'|undefined {
   let nodes = 0
   function visit(v: unknown, depth: number): boolean {
     if (++nodes > 4096 || depth > 16) return false
@@ -116,7 +124,9 @@ function payload(value: unknown) {
     return object(v) && Object.entries(v).every(([k, child]) =>
       text(k) && !reserved.has(k) && visit(child, depth + 1))
   }
-  return object(value) && visit(value, 0) && new TextEncoder().encode(JSON.stringify(value)).length <= 32768
+  if (!object(value) || !visit(value, 0)) return nodes > 4096 ? 'size' : 'schema'
+  const encoded = JSON.stringify(value)
+  if (encoded.length > 32768 || new TextEncoder().encode(encoded).length > 32768) return 'size'
 }
 
 function recordKey(row: Fields): row is Fields & RecordKey {
@@ -124,8 +134,15 @@ function recordKey(row: Fields): row is Fields & RecordKey {
     /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(row.id)
 }
 
+// The replica must use exactly the same preflight as the transport. An
+// unsendable row is a local-only record, never a request to delete it.
+export function journalIssue(kind: Kind, id: string, value: unknown): 'id'|'size'|'schema'|undefined {
+  if (!recordKey({kind,id})) return 'id'
+  return value === null ? undefined : payloadIssue(value)
+}
+
 function operation(row: Fields): row is Fields & Operation {
-  return row.op === 'put' ? payload(row.value) : row.op === 'delete' && !Object.prototype.hasOwnProperty.call(row, 'value')
+  return row.op === 'put' ? payloadIssue(row.value) === undefined : row.op === 'delete' && !Object.prototype.hasOwnProperty.call(row, 'value')
 }
 
 function page(item: unknown, cursor: string, limit: number): Page {

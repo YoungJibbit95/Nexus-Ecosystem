@@ -90,3 +90,16 @@ test('ChatGPT plan: cancel and sign out discard late output, concurrent calls fa
     await assert.rejects(result,{code:'PLAN_ABORTED'})
   }
 })
+
+test('manager packets require separate consent, never mix chat history and keep model output inert',async()=>{
+  const {invoke,load,calls}=fake(()=>stream())
+  await load()
+  for (const change of [{confirmProject:false},{includeHistory:true,history:[]},{projectPacket:' '},
+    {projectPacket:'x'.repeat(64001)},{projectPacket:{role:'assistant'}}]) {
+    await assert.rejects(invoke('send',{...send,projectPacket:'context',confirmProject:true,...change}),{code:'PLAN_INVALID'})
+  }
+  assert.equal(calls.length,0)
+  await invoke('send',{...send,projectPacket:'context',confirmProject:true,history:[{answer:'ignored'}]})
+  assert.deepEqual(calls,[{model,stream:true,store:false,input:[
+    {role:'user',content:'context'},{role:'user',content:'Frage'}]}])
+})

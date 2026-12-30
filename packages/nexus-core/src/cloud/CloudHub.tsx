@@ -66,7 +66,7 @@ function SyncLine({close}:{close:()=>void}) {
   if (sync.state==='idle') return null
   const title={
     working:'Abgleich läuft', ready:'Synchronisiert', pending:'Abgleich ausstehend',
-    offline:'Offline', paused:'Abgleich pausiert', conflict:'Konflikt beim Abgleich',
+    offline:'Offline', paused:sync.blocked?'Teilweise synchronisiert':'Abgleich pausiert', conflict:'Konflikt beim Abgleich',
     waiting:'Erinnerung wartet', retrying:'Verbindung unterbrochen',
   }[sync.state]
   const detail={
@@ -74,7 +74,10 @@ function SyncLine({close}:{close:()=>void}) {
     ready:sync.lastSync ? 'Letzter Abgleich um '+lastTime.format(sync.lastSync)+' Uhr' : '',
     pending:sync.more?'Weitere Änderungen werden geladen.':sync.pending ? number(sync.pending)+(sync.pending===1?' lokale Änderung offen':' lokale Änderungen offen') : 'Neue Änderungen werden vorbereitet.',
     offline:'Deine Eingaben bleiben auf diesem Gerät.',
-    paused:'Prüfe die Meldung im Workspace, bevor du das Gerät wechselst.',
+    paused:sync.blocked?number(sync.blocked)+(sync.blocked===1?' Eintrag bleibt':' Einträge bleiben')+' lokal. '+
+      (sync.oversized?number(sync.oversized)+' über dem Limit von 32 KiB. ':'')+
+      (sync.pending?number(sync.pending)+' Änderungen stehen noch aus.':'Prüfe die Details im Workspace.'):
+      'Prüfe die Meldung im Workspace, bevor du das Gerät wechselst.',
     conflict:'Wähle im Workspace die Fassung, die du behalten möchtest.',
     waiting:'Die zugehörigen Daten fehlen noch.',
     retrying:'Nexus versucht den Abgleich automatisch erneut.',
@@ -249,7 +252,7 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
               {agents.map(a=><option key={a.id} value={a.id}>ChatGPT · …{a.id.slice(-6)} · {a.workspaceWide?'Workspace · '+workspaceAccess(a.scopes).summary:a.scopes.length===1?'1 Recht':a.scopes.length+' Rechte'}</option>)}
             </select>
           </label>}
-          {agent && <AgentDesk access={{linked,session,agent}}>
+          {agent && <AgentDesk access={{linked,session,agent}} leave={close} settings={()=>openSettings('chat')} focused={tab==='summary'||tab==='agent'}>
             <HubChat daily={daily} drafts={drafts} linked={linked} session={session} workspace={active} agent={agent} check={refresh}
               focused={tab==='agent'} review={()=>openSettings('chat')} expand={()=>setTab('agent')}/>
           </AgentDesk>}

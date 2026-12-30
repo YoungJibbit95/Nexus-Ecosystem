@@ -1,5 +1,5 @@
 import { canonicalContent, instantEpoch, type PlanningDocument } from '../planning/domain'
-import { preparePlanningDocument } from '../planning/formats'
+import { preparePlanningDocument, validatePlanningSnapshot } from '../planning/formats'
 import { validateRuntimeSnapshot, type RuntimeState } from '../workspace/runtimeSnapshot'
 
 export type ApplicationSnapshot = { state: RuntimeState; planning: PlanningDocument }
@@ -74,5 +74,23 @@ export function createApplicationCommandOwner(ports: ApplicationCapturePorts) {
     tail = next.catch(() => {})
     return next
   }
-  return { execute, expected: ports.expected, drain: () => tail.then(() => {}) }
+  // Trusted, synchronous builders share the exact same queue, preimage and recovery
+  // journal as captures. The model never supplies a builder or a replacement state.
+  function editProject(builder: (current: ApplicationSnapshot) => ApplicationSnapshot) {
+    const next = tail.then(async () => {
+      if (ports.isFrozen()) throw new Error('Workspace unavailable')
+      await ports.transaction(current => {
+        const { generation, revision } = current.planning
+        const result = builder(current)
+        if (result.planning.generation !== generation || result.planning.revision !== revision + 1)
+          throw new Error('Invalid project revision')
+        validateRuntimeSnapshot({ version: 1, app: 'Workspace edit', exportedAt: ports.now(), state: result.state })
+        validatePlanningSnapshot({ tasks: result.state.tasks, planning: result.planning })
+        return result
+      })
+    })
+    tail = next.catch(() => {})
+    return next
+  }
+  return { execute, editProject, expected: ports.expected, drain: () => tail.then(() => {}) }
 }

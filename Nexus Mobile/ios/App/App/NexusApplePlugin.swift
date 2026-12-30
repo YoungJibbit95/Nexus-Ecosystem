@@ -789,6 +789,14 @@ private enum NexusCloudWire {
         enum Reason: String, Decodable { case email, device, role }
         let value: Int
         var reason: Reason? = nil
+        var retryAfterSeconds: Int? = nil
+        var entryTooLarge = false
+        var journalError: [String: Any] {
+            var result: [String: Any] = ["code": code]
+            if let seconds = retryAfterSeconds { result["retryAfterSeconds"] = seconds }
+            if entryTooLarge { result["reason"] = "entry_too_large" }
+            return result
+        }
         var code: String {
             switch value {
             case 400: return "invalid"
@@ -797,7 +805,7 @@ private enum NexusCloudWire {
             case 404: return "missing"
             case 409: return "conflict"
             case 410: return "expired"
-            case 429: return "full"
+            case 429: return retryAfterSeconds == nil ? "full" : "rate_limited"
             default: return "unavailable"
             }
         }
@@ -974,7 +982,33 @@ private enum NexusCloudWire {
         let (bytes, response) = try await session.bytes(for: request)
         defer { bytes.task.cancel() }
         guard let http = response as? HTTPURLResponse, http.url == url else { throw Failure.invalid }
-        guard http.statusCode == (diagnose ? 403 : 200) else { throw Status(value: http.statusCode) }
+        guard http.statusCode == (diagnose ? 403 : 200) else {
+            var failure = Status(value: http.statusCode)
+            // Bound and project only the documented journal hints. Never expose
+            // an error body (which could contain account data) to the WebView.
+            if journal && [400,429].contains(http.statusCode) && http.mimeType == "application/json" {
+                struct ErrorBody: Decodable {
+                    struct Details: Decodable { let code: String, reason: String?, retryAfterSeconds: Int? }
+                    let ok: Bool
+                    let error: Details
+                }
+                var hint = Data()
+                for try await byte in bytes {
+                    guard hint.count < 1024 else { throw failure }
+                    hint.append(byte)
+                }
+                if let reply = try? JSONDecoder().decode(ErrorBody.self,from:hint), !reply.ok {
+                    if http.statusCode == 429 && reply.error.code == "rate_limited" {
+                        let seconds = reply.error.retryAfterSeconds ?? 60
+                        failure.retryAfterSeconds = (1...60).contains(seconds) ? seconds : 60
+                    } else if http.statusCode == 400 && reply.error.code == "invalid" &&
+                                reply.error.reason == "entry_too_large" {
+                        failure.entryTooLarge = true
+                    }
+                }
+            }
+            throw failure
+        }
         guard http.mimeType == "application/json", http.expectedContentLength <= Int64(limit)
             else { throw Failure.unavailable }
         var data = Data()
@@ -1460,7 +1494,7 @@ public final class NexusCloudPlugin: CAPPlugin, CAPBridgedPlugin {
                     }
                     if journal {
                         let status = error.code == "unavailable" ? 503 : error.value
-                        call.resolve(["status": status, "body": ["ok": false, "error": ["code": error.code]] as [String: Any]])
+                        call.resolve(["status": status, "body": ["ok": false, "error": error.journalError] as [String: Any]])
                     } else { call.reject(error.code,error.code) }
                 } catch Failure.inactive {
                     if journal {

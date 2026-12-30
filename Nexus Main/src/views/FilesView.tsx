@@ -1,5 +1,5 @@
 import { memo, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Check, ChevronDown, FileText, FolderOpen, Layers3, Search, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, FileText, FolderOpen, Layers3, PlugZap, Search, X } from 'lucide-react';
 import { shallow } from 'zustand/shallow';
 import { requestEntityNavigation } from '@nexus/core/planning/entityNavigation';
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation';
@@ -12,6 +12,7 @@ import { ContextNavigationNotice, ContextUsagePanel, TaskContextSummary } from '
 import { TYPE_META, type FileItem, type ItemType } from './files/filesTypes';
 import { WorkspaceFolderView } from './files/WorkspaceFolderView';
 import { ProjectTree } from './files/ProjectTree';
+import { FileContentPreview } from './files/FileContentPreview';
 import { AgentButton } from '../app/useAgent';
 import './files/WorkspaceFiles.css';
 import './files/FileLibraryLayout.css';
@@ -33,7 +34,7 @@ const FileRow = memo(function FileRow({ item, collection, selected, select, open
   const Icon = TYPE_META[item.type].icon;
   return <li data-type={item.type}><button type="button" className="nx-files-v7-row nx-files-card" aria-pressed={selected}
     onClick={() => select(item.key)} onDoubleClick={() => open(item)}>
-    <Icon size={18} /><span><strong>{item.title}</strong>{collection && <small>{collection}</small>}</span>
+    <Icon size={18} /><span><strong title={item.title}>{item.title}</strong>{collection && <small>{collection}</small>}</span>
     <small>{TYPE_META[item.type].label}</small><time>{date(item.timestamp)}</time>
   </button></li>;
 });
@@ -55,13 +56,21 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
   const [visitedDisk, setVisitedDisk] = useState(false);
   const [error, setError] = useState('');
   const search = useRef<HTMLInputElement>(null);
+  const agentMenu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const outside = (event: PointerEvent) => {
+      if (agentMenu.current?.open && !agentMenu.current.contains(event.target as Node)) agentMenu.current.open = false;
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, []);
   const deferredQuery = useDeferredValue(query);
 
   const items = useMemo(() => [
-    ...notes.map((item): FileItem => ({ id: item.id, title: item.title || 'Unbenannte Notiz', type: 'note', updated: item.updated || item.created, preview: item.content?.slice(0, 160), folderId: item.folderId })),
+    ...notes.map((item): FileItem => ({ id: item.id, title: item.title || 'Unbenannte Notiz', type: 'note', updated: item.updated || item.created, preview: item.content, folderId: item.folderId })),
     ...codes.map((item): FileItem => ({ id: item.id, title: item.name, type: 'code', updated: item.updated || item.created, preview: item.lang, folderId: item.folderId })),
-    ...tasks.map((item): FileItem => ({ id: item.id, title: item.title, type: 'task', updated: item.updated || item.created, preview: item.desc?.slice(0, 160), folderId: item.folderId })),
-    ...reminders.map((item): FileItem => ({ id: item.id, title: item.title, type: 'reminder', updated: item.datetime, preview: item.msg?.slice(0, 160), folderId: item.folderId })),
+    ...tasks.map((item): FileItem => ({ id: item.id, title: item.title, type: 'task', updated: item.updated || item.created, preview: item.desc, folderId: item.folderId })),
+    ...reminders.map((item): FileItem => ({ id: item.id, title: item.title, type: 'reminder', updated: item.datetime, preview: item.msg, folderId: item.folderId })),
     ...canvases.map((item): FileItem => ({ id: item.id, title: item.name || 'Unbenannter Canvas', type: 'canvas', updated: item.updated || item.created, preview: `${item.nodes.length} Elemente` })),
   ].map(indexFile).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)), [notes, codes, tasks, reminders, canvases]);
   const searchIndex = useMemo(() => {
@@ -129,7 +138,6 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
       <button type="button" aria-pressed={tab === 'library'} onClick={() => setTab('library')}><FileText size={17} /> Nexus-Inhalte</button>
       <button type="button" aria-pressed={tab === 'tree'} onClick={() => setTab('tree')}><Layers3 size={17} /> Projektbaum</button>
       {session?.directory && <button type="button" aria-pressed={diskTab} onClick={() => { setVisitedDisk(true); setTab('disk'); }}><FolderOpen size={17} /> Ordnerdateien</button>}
-      {session?.agent && <AgentButton agent={session.agent} />}
     </nav>
       {tab === 'library' && <>
         <label className="nx-files-v7-select"><select aria-label="Inhaltstyp" value={type} onChange={event => { setType(event.target.value as ItemType | 'all'); setLimit(pageSize); }}>
@@ -141,6 +149,16 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
         <label className="nx-files-v7-search"><Search size={16} /><input type="search" ref={search} aria-label="Dateien durchsuchen"
           placeholder="Workspace durchsuchen" value={query} onChange={event => { setQuery(event.target.value); setLimit(pageSize); }} /></label>
       </>}
+      {session?.agent?.available && <details ref={agentMenu} className="fl-agent"
+        onKeyDown={event => {
+          if (event.key !== 'Escape' || !event.currentTarget.open) return;
+          event.stopPropagation();
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector('summary')?.focus();
+        }}>
+        <summary><PlugZap size={16} />{session.agent.connected ? 'Agent verbunden' : 'Agent verbinden'}<ChevronDown size={15}/></summary>
+        <div className="fl-permission"><AgentButton agent={session.agent} /></div>
+      </details>}
     </div>
     {tab === 'tree' && <ProjectTree open={open} calendar={() => setView?.('calendar')} />}
     {tab === 'library' && <section className="nx-files-v7-library" aria-label="Nexus-Inhalte im Workspace">
@@ -163,12 +181,16 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
         {selected && SelectedIcon && <aside id="nx-files-detail-pane" className="nx-files-v7-details" aria-label="Inhaltsdetails">
           <div className="nx-files-v7-detail-heading"><SelectedIcon size={19} /><h3>Vorschau</h3>
             <button type="button" className="nx-files-v7-button" aria-label="Details schließen" onClick={() => setSelection('')}><X size={16} /></button></div>
-          <h2>{selected.title}</h2>
-          <dl><dt>Typ</dt><dd>{TYPE_META[selected.type].label}</dd><dt>{selected.type === 'reminder' ? 'Erinnerungszeit' : 'Datum'}</dt><dd>{date(selected.timestamp)}</dd></dl>
-          {selected.preview && <p className="nx-files-v7-preview">{selected.preview}</p>}
-          {selected.type === 'note' || selected.type === 'canvas'
-            ? <ContextUsagePanel key={selected.key} target={{ kind: selected.type, id: selected.id }} navigate={setView} />
-            : selected.type === 'task' && <TaskContextSummary taskId={selected.id} navigate={setView} />}
+          <div className="fl-detail-body" key={selected.key} tabIndex={0} role="region" aria-label={selected.title}>
+            <h2>{selected.title}</h2>
+            <dl><dt>Typ</dt><dd>{TYPE_META[selected.type].label}</dd><dt>{selected.type === 'reminder' ? 'Erinnerungszeit' : 'Datum'}</dt><dd>{date(selected.timestamp)}</dd></dl>
+            {selected.preview && (selected.type === 'note' || selected.type === 'task' || selected.type === 'reminder'
+              ? <FileContentPreview content={selected.preview} />
+              : <p className="nx-files-v7-preview">{selected.preview}</p>)}
+            {selected.type === 'note' || selected.type === 'canvas'
+              ? <ContextUsagePanel key={selected.key} target={{ kind: selected.type, id: selected.id }} navigate={setView} />
+              : selected.type === 'task' && <TaskContextSummary taskId={selected.id} navigate={setView} />}
+          </div>
           <div className="nx-files-v7-detail-actions nx-files-detail-actions"><button type="button" className="nx-files-v7-button" disabled={!setView}
             aria-label={`${TYPE_META[selected.type].destination}: ${selected.title}`} onClick={() => open(selected)}>{TYPE_META[selected.type].destination} <ArrowUpRight size={16} /></button></div>
         </aside>}

@@ -11,6 +11,8 @@ test('note row exposes visible pin and delete buttons outside the selection targ
     rgb: '1,2,3', accent: '#abc',
   }))
   assert.match(html, /role="group"/)
+  assert.match(html, /title="Probe"/)
+  assert.match(html, /class="nx-note-entry-title">Probe</)
   assert.match(html, /<time /)
   assert.match(html, /Inhalt/)
   assert.doesNotMatch(html, /nexus-guide-version/)

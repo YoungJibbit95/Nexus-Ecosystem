@@ -658,7 +658,13 @@
       padding: 0 !important;
       box-shadow: none;
     }
-    #root .nx-app-shell .nx-canvas-v6 .nx-canvas-status-chips { max-width: 100%; }
+    #root .nx-app-shell .nx-canvas-v6 .nx-canvas-status-chips {
+      width: auto !important;
+      max-width: 100% !important;
+      flex-wrap: wrap;
+      row-gap: 3px;
+    }
+    #root .nx-app-shell .nx-canvas-v6 .nx-canvas-status-chip { max-width:none !important; flex-shrink:0; }
     #root .nx-app-shell .nx-canvas-v6 .nx-canvas-status-chips .nx-canvas-kicker,
     #root .nx-app-shell .nx-canvas-v6 .nx-canvas-status-chip span { display: inline !important; }
     #root .nx-app-shell .nx-canvas-v6 .nx-canvas-status-chip { display: inline-flex !important; gap: 4px; }

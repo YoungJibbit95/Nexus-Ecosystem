@@ -593,3 +593,16 @@
 .nx-calendar-view .nx-calendar-view-tabs button:hover { background: rgba(var(--nx-shell-accent-rgb, 47, 142, 255), 0.2); }
 .nx-calendar-view .nx-calendar-view-tabs button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 @media (max-width: 800px) { .nx-calendar-view .nx-calendar-view-tabs button { min-height: 44px; } }
+
+/* Empty weeks can fit the available height. Content-heavy months retain
+   the scrollable event cells and the user's chosen density. */
+.nx-calendar-view .nx-calendar-shell-month .nx-calendar-grid:not(:has(.has-items)),
+.nx-calendar-shell-month .nx-calendar-month-panel .nx-calendar-grid:not(:has(.has-items)){
+  grid-template-rows:repeat(6,minmax(52px,1fr)) !important;
+}
+.nx-calendar-shell-month .nx-calendar-grid:not(:has(.has-items)) .nx-calendar-day{
+  min-height:0 !important;
+}
+.nx-calendar-shell-month .nx-calendar-grid:not(:has(.has-items)) .nx-calendar-day-empty{
+  padding-block:1px !important;
+}

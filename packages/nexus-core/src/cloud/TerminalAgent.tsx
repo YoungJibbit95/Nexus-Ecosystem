@@ -12,7 +12,7 @@ const WorkspaceChat = lazy(async () => {
   return {default:HubChat}
 })
 
-export function TerminalAgent({onBack}:{onBack:()=>void}) {
+export function TerminalAgent({onBack,leave}:{onBack:()=>void,leave?:()=>void}) {
   const source=useDesk()
   const [selected,setSelected]=useState('')
   const agents=source?.agents??[]
@@ -37,7 +37,7 @@ export function TerminalAgent({onBack}:{onBack:()=>void}) {
         {agents.map(a=><option key={a.id} value={a.id}>ChatGPT · …{a.id.slice(-6)}</option>)}
       </select>
     </label>}
-    {(agent || hasPlanChat()) && <AgentDesk terminal key={agent?JSON.stringify([source?.linked.auth.account,source?.linked.auth.role,source?.linked.workspace.id,source?.linked.device,agent.id,agent.scopes,agent.workspaceWide]):'local'}
+    {(agent || hasPlanChat()) && <AgentDesk terminal leave={leave??onBack} key={agent?JSON.stringify([source?.linked.auth.account,source?.linked.auth.role,source?.linked.workspace.id,source?.linked.device,agent.id,agent.scopes,agent.workspaceWide]):'local'}
       access={access}>
       {offerTimes && <div className="nx-hub nh-agent na-workspace-chat" data-chat="true">
         <Suspense fallback={<p role="status">Chat wird geöffnet …</p>}>

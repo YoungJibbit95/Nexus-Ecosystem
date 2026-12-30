@@ -1,9 +1,16 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import './tasks/tasks.css'
-import { ArrowDownUp, CalendarDays, Bell, CalendarClock, CheckCircle2, CheckSquare, Circle, CircleDashed, Clock3, Ellipsis, Filter, Flag, ListChecks, LockKeyhole, Plus, Search, Square, Trash2 } from 'lucide-react'
+import { ArrowDownUp, CalendarDays, Bell, CalendarClock, CheckCircle2, CheckSquare, Circle, CircleDashed, Clock3, Ellipsis, Eye, Filter, Flag, ListChecks, LockKeyhole, Plus, Search, Square, Trash2 } from 'lucide-react'
 import { taskRevision, type TaskRecord } from '@nexus/core/planning/domain'
 import { MobileSheet, MobileStickyBar } from '../components/mobile/MobileViewContract'
-import { useProductNavigationTarget } from '../app/useProductNavigation'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import { TaskPreview, previewMarkdown } from '@nexus/core/planning/TaskPreview'
+import { taskExcerpt, taskTag } from '@nexus/core/planning/taskExcerpt'
+import type { EntityCatalog } from '@nexus/core/planning/entityLinks'
+import { useCanvas } from '../store/canvasStore'
+import { openMobileContext } from './product/MobileContext'
+import { openProductTarget, useProductNavigationTarget } from '../app/useProductNavigation'
 import { usePlanning, planningCommands, planningStore } from '../store/planningStore'
 import { useApp, type Task } from '../store/appStore'
 import { useProductOverview } from './product/useProductOverview'
@@ -33,6 +40,11 @@ function Tasks({navigate}: {navigate?: Navigate}) {
   const [mode, setMode] = useSavedChoice('nx-mobile-tasks-work-mode-v1', modes, 'board')
   const [lane,setLane] = useState<typeof lanes[number]>('all')
   const [editing, setEditing] = useState<Editing | null>(null)
+  const [previewId, setPreviewId] = useState<string | null>(null)
+  const previewCanvases = useCanvas(state => previewId ? state.canvases : null)
+  const folders = useApp(state => previewId ? state.folders : null)
+  const notes = useApp(state => previewId ? state.notes : null)
+  useEffect(() => { if (!active) setPreviewId(null) }, [active])
   const [tool,setTool] = useState<Tool>(null)
   const [priority,setPriority] = useState<Task['priority'][]>([])
   const [tag,setTag] = useState('')
@@ -95,6 +107,7 @@ function Tasks({navigate}: {navigate?: Navigate}) {
   const navigationMessage = useProductNavigationTarget('task', target => {
     if (useApp.getState().tasks.filter(task => task.id === target.id).length !== 1) return false
     setTool(null)
+    setPreviewId(null)
     setEditing({id:target.id})
     return true
   })
@@ -125,9 +138,9 @@ function Tasks({navigate}: {navigate?: Navigate}) {
   }
   useTaskEditorRequest(active && !locked, () => {
     // Keep an existing draft if it was left open during cross-view navigation.
-    if (!editing) create()
+    if (!editing && !previewId) create()
   })
-  useShortcuts(active && !locked && !editing && !tool, key => {
+  useShortcuts(active && !locked && !editing && !previewId && !tool, key => {
     const shortcut = modes[Number(key) - 1]
     if (shortcut) chooseMode(shortcut)
     if (key === 'b') toggleBatch()
@@ -167,7 +180,7 @@ function Tasks({navigate}: {navigate?: Navigate}) {
     } catch { setError('Abschluss nicht bestätigt. Bitte prüfe die Aufgaben.') }
     finally { setBusy(false) }
   }
-  return <div className="nx-organizer screen custom-scrollbar nt-tasks">
+  return <><div className="nx-organizer screen custom-scrollbar nt-tasks">
     <header className="organizer-bar">
       <ViewPicker title="Aufgaben" detail={mode === 'board' ? (tasks.length - done) + ' offen' : modeLabels[mode]}>
         <select aria-label="Ansicht" value={mode} onChange={event => chooseMode(event.target.value as Mode)}>
@@ -207,6 +220,8 @@ function Tasks({navigate}: {navigate?: Navigate}) {
           const facts = reasons.get(task.id)
           const Icon = selecting ? picked.has(task.id) ? CheckSquare : Square : finished ? CheckCircle2 : task.status === 'doing' ? CircleDashed : Circle
           const deadline = formatDeadline(task)
+          const title = taskExcerpt(task.title, 210) || task.title
+          const summary = taskExcerpt(task.desc || '')
           const steps = task.subtasks || []
           const checked = steps.filter(item => item.done).length
           const slot = planned.get(task.id)
@@ -231,11 +246,11 @@ function Tasks({navigate}: {navigate?: Navigate}) {
                 aria-label={(selecting ? 'Auswählen ' : finished ? 'Wieder öffnen ' : 'Abschließen ') + task.title} aria-pressed={selecting ? picked.has(task.id) : undefined}
                 onClick={() => selecting ? toggle(task.id) : finished ? useApp.getState().moveTask(task.id,'todo') : void complete([task.id])}><Icon size={24}/></button>
               <button className="identity" disabled={locked} onClick={() => selecting ? toggle(task.id) : setEditing({id:task.id})}>
-                <span className={finished ? 'checked' : undefined}>{task.title}</span>
-                {task.desc && <span className="sub clip">{task.desc}</span>}
+                <span className={finished ? 'nt-title checked' : 'nt-title'}>{title}</span>
+                {summary && title !== summary && <span className="sub nt-excerpt">{summary}</span>}
               </button>
-              {!selecting && !finished && <button className="icon bare nt-schedule" disabled={locked || !navigate}
-                aria-label={'Zeit planen für ' + task.title} onClick={() => planTask(task.id,navigate)}><CalendarClock size={19}/></button>}
+              <button type="button" className="icon bare nt-preview" aria-haspopup="dialog"
+                aria-label={'Vorschau für ' + task.title} onClick={event => { event.currentTarget.focus({ preventScroll: true }); setPreviewId(task.id) }}><Eye size={21}/></button>
             </div>
             <div className="nt-details">
               {slot && !finished ? <span className="ny-slot"><Clock3 size={14}/>{slotTime(slot.start)}–{slotTime(slot.end)}</span> :
@@ -245,7 +260,10 @@ function Tasks({navigate}: {navigate?: Navigate}) {
               {facts?.includes('blocked') && <span><LockKeyhole size={14}/>Blockiert</span>}
               {counts.has(task.id) && <span><Bell size={14} aria-label="Erinnerungen"/>{counts.get(task.id)}</span>}
               {deadline && <span className={facts?.includes('overdue') ? 'danger' : undefined}><Flag size={14}/>{facts?.includes('overdue') ? 'Überfällig · ' : 'Frist '}{deadline}</span>}
-              {task.tags?.slice(0,3).map((value,index) => <span key={index}>#{value}</span>)}
+              {task.tags?.slice(0,2).map((value,index) => <span className="nt-tag" key={index}>{taskTag(value)}</span>)}
+              {task.tags?.length > 2 && <span>+{task.tags.length - 2}</span>}
+              {!selecting && !finished && <button className="icon bare nt-schedule" disabled={locked || !navigate}
+                aria-label={'Zeit planen für ' + task.title} onClick={() => planTask(task.id,navigate)}><CalendarClock size={19}/></button>}
             </div>
             {!!steps.length && !selecting && <details className="nt-steps">
               <summary aria-label={'Teilaufgaben von ' + task.title + ', ' + checked + ' von ' + steps.length + ' erledigt'}>
@@ -314,4 +332,11 @@ function Tasks({navigate}: {navigate?: Navigate}) {
       </div>
     </MobileSheet>
   </div>
+    {previewId && active && <TaskPreview id={previewId} tasks={byId} folders={folders || []}
+      catalog={{ notes: notes || [], canvases: previewCanvases || [] } as unknown as EntityCatalog}
+      renderMarkdown={source => <ReactMarkdown remarkPlugins={[remarkGfm]} {...previewMarkdown}>{source}</ReactMarkdown>}
+      planning={{ blocks, durations }} reminders={reminders} onClose={() => setPreviewId(null)}
+      onEdit={locked ? undefined : id => setEditing({ id })}
+      onOpen={navigate && !locked ? ref => ref.kind === 'reminder' ? openProductTarget(ref, navigate) : openMobileContext(ref, navigate) : undefined}/>}
+  </>
 }
