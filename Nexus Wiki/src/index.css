@@ -319,3 +319,78 @@
     contain-intrinsic-size: 980px;
   }
 }
+
+/* Screenshots keep their intrinsic proportions, including the tall Agenda form. */
+.main-tour {
+  border-radius: 1.5rem;
+  border: 1px solid #93dffa38;
+  background: radial-gradient(ellipse at 86% 20%, #28245588, transparent 65%),
+              linear-gradient(125deg, #0b2434ed, #080e22f5 65%);
+  color: #d3deef;
+  container-type: inline-size;
+}
+.main-tour-nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: .3rem; padding: .6rem; }
+.main-tour-nav button, .main-tour summary, .main-photo a { cursor: pointer; }
+.main-tour-nav button {
+  min-height: 44px;
+  padding: .5rem .3rem;
+  border: 1px solid transparent;
+  border-radius: 1rem;
+  font-size: .9rem;
+  font-weight: 600;
+}
+.main-tour-nav button:hover { background: #ffffff10; }
+.main-tour-nav button[aria-pressed=true] {
+  border-color: #67e8f977;
+  background: #164559;
+  color: #effcff;
+}
+.main-tour :is(button, summary):focus-visible, .main-photo a:focus-visible {
+  outline: 3px solid #a5f3fc;
+  outline-offset: 3px;
+}
+.main-tour-body {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: clamp(1rem, 3cqw, 3rem);
+  padding: clamp(1rem, 3cqw, 2.25rem);
+  border-top: 1px solid #93dffa24;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.main-tour-label { color: #93ebfc; font-size: .875rem; font-weight: 600; }
+.main-tour h2 { margin: .55rem 0 .85rem; font-size: clamp(1.5rem, 3.2cqw, 2.35rem); line-height: 1.12; font-weight: 730; letter-spacing: -.025em; color: white; }
+.main-tour summary { margin-top: .75rem; min-height: 44px; padding-block: .6rem; color: #a5f3fc; }
+.main-tour details p + p { margin-top: .65rem; }
+.main-tour strong { display: block; color: white; }
+.main-photo a { display: grid; justify-items: center; gap: .65rem; width: fit-content; max-width: 100%; margin-inline: auto; border-radius: .9rem; }
+.main-photo img { width: auto; height: auto; max-width: 100%; max-height: 24rem; border-radius: .85rem; border: 1px solid #a2dcff3b; }
+.main-photo span { color: #a5f3fc; font-size: .875rem; text-decoration: underline; text-underline-offset: .2em; }
+@container (max-width: 44rem) {
+  .main-tour-body { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 29rem) {
+  .main-tour-nav { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 767px) {
+  .wiki-search-input { margin-inline-end: 2.75rem; }
+  .wiki-search-input input { padding-inline-end: .4rem; }
+  .wiki-main { scroll-padding-top: 15rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wiki-main { scroll-behavior: auto; }
+}
+
+.wiki-nav-shade { position: fixed; inset: 0; z-index: 35; background: #020814ba; }
+@media (max-width: 767px) {
+  .wiki-sidebar { width: min(20rem, 100vw - 4.5rem); }
+  .wiki-sidebar button, .wiki-sidebar select { min-height: 44px; }
+}
+
+/* Only the article and the navigation scroll. A page scrollbar can flip the md breakpoint in WebKit. */
+.wiki-shell { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+.wiki-main { height: 100%; min-height: 0; }
+.wiki-sidebar { min-height: 0; max-height: 100%; }
+.wiki-sidebar .truncate { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.wiki-lang { min-height: 44px; min-width: 56px; }

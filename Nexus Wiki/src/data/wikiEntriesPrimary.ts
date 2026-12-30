@@ -39,6 +39,45 @@ export const wikiEntriesPrimary: WikiEntry[] = [
     ]
   },
   {
+    id: "ecosystem-cloud-guide",
+    app: "ecosystem",
+    category: "workflow",
+    title: "Nexus Cloud und ChatGPT in der internen Beta",
+    summary: "Die öffentlichen Windows-Installer enthalten die Cloud-Beta nicht. Du brauchst die interne Ausgabe, ein freigeschaltetes Konto und ein bestätigtes Gerät.",
+    guide: [
+      {
+        title: "1. Workspace auswählen",
+        detail: "Du kannst lokal bleiben. Zum Synchronisieren wählst du unter „Konto & Cloud“ den Workspace und bestätigst Konto und Projekt vor dem Upload."
+      },
+      {
+        title: "2. Zweites Gerät verbinden",
+        detail: "Öffne dort dasselbe Cloud-Projekt. Gleiche Namen führen lokale Projekte nicht zusammen. Prüfe bei pausiertem Abgleich den angezeigten Hinweis."
+      },
+      {
+        title: "3. ChatGPT separat freigeben",
+        detail: "Prüfe unter „Cloud & Agent“ die Inhalte und Aktionen. Gib für eine einzelne Frage möglichst nur die betreffende Notiz frei."
+      }
+    ],
+    points: [
+      "„Gesamter Workspace“ umfasst auch künftig synchronisierte Inhalte.",
+      "Mit Schreibrecht kann ChatGPT freigegebene Notizen direkt ändern. Vorschläge für Aufgaben, Erinnerungen und Termine bestätigst du in Nexus.",
+      "Für den Agentenchat brauchst du eine weitere Freischaltung. Eine Antwort setzt voraus, dass ChatGPT die Nachricht abruft."
+    ],
+    commands: [],
+    tags: [
+      "cloud",
+      "sync",
+      "chatgpt",
+      "freigaben",
+      "agent",
+      "mobile"
+    ],
+    sources: [
+      "docs/cloud/NEXUS-CLOUD.md",
+      "docs/USER_GUIDE.md"
+    ]
+  },
+  {
     id: 'ecosystem-setup-dev',
     title: 'Setup und Entwicklung im Ecosystem',
     app: 'ecosystem',
@@ -380,56 +419,88 @@ export const wikiEntriesPrimary: WikiEntry[] = [
     sources: ['docs/NEXUS_COMPLETION_PLAN.md'],
   },
   {
-    id: 'main-dashboard-guide',
-    title: 'Nexus Main: Dashboard Guide',
-    app: 'main',
-    category: 'view',
-    summary:
-      'Dashboard verbindet Today Layer, Resume Lane, Quick Capture, Workspace-Status und ein persistentes 2-Spalten Widget-System.',
+    id: "main-dashboard-guide",
+    app: "main",
+    category: "view",
+    title: "Dein Tag im Dashboard",
+    summary: "Sieh nach, welche Aufgabe als Nächstes ansteht und wann du Zeit dafür hast.",
     guide: [
-      { title: '1. Fokus lesen', detail: 'Today Layer, Resume Lane und Workspace-Status zuerst lesen, um den naechsten sinnvollen Arbeitsschritt zu erkennen.' },
-      { title: '2. Quick Capture nutzen', detail: 'Note, Task, feste Verpflichtung oder Reminder als ungespeichertes Formular oeffnen; erst bestaetigtes Speichern erzeugt eine Identitaet.' },
-      { title: '3. Layout justieren', detail: 'Layout bearbeiten aktivieren, Widgets per Drag/Drop oder C1/C2 und R-/R+ feinjustieren und Sichtbarkeit steuern.' },
+      {
+        title: "1. Nächsten Schritt prüfen",
+        detail: "Unter „Nächster Schritt“ siehst du einen Vorschlag, wenn passende Aufgaben vorliegen. Im leeren Workspace kannst du mit „Neue Notiz“ beginnen."
+      },
+      {
+        title: "2. Agenda öffnen",
+        detail: "Unter „Als Nächstes“ führt „Heutige Agenda“ zum Tagesplan. Prüfe dort Arbeitsblöcke und Termine."
+      },
+      {
+        title: "3. Widgets anpassen",
+        detail: "Wähle „Widgets anpassen“ und blende die Übersichten ein, die du im Alltag brauchst."
+      }
     ],
     points: [
-      'Today trennt Taskfristen, feste Verpflichtungen, Arbeitsbloecke und Erinnerungspunkte; dieselbe faellige und geplante Aufgabe wird einmal gezaehlt.',
-      'Resume Lane bringt den letzten Arbeitskontext schneller zurueck.',
-      'Quick Capture reduziert View-Wechsel fuer schnelle Eingaben.',
-      'Layout wird unter nx-dashboard-layout-v2 persistiert.',
-      'Span 1/2 erlaubt ein- oder zweispaltige Widgets.',
-      'Reset stellt Default-Layout sofort wieder her.',
+      "Eine Aufgabe kann bis Freitag fällig sein, auch wenn du schon am Mittwoch daran arbeitest.",
+      "Die Zahlen in den Widgets beziehen sich auf den geöffneten Workspace."
     ],
-    commands: ['today', 'new note <text>', 'new task <text>', 'Layout bearbeiten', 'Reset Dashboard Layout (Settings > Workspace)'],
-    tags: ['dashboard', 'today-layer', 'resume-lane', 'quick-capture', 'widgets', 'layout', 'snap'],
+    commands: [],
+    tags: [
+      "dashboard",
+      "today layer",
+      "widgets"
+    ],
     sources: [
-      'Nexus Main/src/views/DashboardView.tsx',
-      'Nexus Main/src/views/InfoView.tsx',
-      'packages/nexus-core/src/todayLayer.ts',
-      'packages/nexus-core/src/quickCapture.ts',
-    ],
+      "Nexus Main/src/views/DashboardView.tsx",
+      "docs/USER_GUIDE.md"
+    ]
   },
   {
-    id: 'main-notes-guide',
-    title: 'Nexus Main: NotesView Vollguide',
-    app: 'main',
-    category: 'view',
-    summary:
-      'NotesView kombiniert Sidebar Management, Edit/Split/Preview Modi, Tagging, Undo/Redo, Focus Mode und lokale Notes Settings.',
+    id: "main-notes-guide",
+    app: "main",
+    category: "view",
+    title: "Von der Projektnotiz zur Aufgabe",
+    summary: "Halte Entscheidungen und offene Fragen zusammen. Die Aufgabe führt dich später zur ursprünglichen Notiz zurück.",
     guide: [
-      { title: '1. Notiz auswaehlen oder erstellen', detail: 'Links suchen/filter/sortieren und Notiz aktivieren oder neu anlegen.' },
-      { title: '2. Modus waehlen', detail: 'Edit fuer Schreiben, Split fuer Live Review, Preview fuer finalen Output.' },
-      { title: '3. Strukturieren und speichern', detail: 'Tags pflegen, Format-Toolbar nutzen, Save/Autosave und Export als .md verwenden.' },
+      {
+        title: "1. Notiz öffnen",
+        detail: "Wähle „Notizen“ und suche nach dem Projekttitel. Mit „Neue Notiz“ beginnst du eine eigene Gliederung."
+      },
+      {
+        title: "2. Fortschritt darstellen",
+        detail: "Öffne „Magic“ und wähle den Fortschrittsblock. Gib jedem Eintrag einen Namen und einen Wert. Prüfe die Balken in der Vorschau."
+      },
+      {
+        title: "3. Aufgabe ableiten",
+        detail: "Prüfe, welche Notiz geöffnet ist. „Aufgabe aus Notiz“ in der Werkzeugleiste legt die Aufgabe mit Bezug zu dieser Quelle an."
+      }
     ],
     points: [
-      'Modes: edit, split, preview.',
-      'Sortierung: updated, title, created; Pinning wird priorisiert.',
-      'Fokusmodus blendet Sidebar aus und vergroessert Schreibflaeche.',
-      'Notes Settings steuern Schriftgroesse, Zeilenhoehe, Word Wrap, Tab Size, Autosave.',
-      'Editor-QoL: Enter/Zeilenumbrueche bleiben im Textfeld, Toolbar/Emoji/Blocks behalten die Cursorposition.',
+      "Die Balken zeigen die Werte aus der Notiz. Sie sagen nichts über den Entwicklungsstand von Nexus aus.",
+      "In der Aufgabe kannst du über die Quelle nachlesen, warum der Schritt nötig ist.",
+      "Über „Ansicht“ wechselst du zwischen Bearbeitung und Vorschau."
     ],
-    commands: ['Ctrl+S', 'Ctrl+B', 'Ctrl+I', 'Ctrl+K', 'Ctrl+Z', 'Ctrl+Y', 'Tab'],
-    tags: ['notes', 'editor', 'preview', 'autosave', 'tags'],
-    sources: ['Nexus Main/src/views/NotesView.tsx', 'Nexus Main/src/views/InfoView.tsx'],
+    commands: [
+      "Ctrl+S",
+      "Ctrl+B",
+      "Ctrl+I",
+      "Ctrl+K",
+      "Ctrl+Z",
+      "Ctrl+Y",
+      "Tab"
+    ],
+    tags: [
+      "notes",
+      "editor",
+      "preview",
+      "autosave",
+      "tags",
+      "magic",
+      "markdown",
+      "fortschritt"
+    ],
+    sources: [
+      "Nexus Main/src/views/NotesView.tsx",
+      "docs/USER_GUIDE.md"
+    ]
   },
   {
     id: 'main-notes-magic-menu-guide',
@@ -681,26 +752,82 @@ export const wikiEntriesPrimary: WikiEntry[] = [
     ]
   },
   {
-    id: 'main-tasks-guide',
-    title: 'Nexus Main: TasksView Guide',
-    app: 'main',
-    category: 'view',
-    summary:
-      'TasksView ist ein Kanban Workflow mit Prioritaeten, Deadlines, Tags, Subtasks, Markdown Notes und Stat-Bar.',
+    id: "main-tasks-guide",
+    app: "main",
+    category: "view",
+    title: "Eine Notiz im Aufgabenboard auswählen",
+    summary: "Wenn du im Board beginnst, wählst du die Quelle selbst. Beim Ableiten aus einer Notiz übernimmt Nexus sie automatisch.",
     guide: [
-      { title: '1. Task erstellen', detail: 'In Zielspalte per Plus anlegen und Basisdaten setzen.' },
-      { title: '2. Details pflegen', detail: 'Beschreibung, Deadline, Tags, Priority und Notes im Modal verwalten.' },
-      { title: '3. Fortschritt steuern', detail: 'Per Drag & Drop zwischen todo/doing/done bewegen und Subtasks abhaken.' },
+      {
+        title: "1. Spalte wählen",
+        detail: "Öffne „Aufgaben“ und verwende das Plus in der Spalte „To Do“. Der Dialog „New Task“ öffnet sich."
+      },
+      {
+        title: "2. Quelle auswählen",
+        detail: "Gib der Aufgabe einen Titel. Wähle im Bereich „Details“ unter „Linked Note“ die passende Notiz aus."
+      },
+      {
+        title: "3. Verbindung prüfen",
+        detail: "Speichere mit „Create Task“. Öffne die Aufgabe erneut und prüfe, ob die Quelle zur richtigen Notiz führt."
+      }
     ],
     points: [
-      'Spalten: todo, doing, done.',
-      'Prioritaeten low/mid/high sind farblich codiert.',
-      'Overdue Deadlines werden visuell markiert.',
-      'Task Modal besitzt Tabs fuer details, subtasks, notes.',
+      "„No linked note“ bedeutet, dass noch keine Quelle ausgewählt ist.",
+      "„Neuer Task“ oberhalb des Boards öffnet in dieser Version den Planungseditor der Agenda.",
+      "Aufgaben laufen im Board durch „To Do“, „In Progress“ und „Done“. Priorität, Tags und Teilaufgaben helfen beim Sortieren und Bearbeiten."
     ],
-    commands: ['Drag & Drop zwischen Spalten', 'Double Click fuer Edit Modal'],
-    tags: ['tasks', 'kanban', 'subtasks', 'deadlines'],
-    sources: ['Nexus Main/src/views/TasksView.tsx', 'Nexus Main/src/views/InfoView.tsx'],
+    commands: [],
+    tags: [
+      "tasks",
+      "kanban",
+      "subtasks",
+      "deadlines",
+      "linked note",
+      "quelle"
+    ],
+    sources: [
+      "Nexus Main/src/views/TasksView.tsx",
+      "Nexus Main/src/views/planning/MainAgendaWorkspace.tsx",
+      "docs/USER_GUIDE.md"
+    ]
+  },
+  {
+    id: "main-agenda-guide",
+    app: "main",
+    category: "workflow",
+    title: "Zeit für eine Aufgabe einplanen",
+    summary: "Die Frist ist Freitag. Du möchtest am Mittwoch eine halbe Stunde daran arbeiten. Dafür legst du einen Arbeitsblock an.",
+    guide: [
+      {
+        title: "1. Agenda öffnen",
+        detail: "Wähle im Kalender „Zeit einplanen“. Dafür brauchst du eine vorhandene Aufgabe."
+      },
+      {
+        title: "2. Dauer und Beginn setzen",
+        detail: "Wähle die Aufgabe, gib 30 Minuten ein und setze den Beginn auf Mittwoch. Prüfe den Tag und die Uhrzeit."
+      },
+      {
+        title: "3. Plan prüfen",
+        detail: "Prüfe mögliche Konflikte und Hinweise auf unvollständige Kalenderdaten. Wähle „Fokuszeit einplanen“ und kontrolliere anschließend den Tagesplan."
+      }
+    ],
+    points: [
+      "Das Verschieben eines Arbeitsblocks ändert die Aufgabenfrist nicht.",
+      "Ein Termin ist eine feste Verpflichtung. Eine Erinnerung weist dich zu einer gewählten Zeit auf etwas hin."
+    ],
+    commands: [],
+    tags: [
+      "agenda",
+      "kalender",
+      "calendar",
+      "planung",
+      "arbeitsblock",
+      "fokuszeit"
+    ],
+    sources: [
+      "Nexus Main/src/views/planning/MainAgendaWorkspace.tsx",
+      "docs/USER_GUIDE.md"
+    ]
   },
   {
     id: 'main-reminders-guide',
