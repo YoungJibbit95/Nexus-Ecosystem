@@ -117,6 +117,13 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     timer = window.setTimeout(() => void tick(),Math.max(ms,resumeAt-Date.now()))
   }
   const wake = () => schedule(0)
+  let uploadRequested=false
+  const retryUpload = () => {
+    if (!active || stopped) return
+    uploadRequested=true
+    if (busy) again=true
+    else wake()
+  }
   const offline = () => {
     clearTimeout(timer)
     panel.dataset.state='warning'
@@ -128,6 +135,8 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     if (busy) { again=true; return }
     if (resumeAt>Date.now()) { schedule(0); return }
     busy=true
+    const retry=uploadRequested
+    uploadRequested=false
     report.phase(navigator.onLine===false ? 'offline' : 'working')
     clearTimeout(timer)
     panel.dataset.state='working'
@@ -139,7 +148,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
       const result = await navigator.locks.request('nx-cloud:'+scope, async () => {
         ensureReady()
         if (recover) await sync.recover()
-        return sync(decision)
+        return sync(decision,retry)
       })
       if (!valid()) throw new Error('unauthorized')
       failures=0
@@ -151,8 +160,10 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
       for (const {kind} of result.blocked) counts.set(kind,(counts.get(kind)??0)+1)
       const blocked=[...counts].map(([kind,n])=>(labels[kind]??'Einträge')+' '+n).join(', ')
       const oversized=result.blocked.filter(row=>row.reason==='size').length
-      panel.dataset.state=result.conflicts.length || blocked ? 'warning' : 'ready'
+      panel.dataset.state=result.conflicts.length || blocked || result.quotaFull ? 'warning' : 'ready'
       status.textContent = result.conflicts.length ? 'Konflikt · '+result.conflicts[0].title
+        : result.quotaFull ? 'Upload pausiert · Cloud-Limit erreicht · Downloads laufen weiter'+
+          (result.pending?' · '+result.pending+' ausstehend':'')+(blocked?' · Nur lokal · '+blocked:'')
         : blocked ? 'Nur lokal · '+blocked+(oversized?' · '+oversized+' über 32 KiB':'')+
           (oversized<result.blocked.length?' · Format prüfen':'')+(result.pending?' · '+result.pending+' ausstehend':'')
         : result.waiting ? 'Nexus Cloud · Zugehörige Erinnerung steht aus'
@@ -163,23 +174,31 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
         button('Lokale Fassung behalten',()=>void tick({key,version,keepLocal:true}))
         button('Cloud-Fassung übernehmen',()=>void tick({key,version,keepLocal:false}))
       }
-      schedule(Math.max(result.retryAfterMs, result.more || result.pending ? 250 :
+      if (result.quotaFull) button('Upload erneut versuchen',retryUpload)
+      const damaged=result.blocked.filter(row=>row.reason==='id' && row.position)
+      if (damaged.length) {
+        const first=damaged[0]
+        status.textContent+=' · ID fehlt · '+labels[first.kind]+' Nr. '+first.position+
+          (damaged.length>1?' und '+(damaged.length-1)+' weitere':'')
+      }
+      schedule(Math.max(result.retryAfterMs, result.more || (result.pending && !result.quotaFull) ? 250 :
         idleDelay(document.hidden, Boolean(result.conflicts.length || result.waiting))))
     } catch (e) {
       if (!active) return
       panel.dataset.state='warning'
       const code = e instanceof Error ? e.message : ''
+      if(retry && ['rate_limited','transport','unavailable'].includes(code)) uploadRequested=true
       if(code==='rate_limited'){
         const delay=Number((e as {retryAfterMs?:number}).retryAfterMs)
         resumeAt=Date.now()+(Number.isFinite(delay)?Math.max(1000,Math.min(60000,delay)):60000)
       }
       const denied = ['unauthorized','forbidden','owner'].includes(code)
-      stopped = denied || ['expired','protocol','invalid','storage','full'].includes(code)
+      stopped = denied || ['expired','protocol','invalid','storage'].includes(code)
       report.phase(stopped ? 'paused' : navigator.onLine===false ? 'offline' : 'retrying')
       status.textContent = denied ? 'Cloud getrennt · Konto und Gerätefreigabe prüfen'
         : code === 'expired' ? 'Wiederherstellung erkannt · lokale Änderungen vor neuem Abgleich sichern'
         : code === 'rate_limited' ? 'Viele Änderungen · Nexus setzt den Abgleich gleich fort.'
-        : code === 'full' ? 'Cloud pausiert · Prüfe Speicher und Änderungslimit in der Übersicht.'
+        : code === 'full' ? 'Cloud-Limit erreicht · Download wird später erneut versucht.'
         : code === 'storage' ? 'Cloud pausiert · Lokales Speichern fehlgeschlagen. Prüfe den Gerätespeicher.'
         : code === 'invalid' ? 'Cloud pausiert · Ein Eintrag passt nicht zum Datenformat. Sichere den Workspace lokal.'
         : code === 'protocol' ? 'Cloud pausiert · Datenformat beim Abgleich nicht erkannt. Prüfe die App-Version.'
@@ -219,6 +238,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
   })
   const stopFollowing = onFollowChange(() => { if (!failures && !document.hidden) wake() })
   window.addEventListener('nexus-cloud-sync',wake)
+  window.addEventListener('nexus-cloud-retry-upload',retryUpload)
   window.addEventListener('offline',offline)
   window.addEventListener('online',wake)
   window.addEventListener('pageshow',wake)
@@ -232,6 +252,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     clearTimeout(timer)
     unsubscribe()
     window.removeEventListener('nexus-cloud-sync',wake)
+    window.removeEventListener('nexus-cloud-retry-upload',retryUpload)
     window.removeEventListener('offline',offline)
     window.removeEventListener('online',wake)
     window.removeEventListener('pageshow',wake)

@@ -19,7 +19,10 @@ function fixture() {
   const ok=item=>({status:200,body:{ok:true,item}})
   async function request(r) {
     calls.push({time,req:structuredClone(r)})
-    if (f.reject) return f.reject(r)
+    if (f.reject) {
+      const denied=f.reject(r)
+      if (denied) return denied
+    }
     if (r.method==='POST') {
       const {id,op,kind,value,baseVersion}=r.body
       const ack={kind,id,op,version:baseVersion+1,seq:rows.length+1}
@@ -195,4 +198,170 @@ test('repairing a currently blocked row never blindly accepts a stale conflict d
   assert.equal(f.state.notes[0].content.length,32768)
   assert.equal((await f.sync()).blocked.length,1)
   assert.equal(f.rows.length,1)
+})
+
+const full={status:429,body:{ok:false,error:{code:'full'}}}
+function received(f,id,content='remote',version=1) {
+  const {id:_,...fields}=note(id)
+  f.rows.push({kind:'note',op:'put',id,seq:f.rows.length+1,version,value:{...fields,content}})
+}
+
+test('quota pauses only writes across pages and restarts, then resumes with the same idempotent key',async()=>{
+  const f=fixture()
+  f.state.notes=[note('local')]
+  for (let n=0;n<215;n++) received(f,'note'+n)
+  f.reject=r=>r.method==='POST'?full:undefined
+  const first=await f.sync()
+  assert.equal(first.quotaFull,true)
+  assert.equal(first.pending,1)
+  assert.equal(first.uploaded,0)
+  assert.equal(first.lastUpload,undefined)
+  assert.equal(first.downloaded,200)
+  assert.equal(first.highWater,215)
+  assert.equal(first.sequence,200)
+  assert.equal(first.more,true)
+  assert.equal(f.state.notes.length,201)
+  const job=structuredClone(f.calls[0].req.body)
+  assert.deepEqual(f.disk().pending.get('note:local'),job)
+  const sync=f.restart()
+  const second=await sync()
+  assert.equal(second.downloaded,15)
+  assert.equal(second.remoteCount,215)
+  assert.equal(second.more,false)
+  assert.equal(second.quotaFull,true)
+  received(f,'last')
+  const later=await sync()
+  assert.equal(later.downloaded,1)
+  assert.equal(later.sequence,216)
+  assert.equal(f.calls.filter(c=>c.req.method==='POST').length,1)
+  assert.deepEqual(f.disk().pending.get('note:local'),job)
+  delete f.reject
+  const done=await sync.retryUpload()
+  assert.equal(done.quotaFull,false)
+  assert.equal(done.pending,0)
+  assert.equal(done.uploaded,1)
+  assert.equal(done.downloaded,0)
+  assert.equal(done.remoteCount,217)
+  assert.equal(done.lastUpload,10_000)
+  assert.deepEqual(f.calls.filter(c=>c.req.method==='POST').map(c=>c.req.body),[job,job])
+  const restored=await f.restart()()
+  assert.equal(restored.lastUpload,done.lastUpload)
+  assert.equal(restored.uploaded,0)
+  assert.equal(f.rows.filter(r=>r.id==='local').length,1)
+})
+
+test('quota after a partial upload retains later edits, read errors and the server retry delay',async()=>{
+  const f=fixture()
+  f.state.notes=[note('a'),note('b')]
+  received(f,'x')
+  f.reject=r=>{
+    if(r.method==='GET')throw Error('offline')
+    if(r.body.id==='b')return full
+  }
+  await assert.rejects(f.sync(),{code:'transport'})
+  assert.equal(f.disk().sequence,0)
+  assert.equal(f.disk().quotaFull,true)
+  assert.equal(f.disk().base.get('note:a').version,1)
+  const job=structuredClone(f.disk().pending.get('note:b'))
+  f.state.notes[1].content='new edit'
+  const sync=f.restart()
+  f.reject=()=>({status:429,body:{ok:false,error:{code:'rate_limited',retryAfterSeconds:8}}})
+  await assert.rejects(sync(),{code:'rate_limited',retryAfterMs:8000})
+  assert.equal(f.calls.at(-1).req.method,'GET')
+  f.next(1000)
+  delete f.reject
+  await assert.rejects(sync.retryUpload(),{code:'rate_limited',retryAfterMs:7000})
+  f.next(7000)
+  const result=await sync()
+  assert.equal(result.quotaFull,true)
+  assert.equal(result.downloaded,1)
+  assert.deepEqual(f.disk().pending.get('note:b'),job)
+  const sent=await sync.retryUpload()
+  assert.equal(sent.pending,1)
+  assert.equal(f.rows.at(-1).value.content,job.value.content)
+  assert.equal(f.disk().pending.get('note:b').value.content,'new edit')
+  assert.notEqual(f.disk().pending.get('note:b').key,job.key)
+  f.next(5000)
+  await sync()
+  assert.equal(f.rows.at(-1).value.content,'new edit')
+  assert.equal(f.rows.at(-1).version,2)
+})
+
+test('quota never authorizes overwriting a divergent record or silently choosing the cloud version',async()=>{
+  const f=fixture()
+  f.state.notes=[note('both')]
+  received(f,'both')
+  received(f,'independent')
+  f.reject=r=>r.method==='POST'?full:undefined
+  const result=await f.sync()
+  assert.equal(result.conflicts.length,1)
+  assert.equal(result.remoteCount,2)
+  assert.equal(result.downloaded,1)
+  assert.equal(f.state.notes.find(row=>row.id==='both').content,'x')
+  const job=structuredClone(f.disk().pending.get('note:both'))
+  delete f.reject
+  await f.sync.retryUpload()
+  assert.deepEqual(f.disk().pending.get('note:both'),job)
+  assert.equal(f.calls.filter(c=>c.req.method==='POST').length,1)
+})
+
+test('missing, numeric and empty identities stay local; valid uploads and downloads still work',async()=>{
+  const f=fixture()
+  const {id,...missing}=note('private')
+  const broken=[missing,{...missing,id:42},{...missing,id:''},null]
+  f.state.notes=[...broken,note('good')]
+  received(f,'remote')
+  const result=await f.sync()
+  assert.deepEqual(result.blocked,[2,3,4,5].map(position=>({kind:'note',reason:'id',position})))
+  assert.equal(result.pending,0)
+  assert.equal(result.uploaded,1)
+  assert.equal(result.downloaded,1)
+  assert.deepEqual(f.state.notes.slice(1,5),broken)
+  assert.equal(f.state.notes[0].id,'remote')
+  assert.deepEqual(f.calls.filter(c=>c.req.method==='POST').map(c=>c.req.body.id),['good'])
+  assert.deepEqual([...f.disk().base.keys()].sort(),['note:good','note:remote'])
+  assert.equal(JSON.stringify(result).includes('Plan'),false)
+})
+
+test('lost identity cannot produce a tombstone, even over restart or reassignment',async()=>{
+  const f=fixture()
+  f.state.notes=[note('tracked')]
+  await f.sync()
+  delete f.state.notes[0].id
+  received(f,'remote')
+  const sync=f.restart()
+  assert.equal((await sync()).blocked.length,1)
+  assert.equal(f.disk().pending.size,0)
+  assert.equal(f.disk().unassigned.has('note:tracked'),true)
+  f.state.notes.find(item=>!item.id).id='repaired'
+  const result=await f.restart()()
+  assert.equal(result.blocked.length,0)
+  assert.equal(result.conflicts[0].key,'note:tracked')
+  assert.equal(f.rows.some(r=>r.op==='delete'),false)
+  assert.equal(f.rows.at(-1).id,'repaired')
+})
+
+test('an old pending deletion cannot be sent when an unassigned record might be its source',async()=>{
+  const f=fixture()
+  f.state.notes=[note('a')]
+  await f.sync()
+  f.state.notes=[]
+  f.reject=r=>r.method==='POST'?full:undefined
+  await f.sync()
+  const stale=structuredClone(f.disk().pending.get('note:a'))
+  assert.equal(stale.op,'delete')
+  delete f.reject
+  const {id,...missing}=note('a')
+  f.state.notes=[missing]
+  const count=f.calls.length
+  const sync=f.restart()
+  await sync.retryUpload()
+  assert.deepEqual(f.disk().pending.get('note:a'),stale)
+  assert.ok(f.calls.slice(count).every(c=>c.req.method==='GET'))
+  assert.deepEqual(f.state.notes,[missing])
+  missing.id='a'
+  const repaired=await f.restart().retryUpload()
+  assert.equal(repaired.conflicts[0].key,'note:a')
+  assert.ok(f.calls.slice(count).every(c=>c.req.method==='GET'))
+  assert.deepEqual(f.disk().pending.get('note:a'),stale)
 })

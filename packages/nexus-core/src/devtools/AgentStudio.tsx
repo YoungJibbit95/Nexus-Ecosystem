@@ -29,11 +29,13 @@ function Icon({ path }: { path: string }) {
 type Snapshot = { areas: Set<StudioArea>; data: ReturnType<typeof readProject> }
 const areas: StudioArea[] = ['code','tasks','reminders','notes']
 
-export default function AgentStudio({ spec, name, authorize, getState }: StudioHostProps & { spec?: VisualSpec }) {
+export default function AgentStudio({ spec, start, name, authorize, getState }: StudioHostProps & { spec?: VisualSpec; start?: 'project' }) {
   const [snapshot, setSnapshot] = useState<Snapshot>()
-  const [source, setSource] = useState<Kind>('chart')
-  const [custom, setCustom] = useState(() => parseVisual(spec))
-  const [draft, setDraft] = useState(custom)
+  const [model] = useState(() => parseVisual(spec))
+  const [source, setSource] = useState<Kind>(start === 'project' ? model?.kind ?? 'graph' : 'chart')
+  const [custom, setCustom] = useState(start === 'project' ? null : model)
+  const [draft, setDraft] = useState(model)
+  const initialized = useRef(false)
   const [panel, setPanel] = useState<'library' | 'edit'>()
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
@@ -49,27 +51,58 @@ export default function AgentStudio({ spec, name, authorize, getState }: StudioH
 
   useEffect(() => {
     let stale = false
-    const load = async () => {
-      setLoading(true)
-      try {
-        const access = await Promise.all(areas.map(area => authorize(area).catch(() => false)))
-        if (stale) return
-        if (workspaceOperation.isActive()) throw Error()
-        const allowed = new Set(areas.filter((_, i) => access[i]))
-        const data = readProject(getState(), allowed)
-        if (!refresh && !data.tasks.length) setSource(data.reminders.length || data.notes.length ? 'graph' : 'prototype')
-        setSnapshot({data, areas: allowed})
-      } catch {
-        if (!stale) setMessage('Projekt nicht verfügbar. Bitte aktualisieren.')
-      } finally {
-        if (!stale) setLoading(false)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let permitted: Set<StudioArea> | undefined
+    let observed: WeakSet<object> | undefined
+    function read(force = false) {
+      if (stale || !permitted || workspaceOperation.isActive()) return
+      const current = getState()
+      // Both clients use immutable collection updates and the shared persistence registry.
+      // Ignore unrelated writes without retaining note bodies or reading unapproved areas.
+      const inputs = [...permitted].map(area => current[area === 'code' ? 'codes' : area])
+      if (!force && observed && inputs.every(items => observed?.has(items))) return
+      const data = readProject(current, permitted)
+      observed = new WeakSet<object>(inputs)
+      if (!initialized.current && !model && !data.tasks.length) {
+        setSource(data.reminders.length || data.notes.length ? 'graph' : 'prototype')
       }
+      initialized.current = true
+      setSnapshot({data, areas: permitted})
+      setLoading(false)
     }
-    void load()
-    return () => { stale = true }
-  }, [authorize, getState, refresh])
+    const schedule = () => {
+      if (timer !== undefined || stale) return
+      timer = setTimeout(() => {
+        timer = undefined
+        read()
+      }, 100)
+    }
+    const unsubscribe = persistenceRegistry.subscribe(schedule)
+    const stop = workspaceOperation.subscribe(schedule)
+    window.addEventListener('focus', schedule)
+    document.addEventListener('visibilitychange', schedule)
+    setLoading(true)
+    void Promise.all(areas.map(area => authorize(area).catch(() => false))).then(access => {
+      if (stale) return
+      permitted = new Set(areas.filter((_, i) => access[i]))
+      read(true)
+    }).catch(() => {
+      if (stale) return
+      setSnapshot(undefined)
+      setMessage('Projekt nicht verfügbar. Bitte aktualisieren.')
+      setLoading(false)
+    })
+    return () => {
+      stale = true
+      clearTimeout(timer)
+      unsubscribe()
+      stop()
+      window.removeEventListener('focus', schedule)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [authorize, getState, refresh, model])
 
-  const views = useMemo(() => snapshot && projectVisuals(snapshot.data, name), [snapshot, name])
+  const views = useMemo(() => snapshot && projectVisuals(snapshot.data, name, model), [snapshot, name, model])
   const active = custom || views?.[source]
   const files = snapshot?.data.codes ?? []
   const canSave = snapshot?.areas.has('code')
@@ -79,8 +112,17 @@ export default function AgentStudio({ spec, name, authorize, getState }: StudioH
   function show(next: VisualSpec | null) {
     setPanel(undefined)
     setMessage('')
-    if (next) setDraft(next)
+    if (next && next !== model) setDraft(next)
     setCustom(next)
+  }
+
+  function updateProject() {
+    if (custom?.kind === 'graph') {
+      setSource('graph')
+      show(null)
+    }
+    setMessage('')
+    setRefresh(n => n + 1)
   }
 
   async function save(visual: VisualSpec) {
@@ -93,6 +135,14 @@ export default function AgentStudio({ spec, name, authorize, getState }: StudioH
           !await authorize('code') || !live.current || workspaceOperation.isActive()) {
         setMessage('Speichern gerade nicht möglich. Prüfe den Zugriff auf Code und den Speicher.')
         return
+      }
+      if (!custom && snapshot) {
+        const current = projectVisuals(readProject(getState(), snapshot.areas), name, model)[source]
+        if (JSON.stringify(current) !== JSON.stringify(visual)) {
+          setMessage('Das Projekt hat sich geändert. Prüfe die aktualisierte Vorschau vor dem Speichern.')
+          setRefresh(n => n + 1)
+          return
+        }
       }
       const filename = visualFileName(visual, crypto.randomUUID())
       getState().addCode(filename, 'json', {content: JSON.stringify(visual, null, 2), background: true})
@@ -130,11 +180,23 @@ export default function AgentStudio({ spec, name, authorize, getState }: StudioH
         <Icon path={d.path}/>{d.label}
       </button>)}
       <button type="button" aria-label="Projekt aktualisieren" title="Projekt aktualisieren" disabled={loading || editing || saving}
-        onClick={() => { setMessage(''); setRefresh(n => n + 1) }}><Icon path={icons.refresh}/></button>
+        onClick={updateProject}><Icon path={icons.refresh}/></button>
     </div>
     <div ref={scroll} className="ns-scroll">
+      {!panel && (custom || model || draft || source === 'graph') && <div className="ns-origin" data-local={!custom}>
+        <span>{custom ? (custom === model ? 'Modell-Momentaufnahme' : 'Entwurf · Momentaufnahme')
+          : loading ? 'Projekt wird gelesen …' : source === 'graph' ? 'Aktuelle lokale Projektkarte' : 'Aktuelle lokale Ansicht'}</span>
+        {custom?.kind === 'graph'
+          ? <button type="button" disabled={saving || loading} onClick={updateProject}>Zur Projektkarte</button>
+          : !custom && draft && <button type="button" disabled={saving} onClick={() => show(draft)}>
+            {draft === model ? 'Zum Agentenentwurf' : 'Zum Entwurf'}
+          </button>}
+      </div>}
       {editing ? <Editor initial={active ?? null} apply={show} cancel={() => setPanel(undefined)} />
         : panel === 'library' ? <section className="ns-library" aria-label="Gespeicherte Entwürfe">
+          {model && model !== draft && model !== custom && <button type="button" onClick={() => show(model)}>
+            <Icon path={icons.spark}/><span>Modell-Momentaufnahme · {model.title}</span>
+          </button>}
           {draft && draft !== custom && <button type="button" onClick={() => show(draft)}>
             <Icon path={icons.edit}/><span>Zum Entwurf zurück · {draft.title}</span>
           </button>}
@@ -149,12 +211,13 @@ export default function AgentStudio({ spec, name, authorize, getState }: StudioH
               <Icon path={icons.folder}/><span>{file.name.replace(/\.nexus-visual\.json$/, '')}</span>
               <time>{new Date(file.updated).toLocaleDateString('de-DE')}</time>
             </button>)}
-        </section> : active ? <AgentVisual spec={active} />
+        </section> : active ? <AgentVisual spec={active} local={!custom} />
           : <p className="ns-wait">{loading ? 'Projekt wird gelesen …' : designs.find(d => d.id === source)?.empty}</p>}
     </div>
     {!editing && <footer className="ns-controls">
       <p role="status">{message || (panel ? 'Gespeicherte Versionen öffnen sich als eigene Vorschau.'
-        : custom ? 'Entwurf · Speichern legt eine neue Datei an.'
+        : custom ? (custom.kind === 'graph' ? 'Fester Stand · Die Projektkarte wird lokal aktualisiert.' : 'Entwurf · Speichern legt eine neue Datei an.')
+        : source === 'graph' ? 'Aus dem Workspace · Automatisch aktualisiert, ohne Modellversand.'
         : 'Aus dem Workspace · Vorschau ohne Änderungen.')}</p>
       <div>
         <button type="button" aria-pressed={!!panel} disabled={saving} onClick={() => {

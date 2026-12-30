@@ -43,8 +43,26 @@ export function readProject(state: StudioData, allowed: ReadonlySet<StudioArea>)
   }
 }
 
-function graph(data: StudioData, name: string) {
+export function projectGraph(data: StudioData, model?: VisualSpec | null) {
+  // A model label may influence ordering only. Node identity, status and every
+  // edge come from authorized project records, never from matching names.
+  const preferred = new Set(model?.kind === 'graph' ? model.nodes.map(n => n.label.trim()) : [])
   const labels = new Map<string,string>()
+  const details = new Map<string,string>()
+  const duplicates = new Set<string>()
+  const relevant = new Set<string>()
+  const register = (key: string, title: string, detail: string) => {
+    if (labels.has(key)) duplicates.add(key)
+    labels.set(key,title)
+    details.set(key,detail)
+    if (preferred.has(title.trim())) relevant.add(key)
+  }
+  for (const t of data.tasks) register('t:'+t.id,t.title,
+    'Aufgabe · '+(t.status === 'done' ? 'Erledigt' : t.status === 'doing' ? 'In Arbeit' : 'Offen'))
+  for (const r of data.reminders) register('r:'+r.id,r.title,'Erinnerung · '+(r.done ? 'Erledigt' : 'Offen'))
+  for (const n of data.notes) register('n:'+n.id,n.title,'Notiz')
+  for (const key of duplicates) { labels.delete(key); relevant.delete(key) }
+
   const keys = new Map<string,string>()
   const nodes: { id:string; label:string; detail:string }[] = []
   const edges: { from:string; to:string; label:string }[] = []
@@ -52,7 +70,7 @@ function graph(data: StudioData, name: string) {
   const insert = (key: string) => {
     if (!keys.has(key)) {
       const id = 'n' + keys.size
-      nodes.push({id, label:label(labels.get(key)!), detail:key.slice(0,key.indexOf(':'))})
+      nodes.push({id, label:label(labels.get(key)!), detail:details.get(key)!})
       keys.set(key,id)
     }
     return keys.get(key)!
@@ -65,31 +83,38 @@ function graph(data: StudioData, name: string) {
     seen.add(from + '/' + to)
     edges.push({from,to,label:relation})
   }
-  for (const t of data.tasks) labels.set('Aufgabe:'+t.id,t.title)
-  for (const n of data.notes) labels.set('Notiz:'+n.id,n.title)
-  for (const r of data.reminders) labels.set('Erinnerung:'+r.id,r.title)
-  for (const t of data.tasks) {
-    for (const id of t.dependsOnTaskIds ?? []) link('Aufgabe:'+id,'Aufgabe:'+t.id,'vor')
-    if (t.linkedNoteId) link('Aufgabe:'+t.id,'Notiz:'+t.linkedNoteId,'verknüpft')
+  function connect(add: typeof link) {
+    for (const t of data.tasks) {
+      for (const id of t.dependsOnTaskIds ?? []) add('t:'+id,'t:'+t.id,'vor')
+      if (t.linkedNoteId) add('t:'+t.id,'n:'+t.linkedNoteId,'verknüpft')
+    }
+    for (const r of data.reminders) {
+      if (r.linkedTaskId) add('r:'+r.id,'t:'+r.linkedTaskId,'erinnert an')
+      if (r.linkedNoteId) add('r:'+r.id,'n:'+r.linkedNoteId,'verknüpft')
+    }
   }
-  for (const r of data.reminders) {
-    if (r.linkedTaskId) link('Erinnerung:'+r.id,'Aufgabe:'+r.linkedTaskId,'erinnert an')
-    if (r.linkedNoteId) link('Erinnerung:'+r.id,'Notiz:'+r.linkedNoteId,'verknüpft')
+  if (relevant.size) {
+    connect((from,to,relation) => { if (relevant.has(from) && relevant.has(to)) link(from,to,relation) })
+    connect((from,to,relation) => { if (relevant.has(from) || relevant.has(to)) link(from,to,relation) })
   }
-  const linked = edges.length > 0
-  if (!linked && labels.size) {
-    const ids = [...labels.keys()].slice(0,11)
-    labels.set('Workspace:', name)
-    for (const id of ids) link('Workspace:',id,'enthält')
+  connect(link)
+  if (!edges.length) {
+    for (const entries of [relevant, labels.keys()]) {
+      for (const id of entries) {
+        if (nodes.length >= 12) break
+        insert(id)
+      }
+    }
   }
-  return !edges.length ? null : parseVisual({
-    kind:'graph', title:linked ? 'Verknüpfungen im Projekt' : 'Projektkarte',
-    subtitle:linked ? 'Auswahl deiner Verknüpfungen und Abhängigkeiten' : 'Auswahl aus deinem Workspace',
+  return !nodes.length ? null : parseVisual({
+    kind:'graph', title:'Verknüpfungen im Projekt',
+    subtitle:edges.length ? 'Auswahl aus dem Workspace · Bis zu 12 Einträge und 24 Verbindungen'
+      : 'Keine Verknüpfungen gefunden · Bis zu 12 einzelne Einträge',
     nodes, edges,
   })
 }
 
-export function projectVisuals(data: StudioData, name: string) {
+export function projectVisuals(data: StudioData, name: string, model?: VisualSpec | null) {
   const counts = ['todo','doing','done'].map(key => data.tasks.filter(t => t.status === key).length)
   const chart = data.tasks.length ? parseVisual({
     kind:'chart', title:'Aufgaben im Überblick', subtitle:counts[2] + ' von ' + data.tasks.length + ' erledigt',
@@ -110,7 +135,7 @@ export function projectVisuals(data: StudioData, name: string) {
     screens:[
       {id:'home',title:label(name), blocks:[
         {kind:'heading',label:'Meine Aufgaben'},
-        {kind:'metric',label:'Offen',detail:String(counts[0]+counts[1])},
+        {kind:'metric',label:'Offen',detail:String(counts[0]+counts[1]),counter:'remaining'},
         ...data.tasks.filter(t=>t.status!=='done').slice(0,3).map(t=>({kind:'toggle',label:label(t.title)})),
         {kind:'button',label:'Aufgabe entwerfen',target:'edit'},
       ]},
@@ -121,5 +146,5 @@ export function projectVisuals(data: StudioData, name: string) {
       ]}
     ]
   })
-  return { graph:graph(data,name), chart, timeline, prototype }
+  return { graph:projectGraph(data,model), chart, timeline, prototype }
 }

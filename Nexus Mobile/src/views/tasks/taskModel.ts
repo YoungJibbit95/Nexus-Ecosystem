@@ -41,3 +41,12 @@ export function taskLanes(tasks: Task[], showDone: boolean) {
   }
   return lanes
 }
+
+/** Limit batch actions to the rendered page, including collapsed sections and pagination. */
+export function taskSelection(page: readonly Pick<Task, 'id'>[], selected: string[], pending: string[] | null) {
+  const visible = new Set(page.map(item => item.id))
+  const selection = selected.filter(id => visible.has(id))
+  const confirmDelete = selection.length > 0 && pending?.length === selection.length &&
+    selection.every((id, index) => pending[index] === id)
+  return { selection, confirmDelete }
+}

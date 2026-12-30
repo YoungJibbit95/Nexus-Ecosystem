@@ -26,7 +26,7 @@
 .nxb-account .nxb-picker .nxb-row button { width:44px; padding:0 }
 .nxb-account .nxb-picker .nxb-flex { overflow-wrap:anywhere; font-size:15px }
 .nxb-account .nxb-picker .nxb-flex small { margin:2px 0 0; font-size:13px; font-variant-numeric:tabular-nums }
-.nxb-account .nxb-picker .nxb-choices { overscroll-behavior:contain; scrollbar-width:thin; margin:8px -4px 0 }
+.nxb-account .nxb-picker .nxb-choices { overscroll-behavior:contain; scrollbar-width:thin; margin:8px 0 0 }
 .nxb-account .nxb-picker .nxb-destination { text-align:center; margin:6px 0 2px }
 .nxb-account .nxb-handoff progress { width:100%; accent-color:var(--nxb-cyan); margin:10px 0 0; height:6px }
 .nxb-account .nxb-handoff .nxb-count { font-variant-numeric:tabular-nums; min-width:54px; text-align:center }

@@ -45,7 +45,7 @@ dialog.nx-studio[data-mode=light] {
   color-scheme:light;
 }
 .nx-studio, .nx-studio * { box-sizing:border-box }
-.nx-studio :is(.ns-head,.ns-strip,.ns-controls,.ns-library,.ns-editor) :is(button,input,textarea,select) {
+.nx-studio :is(.ns-head,.ns-strip,.ns-controls,.ns-library,.ns-editor,.ns-origin) :is(button,input,textarea,select) {
   font:inherit;
   color:inherit;
   background:var(--ns-tint);
@@ -56,7 +56,7 @@ dialog.nx-studio[data-mode=light] {
   padding:8px 12px;
   margin:0;
 }
-.nx-studio :is(.ns-head,.ns-strip,.ns-controls,.ns-library,.ns-editor) button {
+.nx-studio :is(.ns-head,.ns-strip,.ns-controls,.ns-library,.ns-editor,.ns-origin) button {
   display:flex;
   align-items:center;
   justify-content:center;
@@ -67,17 +67,17 @@ dialog.nx-studio[data-mode=light] {
   touch-action:manipulation;
   overflow-wrap:anywhere;
 }
-.nx-studio :is(.ns-head,.ns-strip,.ns-controls,.ns-library,.ns-editor) button svg { flex:none }
-.nx-studio :is(.ns-head,.ns-strip,.ns-controls,.ns-library,.ns-editor) button:disabled { opacity:.5; cursor:default }
+.nx-studio :is(.ns-head,.ns-strip,.ns-controls,.ns-library,.ns-editor,.ns-origin) button svg { flex:none }
+.nx-studio :is(.ns-head,.ns-strip,.ns-controls,.ns-library,.ns-editor,.ns-origin) button:disabled { opacity:.5; cursor:default }
 .nx-studio :is(.ns-strip,.ns-controls,.ns-editor) button:is([aria-pressed=true],.ns-primary) {
   border-color:var(--ns-focus);
   background:var(--ns-selected);
   color:var(--ns-accent);
   box-shadow:inset 0 1px #7ce6ff45;
 }
-.nx-studio :is(.ns-head,.ns-strip,.ns-controls,.ns-library,.ns-editor) :focus-visible { outline:2px solid var(--ns-focus); outline-offset:2px }
+.nx-studio :is(.ns-head,.ns-strip,.ns-controls,.ns-library,.ns-editor,.ns-origin) :focus-visible { outline:2px solid var(--ns-focus); outline-offset:2px }
 @media(hover:hover) {
-  .nx-studio :is(.ns-head,.ns-strip,.ns-controls,.ns-library,.ns-editor) button:hover:not(:disabled) {
+  .nx-studio :is(.ns-head,.ns-strip,.ns-controls,.ns-library,.ns-editor,.ns-origin) button:hover:not(:disabled) {
     background:var(--ns-selected);
     border-color:var(--ns-focus);
   }
@@ -111,6 +111,19 @@ dialog.nx-studio[data-mode=light] {
 .nx-studio .ns-controls p { font-size:.85rem; margin:0 0 8px; color:var(--ns-muted) }
 .nx-studio .ns-controls > div,.nx-studio .ns-editor-buttons { display:flex; flex-wrap:wrap; gap:8px }
 .nx-studio .ns-controls .ns-primary { margin-left:auto }
+.nx-studio .ns-origin {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-bottom:10px;
+  color:var(--ns-muted);
+  font-size:.86rem;
+  font-weight:650;
+  line-height:1.35;
+}
+.nx-studio .ns-origin span { flex:1; overflow-wrap:anywhere }
+.nx-studio .ns-origin[data-local=true] span { color:var(--ns-accent) }
+.nx-studio .ns-origin button { max-width:50%; padding-inline:10px; background:var(--ns-selected) }
 .nx-studio .ns-library { display:grid; gap:8px }
 .nx-studio .ns-library p { color:var(--ns-muted) }
 .nx-studio .ns-library button { text-align:left; justify-content:flex-start; line-height:1.4 }
@@ -147,7 +160,7 @@ dialog.nx-studio[data-mode=light] {
 }
 @media(prefers-reduced-motion:no-preference) {
   .nx-studio[open][data-reduced=false] .ns-scroll { animation:ns-enter .18s ease-out }
-  .nx-studio[data-reduced=false] :is(.ns-head,.ns-strip,.ns-controls,.ns-library,.ns-editor) button:active:not(:disabled) { transform:scale(.97) }
+  .nx-studio[data-reduced=false] :is(.ns-head,.ns-strip,.ns-controls,.ns-library,.ns-editor,.ns-origin) button:active:not(:disabled) { transform:scale(.97) }
   @keyframes ns-enter { from { opacity:.2; transform:translateY(4px) } }
 }
 .nx-studio[data-reduced=true] *, .nx-studio[data-reduced=true] *::before, .nx-studio[data-reduced=true] *::after { animation:none!important; transition:none!important }

@@ -1,5 +1,6 @@
 import type { MainCloud } from './projectLinks'
 import { identity, errorCode, localScope, type BetaCloud, type Client, type Identity, type Workspace, type NoteLabel } from './betaAccount.ts'
+import { projectIntent } from './createIntent.ts'
 import { connectDevice } from './nativeChannel.ts'
 import type { Channel } from './workspaceSync'
 
@@ -20,6 +21,8 @@ export type Linked = {
 }
 
 const profileKey = 'nx-cloud-beta-resume-v1'
+// A picker hint is never a resume ticket or a project binding.
+const pickerKey = 'nx-cloud-last-picked-v1'
 const signedOut = 'nx-cloud-beta-signed-out'
 const fatal = (e: unknown) => ['unauthorized', 'forbidden', 'expired'].includes(errorCode(e))
 
@@ -81,28 +84,52 @@ export class BetaSession {
     const remembered = this.main && (!this.main.mobile || project)
       ? project && this.main.links.get(project.id)?.scope
       : this.storage.getItem(profileKey)
-    const selected = remembered ? (await Promise.all(items.map(async item =>
-      (await localScope(this.client, auth.account, item.id)) === remembered ? item : undefined
-    ))).find(Boolean) : undefined
+    let picked: string | null = null
+    if (this.main && !project) {
+      try { picked = this.storage.getItem(pickerKey) } catch { /* Optional display hint. */ }
+    }
+    const scopes = remembered || picked
+      ? await Promise.all(items.map(item => localScope(this.client, auth.account, item.id)))
+      : []
+    const pending = project && !this.main?.links.get(project.id)
+      ? await (await projectIntent(this.storage,this.client,auth.account,project.id)).pending(items)
+      : undefined
     this.ensure(auth)
-    return { items, selected }
+    return {
+      items, pending,
+      selected: remembered ? items[scopes.indexOf(remembered)] : undefined,
+      lastChoice: picked ? items[scopes.indexOf(picked)] : undefined,
+    }
   }
 
   async createProject(name: string) {
     const main = this.main
     const local = main?.project?.id
     if (!main || !local || this.busy || this.scopeLocked || main.links.get(local) ||
-        !name.trim() || name.trim().length > 72) throw new Error('scope')
+        !name.trim() || name.trim().length > 72 || /[\u0000-\u001f\u007f\ud800-\udfff]/u.test(name)) throw new Error('scope')
     this.busy = true
     try {
       const auth = await this.refresh()
       const before = await this.native.workspaces({ account: auth.account })
       this.ensure(auth)
-      const created = await this.native.createWorkspace({ account: auth.account, name: name.trim() })
+      const pending = await projectIntent(this.storage,this.client,auth.account,local)
+      const title = name.trim()
+      this.ensure(auth)
+      if (main.links.get(local)) throw Error('scope')
+      const job = await pending.begin(title,before.items)
+      this.ensure(auth)
+      const created = await this.native.createWorkspace({ account: auth.account, name: title, id: job.id })
+      if (created.id!==job.id || created.name!==title) throw Error('scope')
       const scope = await localScope(this.client, auth.account, created.id)
       this.ensure(auth)
-      if (before.items.some(item => item.id === created.id)) throw new Error('scope')
-      main.links.reserve(local, scope)
+      job.verify()
+      try {
+        main.links.reserve(local, scope)
+        main.links.check(local, scope, true)
+      } catch {
+        throw Error('setup-incomplete')
+      }
+      job.finish()
       return created
     } finally { this.busy = false }
   }
@@ -151,6 +178,9 @@ export class BetaSession {
       }
       this.stop = this.runtime.start(channel, auth)
       if (!main || (main.mobile && !local)) this.storage.setItem(profileKey, id)
+      if (main) {
+        try { this.storage.setItem(pickerKey, id) } catch { /* Sync is already running. */ }
+      }
       this.linked = { auth, workspace, runtime: this.runtime, device: channel.device, signal }
       return this.linked
     } catch (e) {
@@ -202,7 +232,10 @@ export class BetaSession {
         const scope = this.main.links.get(project.id)?.scope
         if (scope) this.main.links.pause(project.id, scope, true)
       }
-      if (logout) this.storage.setItem(signedOut, '1')
+      if (logout) {
+        this.storage.setItem(signedOut, '1')
+        this.storage.removeItem(pickerKey)
+      }
     } catch { saved = false }
     if (this.runtime) {
       try { if (!await this.runtime.save()) saved = false }

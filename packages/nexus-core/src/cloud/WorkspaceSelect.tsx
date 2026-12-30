@@ -14,8 +14,7 @@ function owner(w:Workspace) {
 
 const fold=(text:string)=>text.trim().normalize('NFC').toLocaleLowerCase('de')
 
-// Use the name and owner first. Show an ID suffix only to disambiguate
-// otherwise identical rows and keep it stable while the user filters.
+// Use the same ID suffix on all devices. Extend collisions before filtering.
 function descriptions(items:Workspace[]) {
   const groups=new Map<string,Workspace[]>()
   const labels=new Map<string,string>()
@@ -26,18 +25,18 @@ function descriptions(items:Workspace[]) {
     else groups.set(key,[item])
   }
   for(const rows of groups.values()) {
-    let length=6
+    let length=8
     while(length<36 && new Set(rows.map(w=>w.id.slice(-length))).size<rows.length) length++
-    for(const w of rows) labels.set(w.id,owner(w)+(rows.length>1?' · …'+w.id.slice(-length):''))
+    for(const w of rows) labels.set(w.id,owner(w)+' · …'+w.id.slice(-length))
   }
   return labels
 }
 
 type Props = {
-  items:Workspace[], busy:boolean, loaded:boolean, agent:boolean, prepare:(agent:boolean)=>void, selected:string, select:(value:string)=>void,
+  items:Workspace[], busy:boolean, loaded:boolean, agent:boolean, prepare:(agent:boolean)=>void, selected:string, lastChoice?:string, select:(value:string)=>void,
   open:(item:Workspace)=>void, reload:()=>void, create:(name:string)=>void
 }
-export function WorkspaceSelect({items,busy,loaded,agent,prepare,selected,select,open,reload,create}:Props) {
+export function WorkspaceSelect({items,busy,loaded,agent,prepare,selected,lastChoice,select,open,reload,create}:Props) {
   const eligible=useCloudHubAvailable()
   const [scope,setScope]=useState('Alle')
   const [query,filter]=useState('')
@@ -73,7 +72,7 @@ export function WorkspaceSelect({items,busy,loaded,agent,prepare,selected,select
       <button disabled={busy} aria-label="Liste aktualisieren" onClick={reload}><Glyph name="sync"/></button>
     </div>
     {!showCreate && <>
-      <small>Schon auf einem anderen Gerät aktiv? Öffne hier denselben Workspace.</small>
+      <small>Vergleiche bei gleichen Namen die letzten acht Zeichen der Workspace-ID auf beiden Geräten.</small>
       {teams>0 && teams<items.length && <div className="nxb-segments nc-groups" role="group" aria-label="Workspaces filtern">
         {groups.map(([label,count])=>count>0 && <button key={label} disabled={busy} aria-pressed={active===label}
           onClick={()=>setScope(label)}>{label} <span>{count}</span></button>)}
@@ -83,7 +82,9 @@ export function WorkspaceSelect({items,busy,loaded,agent,prepare,selected,select
       <div className="nxb-choices" role="group" aria-label="Cloud-Workspace">
         {matches.map(w => <button key={w.id} disabled={busy} aria-pressed={selected===w.id} onClick={()=>select(w.id)}>
           <span className={w.kind==='team'?'nxb-tile nxb-edit':'nxb-tile'}><Glyph name={w.kind==='team'?'cloud':'folder'}/></span>
-          <span className="nxb-flex"><bdi>{w.name}</bdi><small><bdi>{labels.get(w.id)}</bdi></small></span>
+          <span className="nxb-flex"><bdi>{w.name}</bdi><small><bdi>{labels.get(w.id)}</bdi>{w.id===lastChoice && ' · Zuletzt geöffnet'}</small>
+            <small>{w.changeCount===0?'Noch keine Änderungen in der Cloud':w.changeCount===undefined?'Abgleich beim Öffnen prüfen':
+              new Intl.NumberFormat('de-DE').format(w.changeCount)+(w.changeCount===1?' Änderung':' Änderungen')+' in der Cloud'}</small></span>
           {selected===w.id && <Glyph name="check"/>}
         </button>)}
       </div>

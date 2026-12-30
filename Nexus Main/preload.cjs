@@ -1,4 +1,10 @@
 const { contextBridge, ipcRenderer } = require('electron');
+// Keep the isolated renderer on the broker's finite public error vocabulary.
+const cloudErrors = new Set([
+    'invalid','unauthorized','forbidden','missing','conflict','expired','full','unavailable',
+    'offline','cancelled','storage','storage-read','keychain','session-damaged','disabled',
+    'pending-device','pending-email','pending-role','connection-denied',
+]);
 contextBridge.exposeInMainWorld('api', {
     ...(process.argv.includes('--nexus-plan-chat') ? {
         planChat: (op, input, receive) => {
@@ -25,7 +31,10 @@ contextBridge.exposeInMainWorld('api', {
             'createConnection','revokeDevice','revokeConnection'
         ].map(op => [op, async input => {
             const result = await ipcRenderer.invoke('cloud:beta', op, input);
-            if (result.error) throw Error(result.error);
+            if (result.error) {
+                const code = cloudErrors.has(result.error) ? result.error : 'unavailable';
+                throw Object.assign(Error(code), { code });
+            }
             return result.value;
         }]))
     } : {}),

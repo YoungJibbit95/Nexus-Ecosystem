@@ -8,7 +8,7 @@ const path=require('node:path')
 const root='/api/cloud/v1'
 const allowed=['drafts:write','notes:read','notes:write','notes:create','planning:propose']
 const errors={400:'invalid',401:'unauthorized',403:'forbidden',404:'missing',409:'conflict',410:'expired',429:'full',503:'unavailable'}
-const safeErrors=new Set([...Object.values(errors),'offline','cancelled','storage','disabled','pending-device','pending-email','pending-role'])
+const safeErrors=new Set([...Object.values(errors),'offline','cancelled','storage','storage-read','keychain','session-damaged','connection-denied','disabled','pending-device','pending-email','pending-role'])
 const ensure=(ok,code='invalid')=>{ if (!ok) throw new Error(code) }
 const uuid=id=>typeof id==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)
 const account=id=>typeof id==='string' && /^[A-Za-z0-9._:-]{1,128}$/.test(id)
@@ -44,6 +44,7 @@ function workspace(v) {
 }
 function workspaceInfo(v) {
   const item=workspace(v)
+  if (Number.isSafeInteger(v.changeCount) && v.changeCount>=0) item.changeCount=v.changeCount
   if (v.kind==='team' && text(v.teamName,80)) Object.assign(item,{kind:'team',teamName:v.teamName})
   else if (v.kind==='personal') item.kind='personal'
   if (v.agentEligible===true && ['pro','lifetime','lifetime_pro','admin'].includes(v.planTier)) {
@@ -133,6 +134,39 @@ function betaFetch(url, options) {
 }
 
 const shortTokens=new Map()
+const refreshing=new Map()
+let authVersion=0
+function clearAccess() {
+  authVersion++
+  shortTokens.clear()
+  refreshing.clear()
+}
+async function issueAccess(token) {
+  const reply=await exchange('POST',root+'/renew',token,{})
+  if (reply.status!==200) return reply
+  const access=reply.body?.token
+  const pattern=token.startsWith('nd_')?/^nd_[a-zA-Z0-9_-]{43}$/:/^nxa_[A-Za-z0-9_-]{43}$/
+  ensure(reply.body?.ok && pattern.test(access) && Number.isSafeInteger(reply.body.expiresAt) &&
+    reply.body.expiresAt>Date.now(),'unauthorized')
+  return {status:200,token:access,end:Math.min(Date.now()+300000,reply.body.expiresAt)}
+}
+// Separate account and journal leases. Concurrent requests share only their
+// own credential's renewal. Late responses cannot repopulate a closed epoch.
+function accessFor(key,token,version) {
+  const cached=shortTokens.get(key)
+  if (cached && cached.end>Date.now()+30000) return cached
+  if (refreshing.has(key)) return refreshing.get(key)
+  const pending=issueAccess(token).then(value=>{
+    if(version!==authVersion) return {status:401}
+    if(value.status===200) {
+      if(shortTokens.size>=24)shortTokens.delete(shortTokens.keys().next().value)
+      shortTokens.set(key,value)
+    }
+    return value
+  }).finally(()=>{if(refreshing.get(key)===pending)refreshing.delete(key)})
+  refreshing.set(key,pending)
+  return pending
+}
 async function request(method,route,token,payload,deviceId) {
   if (!dailyBuild()) return exchange(method,route,token,payload,deviceId)
   if (route==='/auth/login') {
@@ -160,21 +194,30 @@ async function request(method,route,token,payload,deviceId) {
   if(!/^(nxr|nd)_[A-Za-z0-9_-]{43}$/.test(token))return {status:401}
   const fingerprint=require('node:crypto').createHash('sha256').update(token).digest('hex')
   const logout=route==='/auth/logout'
-  if(logout)shortTokens.clear()
-  const previous=shortTokens.get(fingerprint)
-  let access=previous?.token
-  if(!access || previous.end<=Date.now()+30000) {
-    const reply=await exchange('POST',root+'/renew',token,{})
-    if(reply.status!==200)return reply
-    access=reply.body?.token
-    const pattern=token.startsWith('nd_')?/^nd_[A-Za-z0-9_-]{43}$/:/^nxa_[A-Za-z0-9_-]{43}$/
-    ensure(reply.body?.ok && pattern.test(access) && Number.isSafeInteger(reply.body.expiresAt),'unauthorized')
-    if(shortTokens.size>=24)shortTokens.clear()
-    if(!logout)shortTokens.set(fingerprint,{token:access,end:Math.min(Date.now()+300000,reply.body.expiresAt)})
+  if(logout) {
+    clearAccess()
+    const fresh=await issueAccess(token)
+    return fresh.status===200 ? exchange(method,root+'/end',fresh.token,payload,deviceId) : fresh
   }
-  const response=await exchange(method,logout?root+'/end':route,access,payload,deviceId)
-  if(response.status===401 || response.status===403)shortTokens.delete(fingerprint)
-  return response
+  const version=authVersion
+  const cached=shortTokens.get(fingerprint)
+  const send=async value=>{
+    if(version!==authVersion)return {status:401}
+    if(value.status!==200)return value
+    const reply=await exchange(method,route,value.token,payload,deviceId)
+    if(version!==authVersion)return {status:401}
+    if((reply.status===401 || reply.status===403) && shortTokens.get(fingerprint)===value)shortTokens.delete(fingerprint)
+    return reply
+  }
+  const access=await accessFor(fingerprint,token,version)
+  const response=await send(access)
+  // After a service restart a cached 5-minute token can be unknown even
+  // though the long-lived device binding is valid. Never replay a mutation.
+  if(response.status!==401 || !cached || cached!==access || version!==authVersion)return response
+  const next=await accessFor(fingerprint,token,version)
+  if(version!==authVersion)return {status:401}
+  if(next.status!==200)return next
+  return method==='GET' ? send(next) : {status:503}
 }
 
 // Forward two bounded journal hints only. Error messages, auth data and
@@ -238,24 +281,34 @@ async function exchange(method,route,token,payload,deviceId,diagnose=false) {
 // Linux's unavailable-keyring fallback are deliberately not supported.
 function createVault({app,safeStorage}) {
   const file=path.join(app.getPath('userData'),'cloud-beta.enc')
+  // Never let OS errors (which may contain paths or credentials) reach IPC.
+  function keychain(action) {
+    try { return action() } catch { throw Error('keychain') }
+  }
   function ready() {
-    ensure(safeStorage.isEncryptionAvailable() &&
-      (process.platform!=='linux' || ['gnome_libsecret','kwallet','kwallet5','kwallet6'].includes(safeStorage.getSelectedStorageBackend?.())),'storage')
+    keychain(()=>ensure(safeStorage.isEncryptionAvailable() &&
+      (process.platform!=='linux' || ['gnome_libsecret','kwallet','kwallet5','kwallet6'].includes(safeStorage.getSelectedStorageBackend?.()))))
   }
   return {
     load() {
       ready()
       let bytes
-      try { bytes=fs.readFileSync(file) } catch(e) { if(e.code==='ENOENT') return null; throw Error('storage') }
+      try { bytes=fs.readFileSync(file) } catch(e) { if(e.code==='ENOENT') return null; throw Error('storage-read') }
+      ensure(bytes.length>0 && bytes.length<131072,'session-damaged')
+      const decoded=keychain(()=>safeStorage.decryptString(bytes))
       try {
-        ensure(bytes.length>0 && bytes.length<131072,'storage')
-        return JSON.parse(safeStorage.decryptString(bytes))
-      } catch { throw Error('storage') }
+        const row=JSON.parse(decoded)
+        ensure(row && typeof row==='object' && !Array.isArray(row))
+        return row
+      } catch { throw Error('session-damaged') }
     },
     save(data) {
       ready()
       const tmp=file+'.'+randomUUID()
-      const encrypted=safeStorage.encryptString(JSON.stringify(data))
+      const json=JSON.stringify(data)
+      const encrypted=keychain(()=>safeStorage.encryptString(json))
+      ensure(Buffer.isBuffer(encrypted) && encrypted.length>0,'keychain')
+      ensure(encrypted.length<131072,'storage')
       let created=false
       try {
         fs.writeFileSync(tmp,encrypted,{flag:'wx',mode:0o600,flush:true})
@@ -277,15 +330,18 @@ function createBetaHost(vault,prompt,send=request) {
   const get=()=>{
     if (!profile) {
       const row=vault.load()
-      if (row) ensure(uuid(row.deviceId) && (!row.account ||
-        (account(row.account) && secret(row.token) && Number.isSafeInteger(row.expiresAt) &&
-         row.devices && typeof row.devices==='object')),'storage')
+      if (row) ensure(uuid(row.deviceId) && (Object.keys(row).length===1 ||
+        (account(row.account) && secret(row.token) && (!dailyBuild() || /^nxr_[A-Za-z0-9_-]{43}$/.test(row.token)) &&
+         Number.isSafeInteger(row.expiresAt) && row.devices && typeof row.devices==='object' && !Array.isArray(row.devices) &&
+         Object.entries(row.devices).every(([ws,d])=>uuid(ws) && uuid(d?.id) && Number.isSafeInteger(d.end) &&
+           typeof d.token==='string' && /^nd_[A-Za-z0-9_-]{43}$/.test(d.token)))),'session-damaged')
       profile=row || {deviceId:randomUUID()}
     }
     return profile
   }
   function save(next) { vault.save(next); profile=next }
   function reset() {
+    clearAccess()
     ++epoch
     opened=undefined
     const next={deviceId:get().deviceId}
@@ -316,6 +372,19 @@ function createBetaHost(vault,prompt,send=request) {
     live(g)
     const result=await wire(method,root+path,get().token,body)
     live(g)
+    // A denied plugin operation need not mean the user's device was revoked.
+    // Recheck identity only, never replay the restricted request.
+    if (result.status===403 && path.includes('/connections')) {
+      const row=get()
+      try {
+        await verify(g,row.token,row.account)
+      } catch (e) {
+        if (g===epoch && ['unauthorized','forbidden'].includes(e.message)) reset()
+        throw e
+      }
+      live(g)
+      throw Error('connection-denied')
+    }
     if (result.status===401 || result.status===403) reset()
     ensure(result.status===200 && result.body?.ok===true,errors[result.status] || 'unavailable')
     return result.body.item
@@ -387,7 +456,8 @@ function createBetaHost(vault,prompt,send=request) {
       if (op==='workspaces') return {items:(await call(g,'GET','/workspaces')).map(workspaceInfo)}
       if (op==='createWorkspace') {
         ensure(text(input.name,80))
-        const body={id:randomUUID(),name:input.name.trim()}
+        ensure(input.id===undefined || uuid(input.id))
+        const body={id:input.id??randomUUID(),name:input.name.trim()}
         const item=workspaceInfo(await call(g,'POST','/workspaces',body))
         ensure(item.id===body.id && item.name===body.name)
         return item

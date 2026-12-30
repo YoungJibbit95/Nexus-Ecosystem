@@ -1,7 +1,7 @@
 import type { Access } from './deskAccess'
 import type { ManagerPermit } from './managerPermission'
 import type { Step } from './managerProtocol'
-import { managerApply, managerItems, type ManagerItem } from './managerStore'
+import { managerBatchWriter } from './managerStore'
 
 export type Receipt={state:'saved',id:string}|{state:'error',message:string}
 const reason={
@@ -21,23 +21,25 @@ export async function applySelection(input:{
   active:()=>boolean, receipt:(index:number,result:Receipt)=>void
 }){
   const {steps,selected,allowUnknown,permit,active,access:{linked},receipt}=input
-  const created=new Map<number,ManagerItem>()
-  const valid=()=>active()&&permit.valid()
+  const runtime=linked.runtime
+  const writer=managerBatchWriter(runtime)
+  const valid=()=>active()&&linked.runtime===runtime&&permit.valid()
   for(const [index,step] of steps.entries()){
-    if(!selected[index]||!valid())continue
+    if(!selected[index])continue
+    if(!active())return
     let saved=false
     try {
-      if(!await permit.verify()||!valid()){
+      if(!valid()||!await permit.verify()||!valid()){
         if(active())receipt(index,{state:'error',message:reason.inactive})
         return
       }
-      const target=step.dependsOn===undefined?step.target:created.get(step.dependsOn)
+      const target=step.dependsOn===undefined?step.target:writer.created(step.dependsOn)
       if(step.dependsOn!==undefined&&!target){
         receipt(index,{state:'error',message:'Der zugehörige neue Eintrag fehlt.'})
         return
       }
       const change=target?{...step.change,target:target.kind+':'+target.id}:step.change
-      const result=await managerApply(linked.runtime,change,step.key,step.before,valid,target,
+      const result=await writer.apply(index,change,step.key,step.before,valid,target,
         change.kind==='block'&&allowUnknown[index]===true)
       if(!active())return
       if(result.ok===false){
@@ -46,10 +48,6 @@ export async function applySelection(input:{
       }
       saved=true
       receipt(index,{state:'saved',id:result.id})
-      if(!step.before&&steps.some(s=>s.dependsOn===index)){
-        const current=managerItems(linked.runtime).find(item=>item.kind===change.kind&&item.id===result.id)
-        if(current)created.set(index,current)
-      }
     } catch {
       if(!saved&&active())receipt(index,{state:'error',message:reason.storage})
       return

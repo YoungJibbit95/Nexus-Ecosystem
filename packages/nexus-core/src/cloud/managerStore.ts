@@ -120,25 +120,43 @@ function project(kind: ManagerKind, row: Row, tasks: Map<string,Row>): ManagerIt
   return item
 }
 
+function remember(owner: Owner, generation: string, kind: ManagerKind, row: Row, tasks: Map<string,Row>) {
+  const item = project(kind,row,tasks)
+  // Neither the preview nor later store mutations can change this private
+  // image of the complete record, including metadata absent from the model.
+  origins.set(item,{ owner,generation,record:structuredClone(row),projection:canonicalContent(item) })
+  return item
+}
+
 export function managerItems(runtime: BetaRuntime): ManagerItem[] {
   const owner = owners.get(runtime)
   if (!owner) return []
   const snapshot = owner.source()
   const generation = snapshot.planning.generation
   const tasks = new Map(rows(snapshot,'task').map(row => [row.id,row]))
-  return managerKinds.flatMap(kind => rows(snapshot,kind).map(row => {
-    const item = project(kind,row,tasks)
-    // Keep an immutable preimage private. Model output cannot forge a version
-    // token, and edits to metadata not shown in the preview are detected too.
-    origins.set(item,{ owner,generation,record:structuredClone(row),projection:canonicalContent(item) })
-    return item
-  }))
+  return managerKinds.flatMap(kind => rows(snapshot,kind).map(row => remember(owner,generation,kind,row,tasks)))
 }
 
-function verify(source: Source, owner: Owner, item: ManagerItem) {
+function originOf(source: Source, owner: Owner, item: ManagerItem) {
   const origin = origins.get(item)
   ensure(origin && origin.owner === owner && origin.generation === source.planning.generation &&
     origin.projection === canonicalContent(item),'stale')
+  return origin
+}
+
+type Batch = {
+  scope: { owner:Owner | undefined, generation?:string }
+  updated: Map<ManagerItem,ManagerItem>
+  created: Map<number,ManagerItem>
+  index: number
+}
+
+function verify(source: Source, owner: Owner, item: ManagerItem, batch?: Batch) {
+  // Match by the reviewed object, never just a public ID. Even a matching
+  // ID from another runtime, generation or older preview is not a successor.
+  const original = originOf(source,owner,item)
+  const successor = batch?.updated.get(item)
+  const origin = successor ? originOf(source,owner,successor) : original
   const record = rows(source,item.kind).find(row => row.id === item.id)
   ensure(record && canonicalContent(record) === canonicalContent(origin.record),'stale')
   return record
@@ -147,13 +165,33 @@ function verify(source: Source, owner: Owner, item: ManagerItem) {
 type Result = { ok:true, id:string } | { ok:false, code:ManagerFailure }
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 
-// The caller authenticates the proposed operation and supplies a synchronous
-// revocation check. Recheck inside the serialized transaction after draft flush.
-export async function managerApply(runtime: BetaRuntime, change: ManagerChange, key: string,
+// A writer lives for one reviewed selection only. It never refreshes from the
+// live store between commands, which could endorse a concurrent device edit.
+export function managerBatchWriter(runtime: BetaRuntime) {
+  const scope = { owner:owners.get(runtime) }
+  const updated = new Map<ManagerItem,ManagerItem>()
+  const created = new Map<number,ManagerItem>()
+  return {
+    created: (index:number) => created.get(index),
+    apply: (index:number, change:ManagerChange, key:string, before:ManagerItem | undefined,
+        valid:()=>boolean, target:ManagerItem | undefined, allowUnknown:boolean) =>
+      commit(runtime,change,key,before,valid,target,allowUnknown,{scope,updated,created,index}),
+  }
+}
+
+export function managerApply(runtime: BetaRuntime, change: ManagerChange, key: string,
     before: ManagerItem | undefined, valid: () => boolean, targetBefore?: ManagerItem,
     allowUnknown = false): Promise<Result> {
+  return commit(runtime,change,key,before,valid,targetBefore,allowUnknown)
+}
+
+// The caller authenticates the proposed operation and supplies a synchronous
+// revocation check. Recheck inside the serialized transaction after draft flush.
+async function commit(runtime: BetaRuntime, change: ManagerChange, key: string,
+    before: ManagerItem | undefined, valid: () => boolean, targetBefore: ManagerItem | undefined,
+    allowUnknown:boolean, batch?:Batch): Promise<Result> {
   const owner = owners.get(runtime)
-  if (!owner) return { ok:false,code:'inactive' }
+  if (!owner || (batch && batch.scope.owner !== owner)) return { ok:false,code:'inactive' }
   if (typeof key !== 'string' || !uuid.test(key)) return { ok:false,code:'invalid' }
   const receipt = 'manager:'+key.toLowerCase()
   if (owner.pending.has(receipt)) return { ok:false,code:'duplicate' }
@@ -164,9 +202,13 @@ export async function managerApply(runtime: BetaRuntime, change: ManagerChange, 
     const active = () => ensure(owners.get(runtime) === owner && valid() === true,'inactive')
     active()
     const expected = owner.capture.expected()
+    if (batch) {
+      batch.scope.generation ??= expected.generation
+      ensure(expected.generation === batch.scope.generation,'stale')
+    }
     ensure(await runtime.save(),'storage')
     active()
-    let id: string | undefined
+    let id: string | undefined, after: ManagerItem | undefined
     await owner.capture.editProject(current => {
       active()
       const { planning } = current
@@ -174,11 +216,19 @@ export async function managerApply(runtime: BetaRuntime, change: ManagerChange, 
       ensure(planning.generation === expected.generation && planning.revision === expected.revision,'stale')
       ensure(c.id ? before && before.kind === c.kind && before.id === c.id : !before,'stale')
       ensure(c.target ? targetBefore && targetBefore.kind+':'+targetBefore.id === c.target : !targetBefore,'stale')
-      const row = before && verify(current,owner,before)
-      const target = targetBefore && { kind:targetBefore.kind, row:verify(current,owner,targetBefore) }
-      ensure(!(before?.truncated && c.content !== undefined && c.kind !== 'canvas'),'conflict')
+      const row = before && verify(current,owner,before,batch)
+      const target = targetBefore && { kind:targetBefore.kind, row:verify(current,owner,targetBefore,batch) }
+      if (before && c.content !== undefined && c.kind !== 'canvas') {
+        ensure(!before.truncated && !batch?.updated.get(before)?.truncated,'conflict')
+      }
       const next = structuredClone(current)
       id = amend(next,c,row,target,new Date().toISOString(),allowUnknown)
+      if (batch) {
+        const written = rows(next,c.kind).find(r=>r.id===id)
+        ensure(written,'storage')
+        const tasks = c.kind==='block' ? new Map(rows(next,'task').map(t=>[t.id,t])) : new Map<string,Row>()
+        after = remember(owner,planning.generation,c.kind,written,tasks)
+      }
       // A receipt protects against retries after a reload without persisting the
       // prompt, note text, source code, or any of the agent's other context.
       next.planning.receipts[receipt] = { command:JSON.stringify({kind:c.kind,key:receipt,id}),
@@ -186,6 +236,12 @@ export async function managerApply(runtime: BetaRuntime, change: ManagerChange, 
       return next
     })
     ensure(id,'storage')
+    // Expose the transaction image to this selection only after the journal
+    // acknowledged it. The next command still verifies it against live data.
+    if (batch && after) {
+      if (before) batch.updated.set(before,after)
+      else batch.created.set(batch.index,after)
+    }
     // A listener must never turn a committed change into a retryable failure.
     try {
       if (typeof window !== 'undefined' && valid()) window.dispatchEvent(new Event('nexus-cloud-sync'))

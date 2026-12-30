@@ -8,9 +8,12 @@ import os from 'node:os'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const client = path.join(root, 'Nexus Main')
 const require = createRequire(path.join(client, 'package.json'))
-const { createServer } = await import(pathToFileURL(require.resolve('vite')))
+const { createServer, loadConfigFromFile } = await import(pathToFileURL(require.resolve('vite')))
 const { default: react } = await import(pathToFileURL(require.resolve('@vitejs/plugin-react')))
 const entry = '/@fs/' + path.join(root, 'tools/browser-smoke/taskInteractionHarness.tsx').replaceAll('\\', '/')
+// Share the app's aliases (including remotion/no-react) without starting its dev server.
+const app = await loadConfigFromFile({ command: 'serve', mode: 'development' }, path.join(client, 'vite.config.ts'))
+if (!app?.config.resolve?.alias) throw new Error('Nexus Main Vite aliases unavailable')
 const server = await createServer({
   root: client, configFile: false, appType: 'custom', logLevel: 'error',
   cacheDir: path.join(client, 'node_modules/.vite-task-interaction'),
@@ -21,10 +24,7 @@ const server = await createServer({
       res.end(await server.transformIndexHtml(req.url, `<!doctype html><style>html,body,#root{height:100%;margin:0}body{background:#172033;color:white}</style><div id="root"></div><script type="module" src="${entry}"></script>`))
     })
   } }],
-  resolve: { dedupe: ['react', 'react-dom'], alias: {
-    '@nexus/core': path.join(root, 'packages/nexus-core/src'), '@nexus/api': path.join(root, 'packages/nexus-core/src/api'),
-    react: path.join(client, 'node_modules/react'), 'react-dom': path.join(client, 'node_modules/react-dom'),
-  } },
+  resolve: app.config.resolve,
   server: { host: '127.0.0.1', port: 0, hmr: false, fs: { allow: [root] } },
   optimizeDeps: { include: ['react', 'react-dom', 'react-dom/client', 'zustand/traditional', 'zustand/middleware', 'use-sync-external-store/shim/with-selector', 'react-dnd', 'react-dnd-html5-backend', 'framer-motion', 'react-markdown', 'remark-gfm', 'lucide-react', 'fast-deep-equal', 'style-to-js'] },
 })

@@ -12,9 +12,9 @@ const checks: string[] = []
 const evidence: Record<string, unknown> = { stage, hidden: [], active: [], deadlines: [] }
 const assert = (value: unknown, message: string) => { if (!value) throw new Error(message); checks.push(message) }
 const settle = () => new Promise(resolve => setTimeout(resolve, 80))
-const waitFor = async (find: () => Element | null) => {
-  for (let index = 0; index < 300; index++) { const value = find(); if (value) return value; await settle() }
-  throw new Error('Expected actual view did not render')
+const waitFor = async (selector: string) => {
+  for (let index = 0; index < 300; index++) { const value = document.querySelector(selector); if (value) return value; await settle() }
+  throw new Error(`View ${view} did not render ${selector}`)
 }
 const key = (target: EventTarget, name: string, options: KeyboardEventInit = {}) => {
   const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...options })
@@ -30,10 +30,11 @@ const root = createRoot(document.getElementById('root')!)
 let view = 'tasks'
 const mounted = ['tasks', 'notes', 'canvas', 'calendar', 'flux', 'reminders', 'files'] as any
 const render = () => flushSync(() => root.render(<MainViewHost view={view as any} mountedViews={mounted} availableViews={mounted} reducedMotion onRequestViewChange={next => { view = String(next); render() }} onPrefetchView={() => {}} onOpenWalkthrough={() => {}} />))
-const viewRoots: Record<string, string> = { tasks: '.nx-tasks-toolbar', notes: '.nx-notes-v6', canvas: '.nx-canvas-v6', calendar: '.nx-calendar-view', flux: '.nx-flux-v6', reminders: '.nx-reminders-v6', files: '.nx-files-v6' }
-const switchView = async (next: string) => { view = next; render(); await waitFor(() => document.querySelector(`.nx-v6-view-shell[data-view="${next}"][data-active="true"] ${viewRoots[next]}`)); await settle() }
+const taskSearchSelector = 'input[type="search"][aria-label="Aufgaben suchen"]'
+const viewRoots: Record<string, string> = { tasks: taskSearchSelector, notes: '.nx-notes-v6', canvas: '.nx-canvas-v6', calendar: '.nx-calendar-view', flux: '.nx-flux-v6', reminders: '.nx-reminders-v6', files: 'input[aria-label="Dateien durchsuchen"]' }
+const switchView = async (next: string) => { view = next; render(); await waitFor(`.nx-v6-view-shell[data-view="${next}"][data-active="true"] ${viewRoots[next]}`); await settle() }
 const visible = (element: Element) => element.getClientRects().length > 0
-const tasksSearch = () => document.querySelector<HTMLInputElement>('input[placeholder="Search tasks..."]')!
+const tasksSearch = () => document.querySelector<HTMLInputElement>(taskSearchSelector)!
 const waitModalClosed = async () => {
   for (let index = 0; index < 100; index++) { if (!document.querySelector('.nx-task-modal-sheet')) return; await settle() }
   throw new Error('Task modal did not finish closing')
@@ -44,11 +45,11 @@ async function run() {
   useApp.setState({ tasks: [seedTask('timed', '2026-11-03T16:22:33.123456+02:00')], reminders: [], notes: [{ id: 'synthetic-note', title: 'Synthetic note', content: 'Unrelated editor', tags: [], created: '2026-01-01', updated: '2026-01-01', dirty: false }], activeNoteId: 'synthetic-note', openNoteIds: ['synthetic-note'] })
   localStorage.removeItem('nx-tasks-work-mode-v1')
   render()
-  await waitFor(() => document.querySelector('.nx-tasks-toolbar'))
+  await waitFor(taskSearchSelector)
   await settle()
   if (stage === 'visual') {
     flushSync(() => document.querySelector('.nx-task-card')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
-    await waitFor(() => document.querySelector('.nx-task-modal-sheet'))
+    await waitFor('.nx-task-modal-sheet')
     await new Promise(resolve => setTimeout(resolve, 500))
     assert(Boolean(document.querySelector('[role="dialog"][aria-modal="true"]')), 'Styled visual fixture shows the actual labelled Task dialog')
     return { ok: true, checks, evidence }
@@ -65,7 +66,9 @@ async function run() {
 
   for (const hiddenView of ['notes', 'canvas', 'calendar', 'flux', 'reminders', 'files']) {
     await switchView(hiddenView)
-    assert(!visible(tasksSearch()), `Tasks stays mounted and hidden while ${hiddenView} owns the view`)
+    const inactive = document.querySelector<HTMLElement>('.nx-v6-view-shell[data-view="tasks"][data-active="false"]')?.closest<HTMLElement>('[inert]')
+    assert(inactive && (getComputedStyle(inactive).display === 'none' || getComputedStyle(inactive).contentVisibility === 'hidden'),
+      `Tasks pane stays inert and hidden while ${hiddenView} owns the view`)
     const before = JSON.stringify(useApp.getState().tasks)
     for (const letter of ['t', 'e', 'g']) key(document.body, letter)
     editable.focus()
@@ -74,7 +77,8 @@ async function run() {
     ;(evidence.hidden as unknown[]).push(row)
     if (!['before', 'files-before'].includes(stage)) assert(!row.taskMutation && !prevented && row.focusRetained, `${hiddenView}: hidden Tasks cannot mutate or steal editor search`)
     if (hiddenView === 'notes' && !['before', 'files-before'].includes(stage)) {
-      const noteEditor = [...document.querySelectorAll<HTMLTextAreaElement>('.nx-notes-v6 textarea')].find(visible)!
+      key(document.body, '3', { ctrlKey: true })
+      const noteEditor = await waitFor('.nx-notes-v6 textarea[aria-label="Markdown-Editor"]') as HTMLTextAreaElement
       assert(Boolean(noteEditor), 'Actual Notes editor is mounted in the active view')
       noteEditor.focus()
       assert(!key(noteEditor, 'f', { ctrlKey: true }) && document.activeElement === noteEditor, 'Actual Notes editor retains Ctrl+F without hidden-view search theft')
@@ -85,27 +89,31 @@ async function run() {
 
   if (stage === 'after') {
     await switchView('files')
-    const listButton = document.querySelector<HTMLButtonElement>('.nx-files-v6 button[aria-label="List view"]')!
-    flushSync(() => listButton.click())
+    const fileSearch = document.querySelector<HTMLInputElement>(viewRoots.files)!
+    const fileItems = () => document.querySelectorAll('.nx-files-v7-library .nx-files-card')
+    assert(fileItems().length >= 2, 'Files library contains both synthetic fixture items')
+    assert(!key(document.body, 'g'), 'Files does not claim the retired grid shortcut')
+    assert(key(document.body, 'f', { ctrlKey: true }) && document.activeElement === fileSearch, 'Active Files Ctrl+F focuses its own search')
+    input(fileSearch, 'Synthetic note')
     await settle()
-    assert(Boolean(document.querySelector('.nx-files-list')), 'Actual Files list contains synthetic fixture items')
-    assert(key(document.body, 'g') && Boolean(document.querySelector('.nx-files-card-grid')), 'Active Files g toggles its own grid view')
-    assert(key(document.body, 'f', { ctrlKey: true }) && document.activeElement === document.querySelector('.nx-files-v6 input[placeholder="In dieser Ansicht suchen"]'), 'Active Files Ctrl+F focuses its own search')
-    flushSync(() => listButton.click())
+    assert(fileItems().length === 1 && fileItems()[0].textContent?.includes('Synthetic note'), 'Files filters the library by text')
+    input(fileSearch, '')
+    await settle()
+    assert(fileItems().length >= 2, 'Files restores the library when the filter is cleared')
     editable.focus()
     assert(!key(editable, 'f', { ctrlKey: true }) && document.activeElement === editable, 'Active Files preserves editor Ctrl+F and focus')
     for (const options of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true }, { isComposing: true }, { keyCode: 229 }, { repeat: true }]) {
-      assert(!key(document.body, 'g', options) && Boolean(document.querySelector('.nx-files-list')), `Files ignores modified/composing/repeated g: ${JSON.stringify(options)}`)
+      assert(!key(document.body, 'g', options) && fileItems().length >= 2, `Files ignores modified/composing/repeated g: ${JSON.stringify(options)}`)
     }
     await workspaceOperation.run(async () => {
-      assert(!key(document.body, 'g') && !key(document.body, 'f', { ctrlKey: true }) && Boolean(document.querySelector('.nx-files-list')), 'Workspace replacement pauses Files keyboard commands')
+      assert(!key(document.body, '/') && !key(document.body, 'f', { ctrlKey: true }), 'Workspace replacement pauses Files keyboard commands')
     })
     await switchView('notes')
-    assert(!key(document.body, 'g') && Boolean(document.querySelector('.nx-files-list')), 'Cached hidden Files does not toggle its grid while Notes is active')
+    assert(!key(document.body, '/') && document.activeElement !== fileSearch, 'Cached Files leaves search alone while Notes is active')
     await switchView('flux')
     const count = useApp.getState().tasks.length
     assert(key(document.body, 't', { ctrlKey: true, shiftKey: true }) && useApp.getState().tasks.length === count, 'Active Flux Ctrl+Shift+T opens capture without creating a placeholder')
-    await waitFor(() => document.querySelector('.nx-agenda-editor-layer:not([hidden]) .nx-agenda-editor'))
+    await waitFor('.nx-agenda-editor-layer:not([hidden]) .nx-agenda-editor')
     assert(view === 'calendar', 'Flux task capture hands off to the acknowledged Agenda editor')
     key(document.body, 'Escape')
   }
@@ -120,6 +128,13 @@ async function run() {
     assert(prevented && row.added === 1, `Active Tasks ${letter} shortcut creates exactly one task`)
   }
   assert(key(document.body, 'f', { ctrlKey: true }) && document.activeElement === tasksSearch(), 'Active Tasks Ctrl+F focuses its own search')
+  input(tasksSearch(), 'no-match-for-task-filter')
+  await settle()
+  assert(!document.querySelector('.nx-task-card'), 'Tasks search hides unrelated cards')
+  input(tasksSearch(), 'Synthetic timed')
+  await settle()
+  assert(document.querySelectorAll('.nx-task-card').length === 1, 'Tasks search shows only the requested card')
+  input(tasksSearch(), '')
   tasksSearch().blur()
   for (const target of [editable, select, contenteditable.firstElementChild!]) {
     const count = useApp.getState().tasks.length
@@ -149,9 +164,9 @@ async function run() {
     await settle()
     const card = document.querySelector('.nx-task-card')!
     flushSync(() => card.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
-    await waitFor(() => document.querySelector('.nx-task-modal-sheet'))
-    input(document.querySelector<HTMLInputElement>('input[placeholder="Task title…"]')!, 'Unrelated title edit')
-    const save = [...document.querySelectorAll<HTMLButtonElement>('.nx-task-modal-sheet button')].find(button => button.textContent === 'Save Changes')!
+    await waitFor('.nx-task-modal-sheet')
+    input(document.querySelector<HTMLInputElement>('.nx-task-modal-sheet input[aria-label="Task title"]')!, 'Unrelated title edit')
+    const save = [...document.querySelectorAll<HTMLButtonElement>('.nx-task-modal-sheet button')].find(button => button.textContent?.trim() === 'Speichern')!
     flushSync(() => save.click())
     await waitModalClosed()
     const saved = useApp.getState().tasks[0].deadline
@@ -164,9 +179,9 @@ async function run() {
     flushSync(() => useApp.setState({ tasks: [seedTask('deadline-date-edit', deadline)] }))
     await settle()
     flushSync(() => document.querySelector('.nx-task-card')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
-    await waitFor(() => document.querySelector('.nx-task-modal-sheet'))
-    input(document.querySelector<HTMLInputElement>('.nx-task-modal-sheet input[type="date"]')!, '2026-11-05')
-    flushSync(() => [...document.querySelectorAll<HTMLButtonElement>('.nx-task-modal-sheet button')].find(button => button.textContent === 'Save Changes')!.click())
+    await waitFor('.nx-task-modal-sheet')
+    input(document.querySelector<HTMLInputElement>('.nx-task-modal-sheet input[aria-label="Deadline date"]')!, '2026-11-05')
+    flushSync(() => [...document.querySelectorAll<HTMLButtonElement>('.nx-task-modal-sheet button')].find(button => button.textContent?.trim() === 'Speichern')!.click())
     await waitModalClosed()
     evidence.explicitDateEdit = useApp.getState().tasks[0].deadline
     assert(useApp.getState().tasks[0].deadline === '2026-11-05T16:22:33.123456+02:00', 'Explicit date edit preserves existing time, offset and precision')
@@ -174,9 +189,9 @@ async function run() {
       flushSync(() => useApp.setState({ tasks: [seedTask('explicit-deadline-kind', sample.original)] }))
       await settle()
       flushSync(() => document.querySelector('.nx-task-card')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
-      await waitFor(() => document.querySelector('.nx-task-modal-sheet'))
-      input(document.querySelector<HTMLInputElement>('.nx-task-modal-sheet input[type="date"]')!, sample.date)
-      flushSync(() => [...document.querySelectorAll<HTMLButtonElement>('.nx-task-modal-sheet button')].find(button => button.textContent === 'Save Changes')!.click())
+      await waitFor('.nx-task-modal-sheet')
+      input(document.querySelector<HTMLInputElement>('.nx-task-modal-sheet input[aria-label="Deadline date"]')!, sample.date)
+      flushSync(() => [...document.querySelectorAll<HTMLButtonElement>('.nx-task-modal-sheet button')].find(button => button.textContent?.trim() === 'Speichern')!.click())
       await waitModalClosed()
       assert(useApp.getState().tasks[0].deadline === sample.expected, `Actual Task date edit preserves kind or removes deadline: ${sample.date || 'clear'}`)
     }
@@ -184,8 +199,8 @@ async function run() {
   const previousFocus = tasksSearch()
   previousFocus.focus()
   flushSync(() => document.querySelector('.nx-task-card')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
-  await waitFor(() => document.querySelector('.nx-task-modal-sheet'))
-  const title = document.querySelector<HTMLInputElement>('input[placeholder="Task title…"]')!
+  await waitFor('.nx-task-modal-sheet')
+  const title = document.querySelector<HTMLInputElement>('.nx-task-modal-sheet input[aria-label="Task title"]')!
   if (stage === 'after') assert(document.activeElement === title, 'Opening Task modal initially focuses its labelled title field')
   title.focus()
   const hasDialogSemantics = Boolean(document.querySelector('[role="dialog"][aria-modal="true"][aria-labelledby]'))
@@ -209,7 +224,7 @@ async function run() {
   }
   const escaped = key(title, 'Escape')
   await settle()
-  const escapeClosed = !document.querySelector('.nx-task-modal-sheet') || !document.querySelector<HTMLInputElement>('input[placeholder="Task title…"]')
+  const escapeClosed = !document.querySelector('.nx-task-modal-sheet') || !document.querySelector<HTMLInputElement>('.nx-task-modal-sheet input[aria-label="Task title"]')
   evidence.dialog = { hasDialogSemantics, escaped, escapeClosed }
   if (stage === 'dialog-before') {
     document.querySelector<HTMLButtonElement>('.nx-task-modal-sheet button')?.click()
@@ -224,7 +239,7 @@ async function run() {
     flushSync(() => useApp.setState({ tasks: [seedTask('Visual deadline check', '2026-11-05T16:22:33.123456+02:00')] }))
     await settle()
     flushSync(() => document.querySelector('.nx-task-card')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
-    await waitFor(() => document.querySelector('.nx-task-modal-sheet'))
+    await waitFor('.nx-task-modal-sheet')
     await settle()
   }
   editable.remove(); select.remove(); contenteditable.remove()

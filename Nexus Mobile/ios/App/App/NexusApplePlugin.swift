@@ -454,6 +454,22 @@ public final class NexusApplePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
+// Report only fixed codes to Capacitor. A locked Keychain and invalid
+// persisted records need different recovery, neither implies a full disk.
+private struct NexusConnectionDenied: Error {}
+
+private enum NexusVaultFailure: String, Error {
+    case keychain
+    case damaged = "session-damaged"
+
+    static func decode<T: Decodable>(_ type: T.Type, _ status: OSStatus, _ item: CFTypeRef?) throws -> T {
+        guard status == errSecSuccess else { throw Self.keychain }
+        guard let data = item as? Data, let value = try? JSONDecoder().decode(type, from: data)
+            else { throw Self.damaged }
+        return value
+    }
+}
+
 // Internal native device binding. No method is exported to the WebView.
 // Only the native authenticated host may supply a confirmed device response.
 @MainActor final class NexusCloudDevice {
@@ -508,7 +524,7 @@ public final class NexusApplePlugin: CAPPlugin, CAPBridgedPlugin {
         switch SecItemCopyMatching(query as CFDictionary, nil) {
         case errSecSuccess: throw Failure.alreadyPaired
         case errSecItemNotFound: break
-        default: throw Failure.unavailable
+        default: throw NexusVaultFailure.keychain
         }
         let path = "/api/cloud/v1/workspaces/\(workspace)/devices"
         let item = try await api.create(path: path, body: ["client": "mobile", "name": "Nexus Mobile"])
@@ -539,7 +555,7 @@ public final class NexusApplePlugin: CAPPlugin, CAPBridgedPlugin {
         switch SecItemAdd(record as CFDictionary, nil) {
         case errSecSuccess: return item.id
         case errSecDuplicateItem: throw Failure.alreadyPaired
-        default: throw Failure.unavailable
+        default: throw NexusVaultFailure.keychain
         }
     }
 
@@ -551,8 +567,10 @@ public final class NexusApplePlugin: CAPPlugin, CAPBridgedPlugin {
         var item: CFTypeRef?
         let status = SecItemCopyMatching(fetch as CFDictionary, &item)
         if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let raw = item as? Data else { throw Failure.unavailable }
-        let secret = try JSONDecoder().decode(Secret.self, from: raw)
+        let secret = try NexusVaultFailure.decode(Secret.self, status, item)
+        guard UUID(uuidString: secret.id)?.uuidString.lowercased() == secret.id,
+              secret.token.range(of: #"\And_[A-Za-z0-9_-]{43}\z"#, options: .regularExpression) != nil
+            else { throw NexusVaultFailure.damaged }
         guard api.isCurrent(account: account, workspace: workspace, sessionEnd: sessionEnd) else { throw Failure.inactive }
         guard secret.session == api.binding, Date() < secret.expiry else {
             try forget()
@@ -577,15 +595,14 @@ public final class NexusApplePlugin: CAPPlugin, CAPBridgedPlugin {
         var item: CFTypeRef?
         let status = SecItemCopyMatching(request as CFDictionary,&item)
         if status == errSecItemNotFound { return false }
-        guard status == errSecSuccess, let raw = item as? Data else { throw Failure.unavailable }
-        guard try JSONDecoder().decode(Secret.self,from:raw).id == device else { return false }
+        guard try NexusVaultFailure.decode(Secret.self, status, item).id == device else { return false }
         try forget()
         return true
     }
 
     func forget() throws {
         let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.unavailable }
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw NexusVaultFailure.keychain }
     }
 }
 
@@ -623,8 +640,11 @@ private final class NexusNoRedirect: NSObject, URLSessionTaskDelegate {
     var binding: String { login.binding }
     private let vault: NexusCloudDevice
     private let session: URLSession
+    private let cache: NexusCloudWire.AccessCache
 
-    init(account: String, workspace: String, end: Date, login: Session) throws {
+    fileprivate init(account: String, workspace: String, end: Date, login: Session,
+                     cache: NexusCloudWire.AccessCache) throws {
+        self.cache = cache
         self.vault = try NexusCloudDevice(account: account, workspace: workspace, sessionEnd: end)
         self.account = account
         self.workspace = workspace
@@ -671,7 +691,7 @@ private final class NexusNoRedirect: NSObject, URLSessionTaskDelegate {
                 else { throw Failure.inactive }
         }
         try check()
-        let data = try await NexusCloudWire.request(session, method, path, body: body,
+        let data = try await NexusCloudWire.request(session, cache: cache, method, path, body: body,
             bearer: bearer, limit: device != nil && method == "GET" ? 4194304 : 65536)
         try check()
         return data
@@ -763,7 +783,7 @@ private enum NexusBetaVault {
         if status == errSecSuccess { return }
         guard status == errSecDuplicateItem,
               SecItemUpdate(query as CFDictionary,[kSecValueData as String: bytes] as CFDictionary) == errSecSuccess
-            else { throw NexusCloudDevice.Failure.unavailable }
+            else { throw NexusVaultFailure.keychain }
     }
 
     static func read() throws -> Saved? {
@@ -773,13 +793,19 @@ private enum NexusBetaVault {
         var item: CFTypeRef?
         let status = SecItemCopyMatching(request as CFDictionary, &item)
         if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = item as? Data else { throw NexusCloudDevice.Failure.unavailable }
-        return try JSONDecoder().decode(Saved.self,from:data)
+        let saved = try NexusVaultFailure.decode(Saved.self, status, item)
+        let pattern = NexusCloudWire.daily ? #"\Anxr_[A-Za-z0-9_-]{43}\z"# : #"\A[a-zA-Z0-9._~+/=:-]{1,2048}\z"#
+        guard saved.account.range(of: #"\A[A-Za-z0-9._:-]{1,128}\z"#, options: .regularExpression) != nil,
+              saved.token.range(of: pattern, options: .regularExpression) != nil,
+              !saved.token.hasPrefix("nd_"), !saved.token.hasPrefix("ng_"),
+              saved.workspaces.allSatisfy({ UUID(uuidString: $0)?.uuidString.lowercased() == $0 })
+            else { throw NexusVaultFailure.damaged }
+        return saved
     }
 
     static func clear() throws {
         let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw NexusCloudDevice.Failure.unavailable }
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw NexusVaultFailure.keychain }
     }
 }
 
@@ -847,7 +873,7 @@ private enum NexusCloudWire {
         return URLSession(configuration: config, delegate: NexusNoRedirect(), delegateQueue: nil)
     }
 
-    static func request(_ session: URLSession, _ method: String, _ path: String, body: Data?,
+    static func request(_ session: URLSession, cache: AccessCache, _ method: String, _ path: String, body: Data?,
                         bearer: String, limit: Int) async throws -> Data {
         if !daily { return try await exchange(session,method,path,body:body,bearer:bearer,limit:limit) }
         let empty = Data("{}".utf8)
@@ -893,36 +919,113 @@ private enum NexusCloudWire {
             return result
         }
         guard bearer.range(of:#"\A(nxr|nd)_[A-Za-z0-9_-]{43}\z"#,options:.regularExpression) != nil else { throw Status(value:401) }
-        let key = Data(SHA256.hash(data:Data(bearer.utf8)))
-        let access: String
-        if let cached = await cache.get(key) {
-            access = cached
-        } else {
-            struct Access: Decodable { let ok: Bool; let token: String; let expiresAt: Int64 }
-            let response = try await exchange(session,"POST","/api/cloud/v1/renew",body:empty,bearer:bearer,limit:65536)
-            let short = try JSONDecoder().decode(Access.self,from:response)
-            let pattern = bearer.hasPrefix("nd_") ? #"\And_[A-Za-z0-9_-]{43}\z"# : #"\Anxa_[A-Za-z0-9_-]{43}\z"#
-            guard short.ok, short.token.range(of:pattern,options:.regularExpression) != nil else { throw Failure.invalid }
-            access = short.token
-            await cache.keep(key,access,short.expiresAt)
+        if path == "/auth/logout" {
+            // The cache is already closed. A stale access token cannot prove
+            // that the persisted session was revoked after a service restart.
+            guard method == "POST", bearer.hasPrefix("nxr_") else { throw Failure.invalid }
+            let fresh = try await renew(session, bearer)
+            do {
+                return try await exchange(session, method, "/api/cloud/v1/end", body: body,
+                                          bearer: fresh.token, limit: limit)
+            } catch let error as Status where error.value == 401 {
+                throw Failure.unavailable
+            }
         }
-        if path == "/auth/logout" { await cache.clear() }
-        return try await exchange(session,method,path == "/auth/logout" ? "/api/cloud/v1/end" : path,
-                                  body:body,bearer:access,limit:limit)
+
+        let key = Data(SHA256.hash(data: Data(bearer.utf8)))
+        let (first, cached) = try await cache.access(key, session, bearer)
+        do {
+            return try await exchange(session, method, path, body: body, bearer: first.token, limit: limit)
+        } catch let error as Status where error.value == 401 || error.value == 403 {
+            guard cached, error.value == 401 else {
+                await cache.discard(key, first.id)
+                throw error
+            }
+        }
+
+        // Only a cached short token can be stale. Let /renew decide whether
+        // the original account or device credential is still authorized.
+        let (fresh, _) = try await cache.access(key, session, bearer, rejecting: first.id)
+        guard method == "GET", body == nil else { throw Status(value: 503) }
+        do {
+            return try await exchange(session, method, path, body: nil, bearer: fresh.token, limit: limit)
+        } catch let error as Status where error.value == 401 || error.value == 403 {
+            await cache.discard(key, fresh.id)
+            throw error
+        }
     }
-    private actor AccessCache {
-        var entries: [Data:(String,Date)] = [:]
-        func clear() { entries.removeAll() }
-        func keep(_ key: Data, _ token: String, _ expiry: Int64) {
-            if entries.count >= 24 { clear() }
-            entries[key] = (token, min(Date().addingTimeInterval(300),Date(timeIntervalSince1970:Double(expiry)/1000)))
+
+    struct Access: Sendable {
+        let id = UUID()
+        let token: String
+        let expiry: Date
+    }
+
+    private static func renew(_ session: URLSession, _ bearer: String) async throws -> Access {
+        struct Reply: Decodable { let ok: Bool; let token: String; let expiresAt: Int64 }
+        let response = try await exchange(session, "POST", "/api/cloud/v1/renew",
+                                          body: Data("{}".utf8), bearer: bearer, limit: 65536)
+        let short = try JSONDecoder().decode(Reply.self, from: response)
+        let pattern = bearer.hasPrefix("nd_") ? #"\And_[A-Za-z0-9_-]{43}\z"# : #"\Anxa_[A-Za-z0-9_-]{43}\z"#
+        let expiry = Date(timeIntervalSince1970: Double(short.expiresAt) / 1000)
+        guard short.ok, expiry > Date(), short.token.range(of: pattern, options: .regularExpression) != nil
+            else { throw Failure.invalid }
+        return Access(token: short.token, expiry: min(Date().addingTimeInterval(300), expiry))
+    }
+
+    // One instance per login, shared by its workspace connections. Only the
+    // exact credential can join a renewal. A stopped cache never reopens.
+    actor AccessCache {
+        private var entries: [Data: Access] = [:]
+        private var pending: [Data: Task<Access, Error>] = [:]
+        private var stopped = false
+
+        func stop() {
+            stopped = true
+            for work in pending.values { work.cancel() }
+            pending.removeAll()
+            entries.removeAll()
         }
-        func get(_ key: Data) -> String? {
-            guard let item = entries[key], item.1.timeIntervalSinceNow > 30 else { return nil }
-            return item.0
+
+        func discard(_ key: Data, _ id: UUID) {
+            if entries[key]?.id == id { entries.removeValue(forKey: key) }
+        }
+
+        func access(_ key: Data, _ session: URLSession, _ bearer: String,
+                    rejecting id: UUID? = nil) async throws -> (Access, Bool) {
+            try Task.checkCancellation()
+            guard !stopped else { throw Failure.inactive }
+            if let current = entries[key], current.id != id, current.expiry.timeIntervalSinceNow > 30 {
+                return (current, true)
+            }
+            entries.removeValue(forKey: key)
+            let work: Task<Access, Error>
+            if let running = pending[key] {
+                work = running
+            } else {
+                work = Task { try await NexusCloudWire.renew(session, bearer) }
+                pending[key] = work
+            }
+            let result = await work.result
+            guard !stopped else { throw Failure.inactive }
+            // Only the first returning waiter publishes the result. A late
+            // waiter must not overwrite a newer renewal or a rejected token.
+            if pending[key] == work {
+                pending.removeValue(forKey: key)
+                if case .success(let value) = result {
+                    if entries.count >= 24, let oldest = entries.min(by: { $0.value.expiry < $1.value.expiry }) {
+                        entries.removeValue(forKey: oldest.key)
+                    }
+                    entries[key] = value
+                }
+            }
+            try Task.checkCancellation()
+            let access = try result.get()
+            guard entries[key]?.id == access.id else { throw Failure.unavailable }
+            return (access, false)
         }
     }
-    private static let cache = AccessCache()
+
     private static func exchange(_ session: URLSession, _ method: String, _ path: String, body: Data?,
                                  bearer: String, limit: Int, diagnose: Bool = false) async throws -> Data {
         if diagnose {
@@ -1027,6 +1130,7 @@ private enum NexusCloudWire {
     let binding: String
     private var valid = true
     private let network = NexusCloudWire.isolated()
+    let cache = NexusCloudWire.AccessCache()
     private(set) var end = Date.distantPast
     private(set) var expiresAt: Int64 = 0
     var scope: NexusLabScope?
@@ -1058,6 +1162,7 @@ private enum NexusCloudWire {
                 item["kind"] = "team"
                 item["teamName"] = team
             } else if kind == "personal" { item["kind"] = "personal" }
+            if let count = changeCount, count >= 0 { item["changeCount"] = count }
             if agentEligible == true, let tier = planTier, ["pro","lifetime","lifetime_pro","admin"].contains(tier) {
                 item["agentEligible"] = true
                 item["planTier"] = tier
@@ -1101,7 +1206,7 @@ private enum NexusCloudWire {
     deinit { network.invalidateAndCancel() }
 
     func verify() async throws {
-        let data = try await NexusCloudWire.request(network,"GET","/api/v1/session",body:nil,bearer:bearer,limit:65536)
+        let data = try await NexusCloudWire.request(network, cache: cache,"GET","/api/v1/session",body:nil,bearer:bearer,limit:65536)
         let response = try JSONDecoder().decode(Login.self,from:data)
         let user = response.session
         guard user.cloudEligible, let role = user.cloudRole, ["owner","admin","developer"].contains(role)
@@ -1120,18 +1225,19 @@ private enum NexusCloudWire {
 
     func list() async throws -> [Workspace] {
         guard current else { throw Failure.inactive }
-        let data = try await NexusCloudWire.request(network,"GET",Self.workspaces,body:nil,bearer:bearer,limit:65536)
+        let data = try await NexusCloudWire.request(network, cache: cache,"GET",Self.workspaces,body:nil,bearer:bearer,limit:65536)
         let reply = try JSONDecoder().decode(Reply<[Workspace]>.self,from:data)
         guard current, reply.ok else { throw Failure.inactive }
         return reply.item
     }
 
-    func create(_ raw: String) async throws -> [String: Any] {
+    func create(_ raw: String, requested: String? = nil) async throws -> [String: Any] {
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard current, !name.isEmpty, raw.utf16.count <= 80 else { throw Failure.invalid }
-        let id = UUID().uuidString.lowercased()
+        let id = requested ?? UUID().uuidString.lowercased()
+        guard UUID(uuidString: id)?.uuidString.lowercased() == id else { throw Failure.invalid }
         let body = try JSONEncoder().encode(["id":id,"name":name])
-        let data = try await NexusCloudWire.request(network,"POST",Self.workspaces,body:body,bearer:bearer,limit:65536)
+        let data = try await NexusCloudWire.request(network, cache: cache,"POST",Self.workspaces,body:body,bearer:bearer,limit:65536)
         let reply = try JSONDecoder().decode(Reply<Workspace>.self,from:data)
         guard current, reply.ok, reply.item.id == id, reply.item.name == name else { throw Failure.invalid }
         return try reply.item.value()
@@ -1171,7 +1277,7 @@ private enum NexusCloudWire {
             "identifier":identifier,"password":password,"rememberSession":false] as [String:Any])
         let net = NexusCloudWire.isolated()
         defer { net.invalidateAndCancel() }
-        let bytes = try await NexusCloudWire.request(net,"POST","/auth/login",body:body,bearer:"",limit:65536)
+        let bytes = try await NexusCloudWire.request(net, cache: .init(),"POST","/auth/login",body:body,bearer:"",limit:65536)
         let result = try JSONDecoder().decode(Created.self,from:bytes)
         guard result.ok, result.deviceId == NexusBetaVault.deviceID,
               result.user.id.range(of:#"\A[A-Za-z0-9._:-]{1,128}\z"#,options:.regularExpression) != nil
@@ -1240,6 +1346,16 @@ private enum NexusCloudWire {
     }
 
     func manage(_ call: CAPPluginCall, connection: Bool, method: String) async throws -> [String:Any] {
+        do {
+            return try await performManagement(call, connection: connection, method: method)
+        } catch let error as NexusCloudWire.Status where connection && error.value == 403 {
+            // A restricted plugin action is not a logout. Only retry identity verification.
+            try await verify()
+            throw NexusConnectionDenied()
+        }
+    }
+
+    private func performManagement(_ call: CAPPluginCall, connection: Bool, method: String) async throws -> [String:Any] {
         guard NexusCloudWire.beta, current, let ws = call.getString("workspace"),
               UUID(uuidString:ws)?.uuidString.lowercased() == ws else { throw Failure.invalid }
         var route = Self.workspaces + "/" + ws + (connection ? "/connections" : "/devices")
@@ -1264,7 +1380,7 @@ private enum NexusCloudWire {
                 request.messageId = id
                 request.text = text
             }
-            let bytes = try await NexusCloudWire.request(network,"POST",route,body:try JSONEncoder().encode(request),bearer:bearer,limit:65536)
+            let bytes = try await NexusCloudWire.request(network, cache: cache,"POST",route,body:try JSONEncoder().encode(request),bearer:bearer,limit:65536)
             struct Mail: Decodable {
                 struct Message: Decodable {
                     let id, text: String
@@ -1311,7 +1427,7 @@ private enum NexusCloudWire {
                   UUID(uuidString:request)?.uuidString.lowercased() == request,
                   UUID(uuidString:link)?.uuidString.lowercased() == link else { throw Failure.invalid }
             let body = try JSONEncoder().encode(["requestId":request,"connectionId":link,"decision":decision])
-            let bytes = try await NexusCloudWire.request(network,"POST",route,body:body,bearer:bearer,limit:65536)
+            let bytes = try await NexusCloudWire.request(network, cache: cache,"POST",route,body:body,bearer:bearer,limit:65536)
             struct Approval: Decodable { let decided: Bool }
             let ack = try JSONDecoder().decode(Reply<Approval>.self,from:bytes)
             guard current, ack.ok, ack.item.decided else { throw Failure.invalid }
@@ -1346,7 +1462,7 @@ private enum NexusCloudWire {
             guard UUID(uuidString:id)?.uuidString.lowercased() == id else { throw Failure.invalid }
             route += "/" + id
         }
-        let bytes = try await NexusCloudWire.request(network,method,route,body:data,bearer:bearer,limit:65536)
+        let bytes = try await NexusCloudWire.request(network, cache: cache,method,route,body:data,bearer:bearer,limit:65536)
         guard current else { throw Failure.inactive }
         if method == "DELETE" {
             struct Receipt: Decodable { let id: String; let revoked: Bool }
@@ -1386,6 +1502,7 @@ private enum NexusCloudWire {
             do { try connection.logout() } catch { cleared = false }
         }
         opened.removeAll()
+        await cache.stop()
         defer { network.invalidateAndCancel() }
         if !remote {
             guard cleared else { throw Failure.unavailable }
@@ -1393,7 +1510,7 @@ private enum NexusCloudWire {
         }
         do {
             struct Ack: Decodable { let ok: Bool }
-            let data = try await NexusCloudWire.request(network, "POST", "/auth/logout",
+            let data = try await NexusCloudWire.request(network, cache: cache, "POST", "/auth/logout",
                 body: Data("{}".utf8), bearer: bearer, limit: 65536)
             guard try JSONDecoder().decode(Ack.self, from: data).ok else { throw Failure.unavailable }
         } catch let error as NexusCloudWire.Status where error.value == 401 {
@@ -1496,6 +1613,10 @@ public final class NexusCloudPlugin: CAPPlugin, CAPBridgedPlugin {
                         let status = error.code == "unavailable" ? 503 : error.value
                         call.resolve(["status": status, "body": ["ok": false, "error": error.journalError] as [String: Any]])
                     } else { call.reject(error.code,error.code) }
+                } catch is NexusConnectionDenied {
+                    call.reject("connection-denied","connection-denied")
+                } catch let error as NexusVaultFailure {
+                    call.reject(error.rawValue, error.rawValue)
                 } catch Failure.inactive {
                     if journal {
                         call.resolve(["status": 401, "body": ["ok": false, "error": ["code": "unauthorized"]] as [String: Any]])
@@ -1648,7 +1769,11 @@ public final class NexusCloudPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc public func createWorkspace(_ call: CAPPluginCall) {
-        run(call) { try await self.owner(call).create(call.getString("name") ?? "") }
+        run(call) {
+            let requested = call.getString("id")
+            guard call.options["id"] == nil || requested != nil else { throw Failure.invalid }
+            return try await self.owner(call).create(call.getString("name") ?? "", requested: requested)
+        }
     }
 
     @objc public func open(_ call: CAPPluginCall) {
@@ -1659,7 +1784,7 @@ public final class NexusCloudPlugin: CAPPlugin, CAPBridgedPlugin {
             let rows = try await login.list()
             guard rows.contains(where: { $0.id == id }), login.current else { throw Failure.inactive }
             let scope = NexusLabScope(owner: login, workspace: id)
-            let connection = try NexusCloudConnection(account: login.account, workspace: id, end: login.end, login: scope)
+            let connection = try NexusCloudConnection(account: login.account, workspace: id, end: login.end, login: scope, cache: login.cache)
             login.scope = scope
             login.opened[id] = connection
             do {
@@ -1742,6 +1867,7 @@ public final class NexusCloudPlugin: CAPPlugin, CAPBridgedPlugin {
                 try await prior?.finish()
                 call.resolve()
             }
+            catch let error as NexusVaultFailure { call.reject(error.rawValue, error.rawValue) }
             catch { call.reject("Remote logout unconfirmed","unavailable") }
         }
     }
