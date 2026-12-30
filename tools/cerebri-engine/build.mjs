@@ -30,6 +30,7 @@ const wasm = '.cache/target/wasm32-unknown-unknown/release/nexus_cerebri_preview
 const binary = readFileSync(wasm)
 if (paths.some(([from]) => binary.includes(from)) || binary.includes(homedir())) throw Error('Unmapped build path')
 if (WebAssembly.Module.imports(new WebAssembly.Module(binary)).length) throw Error('Unexpected host import')
+console.log('Preview Wasm SHA-256', createHash('sha256').update(binary).digest('hex'))
 // Static translation keeps the existing script-src policy on the renderer and worker.
 execFileSync(process.execPath, ['node_modules/binaryen/bin/wasm2js', wasm, '--all-features', '-O2', '-o', '.cache/target/compiled.mjs'], {stdio:'inherit'})
 const worker = ['.cache/target/compiled.mjs','worker.mjs'].map(file => readFileSync(file, 'utf8').replaceAll('\r\n', '\n')).join('\n')

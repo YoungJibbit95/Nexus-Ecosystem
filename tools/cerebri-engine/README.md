@@ -13,7 +13,7 @@ boundary with CPIR 0.2 and Integration 0.1. Install the normal Main, Mobile and
 nexus-core dependencies. From the Ecosystem root, use PowerShell and Node 24+.
 
 ```powershell
-rustup target add wasm32-unknown-unknown --toolchain 1.97.0
+rustup toolchain install 1.97.0 --profile minimal --component rust-src --target wasm32-unknown-unknown
 cargo +1.97.0 build --locked --manifest-path '../Nexus Cerebri Project/Cargo.toml' -p cerebri-node --bin cerebri-node-bridge
 npm ci --ignore-scripts --prefix tools/cerebri-engine
 npm run build --prefix tools/cerebri-engine
@@ -27,7 +27,8 @@ Remove-Item Env:NEXUS_CEREBRI_PREVIEW
 The same flag works with regular Vite builds and dev servers. The generated worker
 stays under the ignored `.cache/target` directory. Binaryen translates the import-free
 Wasm module to static JavaScript for the existing script policy. The Vite plugin
-requires an exact worker digest. A different toolchain or path may produce a
+requires an exact worker digest. Install `rust-src` to match the standard library
+source locations used for panic diagnostics. A different toolchain may produce a
 different file. Investigate any mismatch and compare to native Rust before reviewing
 a new pin. No binaries or generated source are versioned here. Build-time hashing
 assumes a trusted local app package.

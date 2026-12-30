@@ -90,7 +90,7 @@ jobs:
       - name: Compare native Rust, Wasm and the static worker
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          rustup toolchain install 1.97.0 --profile minimal --target wasm32-unknown-unknown
+          rustup toolchain install 1.97.0 --profile minimal --component rust-src --target wasm32-unknown-unknown
           cargo +1.97.0 build --locked --manifest-path "../Nexus Cerebri Project/Cargo.toml" -p cerebri-node --bin cerebri-node-bridge
           npm run build --prefix tools/cerebri-engine
           npm test --prefix tools/cerebri-engine
