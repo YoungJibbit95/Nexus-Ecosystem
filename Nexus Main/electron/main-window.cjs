@@ -45,6 +45,17 @@ const buildRendererFailureHtml = (reason, details) => {
   return `data:text/html;charset=utf-8,<!doctype html><html><head><meta charset="utf-8"/><title>Nexus Main Start Error</title><style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;background:linear-gradient(135deg,#17090b,#0d1320);color:#ffe2df;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}section{max-width:780px;border:1px solid rgba(255,69,58,.42);background:rgba(255,69,58,.14);border-radius:14px;padding:18px;line-height:1.5}h1{margin:0 0 8px;font-size:20px}code{display:block;margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.15);white-space:pre-wrap;word-break:break-word}</style></head><body><section><h1>Nexus Main konnte nicht geladen werden</h1><div>Die Renderer-Oberflaeche ist beim Start fehlgeschlagen. Bitte sende den Fehlercode an den Ecosystem Manager.</div><code>${safeReason}${safeDetails ? `\\n${safeDetails}` : ''}</code></section></body></html>`;
 };
 
+// A launcher may exit while Electron is still writing to its redirected console.
+function guardLogPipes({ stdout, stderr }) {
+  for (const stream of [stdout, stderr]) {
+    stream?.prependListener('error', function onLogError(error) {
+      if (error?.code === 'EPIPE' && error.syscall === 'write') return;
+      // Preserve the usual EventEmitter behavior for all other errors.
+      if (this.listenerCount('error') === 1) throw error;
+    });
+  }
+}
+
 function createMainWindow(onClosed) {
   const distIndexPath = path.join(__dirname, '..', 'dist', 'index.html');
   const hasDistIndex = fs.existsSync(distIndexPath);
@@ -255,4 +266,4 @@ function createMainWindow(onClosed) {
   return win;
 }
 
-module.exports = { createMainWindow, isAllowedNavigation, isAllowedExternalUrl };
+module.exports = { createMainWindow, guardLogPipes, isAllowedNavigation, isAllowedExternalUrl };
