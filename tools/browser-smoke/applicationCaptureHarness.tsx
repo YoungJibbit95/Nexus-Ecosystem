@@ -2,6 +2,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import '../../Nexus Main/src/index.css'
+import '../../Nexus Mobile/src/app/mobile.css'
 import { MainViewHost } from '../../Nexus Main/src/app/mainViewHost'
 import { MobileCommandBar } from '../../Nexus Mobile/src/components/mobile/MobileCommandBar'
 import { MobileViewHost } from '../../Nexus Mobile/src/app/mobileViewHost'
@@ -29,6 +30,11 @@ import { WorkspaceMutationGuard } from '../../packages/nexus-core/src/storage/Wo
 
 const client = new URLSearchParams(location.search).get('client') === 'mobile' ? 'mobile' : 'main'
 const app = client === 'main' ? mainApp : mobileApp, owner = client === 'main' ? mainCommands : mobileCommands, planning = client === 'main' ? mainPlanning : mobilePlanning
+if (client === 'mobile') {
+  const shell = document.getElementById('root')!
+  shell.classList.add('nx-app-shell', 'nx-mobile-frame')
+  shell.dataset.nxMotionReduced = '1' // Mirror the reducedMotion flag on MobileViewHost.
+}
 const root = createRoot(document.getElementById('root')!)
 const checks: string[] = []
 const assert = (value: unknown, description: string) => { if (!value) throw new Error(description); checks.push(description) }
@@ -313,15 +319,16 @@ function failWrites(key: string, tag: string) {
     assert(controls.every(control => control.getBoundingClientRect().height >= 44), `390px ${kind}: every capture control has a 44px touch target`)
     const baseFont = parseFloat(getComputedStyle(surface).fontSize); surface.style.fontSize = '200%'
     assert(parseFloat(getComputedStyle(surface).fontSize) >= baseFont * 1.9 && surface.scrollWidth <= surface.clientWidth + 1, `390px ${kind} at 200% font: no horizontal capture overflow`)
-    const last = controls[controls.length - 1]; last.scrollIntoView({ block: 'nearest' }); const bounds = last.getBoundingClientRect()
+    const focusable = controls.filter(control => !control.matches(':disabled') && control.tabIndex >= 0)
+    const last = focusable[focusable.length - 1]; last.scrollIntoView({ block: 'nearest' }); const bounds = last.getBoundingClientRect()
     assert(bounds.left >= 0 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1, '200% font: final action is reachable within viewport')
-    controls[0].focus(); flushSync(() => controls[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })))
+    focusable[0].focus(); flushSync(() => focusable[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })))
     assert(document.activeElement === last, 'Shift-Tab wraps to final capture action')
     flushSync(() => last.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })))
-    assert(document.activeElement === controls[0], 'Tab wraps to initial capture field')
+    assert(document.activeElement === focusable[0], 'Tab wraps to initial capture field')
     assert([surface,...controls].every(control => getComputedStyle(control).animationName === 'none' && getComputedStyle(control).transitionDuration.split(',').every(value => parseFloat(value) === 0)), 'Capture dialog has no unexpected motion')
     if (client === 'mobile') flushSync(() => surface.dispatchEvent(new Event('cancel', { cancelable: true })))
-    else flushSync(() => controls[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    else flushSync(() => focusable[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
     assert(!dialog() && document.activeElement === opener, 'Escape closes without mutation and returns focus to opener')
     }
     return { client, phase, viewport: { width: innerWidth, height: innerHeight }, checks: [...checks] }
