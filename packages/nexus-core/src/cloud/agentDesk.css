@@ -1,0 +1,87 @@
+.na-desk,.na-chat,.na-picker {
+  --na-accent:#73e5ff;--na-line:#97bdeb36;--na-muted:#b6c4d9;--na-surface:#101622;
+  --na-tint:#8fc9fa0e;--na-type:#f0f6ff;
+  color:var(--na-type);color-scheme:dark;font:500 14px/1.45 var(--nxb-font,system-ui,sans-serif);
+  min-width:0;min-height:0;overflow-wrap:anywhere;box-sizing:border-box;container-type:inline-size;
+}
+[data-mode=light] :is(.na-desk,.na-chat,.na-picker),.light .na-chat {
+  --na-accent:#005d78;--na-line:#07376730;--na-muted:#40526a;--na-surface:#fff;
+  --na-tint:#1478ae0a;--na-type:#132035;color-scheme:light
+}
+.na-desk,.na-chat,.na-screen {display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;min-width:0}
+.na-desk [hidden]{display:none!important}
+.na-chat {background:linear-gradient(140deg,#20c5ec11,transparent 45%,#966cff12),var(--na-surface);border:1px solid var(--na-line);border-radius:18px;gap:0;overflow:hidden}
+.na-desk :is(.na-screen,.na-tabs) *, .na-chat * {box-sizing:border-box;min-width:0}
+.na-feed{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:15px;flex:1;min-height:0}
+.nh-agent .na-chat{height:clamp(345px,55dvh,640px);flex:none}
+.nx-terminal-agent .na-desk {padding:8px;overflow:auto}
+.na-tabs,.na-line,.na-entry,.na-identity,.na-picker{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.na-identity{padding-bottom:10px;border-bottom:1px solid var(--na-line)}
+.na-identity>span,.na-line>span{flex:1}
+.na-identity details{max-width:100%}
+.na-identity details[open]{width:100%}
+.na-identity summary,.na-chat label{cursor:pointer}
+.na-chat small,.na-chat p,.na-chat span,.na-desk .na-intro p{font-size:13px;color:var(--na-muted);margin:0;line-height:1.45}
+.na-chat :is(button,input,textarea,select),.na-tabs button,.na-desk .na-intro button,.na-picker select{
+  color:var(--na-type);border:1px solid var(--na-line);background:var(--na-tint);border-radius:11px;min-height:36px;
+  max-width:100%;margin:0;padding:7px 11px;font:inherit;line-height:1.35;text-align:start;white-space:normal;
+}
+.na-chat :is(button,select),.na-tabs button,.na-desk .na-intro button,.na-picker select{font-size:13px;font-weight:600;cursor:pointer}
+.na-chat option,.na-picker option{background:var(--na-surface)}
+.na-tabs {gap:4px;padding:4px;background:var(--na-tint);border:1px solid var(--na-line);border-radius:14px}
+.na-tabs button{border-color:transparent;background:transparent;color:var(--na-muted);flex:auto;text-align:center;justify-content:center}
+.na-tabs button[aria-pressed=true],.na-chat .na-primary{color:var(--na-accent);background:linear-gradient(120deg,#00cdff24,#7768ff20);border-color:#24cde778}
+.na-chat .na-continue{background:#fff;border-radius:22px;border-color:#aaa;color:#111;min-height:44px;padding-inline:20px;font-size:15px}
+.na-chat button:disabled{opacity:.5;cursor:default}
+.na-chat button:enabled:hover,.na-tabs button:hover,.na-desk .na-intro button:hover{border-color:var(--na-accent)}
+.na-chat :focus-visible,.na-tabs button:focus-visible{outline:2px solid var(--na-accent);outline-offset:1px}
+.na-intro,.na-review{display:grid;gap:10px;padding-block:16px}
+.na-chat .na-intro strong,.na-review strong{font-size:17px;letter-spacing:-.02em}
+.na-question,.na-answer{max-width:90%;width:fit-content;border-radius:14px;border:1px solid var(--na-line);margin-top:10px;white-space:pre-wrap;padding:10px 13px;user-select:text}
+.na-question{margin-left:auto;background:#048bb321}
+.na-answer{background:var(--na-tint)}
+.na-answer b{display:block;color:var(--na-accent);font-size:12px;margin-bottom:4px}
+.na-answer .na-line,.na-alert button,.na-identity details .na-line,.na-chat [role=status]{margin-block-start:9px}
+.na-chat .na-compose{padding:10px 14px;border-top:1px solid var(--na-line);display:grid;gap:8px}
+.na-chat .na-compose small{font-size:12px}
+.na-compose .na-line{gap:5px}
+.na-chat .na-line button{padding:6px 9px}
+.na-chat .na-review label{display:grid;gap:5px}
+.na-chat .na-entry{flex-wrap:nowrap}
+.na-chat .na-entry textarea{width:auto;flex:1;min-width:0}
+.na-chat .na-entry button{min-height:44px}
+.na-chat textarea{resize:vertical;max-height:28dvh;user-select:text}
+.na-chat .na-line label{display:flex;align-items:center;gap:6px;font-size:12px}
+.na-chat input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--na-accent)}
+.na-alert{padding:10px;color:var(--na-type);background:#d7821921;border-radius:12px}
+.na-alert button{display:block}
+dialog.na-welcome{background:var(--na-surface);color:var(--na-type);border:1px solid var(--na-line);border-radius:18px;padding:20px;max-width:min(400px,90vw)}
+dialog.na-welcome p{margin-block:14px}
+.na-welcome::backdrop{background:#010309b0}
+.na-pulse{display:inline-block;max-width:9px;width:9px;height:9px;border-radius:50%;background:var(--na-accent)}
+@media(prefers-reduced-motion:no-preference){
+ .na-pulse{animation:na-breathe .85s ease-in-out infinite alternate}
+ .na-answer,.na-question,.na-review,.na-intro,.na-screen:not([hidden]){animation:na-arrive .2s ease-out}
+ .na-tabs button,.na-chat button{transition:background-color .15s,border-color .15s}
+}
+@keyframes na-breathe{to{opacity:.4;transform:scale(.7)}}
+@keyframes na-arrive{from{opacity:0;transform:translateY(5px)}}
+@media(pointer:coarse){
+ .na-chat :is(button,textarea,select,input),.na-tabs button,.na-desk .na-intro button,.na-picker select{min-height:44px}
+ .na-chat :is(input,textarea,select),.na-picker select{font-size:16px}
+}
+@container(max-width:480px){
+ .na-chat .na-feed{padding:12px}
+ .na-chat .na-compose{padding:9px}
+ .na-chat .na-compose .na-line:first-child{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+ .na-chat .na-compose .na-line:first-child :is(button,select,small){flex:none;white-space:nowrap}
+ .na-tabs button{padding-inline:7px}
+}
+@media(max-height:600px){
+ .nx-terminal-agent .na-screen,.nx-terminal-agent .na-chat{min-height:240px}
+}
+.nh-shell[data-page=agent] .nh-agent .na-chat{height:clamp(340px,calc(94dvh - 255px),695px)}
+.nh-shell[data-page=agent] .nh-agent:has(.nh-choose) .na-chat{height:clamp(340px,calc(94dvh - 335px),605px)}
+@media(max-width:600px){
+ .nh-shell[data-page=agent] .nh-agent .na-chat{height:clamp(320px,calc(var(--nh-visible,100dvh) - 224px - env(safe-area-inset-bottom)),710px)}
+}

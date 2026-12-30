@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { Connection, Workspace } from './betaAccount'
 import type { BetaSession, Linked } from './betaSession'
+import { publishDesk } from './deskAccess'
 import { setHubAccess } from './hubAccess'
 import { activeAgents, authorizedWorkspace } from './hubGate'
 import type { Drafts } from './agentPost'
@@ -114,6 +115,10 @@ export function HubHost({ session, linked, launch=false, daily=false, memory, pr
       signal.removeEventListener('abort',hide)
     }
   }, [session,linked])
+  useEffect(()=>{
+    if(snapshot && snapshot.agents.length && session.isLinked(linked) && !linked.signal.aborted &&
+       snapshot.active.id===linked.workspace.id) return publishDesk({session,linked,agents:snapshot.agents})
+  },[snapshot,session,linked])
   // Don't cover the composer with the software keyboard. Ignore pinch zoom.
   const ready = !!issue || loading || (!!snapshot && visible)
   useEffect(() => {

@@ -1,5 +1,15 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
+    ...(process.argv.includes('--nexus-plan-chat') ? {
+        planChat: (op, input, receive) => {
+            const onChunk = (_event, key, delta) => { if (key === input.key) receive(delta); };
+            const stream = op === 'send' && typeof receive === 'function' && typeof input?.key === 'string';
+            if (stream) ipcRenderer.on('plan:delta', onChunk);
+            return ipcRenderer.invoke('plan:chat', op, input).finally(() => {
+                if (stream) ipcRenderer.removeListener('plan:delta', onChunk);
+            });
+        },
+    } : {}),
     ...(process.argv.includes('--nexus-main-hub') ? {
         integratedCloud: true,
     } : {}),

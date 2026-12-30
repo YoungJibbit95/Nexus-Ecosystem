@@ -86,7 +86,8 @@ async function openCloud(openLocal?: OpenLocal, auto = false, preferAgent = fals
       const { useWorkspaces: collections } = await import('./store/workspaceStore')
       const { planningStore } = await import('./store/planningStore')
       const { reminderController: reminders } = await import('./lib/reminderService')
-      return betaRuntime(scope.id, useApp, planningStore, { canvas, collections, reminders })
+      const { applicationCommands } = await import('./app/applicationCommands')
+      return betaRuntime(scope.id, useApp, planningStore, { canvas, collections, reminders }, applicationCommands)
     }, integratedCloud ? {
       project, links, auto, openLocal, preferAgent,
       applyTheme(node) {

@@ -1,3 +1,5 @@
+import type { createApplicationCommandOwner } from '../application/applicationCommands'
+import { agentBrief, bindAgentRuntime } from './agentActions'
 import { draftRegistry } from '../storage/draftRegistry'
 import { persistenceRegistry } from '../storage/browserPersistence'
 import { workspaceOperation } from '../storage/workspaceOperation'
@@ -11,7 +13,8 @@ import { onSyncStatus, scopedSyncStatus } from './syncStatus'
 type Hydratable = Parameters<typeof readyForSync>[0][number]
 type Args = Parameters<typeof startWorkspaceSync>
 export async function betaRuntime(scope: string, app: Args[3] & Hydratable,
-    planning: Args[5], local: Args[6] & { canvas: Hydratable, collections: Hydratable, reminders: { drain(): Promise<unknown> } }): Promise<BetaRuntime> {
+    planning: Args[5], local: Args[6] & { canvas: Hydratable, collections: Hydratable, reminders: { drain(): Promise<unknown> } },
+    capture: ReturnType<typeof createApplicationCommandOwner>): Promise<BetaRuntime> {
   const operation = new AbortController()
   const timeout = setTimeout(() => operation.abort(), 20_000)
   try {
@@ -20,6 +23,7 @@ export async function betaRuntime(scope: string, app: Args[3] & Hydratable,
     if (planning.getError()) throw new Error('storage')
   } finally { clearTimeout(timeout) }
   const runtime:BetaRuntime = {
+    agentBrief: () => agentBrief(app.getState()),
     notes: () => app.getState().notes.map(({ id, title }) => ({ id, title })),
     hubFiles() {
       const {notes,codes} = app.getState()
@@ -67,9 +71,10 @@ export async function betaRuntime(scope: string, app: Args[3] & Hydratable,
       if (workspaceOperation.isActive()) return false
       draftRegistry.flush()
       await planning.commandOwner.drain()
+      await capture.drain()
       await local.reminders.drain()
       return persistenceRegistry.flush()
     },
   }
-  return runtime
+  return bindAgentRuntime(runtime, planning, capture)
 }
