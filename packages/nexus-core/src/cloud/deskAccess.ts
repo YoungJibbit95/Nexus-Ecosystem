@@ -3,8 +3,13 @@ import type { Connection, Workspace } from './betaAccount'
 import type { BetaSession, Linked } from './betaSession'
 import { activeAgents } from './hubGate'
 
-type Source={session:BetaSession,linked:Linked,agents:Connection[]}
-export type Access=Omit<Source,'agents'> & {agent:Connection}
+import type { Drafts } from './agentPost'
+
+type Source={
+  session:BetaSession, linked:Linked, agents:Connection[],
+  chat?:{workspace:Workspace, drafts:Drafts, daily:boolean, refresh:()=>void}
+}
+export type Access=Pick<Source,'session'|'linked'> & {agent:Connection}
 let current:Source|undefined
 const listeners=new Set<()=>void>()
 function subscribe(fn:()=>void) {

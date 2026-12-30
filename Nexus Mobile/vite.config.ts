@@ -1,3 +1,4 @@
+import { cerebriPreview } from '../tools/cerebri-engine/vite.mjs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
@@ -22,7 +23,7 @@ const manualChunks = (id: string) => {
 
 export default defineConfig({
   root: configDir,
-  plugins: [react()],
+  plugins: [react(), cerebriPreview()],
   base: '/',
   resolve: {
     dedupe: ['react', 'react-dom'],

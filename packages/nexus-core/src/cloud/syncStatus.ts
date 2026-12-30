@@ -18,8 +18,9 @@ function update(next:SyncStatus) {
   for (const listener of listeners) listener()
 }
 
-export function beginSyncStatus() {
-  const token=Symbol()
+// A previous runtime must never inherit the next workspace's ready state.
+export const scopedSyncStatus = (token:symbol) => token===owner ? current : idle
+export function beginSyncStatus(token=Symbol()) {
   owner=token
   update({ ...idle, state:'working' })
   return {

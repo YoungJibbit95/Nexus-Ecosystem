@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { workspaceAccess, type AgentMail, type Connection } from './betaAccount'
+import { workspaceAccess, type AgentMail, type Connection, type Workspace } from './betaAccount'
 import type { BetaSession, Linked } from './betaSession'
 import { ChatReviews } from './ChatReviews'
 import { DirectControls } from './DirectControls'
 import { acceptsPost, inProgress, preparePost, acknowledge, mailStatus, type Drafts } from './agentPost'
 import { Glyph } from './CloudGuide'
+import { ChatTimeFinder } from './ChatTimeFinder'
+import { isTimeMessage, permitsPlanning, type TimeTransfer } from './cerebriChat'
+import { previewEnabled } from '../planning/cerebri/localPreview'
 
 const delivery = {queued:'In der Warteschlange',running:'Antwort wird erstellt',failed:'Direktantwort fehlgeschlagen',answered:'Direkt beantwortet'}
 const labels: Record<string,string> = {
@@ -20,7 +23,7 @@ const labels: Record<string,string> = {
 const clock = (at:number) => new Date(at).toLocaleTimeString('de-DE',{ hour:'2-digit',minute:'2-digit' })
 type Props = {
   drafts:Drafts, agent:Connection, linked:Linked, session:BetaSession, check:()=>void, review:()=>void
-  daily:boolean, focused:boolean, expand:()=>void
+  daily:boolean, focused:boolean, expand:()=>void, workspace:Workspace
 }
 
 // Copy only a visible, generic prompt. Never include a draft, workspace name,
@@ -44,7 +47,7 @@ function PluginPrompt({text, daily, first=false}:{text:string,daily:boolean,firs
   </>
 }
 
-export function HubChat({drafts,agent,linked,session,check,review,daily,focused,expand}:Props) {
+export function HubChat({drafts,agent,linked,session,workspace,check,review,daily,focused,expand}:Props) {
   const [history, setHistory] = useState<AgentMail>()
   const [draft,display] = useState(()=>drafts.get(agent.id)?.text??'')
   const [direct,setDirect]=useState(()=>drafts.get(agent.id)?.direct===true)
@@ -87,10 +90,10 @@ export function HubChat({drafts,agent,linked,session,check,review,daily,focused,
   const latest = useRef(check)
   latest.current=check
 
-  async function update(action: 'poll'|'send'|'clear' = 'poll') {
+  async function update(action: 'poll'|'send'|'clear' = 'poll', transfer?:TimeTransfer) {
     if (linked.signal.aborted || document.hidden || posting.current ||
         (action==='poll' && (tick.current || !box.current?.getClientRects().length))) return
-    const post=action==='send' ? preparePost(drafts,agent.id,history) : undefined
+    const post=action==='send' ? (transfer ? transfer.post : preparePost(drafts,agent.id,history)) : undefined
     if (action==='send' && !post) {
       setHint(drafts.get(agent.id)?.pending?.text===draft.trim()
         ? 'Der vorherige Versand ist noch offen. Lade den Verlauf neu oder nutze den ursprünglichen Modus.'
@@ -102,6 +105,11 @@ export function HubChat({drafts,agent,linked,session,check,review,daily,focused,
     if (action !== 'poll') { posting.current=true; setSending(true); setHint('') }
     setBusy(true)
     try {
+      if (transfer) {
+        const verified=await transfer.verify()
+        if (stamp!==generation.current || linked.signal.aborted || document.hidden || !transfer.current()) return
+        if (!verified) { latest.current(); return }
+      }
       const { mail } = await session.native.connections({
         account:linked.auth.account, workspace:linked.workspace.id, connectionId:agent.id, conversation:action,
         ...(post ? { messageId:post.id, text:post.text, ...(post.autoReply?{autoReply:true as const}:{}) } : {}),
@@ -120,10 +128,12 @@ export function HubChat({drafts,agent,linked,session,check,review,daily,focused,
       if (!mail.autoReply) askDirect(false)
       setHistory(mail)
       setHint('')
+      return true
     } catch {
       if (stamp !== generation.current || linked.signal.aborted) return
       setHistory(undefined)
-      setHint(action==='send'?'Senden noch nicht bestätigt. Nexus prüft den Eingang. Dein Entwurf bleibt erhalten.':
+      setHint(transfer?'Versand der Zeiten nicht bestätigt. Prüfe den Verlauf vor einem neuen Versuch.':
+        action==='send'?'Senden noch nicht bestätigt. Nexus prüft den Eingang. Dein Entwurf bleibt erhalten.':
         'Verlauf nicht erreichbar. Deine Eingabe bleibt erhalten.')
       latest.current()
     } finally {
@@ -265,7 +275,7 @@ export function HubChat({drafts,agent,linked,session,check,review,daily,focused,
           <div>{m.text}</div>
           {m.autoStatus==='failed' && <div className="nh-failed">
             <small>Keine Antwort erhalten. Es wird nichts automatisch erneut gesendet.</small>
-            {direct && available && <button type="button" disabled={sending} onClick={()=>compose(m.text)}>Als Entwurf übernehmen</button>}
+            {direct && available && !isTimeMessage(m.text) && <button type="button" disabled={sending} onClick={()=>compose(m.text)}>Als Entwurf übernehmen</button>}
           </div>}
         </div>,
         m.reply && <div key={'reply'+m.id} className="nh-msg">
@@ -273,6 +283,10 @@ export function HubChat({drafts,agent,linked,session,check,review,daily,focused,
         </div>,
       ])}
     </div>
+    {previewEnabled === true && focused && history && linked.runtime.chatPlanning && permitsPlanning({session,linked,workspace,agent}) &&
+      <ChatTimeFinder session={session} linked={linked} workspace={workspace} agent={agent} direct={direct} mail={history}
+        disabled={sending || full || confirmDirect || (direct && (!available || !!working))}
+        send={transfer=>update('send',transfer)}/>}
     <div className="nh-compose">
       {newReply && <button className="nh-retrieve" onClick={jump}>Zu den neuesten Nachrichten ↓</button>}
       {hint && <div className="nh-alert" role="status">{hint} <button className="nh-plain" onClick={()=>void update()}>Neu laden</button></div>}

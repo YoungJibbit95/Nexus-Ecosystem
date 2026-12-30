@@ -1,0 +1,13 @@
+{
+  "name": "nexus-cerebri-preview-build",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test engine.test.mjs engine.parity.mjs",
+    "test:browser": "node agenda-smoke.mjs && node chat-smoke.mjs"
+  },
+  "devDependencies": {
+    "binaryen": "134.0.0",
+    "playwright": "1.63.0"
+  }
+}
