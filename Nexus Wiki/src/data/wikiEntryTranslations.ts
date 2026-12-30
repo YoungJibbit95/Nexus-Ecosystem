@@ -30,6 +30,29 @@ export const englishEntryTranslations: Record<string, EntryTranslation> = {
       "Developer setup and operations have separate Wiki areas."
     ]
   },
+  'ecosystem-cloud-guide': {
+    title: "Nexus Cloud and ChatGPT in the internal beta",
+    summary: "The public Windows installers do not include the cloud beta. You need the internal build, an eligible account and an approved device.",
+    guide: [
+      {
+        title: "1. Choose a workspace",
+        detail: "You can stay local. To sync, choose the workspace in account settings and confirm the account and project before upload."
+      },
+      {
+        title: "2. Connect another device",
+        detail: "Open the same cloud project there. Matching names do not merge local projects. If sync pauses, check the message shown."
+      },
+      {
+        title: "3. Review ChatGPT access separately",
+        detail: "In Cloud & Agent check the content and actions. For a question about one note, share just that note."
+      }
+    ],
+    points: [
+      "Whole-workspace access also covers content synced in the future.",
+      "Write permission allows direct changes to shared notes. You confirm proposed tasks, reminders and events in Nexus.",
+      "Agent chat requires separate access. ChatGPT must retrieve a message before it can reply."
+    ]
+  },
   'ecosystem-setup-dev': {
     title: 'Setup and Development in the Ecosystem',
     summary: 'The root repository provides orchestrated scripts for setup, builds, development starts and quality gates.',
@@ -283,38 +306,49 @@ export const englishEntryTranslations: Record<string, EntryTranslation> = {
     tags: ['completion-plan', 'roadmap', 'release', 'todo'],
   },
   'main-dashboard-guide': {
-    title: 'Nexus Main: Dashboard Guide',
-    summary: 'Dashboard combines Today Layer, Resume Lane, Quick Capture, workspace status and a persistent two-column widget system.',
-    guide: g([
-      ['1. Read focus signals', 'Read Today Layer, Resume Lane and workspace status first to identify the next useful step.'],
-      ['2. Use Quick Capture', 'Open an unsaved Note, Task, fixed Event or Reminder form; only acknowledged saving creates an identity.'],
-      ['3. Adjust layout', 'Enable layout editing, move widgets by drag/drop or C1/C2 and R-/R+, and control visibility.'],
-    ]),
-    points: [
-      'Today separates task deadlines, fixed events, work blocks and reminder points; the same due-and-scheduled task is counted once.',
-      'Resume Lane brings the last working context back faster.',
-      'Quick Capture reduces view switching for quick input.',
-      'Layout is persisted under nx-dashboard-layout-v2.',
-      'Span 1/2 allows one-column or two-column widgets.',
-      'Reset immediately restores the default layout.',
+    title: "Your day on the dashboard",
+    summary: "Check the next task and see when you have time for it.",
+    guide: [
+      {
+        title: "1. Check the next step",
+        detail: "The dashboard can suggest a task when one is available. In an empty workspace, start with a new note."
+      },
+      {
+        title: "2. Open the agenda",
+        detail: "Open today’s agenda under the upcoming items to review work blocks and events."
+      },
+      {
+        title: "3. Choose widgets",
+        detail: "Use the widget settings to show the summaries you use each day."
+      }
     ],
-    commands: ['today', 'new note <text>', 'new task <text>', 'Edit layout', 'Reset Dashboard Layout (Settings > Workspace)'],
+    points: [
+      "A task can be due on Friday even if you work on it on Wednesday.",
+      "Widget counts refer to the current workspace."
+    ]
   },
   'main-notes-guide': {
-    title: 'Nexus Main: NotesView Full Guide',
-    summary: 'NotesView combines sidebar management, edit/split/preview modes, tags, undo/redo, focus mode and local note settings.',
-    guide: g([
-      ['1. Select or create a note', 'Search, filter and sort on the left, then activate an existing note or create a new one.'],
-      ['2. Choose a mode', 'Use Edit for writing, Split for live review and Preview for final reading output.'],
-      ['3. Structure and save', 'Manage tags, use the format toolbar, save/autosave and export as .md when needed.'],
-    ]),
-    points: [
-      'Modes: edit, split, preview.',
-      'Sorting: updated, title, created; pinned notes are prioritized.',
-      'Focus mode hides the sidebar and expands the writing surface.',
-      'Notes settings control font size, line height, word wrap, tab size and autosave.',
-      'Editor QoL: Enter/new lines stay inside the textarea, and toolbar/emoji/blocks keep cursor position.',
+    title: "From project note to task",
+    summary: "Keep decisions and open questions together. The task links back to the original note.",
+    guide: [
+      {
+        title: "1. Open a note",
+        detail: "Search Notes for your project title or create a note to start an outline."
+      },
+      {
+        title: "2. Show progress",
+        detail: "Open Magic and choose the progress block. Give each item a label and a value, then check the bars in the preview."
+      },
+      {
+        title: "3. Create a linked task",
+        detail: "Check which note is open. The task action in the toolbar creates a task linked to that note."
+      }
     ],
+    points: [
+      "The bars reflect values in the note, not the release status of Nexus.",
+      "Open the source from the task to recall why it matters.",
+      "Use the view menu to switch between editing and preview."
+    ]
   },
   'main-notes-magic-menu-guide': {
     title: 'Nexus Main: Notes Magic Menu Guide',
@@ -417,15 +451,49 @@ export const englishEntryTranslations: Record<string, EntryTranslation> = {
     ]
   },
   'main-tasks-guide': {
-    title: 'Nexus Main: TasksView Guide',
-    summary: 'TasksView is a Kanban workflow with priorities, deadlines, tags, subtasks, Markdown notes and a stat bar.',
-    guide: g([
-      ['1. Create a task', 'Use the plus action in the target column and set base data.'],
-      ['2. Maintain details', 'Manage description, deadline, tags, priority and notes in the modal.'],
-      ['3. Control progress', 'Move tasks between todo/doing/done with drag and drop and complete subtasks.'],
-    ]),
-    points: ['Columns: todo, doing, done.', 'Priorities low/mid/high are color coded.', 'Overdue deadlines are visually marked.', 'The task modal has tabs for details, subtasks and notes.'],
-    commands: ['Drag and drop between columns', 'Double click for edit modal'],
+    title: "Choose a source note on the board",
+    summary: "Choose a source manually when starting on the board. A task created from a note already has its source.",
+    guide: [
+      {
+        title: "1. Choose a column",
+        detail: "In Tasks use the plus button in the To Do column to open New Task."
+      },
+      {
+        title: "2. Select the source",
+        detail: "Give the task a title. In Details choose a note under Linked Note."
+      },
+      {
+        title: "3. Check the link",
+        detail: "Select Create Task. Reopen the task and check that its source leads to the right note."
+      }
+    ],
+    points: [
+      "No linked note means that no source has been selected yet.",
+      "In this version the New Task shortcut above the board opens the agenda editor.",
+      "The board uses To Do, In Progress and Done. Priorities, tags and subtasks help you organize the work."
+    ]
+  },
+  'main-agenda-guide': {
+    title: "Schedule time for a task",
+    summary: "Your task is due on Friday. To work on it for half an hour on Wednesday, schedule a work block.",
+    guide: [
+      {
+        title: "1. Open the agenda",
+        detail: "In Calendar choose the scheduling option. You need an existing task."
+      },
+      {
+        title: "2. Set duration and start",
+        detail: "Select the task, enter 30 minutes and set the start to Wednesday. Check the date and time."
+      },
+      {
+        title: "3. Review the plan",
+        detail: "Check for conflicts and incomplete calendar data. Schedule the focus time and check the day plan."
+      }
+    ],
+    points: [
+      "Moving a work block preserves the task deadline.",
+      "An event is a fixed commitment. A reminder alerts you at a chosen time."
+    ]
   },
   'main-reminders-guide': {
     title: 'Nexus Main: RemindersView Guide',
