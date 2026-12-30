@@ -1,6 +1,7 @@
 import { useCloudHubAvailable } from '@nexus/core/cloud/hubAccess'
 import React, { useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, Check, ChevronRight, Cloud, Ellipsis, Pin, Terminal, Search, Sparkles, Layers, Plus, MinusCircle } from 'lucide-react'
+import { openAgentStudio } from '@nexus/core/devtools/studioBridge'
+import { ArrowDown, PanelsTopLeft, ArrowUp, Check, ChevronRight, Cloud, Ellipsis, Pin, Terminal, Search, Sparkles, Layers, Plus, MinusCircle } from 'lucide-react'
 import { MobileSheet } from './mobile/MobileViewContract'
 import { destinations, orderedViews, isAvailable } from './mobile/destinations'
 import { haptic } from '../lib/haptics'
@@ -120,6 +121,10 @@ export function MobileNav({ view, onChange, safeBottom, availableViews, top = fa
             <h3>{group.title}</h3>
             <div className="nx-destinations">
               {items.map(button)}
+              {terminal && <button type="button" data-id="agent-studio" aria-haspopup="dialog"
+                onClick={() => { close(); openAgentStudio() }}>
+                <span className="nv-icon"><PanelsTopLeft size={18}/></span>Agentenstudio
+              </button>}
               {terminal && <button type="button" data-id="terminal" onClick={() => { close(); useTerminal.getState().setOpen(true) }}>
                 <span className="nv-icon"><Terminal size={18}/></span>Terminal
               </button>}

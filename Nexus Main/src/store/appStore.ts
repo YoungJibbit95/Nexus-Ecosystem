@@ -128,7 +128,7 @@ interface Store {
   safeCloseNote: (id: string) => void
 
   // Code
-  addCode: (name?: string, lang?: string) => CodeFile
+  addCode: (name?: string, lang?: string, draft?: { content: string; background: true }) => CodeFile
   updateCode: (id: string, p: Partial<CodeFile>) => void
   delCode: (id: string) => void
   setCode: (id: string) => void
@@ -343,12 +343,12 @@ export const useApp = create<Store>()(
       openCodeIds: INITIAL_APP_DATA.openCodeIds,
       activeCodeId: INITIAL_APP_DATA.activeCodeId,
 
-      addCode: (name = 'untitled.txt', lang = 'plaintext') => {
+      addCode: (name = 'untitled.txt', lang = 'plaintext', draft) => {
         const file: CodeFile = {
           id: genId(),
           name,
           lang,
-          content: '',
+          content: draft?.content ?? '',
           dirty: false,
           created: now(),
           updated: now(),
@@ -358,8 +358,8 @@ export const useApp = create<Store>()(
         get().logActivity('code', 'created', file.name, { targetId: file.id, targetView: 'code' })
         set(s => ({
           codes: [file, ...s.codes],
-          openCodeIds: [file.id, ...s.openCodeIds],
-          activeCodeId: file.id
+          openCodeIds: draft?.background ? s.openCodeIds : [file.id, ...s.openCodeIds],
+          activeCodeId: draft?.background ? s.activeCodeId : file.id
         }))
 
         return file

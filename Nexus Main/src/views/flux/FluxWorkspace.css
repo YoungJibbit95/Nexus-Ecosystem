@@ -42,3 +42,13 @@
 @container(max-width:500px){.flux-workspace .nx-product-metrics{grid-template-columns:minmax(0,1fr)}}
 [data-nx-color-mode=light] .flux-workspace :is(.flux-panel,.nx-product-metrics button){background:#f8fbff;border-color:#223b5729}
 [data-nx-color-mode=light] .flux-panel h2 span{color:#235489}
+
+@container(min-width:1350px){
+  .flux-panel .nx-product-row,.flux-columns{grid-template-columns:35px minmax(0,1.58fr) minmax(0,1fr) minmax(0,.92fr) 402px}
+  .flux-panel .nx-product-row{padding-block:10px}
+  .flux-panel .nx-product-row .nx-product-actions{max-width:none;gap:6px}
+}
+@container(min-width:875px) and (max-width:1349px){
+  .flux-panel .nx-product-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .flux-panel .nx-product-actions button{justify-content:center;white-space:normal}
+}

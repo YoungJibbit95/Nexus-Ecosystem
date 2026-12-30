@@ -11,7 +11,7 @@ test('Daily desktop renews both credentials without exposing secrets and revokes
   const original='nxt_'+'X'.repeat(32), lease='nxr_'+'Y'.repeat(43), pairing='nd_'+'Z'.repeat(43)
   const access='nxa_'+'A'.repeat(43), short='nd_'+'B'.repeat(43)
   let clock=Date.now(), end=clock+90*86400000
-  let row,renew=0,ended=0,loggedOut=0,forbid=false
+  let row,renew=0,ended=0,loggedOut=0,forbid=false,journalFailure
   const vault={load:()=>row,save:value=>{row=structuredClone(value)},clear:()=>{row=undefined}}
   const api='/api/cloud/v1/'
   const wire=async(url,{method,headers,redirect,credentials,body})=>{
@@ -38,7 +38,12 @@ test('Daily desktop renews both credentials without exposing secrets and revokes
       if(forbid)return Response.json({}, {status:403})
       return result({token:auth===lease?access:short,expiresAt:clock+300000})
     }
-    if(p===api+'changes'){assert.equal(auth,short);return result({item:{changes:[]}})}
+    if(p===api+'changes'){
+      assert.equal(auth,short)
+      if(journalFailure) return Response.json({ok:false,error:{...journalFailure.error,token:short},token:lease},
+        {status:journalFailure.status})
+      return result({item:{changes:[]}})
+    }
     assert.equal(auth,access)
     if(p===api+'account')return result({session:{userId:account,deviceId,username:'Test',cloudRole:'developer',
       cloudEligible:true,emailVerified:true,deviceVerificationRequired:true,deviceVerified:true,expiresAt:end}})
@@ -69,6 +74,17 @@ test('Daily desktop renews both credentials without exposing secrets and revokes
   assert.equal((await pull()).status,200)
   assert.equal((await pull()).status,200)
   assert.equal(renew,2)
+  for(const [status,error,expected] of [
+    [429,{code:'rate_limited',retryAfterSeconds:14},{code:'rate_limited',retryAfterSeconds:14}],
+    [429,{code:'rate_limited',retryAfterSeconds:1000},{code:'rate_limited',retryAfterSeconds:60}],
+    [429,{code:'full'},{code:'full'}],
+    [400,{code:'invalid',reason:'entry_too_large'},{code:'invalid',reason:'entry_too_large'}],
+    [400,{code:'invalid',reason:short},{code:'invalid'}],
+  ]) {
+    journalFailure={status,error}
+    assert.deepEqual(JSON.parse(JSON.stringify(await pull())),{status,body:{ok:false,error:expected}})
+  }
+  journalFailure=undefined
   clock+=3*86400000
   assert.equal((await call('current')).account,account)
   assert.equal((await pull()).status,200)

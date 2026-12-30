@@ -120,3 +120,23 @@
   .nt-tasks .nt-lanes button { flex-direction: row; gap: 7px; }
   .nt-tasks .task-list { gap: 8px; }
 }
+
+.nt-tasks .nt-line .nt-preview {
+  color: var(--nx-accent); flex: none;
+  background: color-mix(in srgb, var(--nx-accent) 8%, transparent);
+}
+.nt-tasks .nt-details:has(.nt-schedule) { position: relative; min-height: 44px; margin-right: 0; padding-right: 46px; }
+.nt-tasks .nt-details .nt-schedule {
+  /* Override the generic button ripple wrapper's relative positioning. */
+  color: var(--nx-accent); position: absolute !important; top: 0; right: 0;
+}
+.nt-tasks .nt-line .identity :is(.nt-title,.nt-excerpt) {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+  overflow: hidden; white-space: normal; overflow-wrap: anywhere;
+}
+.nt-tasks .nt-line .identity .nt-excerpt { -webkit-line-clamp: 2; }
+.nt-tasks .nt-details .nt-tag {
+  display: block; min-width: 0; max-width: 42%; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.nt-tasks :is(.nt-steps label span,.nt-details span,.nt-filters span) { overflow-wrap: anywhere; }

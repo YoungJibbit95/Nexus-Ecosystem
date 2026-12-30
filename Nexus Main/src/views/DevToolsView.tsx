@@ -1,3 +1,5 @@
+import { openAgentStudio } from '@nexus/core/devtools/studioBridge'
+import { PanelsTopLeft } from 'lucide-react'
 import { InlineViewTools } from "../app/InlineViewTools";
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { Copy, Check, RefreshCw, Play, Code2, Calculator, Monitor, Tablet, Smartphone, Download, Trash2, Edit3, MoreVertical, Layout, Sliders, Save, Rocket } from 'lucide-react'
@@ -1004,6 +1006,8 @@ export function DevToolsView() {
       <div className="nt-row nt-heading">
         <div><h1>DevTools</h1><p>{activeTab.summary}</p></div>
         <div className="nx-devtools-tabs" style={{ display:'flex',background:'rgba(255,255,255,0.05)',borderRadius:10,overflow:'hidden',marginLeft:'auto',padding:3,border:'1px solid rgba(255,255,255,0.08)' }}>
+          <button type="button" aria-label="Agentenstudio öffnen" title="Agentenstudio öffnen" aria-haspopup="dialog"
+            style={{ minWidth: 44, minHeight: 44 }} onClick={() => openAgentStudio()}><PanelsTopLeft size={18}/></button>
           {DEVTOOLS_TABS.map(({ id, label, Icon }) => (
             <button
               key={id}

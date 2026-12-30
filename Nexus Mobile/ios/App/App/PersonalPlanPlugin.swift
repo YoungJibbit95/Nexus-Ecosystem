@@ -105,6 +105,11 @@ public final class PersonalPlanPlugin: CAPPlugin, CAPBridgedPlugin {
                       call.getBool("confirm") == true,
                       let text = call.getString("text"), valid(text, 12000) else { throw failure() }
                 var input = [[String:String]]()
+                if call.options["projectPacket"] != nil {
+                    guard call.getBool("confirmProject") == true, call.getBool("includeHistory") != true,
+                          let packet = call.getString("projectPacket"), valid(packet, 64000) else { throw failure() }
+                    input.append(["role":"user","content":packet])
+                }
                 if call.getBool("includeHistory") == true {
                     guard let pairs = call.options["history"] as? [[String:Any]], pairs.count <= 4 else {
                         throw failure()

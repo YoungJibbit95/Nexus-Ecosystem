@@ -106,3 +106,10 @@ dialog.na-welcome p{margin-block:14px}
  .na-plan .na-identity>span{flex-basis:40%}
  .na-chat .na-usage :is(small,span){font-size:11.5px}
 }
+
+.na-tabs{flex:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;scroll-snap-type:x proximity}
+.na-tabs button{flex:1 0 auto;white-space:nowrap;scroll-snap-align:start}
+@container(max-width:430px){
+ .na-tabs{gap:2px;padding:3px}
+ .na-tabs button{font-size:12px;padding-inline:6px}
+}

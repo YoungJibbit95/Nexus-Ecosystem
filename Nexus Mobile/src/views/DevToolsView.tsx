@@ -1,3 +1,5 @@
+import { openAgentStudio } from '@nexus/core/devtools/studioBridge'
+import { PanelsTopLeft } from 'lucide-react'
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { Copy, Check, RefreshCw, Play, Code2, Calculator, FolderOpen, Monitor, Tablet, Smartphone, Download, Trash2, Edit3, MoreVertical, Layout, Sliders, Save } from 'lucide-react'
 import {
@@ -901,6 +903,8 @@ export function DevToolsView() {
 
   return <section className="nd-view" data-mobile={isMobile}>
     <MobileViewHeader title="DevTools" right={<div className="nd-tabs" role="group" aria-label="Modus">
+      <button type="button" aria-label="Agentenstudio öffnen" title="Agentenstudio öffnen" aria-haspopup="dialog"
+        style={{ minWidth: 44, minHeight: 44 }} onClick={() => openAgentStudio()}><PanelsTopLeft size={18}/></button>
       <button aria-pressed={tab === 'builder'} onClick={() => setTab('builder')}><Code2 size={18}/>Builder</button>
       <button aria-pressed={tab === 'calc'} onClick={() => setTab('calc')}><Calculator size={18}/>Rechner</button>
     </div>} />

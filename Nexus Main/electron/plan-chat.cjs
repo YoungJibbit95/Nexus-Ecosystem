@@ -85,6 +85,13 @@ function createPlanChat({ auth, openExternal, request = fetch }) {
         requireValue(input.confirm === true && validString(input.text,12000))
         requireValue(catalog?.id === id && catalog.models.some(m => m.slug === input.model))
         const messages = []
+        // A project packet is always opt-in and separate from personal history.
+        // Neither the planner nor model gets an execution or IPC capability.
+        if (input.projectPacket !== undefined) {
+          requireValue(input.confirmProject === true && !input.includeHistory &&
+            validString(input.projectPacket, 64000))
+          messages.push({ role:'user', content:input.projectPacket })
+        }
         if (input.includeHistory === true) {
           requireValue(Array.isArray(input.history) && input.history.length <= 4)
           let count = 0

@@ -2,7 +2,7 @@
 export type LocalArea = 'tasks' | 'reminders' | 'calendar'
 export type Destination = { view: 'notes', id: string, title: string } | { view: LocalArea } | { query: string }
 
-type View = 'notes' | 'code' | 'canvas' | 'settings' | LocalArea
+type View = 'dashboard' | 'files' | 'flux' | 'info' | 'notes' | 'code' | 'canvas' | 'settings' | LocalArea
 type Router = { available: readonly string[], navigate: (next: View) => Promise<void> }
 let router: Router | undefined
 

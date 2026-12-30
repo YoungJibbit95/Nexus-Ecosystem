@@ -74,7 +74,7 @@ export function TerminalAgentPanel({ mode, onBack, onMinimize, onClose }: PanelP
       <button type="button" onClick={onClose} aria-label="Schließen" title="Schließen"><Icon path="M6 6l12 12M6 18 18 6"/></button>
     </div>
     <Suspense fallback={<div className="nx-ta-loading" role="status">Chat wird geöffnet …</div>}>
-      <TerminalAgent onBack={onBack}/>
+      <TerminalAgent onBack={onBack} leave={onClose}/>
     </Suspense>
   </div>
 }

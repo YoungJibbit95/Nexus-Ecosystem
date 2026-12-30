@@ -1,8 +1,9 @@
+import { openAgentStudio } from '@nexus/core/devtools/studioBridge'
 import { useCloudHubAvailable } from '@nexus/core/cloud/hubAccess'
 import React from 'react'
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Cloud, Terminal, Zap, Plus, Circle } from 'lucide-react'
+import { Cloud, PanelsTopLeft, Terminal, Zap, Plus, Circle } from 'lucide-react'
 import { Glass } from './Glass'
 import { useTheme } from '../store/themeStore'
 import { useTerminal } from '../store/terminalStore'
@@ -36,7 +37,7 @@ function NavRow({
   onClick,
   onPrefetch,
 }: {
-  id: View | 'cloud-hub'
+  id: View | 'cloud-hub' | 'agent-studio'
   active: boolean
   icon: any
   label: string
@@ -464,9 +465,9 @@ export function Sidebar({
               ) : null}
             </div>
 
-            {view !== 'dashboard' && view !== 'flux' && (
+            {(allowedViews.has('notes') || (allowedViews.has('tasks') && allowedViews.has('calendar'))) && (
             <div className="nx-sidebar-captures" style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
-              {view !== 'notes' && allowedViews.has('notes') && (isLiquidSidebar ? (
+              {allowedViews.has('notes') && (isLiquidSidebar ? (
                 <LiquidGlassButton
                   className="nx-bounce-target"
                   onClick={() => {
@@ -514,7 +515,7 @@ export function Sidebar({
                   <Plus size={11} /> Notiz
                 </button>
               ))}
-              {view !== 'tasks' && view !== 'calendar' && allowedViews.has('tasks') && allowedViews.has('calendar') && (isLiquidSidebar ? (
+              {allowedViews.has('tasks') && allowedViews.has('calendar') && (isLiquidSidebar ? (
                 <LiquidGlassButton
                   className="nx-bounce-target"
                   onClick={() => {
@@ -599,6 +600,11 @@ export function Sidebar({
             </motion.div>
           )
         })}
+        <NavRow
+          id="agent-studio" active={false} icon={PanelsTopLeft}
+          label="Agentenstudio" color="#AB98FF" iconOnly={iconOnly} alignRight={isRight}
+          onClick={() => openAgentStudio()}
+        />
       </div>
 
       <div style={{ height: 1, margin: '6px 2px', background: 'rgba(255,255,255,0.08)' }} />

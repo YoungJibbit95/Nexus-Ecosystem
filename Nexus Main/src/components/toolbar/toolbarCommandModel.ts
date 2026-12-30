@@ -1,3 +1,4 @@
+import { openAgentStudio } from '@nexus/core/devtools/studioBridge'
 import { mainViewLabel } from "../../app/mainViewLabel";
 import {
   Bell,
@@ -9,6 +10,7 @@ import {
   GitBranch,
   Moon,
   Palette,
+  PanelsTopLeft,
   PanelLeft,
   PanelRight,
   Search,
@@ -120,6 +122,16 @@ export function buildToolbarCommands({
       id: "new-event", label: "Neuer Termin", type: "command", color: "#64D2FF", icon: CalendarDays,
       hint: "Kalendertermin vorbereiten", keywords: ["create", "new", "event", "calendar"],
       action: () => runCaptureIntent(createCaptureIntent("event")),
+    },
+    {
+      id: "agent-studio",
+      label: "Agentenstudio öffnen",
+      type: "command",
+      color: t.accent2,
+      icon: PanelsTopLeft,
+      hint: "DevTools · Diagramme und Prototypen",
+      keywords: ["devtools", "studio", "prototyp", "diagramm", "visualisierung"],
+      action: () => { openAgentStudio(); },
     },
     {
       id: "toggle-terminal",

@@ -1,3 +1,6 @@
+import { AgentStudioHost } from '@nexus/core/devtools/AgentStudioHost'
+import { useApp as studioStore } from './store/appStore'
+import { getWorkspaceScope } from './app/workspaceScope'
 import { useAccountEntry } from '@nexus/core/cloud/hubAccess'
 import { useProjectInvitation } from '@nexus/core/cloud/cloudControl'
 import { bindCloudNavigation } from '@nexus/core/cloud/localNavigation';
@@ -1054,6 +1057,8 @@ export default function App() {
   }, [bootFailure, bootReady]);
 
   useEffect(() => bindAgentNavigation(view, requestViewChange), [view, requestViewChange]);
+  const authorizeStudio = useCallback(async (area: View) =>
+    availableViews.includes(area) && isMainLocalShellView(area), [availableViews]);
   useEffect(() => bindCloudNavigation(availableViews, requestViewChange), [availableViews, requestViewChange]);
 
 
@@ -1565,6 +1570,9 @@ export default function App() {
   return (
     <>
       {reminderOverlay}
+      <AgentStudioHost key={JSON.stringify([getWorkspaceScope().id, authSession?.user.id, availableViews])}
+        name={getWorkspaceScope().name} getState={studioStore.getState} authorize={authorizeStudio}
+        dark={t.mode === "dark"} reduced={Boolean(t.qol?.reducedMotion)} />
       <MainShellLayout
         theme={t}
         lowPowerMode={lowPowerMode}

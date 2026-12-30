@@ -208,3 +208,10 @@
 @media (prefers-reduced-motion: reduce) {
   .nx-product-overview *, .nx-product-overview *::before, .nx-product-overview *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+.nx-product-overview .nx-product-row h3 button.nx-product-read {
+  display:inline; min-height:0; height:auto; text-align:left; font:inherit; white-space:normal;
+  color:inherit; overflow-wrap:anywhere; background:transparent; border:none; padding:0; box-shadow:none;
+}
+.nx-product-read svg { vertical-align:middle; color:var(--product-ink); margin-inline-start:4px; }
+.nx-product-overview .nx-product-row h3 button.nx-product-read:hover { color:var(--product-ink); transform:none; }

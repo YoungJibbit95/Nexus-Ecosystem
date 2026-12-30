@@ -1,3 +1,4 @@
+import { openAgentStudio } from '@nexus/core/devtools/studioBridge'
 import { useCloudHubAvailable } from '@nexus/core/cloud/hubAccess'
 import React from 'react'
 import { Glass } from './Glass'
@@ -8,7 +9,7 @@ import { useTerminal } from '../store/terminalStore'
 import { hexToRgb } from '../lib/utils'
 import { buildMotionRuntime } from '../lib/motionEngine'
 import {
-  Bell, Calendar, Cloud, Code2, Columns, FileText, GitBranch, HardDrive, Info,
+  Bell, Calendar, Cloud, PanelsTopLeft, Code2, Columns, FileText, GitBranch, HardDrive, Info,
   Settings, Terminal, Zap, BarChart3, Wrench
 } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -52,7 +53,7 @@ export function Sidebar({
   const terminal = useTerminal()
   const rgb = hexToRgb(t.accent)
   const showCloudHub = useCloudHubAvailable() && availableViews?.includes('settings')
-  const [hoveredId, setHoveredId] = React.useState<View | 'cloud-hub' | 'terminal' | null>(null)
+  const [hoveredId, setHoveredId] = React.useState<View | 'cloud-hub' | 'agent-studio' | 'terminal' | null>(null)
   const isLiquidSidebar = false
   const liquidPreset = ((t.glassmorphism as any).liquidPreset ?? 'performance') as 'fidelity' | 'performance' | 'no-shader'
   const liquidPresetDefaults = liquidPreset === 'fidelity'
@@ -136,7 +137,7 @@ export function Sidebar({
   const itemPad = iconOnly ? '8px 0' : t.visual.compactMode ? '6px 10px' : '8px 12px'
   const itemGap  = iconOnly ? 0 : 10
 
-  const renderItem = (item: { id: View | 'cloud-hub'; icon: any; label: string; color?: string }, idx: number) => {
+  const renderItem = (item: { id: View | 'cloud-hub' | 'agent-studio'; icon: any; label: string; color?: string }, idx: number) => {
     const isActive = view === item.id
     const isHovered = hoveredId === item.id
     const itemColor = item.color ?? t.accent
@@ -161,7 +162,8 @@ export function Sidebar({
           className="nx-sidebar-nav-row nx-bounce-target"
           aria-label={item.label}
           onClick={() => {
-            if (item.id === 'cloud-hub') window.dispatchEvent(new Event('nexus-cloud-hub'))
+            if (item.id === 'agent-studio') openAgentStudio()
+            else if (item.id === 'cloud-hub') window.dispatchEvent(new Event('nexus-cloud-hub'))
             else onChange(item.id)
           }}
           title={iconOnly ? item.label : undefined}
@@ -409,6 +411,7 @@ export function Sidebar({
 
       {/* Bottom items */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        {renderItem({ id: 'agent-studio', label: 'Agentenstudio', icon: PanelsTopLeft, color: '#AB98FF' }, visibleItems.length)}
         {showCloudHub && renderItem({ id: 'cloud-hub', label: 'Cloud & Agent', icon: Cloud, color: '#64D2FF' }, visibleItems.length)}
         {visibleBottomItems.map((item, idx) => renderItem(item, visibleItems.length + idx + (showCloudHub ? 1 : 0)))}
       </div>

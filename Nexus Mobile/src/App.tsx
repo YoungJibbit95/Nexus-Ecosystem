@@ -1,3 +1,6 @@
+import { AgentStudioHost } from '@nexus/core/devtools/AgentStudioHost'
+import { useApp as studioStore } from './store/appStore'
+import { workspace as studioWorkspace } from './app/mobileWorkspace'
 import { useAccountEntry } from '@nexus/core/cloud/hubAccess'
 import { useProjectInvitation } from '@nexus/core/cloud/cloudControl'
 import { bindCloudNavigation } from '@nexus/core/cloud/localNavigation'
@@ -885,7 +888,7 @@ export default function App() {
     runtime.performance.trackViewRender(`mobile:${view}`)
   }, [mob.isMobile, scheduleWarmupStatsPersist, view])
 
-  const authorizeView = useCallback(async (next: View) => {
+  const authorizeView = useCallback(async (next: View, quiet = false) => {
     if (next === 'settings') return true
     const runtime = runtimeRef.current
     if (!runtime || !availableViews.includes(next) || (next === 'diagnostics' && !(import.meta as any).env?.DEV)) return false
@@ -897,18 +900,19 @@ export default function App() {
         return false
       }
       validatedAccessRef.current = { ...validatedAccessRef.current, [next]: access }
-      if (!access.allowed) setViewGuardState({
+      if (!quiet && !access.allowed) setViewGuardState({
         checking: false, blockedView: next,
         requiredTier: access.requiredTier || 'paid', reason: access.reason || 'PAYWALL_BLOCKED',
       })
       return !!access.allowed
     } catch {
-      if (runtime === runtimeRef.current) setViewGuardState({
+      if (!quiet && runtime === runtimeRef.current) setViewGuardState({
         checking: false, blockedView: next, requiredTier: null, reason: 'ACCESS_UNAVAILABLE',
       })
       return false
     }
   }, [availableViews, expireSession, viewAccessContext])
+  const authorizeStudio = useCallback((area: View) => authorizeView(area, true), [authorizeView])
 
   const requestViewChange = useCallback(async (nextRaw: unknown) => {
     const next = String(nextRaw || '').toLowerCase() as View
@@ -1157,6 +1161,9 @@ export default function App() {
   const collapsedSidebarWidth = sidebarAutoHideEnabled ? 12 : t.sidebarWidth
   const effectiveSidebarWidth = sidebarHidden ? 0 : (sidebarExpanded ? t.sidebarWidth : collapsedSidebarWidth)
   const showMobileTabsNav = remoteNavigation === 'tabs'
+  const studio = <AgentStudioHost key={JSON.stringify([studioWorkspace.id, cloudSession?.user.id, availableViews])}
+    name={studioWorkspace.name} getState={studioStore.getState} authorize={authorizeStudio}
+    dark={t.mode === 'dark'} reduced={effectiveReducedMotion} />
   const mobileNav = <MobileNav view={view} availableViews={availableViews} safeBottom={mob.safeBottom}
     top={showMobileTabsNav} onChange={v => { void requestViewChange(v) }} />
 
@@ -1197,7 +1204,7 @@ export default function App() {
         accent2Rgb={hexToRgb(t.accent2)}
         fontSize="max(0.94rem, var(--nx-font-size, 15px))"
       >
-        {reminderOverlay}
+        {reminderOverlay}{studio}
         <div className="nx-mobile-frame" style={{
           ['--nx-mobile-nav-height' as any]: '0px',
           display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0,
@@ -1267,7 +1274,7 @@ export default function App() {
         accent2Rgb={hexToRgb(t.accent2)}
         fontSize='var(--nx-font-size, 14px)'
       >
-      {reminderOverlay}
+      {reminderOverlay}{studio}
       <TitleBar
         showDiagnosticsButton={Boolean((import.meta as any).env?.DEV)}
         onOpenDiagnostics={() => { void requestViewChange('diagnostics') }}

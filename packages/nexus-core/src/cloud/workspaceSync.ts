@@ -110,10 +110,11 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     if (!valid() || owner !== account) throw new Error('owner')
     return createReplica(store,journal(db,key), r => { ensureReady(); return channel.request(r) },flush,valid)
   })
+  let resumeAt=0
   const schedule = (ms=450) => {
     if (!active || stopped) return
     clearTimeout(timer)
-    timer = window.setTimeout(() => void tick(),ms)
+    timer = window.setTimeout(() => void tick(),Math.max(ms,resumeAt-Date.now()))
   }
   const wake = () => schedule(0)
   const offline = () => {
@@ -125,6 +126,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
   async function tick(decision?: {key:string,version:number,keepLocal:boolean}, recover=false) {
     if (!active || stopped) return
     if (busy) { again=true; return }
+    if (resumeAt>Date.now()) { schedule(0); return }
     busy=true
     report.phase(navigator.onLine===false ? 'offline' : 'working')
     clearTimeout(timer)
@@ -143,27 +145,44 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
       failures=0
       if (navigator.onLine===false) report.phase('offline')
       else report.complete(result)
-      panel.dataset.state=result.conflicts.length ? 'warning' : 'ready'
+      const counts=new Map<string,number>()
+      const labels:Record<string,string>={note:'Notizen',task:'Aufgaben',event:'Termine',reminder:'Erinnerungen',canvas:'Canvas',
+        folder:'Ordner',code:'Code',collection:'Sammlungen',block:'Zeitblöcke',availability:'Verfügbarkeit',reminderOccurrence:'Wiederholungen'}
+      for (const {kind} of result.blocked) counts.set(kind,(counts.get(kind)??0)+1)
+      const blocked=[...counts].map(([kind,n])=>(labels[kind]??'Einträge')+' '+n).join(', ')
+      const oversized=result.blocked.filter(row=>row.reason==='size').length
+      panel.dataset.state=result.conflicts.length || blocked ? 'warning' : 'ready'
       status.textContent = result.conflicts.length ? 'Konflikt · '+result.conflicts[0].title
+        : blocked ? 'Nur lokal · '+blocked+(oversized?' · '+oversized+' über 32 KiB':'')+
+          (oversized<result.blocked.length?' · Format prüfen':'')+(result.pending?' · '+result.pending+' ausstehend':'')
         : result.waiting ? 'Nexus Cloud · Zugehörige Erinnerung steht aus'
-        : result.pending || result.more ? 'Nexus Cloud · Änderungen ausstehend' : 'Nexus Cloud · Synchronisiert'
+        : result.pending ? 'Nexus Cloud · '+result.pending+' ausstehend'
+        : result.more ? 'Nexus Cloud · Änderungen ausstehend' : 'Nexus Cloud · Synchronisiert'
       if (result.conflicts.length) {
         const {key,version} = result.conflicts[0]
         button('Lokale Fassung behalten',()=>void tick({key,version,keepLocal:true}))
         button('Cloud-Fassung übernehmen',()=>void tick({key,version,keepLocal:false}))
       }
-      schedule(result.more || (result.pending && !result.conflicts.length) ? 250 :
-        idleDelay(document.hidden, Boolean(result.conflicts.length || result.waiting)))
+      schedule(Math.max(result.retryAfterMs, result.more || result.pending ? 250 :
+        idleDelay(document.hidden, Boolean(result.conflicts.length || result.waiting))))
     } catch (e) {
       if (!active) return
       panel.dataset.state='warning'
       const code = e instanceof Error ? e.message : ''
+      if(code==='rate_limited'){
+        const delay=Number((e as {retryAfterMs?:number}).retryAfterMs)
+        resumeAt=Date.now()+(Number.isFinite(delay)?Math.max(1000,Math.min(60000,delay)):60000)
+      }
       const denied = ['unauthorized','forbidden','owner'].includes(code)
       stopped = denied || ['expired','protocol','invalid','storage','full'].includes(code)
       report.phase(stopped ? 'paused' : navigator.onLine===false ? 'offline' : 'retrying')
       status.textContent = denied ? 'Cloud getrennt · Konto und Gerätefreigabe prüfen'
         : code === 'expired' ? 'Wiederherstellung erkannt · lokale Änderungen vor neuem Abgleich sichern'
-        : stopped ? 'Cloud pausiert · Daten oder Speicher prüfen'
+        : code === 'rate_limited' ? 'Viele Änderungen · Nexus setzt den Abgleich gleich fort.'
+        : code === 'full' ? 'Cloud pausiert · Prüfe Speicher und Änderungslimit in der Übersicht.'
+        : code === 'storage' ? 'Cloud pausiert · Lokales Speichern fehlgeschlagen. Prüfe den Gerätespeicher.'
+        : code === 'invalid' ? 'Cloud pausiert · Ein Eintrag passt nicht zum Datenformat. Sichere den Workspace lokal.'
+        : code === 'protocol' ? 'Cloud pausiert · Datenformat beim Abgleich nicht erkannt. Prüfe die App-Version.'
         : 'Cloud offline · erneuter Versuch folgt'
       if (code==='unauthorized' || code==='forbidden') channel.revoked?.()
       if (code==='expired') button('Cloud neu einlesen und lokale Fassungen behalten',()=>{
@@ -185,7 +204,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
         status.onkeydown = event => {
           if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); channel.openSettings?.() }
         }
-        if (!stopped && failures) button('Erneut versuchen',wake)
+        if (!stopped && resumeAt<=Date.now() && failures) button('Erneut versuchen',wake)
       } else if (!stopped) button('Jetzt abgleichen',wake)
     }
   }

@@ -3,6 +3,8 @@ import './agentDesk.css'
 import { bridge } from './personalBridge'
 export { hasPlanChat } from './personalBridge'
 
+export type PlanProfile={id:string,name:string,model:string,label:string}
+export { errors as planErrors }
 type Model = {slug:string,name:string}
 type Profile = {id:string,name:string,email:string,signedIn:boolean,planEnabled:boolean}
 type Status = {active:string|null, profiles:Profile[],revocationConfirmed?:boolean}
@@ -40,7 +42,8 @@ function Welcome({close}:{close:()=>void}) {
 }
 
 export type ImportReply = (kind:'task'|'note', text:string)=>void
-export function PersonalChat({onImport,tasks,notes,settings=false}:{
+export function PersonalChat({onImport,tasks,notes,settings=false,onProfile}:{
+  onProfile?:(p?:PlanProfile)=>void
   onImport?:ImportReply,tasks?:boolean,notes?:boolean,settings?:boolean
 }) {
   const [accounts,setAccounts]=useState<Status>()
@@ -61,6 +64,10 @@ export function PersonalChat({onImport,tasks,notes,settings=false}:{
   const history=pairs.slice(-4)
   const canSend=!!enabled && !!model && !!text.trim() && !busy
   const api=bridge()
+  const label=models.find(m=>m.slug===model)?.name
+  React.useLayoutEffect(()=>{
+    onProfile?.(enabled && account && label && !busy ? {id:account.id,name:account.name,model,label}:undefined)
+  },[enabled,account,model,label,busy,onProfile])
 
   function resetView() {
     setPartial(''); setAttempt(''); setWelcome('')

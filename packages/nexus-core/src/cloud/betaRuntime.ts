@@ -1,4 +1,5 @@
 import type { createApplicationCommandOwner } from '../application/applicationCommands'
+import { bindManagerRuntime } from './managerStore'
 import { agentBrief, bindAgentRuntime } from './agentActions'
 import { draftRegistry } from '../storage/draftRegistry'
 import { persistenceRegistry } from '../storage/browserPersistence'
@@ -76,5 +77,12 @@ export async function betaRuntime(scope: string, app: Args[3] & Hydratable,
       return persistenceRegistry.flush()
     },
   }
+  bindManagerRuntime(runtime, capture, () => {
+    const { notes, codes, reminders, tasks, folders } = app.getState()
+    return { planning: planning.getSnapshot(), state: {
+      notes, codes: codes ?? [], reminders, tasks, folders: folders ?? [],
+      canvases: local.canvas.getState().canvases, workspaces: local.collections.getState().workspaces,
+    } }
+  })
   return bindAgentRuntime(runtime, planning, capture)
 }

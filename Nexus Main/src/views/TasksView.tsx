@@ -1,5 +1,9 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect, useId } from 'react'
-import { useProductNavigationTarget } from '../app/useProductNavigation'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import { TaskPreview, previewMarkdown } from '@nexus/core/planning/TaskPreview'
+import { taskExcerpt, taskTag } from '@nexus/core/planning/taskExcerpt'
+import { openProductTarget, useProductNavigationTarget } from '../app/useProductNavigation'
 import {
   Plus,
   Trash2,
@@ -36,11 +40,11 @@ import { buildTaskBoard, filterTaskBoard, selectedOnBoard, TASK_WORK_MODES, type
 import { requestPlanningNavigation } from '@nexus/core/planning/planningNavigation'
 import { useCanvas } from '../store/canvasStore'
 import { TaskContextSection, openContext } from './context/ContextRelations'
-import type { EntityRef } from '@nexus/core/planning/entityLinks'
+import type { EntityCatalog, EntityRef } from '@nexus/core/planning/entityLinks'
 
 import './tasks/TaskBoardLayout.css'
 import { usePlanning } from '../store/planningStore'
-import { MoreHorizontal } from 'lucide-react'
+import { Eye, MoreHorizontal } from 'lucide-react'
 const PRIORITY_COLOR = { low: '#30d158', mid: '#ffd60a', high: '#ff453a' }
 const PRIORITY_LABEL = { low: 'Niedrig', mid: 'Mittel', high: 'Hoch' }
 const COLS: { id: 'todo'|'doing'|'done'; label: string; emoji: string; color: string }[] = [
@@ -73,6 +77,8 @@ function StatsBar({ stats, visible }: { stats: ReturnType<typeof buildTaskBoard>
 
 type TaskCardProps = {
   tk: Task
+  block?: { start: string; end: string }
+  onPreview: (id: string) => void
   onEdit: (id: string) => void
   onSchedule: (id: string) => void
   onDelete: (id: string) => void
@@ -89,6 +95,8 @@ type TaskCardProps = {
 
 const TaskCard = React.memo(function TaskCard({
   tk,
+  block,
+  onPreview,
   onEdit: edit,
   onSchedule: schedule,
   onDelete: remove,
@@ -106,7 +114,9 @@ const TaskCard = React.memo(function TaskCard({
   const onSchedule = () => schedule(tk.id)
   const onDelete = () => remove(tk.id)
   const [menu, setMenu] = useState(false)
-  const block = usePlanning().blocks.find(item => item.taskId === tk.id && item.state === 'active')
+  const title = taskExcerpt(tk.title, 210) || tk.title
+  const summary = taskExcerpt(tk.desc || '')
+  const tags = tk.tags || []
   const done = tk.status === 'done'
   const date = taskDeadlineDate(tk.deadline)
   const priority = PRIORITY_COLOR[tk.priority]
@@ -117,12 +127,13 @@ const TaskCard = React.memo(function TaskCard({
 
   return (
     <div ref={drag as any} className="nx-task-card-wrap">
-      <Glass className="nx-task-card tb-card" glow={selected || tk.status === 'doing' || overdue} style={{padding:0}} onDoubleClick={onEdit}>
+      <Glass className="nx-task-card tb-card" glow={selected || tk.status === 'doing' || overdue} style={{padding:0}} onDoubleClick={event => { if (!(event.target as Element).closest('button,input')) onEdit() }}>
         <div className="tb-card-inner" data-state={tk.status} data-selected={selected} style={{'--task-priority':priority} as React.CSSProperties}>
         <div className="tb-card-head">
           {batchMode ? <input type="checkbox" checked={selected} onChange={() => onToggleSelect(tk.id)} aria-label={tk.title + ' auswählen'} />
             : <span className="tb-status">{done && <Check size={12}/>}</span>}
-          <button className="tb-title" onClick={batchMode ? () => onToggleSelect(tk.id) : onEdit}>{tk.title}</button>
+          <button className="tb-title" onClick={batchMode ? () => onToggleSelect(tk.id) : onEdit} aria-label={tk.title} title={tk.title}><span>{title}</span></button>
+          <button type="button" className="tb-preview" aria-haspopup="dialog" aria-label={'Vorschau für ' + tk.title} title="Vorschau" onClick={event => { event.currentTarget.focus({ preventScroll: true }); onPreview(tk.id) }}><Eye size={18}/></button>
           <div className="tb-actions" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false) }}
              onKeyDown={e => { if (e.key === 'Escape') setMenu(false) }}>
             <button aria-label={'Aktionen für ' + tk.title} aria-expanded={menu} onClick={() => setMenu(!menu)}><MoreHorizontal size={19}/></button>
@@ -133,8 +144,8 @@ const TaskCard = React.memo(function TaskCard({
             </div>}
           </div>
         </div>
-        {tk.desc && <p>{tk.desc}</p>}
-        {linkedNoteTitle && <button className="tb-link" onClick={() => onOpenLinkedNote?.(tk)}><Link size={14}/>{linkedNoteTitle}</button>}
+        {summary && summary !== title && <p>{summary}</p>}
+        {linkedNoteTitle && <button className="tb-link" onClick={() => onOpenLinkedNote?.(tk)}><Link size={14}/><span>{taskExcerpt(linkedNoteTitle, 90)}</span></button>}
         {block && <button className="tb-link" onClick={onSchedule}><Clock size={14}/>
           {new Date(block.start).toLocaleString('de-DE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}–{new Date(block.end).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}
         </button>}
@@ -146,9 +157,12 @@ const TaskCard = React.memo(function TaskCard({
           {isBlocked && <span><AlertCircle size={12}/> Blockiert</span>}
           {blockedByDepsCount > 0 && <span><Pin size={12}/> {blockedByDepsCount}</span>}
           {reminderCount > 0 && <span><Bell size={12}/> {reminderCount}</span>}
-          {(tk.tags || []).map(tag => <span key={tag}>#{tag}</span>)}
           {!done && <button aria-label={'Zeit planen für ' + tk.title} title="Zeit planen" onClick={onSchedule}><Calendar size={16}/></button>}
         </div>
+        {!!tags.length && <div className="tb-tags">
+          {tags.slice(0, 2).map((tag, index) => <span key={index} title={tag}>{taskTag(tag)}</span>)}
+          {tags.length > 2 && <button type="button" aria-label={'Alle ' + tags.length + ' Tags anzeigen'} onClick={event => { event.currentTarget.focus({ preventScroll: true }); onPreview(tk.id) }}>+{tags.length - 2}</button>}
+        </div>}
       </div>
       </Glass>
     </div>
@@ -669,6 +683,16 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
   const [search, setSearch] = useState('')
   const deferredSearch = React.useDeferredValue(search)
   const [editId, setEditId] = useState<string | null>(null)
+  const [previewId, setPreviewId] = useState<string | null>(null)
+  const previewCanvases = useCanvas(state => previewId ? state.canvases : null)
+  const folders = useApp(state => previewId ? state.folders : null)
+  const planning = usePlanning()
+  const byTask = useMemo(() => {
+    const slots = new Map<string, typeof planning.blocks[number]>()
+    for (const slot of planning.blocks) if (slot.state === 'active' && !slots.has(slot.taskId)) slots.set(slot.taskId, slot)
+    return slots
+  }, [planning.blocks])
+  useEffect(() => { setPreviewId(null) }, [active, planning.generation])
   const [newStatus, setNewStatus] = useState<'todo'|'doing'|'done'|null>(null)
   const [review, setReview] = useState<string[]>([])
   const [reviewing, setReviewing] = useState(false)
@@ -691,6 +715,7 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
     if (!useApp.getState().tasks.some(task => task.id === target.id)) return false
     searchInputRef.current?.focus()
     setNewStatus(null)
+    setPreviewId(null)
     setEditId(target.id)
     return true
   })
@@ -815,6 +840,8 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
     <TaskCard
       key={task.id}
       tk={task}
+      block={byTask.get(task.id)}
+      onPreview={setPreviewId}
       onEdit={setEditId}
       onSchedule={scheduleTask}
       onDelete={delTask}
@@ -828,7 +855,7 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
       overdue={overdue}
       onOpenLinkedNote={openLinkedNote}
     />
-  ), [scheduleTask, delTask, batchMode, selectedIds, toggleSelectedTask, reminderCounts, noteById, openLinkedNote])
+  ), [byTask, scheduleTask, delTask, batchMode, selectedIds, toggleSelectedTask, reminderCounts, noteById, openLinkedNote])
 
   const quickAdd = useCallback((kind: 'today' | 'bug' | 'focus') => {
     if (kind === 'today') addTask('Heute: Wichtigste Aufgabe', 'todo', 'Tagesfokus', 'mid')
@@ -838,7 +865,7 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!canHandleViewKeyboardEvent(event, active) || reviewing || newStatus || editId || isEditableShortcutTarget(event.target)) return
+      if (!canHandleViewKeyboardEvent(event, active) || reviewing || previewId || newStatus || editId || isEditableShortcutTarget(event.target)) return
       const key = event.key.toLowerCase()
       const cmd = event.metaKey || event.ctrlKey
 
@@ -913,7 +940,7 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [active, editId, reviewing, newStatus, quickAdd])
+  }, [active, editId, previewId, reviewing, newStatus, quickAdd])
 
   return (
     <DndProvider backend={HTML5Backend}>
@@ -990,20 +1017,14 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
                     ))}
                   </div>
                 </div>
-                {allTags.length > 0 && (
-                  <div>
-                    <div style={{ fontSize:10, opacity:0.45, marginBottom:5, fontWeight:700, textTransform:'uppercase', letterSpacing:0.5 }}>Tag</div>
-                    <div style={{ display:'flex', flexWrap:'wrap', gap:4 }}>
-                      {allTags.map((tag) => (
-                        <button key={tag} onClick={() => setFilterTag((current) => current === tag ? '' : tag)} style={{ padding:'4px 9px', borderRadius:7, border:`1px solid ${filterTag===tag?t.accent:'rgba(255,255,255,0.1)'}`, background:filterTag===tag?`rgba(${rgb},0.15)`:'transparent', cursor:'pointer', fontSize:11, color:filterTag===tag?t.accent:'inherit' }}>
-                          #{tag}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                {allTags.length > 0 && <label className="tb-filter-tag">Tag
+                  <select value={filterTag} onChange={event => setFilterTag(event.currentTarget.value)}>
+                    <option value="">Alle Tags</option>
+                    {allTags.map(tag => <option key={tag} value={tag}>{taskTag(tag)}</option>)}
+                  </select>
+                </label>}
                 <button onClick={() => { setFilterPri([]); setFilterTag('') }} style={{ alignSelf:'flex-end', padding:'4px 10px', borderRadius:7, background:'rgba(255,69,58,0.1)', border:'1px solid rgba(255,69,58,0.2)', cursor:'pointer', fontSize:11, color:'#ff453a' }}>
-                  Clear
+                  Zurücksetzen
                 </button>
               </div>
             </motion.div>
@@ -1057,6 +1078,11 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
         </dialog>}
       </div>
 
+      {previewId && active && <TaskPreview id={previewId} tasks={taskMap} folders={folders || []}
+        catalog={{ notes, canvases: previewCanvases || [] } as unknown as EntityCatalog}
+        renderMarkdown={source => <ReactMarkdown remarkPlugins={[remarkGfm]} {...previewMarkdown}>{source}</ReactMarkdown>}
+        planning={planning} reminders={reminders} onClose={() => setPreviewId(null)} onEdit={setEditId}
+        onOpen={setView ? ref => ref.kind === 'reminder' ? openProductTarget(ref, setView) : openContext(ref, setView) : undefined}/>}
       <AnimatePresence>
         {newStatus && <TaskModal key="new" onClose={() => setNewStatus(null)} status={newStatus} setView={setView} />}
         {editId && <TaskModal key={editId} task={editTask} onClose={() => setEditId(null)} setView={setView} />}

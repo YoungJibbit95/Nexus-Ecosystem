@@ -15,15 +15,15 @@
 #root .nx-notes-redesign .nx-notes-sidebar-sort button{min-height:30px;font-size:12px!important;color:inherit!important}
 #root .nx-notes-redesign .nx-notes-list-row{border:1px solid transparent!important;padding:12px!important;margin-bottom:3px!important}
 #root .nx-notes-redesign .nx-notes-list-row[data-active=true]{border-color:#5aa9ec99!important;background:#3186e22b!important}
-.nx-notes-list-excerpt{padding-right:65px}
 .nx-notes-list-row .nx-daily-note-actions{opacity:.83!important}
 .nx-notes-list-row .nx-daily-note-actions:focus-within{opacity:1!important}
 @media (hover:hover) and (pointer:fine){
-.nx-notes-list-row:not(:hover):not(:focus-within) .nx-daily-note-actions button{background:transparent!important;color:var(--nx-v6-control-text,inherit)!important}
+.nx-notes-list-row:not(:hover):not(:focus-within) .nx-daily-note-actions button{background:transparent!important;color:var(--notes-ink)!important}
 .nx-notes-list-row:not(:hover):not(:focus-within) .nx-daily-note-actions button:not([aria-pressed=true]) svg{opacity:.75}
 }
 .nx-notes-list-row .nx-daily-note-actions button{height:29px;width:29px;align-items:center;justify-content:center;cursor:pointer}
 .nx-daily-note-actions svg{height:15px;width:15px}
 .nx-notes-list-row .nx-notes-list-tags time{margin-right:auto;font-size:12px}
-#root .nx-notes-redesign .nx-notes-list-tags span{font-size:11px!important;color:inherit!important}
+#root .nx-notes-redesign .nx-notes-list-tags span{font-size:11px!important;color:var(--notes-ink)!important}
+#root .nx-notes-redesign .nx-notes-sidebar-header > span {color:var(--notes-ink)!important}
 @media(max-width:760px){#root .nx-notes-redesign .nx-notes-main{padding-inline:6px}#root .nx-notes-redesign .nx-notes-name{padding-left:42px}}

@@ -13,8 +13,11 @@ export const applicationCommands = createApplicationCommandOwner({
       const { app, canvas, workspaces } = before.data
       const current = buildWorkspaceRuntimeSnapshot({ notes: app.notes, openNoteIds: app.openNoteIds, activeNoteId: app.activeNoteId, codes: app.codes, openCodeIds: app.openCodeIds, activeCodeId: app.activeCodeId, tasks: app.tasks, reminders: app.reminders, folders: app.folders, canvases: canvas.canvases, activeCanvasId: canvas.activeCanvasId, workspaces: workspaces.workspaces, activeWorkspaceId: workspaces.activeWorkspaceId } as any).state
       const after = builder({ state: current, planning: before.data.planning! } as ApplicationSnapshot)
+      const { canvases, activeCanvasId, workspaces: collections, activeWorkspaceId, ...records } = after.state
       return createWorkspaceBackupSnapshot({ ...before.data, planning: after.planning, reminderOccurrences: undefined,
-        app: { ...app, notes: after.state.notes, openNoteIds: after.state.openNoteIds, activeNoteId: after.state.activeNoteId, reminders: after.state.reminders }, label: 'Application capture', reason: 'import-preview' })
+        app: { ...app, ...records }, canvas: { ...canvas, canvases, activeCanvasId },
+        workspaces: { ...workspaces, workspaces: collections, activeWorkspaceId },
+        label: 'Application capture', reason: 'import-preview' })
     })
   },
 })

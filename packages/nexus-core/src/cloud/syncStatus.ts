@@ -2,7 +2,7 @@
 // credential, conflict title, entity ID or any other workspace data here.
 type Phase = 'idle'|'working'|'ready'|'pending'|'offline'|'paused'|'conflict'|'waiting'|'retrying'
 type Counts = { pending:number, waiting:number, more:boolean }
-export type SyncStatus = Readonly<Counts & { state:Phase, conflicts:number, lastSync?:number }>
+export type SyncStatus = Readonly<Counts & { state:Phase, conflicts:number, lastSync?:number, blocked?:number, oversized?:number }>
 const idle:SyncStatus = Object.freeze({ state:'idle', pending:0, waiting:0, more:false, conflicts:0 })
 let current = idle
 let owner:symbol|undefined
@@ -28,10 +28,11 @@ export function beginSyncStatus(token=Symbol()) {
       if (token!==owner || current.state===state) return
       update({ ...current, state })
     },
-    complete({pending,waiting,more,conflicts}:Counts & {conflicts:readonly unknown[]}) {
+    complete({pending,waiting,more,conflicts,blocked=[]}:Counts & {conflicts:readonly unknown[],blocked?:readonly {reason:string}[]}) {
       if (token!==owner) return
-      const state=conflicts.length ? 'conflict' : waiting ? 'waiting' : pending||more ? 'pending' : 'ready'
+      const state=conflicts.length ? 'conflict' : blocked.length ? 'paused' : waiting ? 'waiting' : pending||more ? 'pending' : 'ready'
       update({ state, pending, waiting, more, conflicts:conflicts.length,
+        ...(blocked.length?{blocked:blocked.length,oversized:blocked.filter(row=>row.reason==='size').length}:{}),
         lastSync:state==='ready' ? Date.now() : current.lastSync })
     },
     end() {
