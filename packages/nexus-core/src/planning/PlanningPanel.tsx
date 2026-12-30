@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { taskRevision, zonedDate, type PlanningBlock, type PlanningDocument, type TaskRecord } from './domain'
 import type { PlanningCommand, PlanningCommandResult } from './commandService'
-import { planningDayHorizon, planningInstantToLocal, resolvePlanningLocal } from './planningTime'
+import { conflictConsentScope, planningDayHorizon, planningInstantToLocal, resolvePlanningLocal } from './planningTime'
 import { selectPlanningToday, type TodayReminder } from './today'
 import './planningPanel.css'
 import { PlanningIcsPanel } from './PlanningIcsPanel'
@@ -38,7 +38,8 @@ export function PlanningPanel(props: PlanningPanelProps) {
   const [end, setEnd] = useState('')
   const [fold, setFold] = useState('')
   const [endFold, setEndFold] = useState('')
-  const [keepConflict, setKeepConflict] = useState(false)
+  const [confirmedConflict, setConfirmedConflict] = useState<string | null>(null)
+  const [consentRevision, setConsentRevision] = useState(0)
   const [completeCoverage, setCompleteCoverage] = useState(false)
   const [pending, setPending] = useState(false)
   const [ready, setReady] = useState(false)
@@ -50,7 +51,14 @@ export function PlanningPanel(props: PlanningPanelProps) {
   const [stopReminderIds, setStopReminderIds] = useState<string[]>([])
   const lastCompletion = useRef<PlanningCommand | null>(null)
   const identity = useRef<string>(crypto.randomUUID())
-  const formSignature = `${mode}|${taskId}|${blockId}|${title}|${deadline}|${duration}|${start}|${end}|${fold}|${endFold}|${zone}|${keepConflict}|${completeCoverage}`
+  const formSignature = JSON.stringify([mode, taskId, blockId, title, deadline, duration, start, end, fold, endFold, zone, consentRevision, completeCoverage])
+  const task = props.tasks.find(item => item.id === taskId)
+  const taskVersion = useMemo(() => mode === 'schedule' && task ? taskRevision(task) : '', [mode, task])
+  const conflictScope = conflictConsentScope({ mode, taskId, blockId, title, duration, start, end, fold, endFold, zone, day,
+    requestId: props.requestId, generation: props.planning.generation, revision: props.planning.revision, taskVersion })
+  const keepConflict = confirmedConflict === conflictScope
+  // Check during render as well as clearing stale consent. Returning to the old slot needs a new decision.
+  React.useLayoutEffect(() => { setConfirmedConflict(null) }, [conflictScope])
   useEffect(() => { identity.current = crypto.randomUUID(); setResult(null); if (props.editorOnly) { setMessage(''); setMessageError(false) } }, [formSignature])
   useEffect(() => { props.initialize().then(() => setReady(true)).catch(error => setMessage(String(error instanceof Error ? error.message : error))) }, [props.initialize])
   useEffect(() => { if (props.selectedDay) setDay(props.selectedDay) }, [props.selectedDay])
@@ -68,11 +76,10 @@ export function PlanningPanel(props: PlanningPanelProps) {
       const minutes = initialBlock ? (Date.parse(initialBlock.end) - Date.parse(initialBlock.start)) / 60000 : props.tasks.find(item => item.id === props.initialTaskId)?.durationMinutes ?? props.planning.durations[props.initialTaskId || '']
       setDuration(minutes === undefined ? '' : String(minutes))
     }
-    setFold(''); setEndFold(''); setKeepConflict(false)
+    setFold(''); setEndFold(''); setConfirmedConflict(null)
     if (props.requestId || props.initialTaskId || props.initialMode || props.initialStart) openManual()
   }, [props.initialTaskId, props.initialStart, props.initialMode, props.initialTitle, props.requestId, props.initialBlockId])
   useEffect(() => { if (props.editorOnly && props.timeZone) { setZone(props.timeZone); setFold(''); setEndFold('') } }, [props.editorOnly, props.timeZone])
-  const task = props.tasks.find(item => item.id === taskId)
   const block = props.planning.blocks.find(item => item.id === blockId)
   const startResolution = useMemo(() => resolvePlanningLocal(start, zone, fold), [start, zone, fold])
   const endResolution = useMemo(() => resolvePlanningLocal(end, zone, endFold), [end, zone, endFold])
@@ -124,13 +131,13 @@ export function PlanningPanel(props: PlanningPanelProps) {
   }
   const schedule = (id: string) => {
     openManual()
-    setMode('schedule'); setTaskId(id); setBlockId(''); setKeepConflict(false)
+    setMode('schedule'); setTaskId(id); setBlockId(''); setConfirmedConflict(null)
     const minutes = props.tasks.find(item => item.id === id)?.durationMinutes ?? props.planning.durations[id]
     setDuration(minutes === undefined ? '' : String(minutes))
   }
   const move = (item: PlanningBlock) => {
     openManual()
-    setMode('schedule'); setTaskId(item.taskId); setBlockId(item.id); setZone(item.timeZone); setStart(planningInstantToLocal(item.start, item.timeZone)); setDuration(String((Date.parse(item.end) - Date.parse(item.start)) / 60000)); setKeepConflict(false); setFold('')
+    setMode('schedule'); setTaskId(item.taskId); setBlockId(item.id); setZone(item.timeZone); setStart(planningInstantToLocal(item.start, item.timeZone)); setDuration(String((Date.parse(item.end) - Date.parse(item.start)) / 60000)); setConfirmedConflict(null); setFold('')
   }
   const today = derived.today
   const complete = (item: TaskRecord) => execute({ kind: 'complete-task', key: crypto.randomUUID(), expected: expected(item), taskId: item.id, stopAttachedReminderIds: stopReminderIds.filter(id => props.reminders.some(reminder => reminder.id === id && reminder.linkedTaskId === item.id)) })
@@ -180,7 +187,10 @@ export function PlanningPanel(props: PlanningPanelProps) {
         {(mode === 'event' || mode === 'availability') && <label>Ende<input aria-label="Planungsende" required type="datetime-local" value={end} onChange={event => { setEnd(event.target.value); setEndFold('') }} /></label>}
         {startResolution.choices.length > 1 && <label>Beginn bei Zeitumstellung<select aria-label="Beginn Uhrzeitvorkommen" value={fold} onChange={event => setFold(event.target.value)}><option value="">Früheres oder späteres Vorkommen wählen</option>{startResolution.choices.map(choice => <option key={choice.instant} value={choice.instant}>{choice.instant} {choice.offsetLabel}</option>)}</select></label>}
         {endResolution.choices.length > 1 && <label>Ende bei Zeitumstellung<select aria-label="Ende Uhrzeitvorkommen" value={endFold} onChange={event => setEndFold(event.target.value)}><option value="">Vorkommen wählen</option>{endResolution.choices.map(choice => <option key={choice.instant} value={choice.instant}>{choice.instant} {choice.offsetLabel}</option>)}</select></label>}
-        {(mode === 'schedule' || mode === 'event') && <label className="nx-planning-check"><input type="checkbox" checked={keepConflict} onChange={event => setKeepConflict(event.target.checked)} />{props.dayFirst || props.editorOnly ? 'Mögliche Konflikte oder unvollständige Kalenderdaten: trotzdem einplanen.' : 'Konflikte / unbekannte Abdeckung ausdrücklich behalten'}</label>}
+        {(mode === 'schedule' || mode === 'event') && <label className="nx-planning-check"><input type="checkbox" checked={keepConflict} onChange={event => {
+          setConfirmedConflict(event.target.checked ? conflictScope : null)
+          setConsentRevision(value => value + 1)
+        }} />{props.dayFirst || props.editorOnly ? 'Mögliche Konflikte oder unvollständige Kalenderdaten: trotzdem einplanen.' : 'Konflikte / unbekannte Abdeckung ausdrücklich behalten'}</label>}
         {mode === 'availability' && (props.dayFirst ? <details><summary>Kalenderdaten für den Tag bestätigen</summary><label className="nx-planning-check"><input type="checkbox" checked={completeCoverage} onChange={event => setCompleteCoverage(event.target.checked)} />Alle beschäftigten Quellen für den gewählten Tag sind enthalten.</label><p>Ohne diese ausdrückliche Bestätigung bleibt die Abdeckung unbekannt.</p></details> : <label className="nx-planning-check"><input type="checkbox" checked={completeCoverage} onChange={event => setCompleteCoverage(event.target.checked)} />Alle beschäftigten Quellen für den gewählten Tag sind enthalten.</label>)}
         {mode === 'schedule' && <p>Planen oder Verschieben ändert den Arbeitsblock. Die Aufgabenfrist bleibt erhalten. Eine fehlende Dauer wird nicht geschätzt.</p>}
         <button type="submit" disabled={result?.ok === true}>{pending ? 'Wird gespeichert …' : props.editorOnly ? mode === 'task' ? 'Aufgabe hinzufügen' : mode === 'event' ? 'Termin hinzufügen' : mode === 'availability' ? 'Verfügbarkeit speichern' : block ? 'Zeitänderung speichern' : 'Fokuszeit einplanen' : 'Planungsaktion speichern'}</button>

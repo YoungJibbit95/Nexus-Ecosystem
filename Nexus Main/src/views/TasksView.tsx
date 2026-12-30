@@ -32,7 +32,7 @@ import { shallow } from 'zustand/shallow'
 import { canHandleViewKeyboardEvent, hasPlainShortcutModifiers, isEditableShortcutTarget, isViewCommandScopeActive, useActiveViewCommandScope } from '../app/ViewCommandScope'
 import { taskDeadlineDate, taskDeadlineForSave } from './tasks/taskDeadline'
 import { initialTaskCards, TaskCardSlot } from './tasks/TaskCardSlot'
-import { buildTaskBoard, filterTaskBoard, TASK_WORK_MODES, type TaskBoardRow, type TaskWorkMode } from './tasks/taskBoardModel'
+import { buildTaskBoard, filterTaskBoard, selectedOnBoard, TASK_WORK_MODES, type TaskBoardRow, type TaskWorkMode } from './tasks/taskBoardModel'
 import { requestPlanningNavigation } from '@nexus/core/planning/planningNavigation'
 import { useCanvas } from '../store/canvasStore'
 import { TaskContextSection, openContext } from './context/ContextRelations'
@@ -721,9 +721,6 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
     const timer = window.setTimeout(refreshDeadlines, delay)
     return () => window.clearTimeout(timer)
   }, [active, nextChange, deadlineRevision])
-  useEffect(() => {
-    setSelectedTaskIds(previous => previous.every(id => taskMap.has(id)) ? previous : previous.filter(id => taskMap.has(id)))
-  }, [taskMap])
 
   const filterPanelDecision = useRenderSurfaceBudget({
     id: 'tasks-filter-panel',
@@ -755,15 +752,23 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
   )
 
   const editTask = editId ? taskMap.get(editId) : undefined
-  const selectedIds = useMemo(() => new Set(selectedTaskIds), [selectedTaskIds])
+  const waitingForSearch = search !== deferredSearch
+  const selectedIds = useMemo(
+    () => batchMode && !waitingForSearch ? selectedOnBoard(selectedTaskIds, columns) : new Set<string>(),
+    [selectedTaskIds, columns, batchMode, waitingForSearch],
+  )
+  // Discard hidden IDs so clearing a filter cannot silently reselect them.
+  React.useLayoutEffect(() => {
+    if (!waitingForSearch && selectedIds.size !== selectedTaskIds.length) setSelectedTaskIds([...selectedIds])
+  }, [waitingForSearch, selectedIds, selectedTaskIds.length])
   const scheduleTask = useCallback((taskId: string) => {
     requestPlanningNavigation('main', { mode: 'schedule', taskId, localStart: '' })
     setView?.('calendar')
   }, [setView])
 
-  const selectedCount = selectedTaskIds.length
-  const shown = useMemo(() => new Set(Object.values(columns).flatMap(col => col.map(row => row.task.id))), [columns])
-  const hidden = review.filter(id => !shown.has(id)).length
+  const selectedCount = selectedIds.size
+  // A review is valid only while all reviewed tasks are still selected and visible.
+  const hidden = review.filter(id => !selectedIds.has(id)).length
 
   const toggleSelectedTask = useCallback((taskId: string) => {
     setSelectedTaskIds((previous) => (
@@ -774,7 +779,7 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
   }, [])
 
   const applyBatchPatch = useCallback((patch: Partial<Task>) => {
-    changeTasks(selectedIds, () => patch)
+    if (selectedIds.size) changeTasks(selectedIds, () => patch)
   }, [selectedIds, changeTasks])
 
   const applyBatchStatus = useCallback((status: Task['status']) => {
@@ -787,7 +792,7 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
 
   const applyBatchTag = useCallback(() => {
     const nextTag = batchTagInput.trim().replace(/^#/, '')
-    if (!nextTag) return
+    if (!nextTag || !selectedIds.size) return
 
     changeTasks(selectedIds, task => ({ tags: Array.from(new Set([...(task.tags || []), nextTag])) }))
 
@@ -795,7 +800,7 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
   }, [batchTagInput, selectedIds, changeTasks])
 
   const batchDelete = () => {
-    if (!review.length) return
+    if (!reviewing || !review.length || review.some(id => !selectedIds.has(id))) return
     changeTasks(new Set(review), null)
     setSelectedTaskIds([])
     setReviewing(false)
@@ -950,7 +955,7 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
                 <div style={{ display:'flex', alignItems:'center', gap:5, marginLeft:'auto' }}>
                   <input value={batchTagInput} onChange={(event) => setBatchTagInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applyBatchTag() } }} placeholder="#tag" style={{ width:90, padding:'4px 7px', borderRadius:8, border:'1px solid rgba(255,255,255,0.14)', background:'rgba(255,255,255,0.06)', color:'inherit', fontSize:10, outline:'none' }} />
                   <button onClick={applyBatchTag} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(255,255,255,0.14)', background:'rgba(255,255,255,0.07)', color:'inherit', cursor:'pointer', fontSize:10, fontWeight:700, display:'flex', alignItems:'center', gap:4 }}><Tag size={10} /> Tag</button>
-                  <button disabled={!selectedCount} onClick={() => {setReview(selectedTaskIds); setReviewing(true)}} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(255,69,58,0.3)', background:'rgba(255,69,58,0.12)', color:'#ff453a', cursor:'pointer', fontSize:10, fontWeight:700, display:'flex', alignItems:'center', gap:4 }}><Trash2 size={10} /> Auswahl prüfen …</button>
+                  <button disabled={!selectedCount} onClick={() => {setReview([...selectedIds]); setReviewing(true)}} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(255,69,58,0.3)', background:'rgba(255,69,58,0.12)', color:'#ff453a', cursor:'pointer', fontSize:10, fontWeight:700, display:'flex', alignItems:'center', gap:4 }}><Trash2 size={10} /> Auswahl prüfen …</button>
                 </div>
               </div>
             </motion.div>
@@ -1038,17 +1043,17 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
         {reviewing && <dialog ref={reviewRef} className="tb-review" aria-label="Auswahl prüfen" onCancel={() => setReviewing(false)}>
           <div className="tb-heading"><CheckSquare size={21}/>Auswahl prüfen<button onClick={() => setReviewing(false)} aria-label="Schließen"><X size={18}/></button></div>
           <p>{review.length} von {selectedCount} ausgewählt. Das Löschen kann nicht rückgängig gemacht werden.</p>
-          {hidden > 0 && <p className="tb-warning"><AlertCircle size={17}/> {hidden} durch Filter ausgeblendet</p>}
+          {hidden > 0 && <p className="tb-warning"><AlertCircle size={17}/> {hidden} nicht mehr sichtbar. Bitte die Auswahl erneut prüfen.</p>}
           <div className="tb-review-list">{selectedTaskIds.map(id => {
             const item = taskMap.get(id)
             return item && <label key={id}>
               <input type="checkbox" checked={review.includes(id)} onChange={e => setReview(e.currentTarget.checked ? [...review, id] : review.filter(key => key !== id))}/>
               <div>{item.title}<small>{COLS.find(col => col.id === item.status)?.label}</small></div>
-              <small>{shown.has(id) ? 'Sichtbar' : 'Ausgeblendet'}</small>
+              <small>{selectedIds.has(id) ? 'Sichtbar' : 'Ausgeblendet'}</small>
             </label>
           })}</div>
           <footer><button onClick={() => setReviewing(false)}>Abbrechen</button>
-            <button disabled={!review.length} onClick={batchDelete}><Trash2 size={16}/> {review.length} {review.length === 1 ? 'Aufgabe' : 'Aufgaben'} löschen</button></footer>
+            <button disabled={!review.length || hidden > 0} onClick={batchDelete}><Trash2 size={16}/> {review.length} {review.length === 1 ? 'Aufgabe' : 'Aufgaben'} löschen</button></footer>
         </dialog>}
       </div>
 

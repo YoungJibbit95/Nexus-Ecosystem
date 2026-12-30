@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { planWorkspaceExportPaths } from './workspaceExportPaths'
 import { captureWorkspaceExchange, importWorkspaceExchange, importWorkspaceState } from '../../app/workspaceImport'
 import { hydrateWorkspaceSources } from '../../app/workspaceRestore'
 import { readLooseWorkspace } from '../../app/workspaceDirectory'
@@ -15,16 +16,6 @@ import {
 const stripTrailingSeparators = (value: string) => value.replace(/[\\/]+$/, '')
 const joinFsPath = (root: string, ...segments: string[]) =>
   `${stripTrailingSeparators(root)}/${segments.join('/')}`
-const sanitizeFileName = (value: string) =>
-  value.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'item'
-const getCodeExtension = (lang?: string) => {
-  const normalized = (lang || 'txt').toLowerCase()
-  if (normalized === 'typescript') return 'ts'
-  if (normalized === 'javascript') return 'js'
-  if (normalized === 'markdown') return 'md'
-  if (normalized === 'shell') return 'sh'
-  return normalized.replace(/[^a-z0-9]/g, '') || 'txt'
-}
 type WorkspaceSyncArgs = {
   notes: Note[]
   codes: CodeFile[]
@@ -165,41 +156,32 @@ export function useWorkspaceSync(_sources: WorkspaceSyncArgs) {
       manifest.files.push({ ...meta, path: relativePath })
     }
 
+      // Validate every collection before the first write, including the snapshot.
+      const paths = planWorkspaceExportPaths({ notes, codes, tasks, reminders, canvases })
       const runtimeWrite = await writeWorkspaceRuntimeSnapshot(root, runtimeSnapshot, fsApi)
       if (!runtimeWrite.ok) {
         throw new Error(runtimeWrite.error || 'Runtime Snapshot konnte nicht geschrieben werden.')
       }
       manifest.files.push({ type: 'meta', path: 'state/runtime.json' })
 
-      for (const note of notes) {
-        const noteName = sanitizeFileName(note.title || 'untitled-note')
-        const noteFile = `notes/${noteName}-${note.id.slice(0, 8)}.md`
+      for (const { record: note, path: noteFile } of paths.notes) {
         const noteBody = `# ${note.title || 'Untitled'}\n\n${note.content || ''}\n`
         await writeWithManifest(noteFile, noteBody, { type: 'note', sourceId: note.id })
       }
 
-      for (const code of codes) {
-        const codeName = sanitizeFileName(code.name || 'untitled-code')
-        const ext = getCodeExtension(code.lang)
-        const codeFile = `code/${codeName}-${code.id.slice(0, 8)}.${ext}`
+      for (const { record: code, path: codeFile } of paths.codes) {
         await writeWithManifest(codeFile, code.content || '', { type: 'code', sourceId: code.id })
       }
 
-      for (const task of tasks) {
-        const taskName = sanitizeFileName(task.title || 'task')
-        const taskFile = `tasks/${taskName}-${task.id.slice(0, 8)}.json`
+      for (const { record: task, path: taskFile } of paths.tasks) {
         await writeWithManifest(taskFile, JSON.stringify(task, null, 2), { type: 'task', sourceId: task.id })
       }
 
-      for (const reminder of reminders) {
-        const reminderName = sanitizeFileName(reminder.title || 'reminder')
-        const reminderFile = `reminders/${reminderName}-${reminder.id.slice(0, 8)}.json`
+      for (const { record: reminder, path: reminderFile } of paths.reminders) {
         await writeWithManifest(reminderFile, JSON.stringify(reminder, null, 2), { type: 'reminder', sourceId: reminder.id })
       }
 
-      for (const canvas of canvases) {
-        const canvasName = sanitizeFileName(canvas.name || 'canvas')
-        const canvasFile = `canvas/${canvasName}-${canvas.id.slice(0, 8)}.json`
+      for (const { record: canvas, path: canvasFile } of paths.canvases) {
         await writeWithManifest(canvasFile, JSON.stringify(canvas, null, 2), { type: 'canvas', sourceId: canvas.id })
       }
 
