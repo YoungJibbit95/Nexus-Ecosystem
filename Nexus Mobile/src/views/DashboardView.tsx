@@ -1,3 +1,4 @@
+import { displayTitle } from '../lib/displayTitle'
 import React, { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronRight, Circle, CircleDashed, Flag, Notebook, Zap, Columns2, Eye, EyeOff, Pin, Redo2, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { useApp, type DashboardWidgetId } from '../store/appStore'
@@ -71,7 +72,7 @@ function HomeWidgets({ navigate, state }: { navigate: Navigate; state: ReturnTyp
         <span>{task.title}<small>{formatDeadline(task) || (task.status === 'doing' ? 'In Arbeit' : 'Offen')}</small></span>
         {task.priority === 'high' ? <Flag size={17} aria-label="Hohe Priorität"/> : <ChevronRight size={16}/>}</button>)
       case 'notes': return recent.slice(0, 2).map(note => <button key={note.id} onClick={() => openMobileContext({kind: 'note', id: note.id}, navigate)}>
-        <Notebook size={18}/><span>{note.title || 'Ohne Titel'}<small>Notiz · {new Date(note.updated).toLocaleString('de-DE',{ day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</small></span>
+        <Notebook size={18}/><span>{displayTitle(note.title)}<small>Notiz · {new Date(note.updated).toLocaleString('de-DE',{ day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</small></span>
         {note.pinned ? <Pin size={15}/> : <ChevronRight size={16}/>}</button>)
       case 'reminders': return pending.slice(0, 4).map(item => <button key={item.id} onClick={() => openProductTarget({ kind: 'reminder', id: item.id }, navigate)}>
         <span>{item.title}</span><time>{new Date(item.snoozeUntil || item.datetime).toLocaleString('de-DE',{ day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</time></button>)

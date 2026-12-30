@@ -706,7 +706,7 @@ const ReminderCardContent = React.memo(function ReminderCardContent({
 
   return <>
     <header>
-      <Bell size={19}/><strong>Details</strong>
+      <Bell size={19} aria-hidden="true"/><strong>Erinnerungsdetails</strong>
       <button aria-label="Erinnerung bearbeiten" onClick={() => onEdit(r.id)}><Edit3 size={16}/></button>
       <button aria-label="Erinnerung löschen" onClick={() => delRem(r.id)}><Trash2 size={16}/></button>
     </header>

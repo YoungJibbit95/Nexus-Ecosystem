@@ -16,7 +16,7 @@ export function Action({ label, hint, icon: Icon, next, selected, danger, onClic
   next?: boolean
   selected?: boolean
   danger?: boolean
-  onClick: () => void
+  onClick: React.MouseEventHandler<HTMLButtonElement>
   disabled?: boolean
 }) {
   return <button type="button" className="ns-row" onClick={onClick} disabled={disabled}

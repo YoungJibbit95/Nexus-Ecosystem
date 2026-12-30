@@ -127,6 +127,8 @@ export function NexusV6ViewShell({
     [contract.accent, reducedMotion, themeMode, viewId],
   );
   const [inspectorOpen, setInspectorOpen] = React.useState(false);
+  const reminderDiagnostics = viewId === "reminders";
+  const inspectorLabel = reminderDiagnostics ? "Diagnose" : "Details";
   const [focusMode, setFocusMode] = React.useState(false);
   const inlineTools = React.useMemo(() => ({
     focused: focusMode,
@@ -465,8 +467,9 @@ export function NexusV6ViewShell({
               className="nx-v6-action"
               aria-pressed={inspectorOpen && !focusMode}
               onClick={inlineTools.toggleDetails}
+              title={reminderDiagnostics ? "Technische Diagnose der Erinnerungsansicht" : undefined}
             >
-              Details
+              {inspectorLabel}
             </button>
           </div>
           {toolbarActions.length > 0 && <button
@@ -543,8 +546,8 @@ export function NexusV6ViewShell({
                     setHeaderOverflowOpen(false);
                   }}
                 >
-                  <strong>{inspectorOpen && !focusMode ? "Details schließen" : "Details öffnen"}</strong>
-                  <span>Panels und Statussignale</span>
+                  <strong>{inspectorLabel} {inspectorOpen && !focusMode ? "schließen" : "öffnen"}</strong>
+                  <span>{reminderDiagnostics ? "Technische Informationen zur Ansicht" : "Panels und Statussignale"}</span>
                 </button>
               </div>
             </>
@@ -560,8 +563,9 @@ export function NexusV6ViewShell({
         {inspectorOpen ? (
           <aside
             className="nx-v6-inspector-rail"
-            aria-label={`${contract.title} Inspector`}
+            aria-label={reminderDiagnostics ? "Technische Diagnose · Erinnerungen" : `${contract.title} Inspector`}
           >
+            {reminderDiagnostics && <h2 className="nx-v6-reminder-diagnostics">Technische Diagnose</h2>}
             <div className="nx-v6-inspector-section">
               <div className="nx-v6-section-label">Panels</div>
               <div className="nx-v6-panel-list">

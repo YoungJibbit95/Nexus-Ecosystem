@@ -79,8 +79,10 @@
   font-size: max(14px,.93rem); letter-spacing: -.015em;
 }
 .nn-create .nx-destinations button { min-height: 64px; }
-.nx-app-shell [data-kind=tasks], .nx-app-shell [data-kind=terminal] { --nn-hue: #29c59a; }
-.nx-app-shell [data-kind=notes], .nx-app-shell [data-kind=theme] { --nn-hue: #f3a43e; }
+.nx-app-shell [data-kind=tasks] { --nn-hue: var(--nx-tasks-hue); }
+.nx-app-shell [data-kind=notes] { --nn-hue: var(--nx-notes-hue); }
+.nx-app-shell [data-kind=terminal] { --nn-hue: #29c59a; }
+.nx-app-shell [data-kind=theme] { --nn-hue: #f3a43e; }
 .nx-app-shell [data-kind=canvas], .nx-app-shell [data-kind=code] { --nn-hue: #a48afa; }
 .nx-app-shell [data-kind=calendar], .nx-app-shell [data-kind=reminders] { --nn-hue: #ee789a; }
 .nx-app-shell .nn-command :is(.nx-destinations button,.nx-result) > svg:first-child,

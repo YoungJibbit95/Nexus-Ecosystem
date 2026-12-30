@@ -26,6 +26,8 @@
   touch-action: auto;
   isolation: isolate;
 }
+/* A bottom dock already reserves the home indicator. Other layouts need it on the content. */
+.nx-mobile-frame:has(.nx-dock[data-top=true]) { padding-bottom: env(safe-area-inset-bottom, 0px); }
 .nx-mobile-frame :where(button, summary, select), .nx-sheet button { cursor: pointer; touch-action: manipulation; }
 .nx-mobile-frame button:active, .nx-sheet button:active { opacity: .7; }
 .nx-mobile-frame :disabled, .nx-sheet :disabled { opacity: .5; cursor: default; }
@@ -142,7 +144,7 @@
 .nx-sticky-bar button { min-height: 44px !important; }
 @keyframes nx-sheet-in { from { opacity: .6; transform: translateY(28px); } }
 @media (max-height: 500px) and (orientation: landscape) {
-  .nx-mobile-frame:has(.nx-dock[data-top=false]) { padding-left: calc(70px + env(safe-area-inset-left,0px)); position: relative; }
+  .nx-mobile-frame:has(.nx-dock[data-top=false]) { padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: calc(70px + env(safe-area-inset-left,0px)); position: relative; }
   .nx-dock[data-top=false] { position: absolute; inset: 0 auto 0 env(safe-area-inset-left,0px); width: 68px; flex-direction: column; overflow: auto; border-right: 1px solid var(--nx-line); justify-content: safe center; }
   .nx-dock button { width: 100%; min-height: 46px; }
   .nx-dock[data-top=true] button { flex-direction: row; }

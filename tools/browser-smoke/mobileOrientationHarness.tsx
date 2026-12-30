@@ -162,7 +162,33 @@ async function mobileTools() {
   assert(source() === before, 'Browsing and cancelling leaves all workspace content intact')
 }
 
+async function checkNoteDraft() {
+  await go('notes')
+  const beforePlus=source()
+  named('Notiz erstellen').click()
+  await wait(()=>document.querySelector('[data-application-capture] dialog[open]'),'Notes plus starts capture')
+  const noteDraft=document.querySelector('[data-application-capture] dialog[open]')!
+  assert(source()===beforePlus && noteDraft.textContent?.includes('Noch nicht gespeichert'),'Notes plus creates no blank record')
+  click('Abbrechen',noteDraft)
+  await go('files')
+  assert(source()===beforePlus,'Cancelled note does not change library or active records')
+  await go('notes')
+  named('Notiz erstellen').click()
+  await wait(()=>document.querySelector('[data-application-capture] dialog[open]'),'Notes plus reopens')
+  const draftSheet=document.querySelector('[data-application-capture] dialog[open]')!
+  const body=draftSheet.querySelector('textarea')!
+  change(body,'Ein offener Entwurf')
+  click('Abbrechen',draftSheet)
+  const discard=document.querySelectorAll('[data-application-capture] dialog[open]')[1]
+  click('Weiterschreiben',discard)
+  assert(body.value==='Ein offener Entwurf' && source()===beforePlus,'Dismissal protects the draft without storing it')
+  click('Abbrechen',draftSheet)
+  click('Entwurf verwerfen',document.querySelectorAll('[data-application-capture] dialog[open]')[1])
+  assert(source()===beforePlus,'Discard leaves the existing notes unchanged')
+}
+
 async function interactions() {
+  await checkNoteDraft()
   await go('dashboard')
   const home = active()
   const dock = document.querySelector<HTMLElement>('.nx-dock')!
@@ -286,7 +312,7 @@ async function focusTask() {
   return {first:fields[0].outerHTML}
 }
 Object.assign(window, {
-  mobileChecks: checks, mobileInteractions: interactions, mobileVisual: visual, mobileGeometry: geometry,
+  mobileNoteDraft: checkNoteDraft, mobileChecks: checks, mobileInteractions: interactions, mobileVisual: visual, mobileGeometry: geometry,
   mobilePerformance: performanceCheck, mobileFocus: focusTask,
   mobileReady: (async () => { await hydrateMobileSources(); await seed(); await go('dashboard') })(),
 })

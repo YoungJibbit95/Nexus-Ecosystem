@@ -8,8 +8,11 @@
   overflow-wrap: anywhere;
 }
 .nv-menu [data-id] { --nv-hue: var(--nv-sky); }
-.nv-menu :is([data-id=tasks],[data-id=create],[data-id=terminal]) { --nv-hue: var(--nv-mint); }
-.nv-menu :is([data-id=flux],[data-id=notes],[data-id=devtools]) { --nv-hue: var(--nv-gold); }
+.nx-app-shell :is(.nx-dock,.nv-menu) [data-id=tasks] { --nv-hue: var(--nx-tasks-hue); }
+.nx-app-shell :is(.nx-dock,.nv-menu) [data-id=notes] { --nv-hue: var(--nx-notes-hue); }
+.nx-dock :is([data-id=tasks],[data-id=notes]) svg { color: color-mix(in srgb, var(--nv-hue) 70%, var(--nx-ink)); }
+.nv-menu :is([data-id=create],[data-id=terminal]) { --nv-hue: var(--nv-mint); }
+.nv-menu :is([data-id=flux],[data-id=devtools]) { --nv-hue: var(--nv-gold); }
 .nv-menu :is([data-id=dots],[data-id=code],[data-id=canvas]) { --nv-hue: var(--nv-iris); }
 .nv-menu :is([data-id=calendar],[data-id=reminders]) { --nv-hue: var(--nv-rose); }
 .nv-menu :is([data-id=settings],[data-id=diagnostics]) { --nv-hue: var(--nx-muted); }

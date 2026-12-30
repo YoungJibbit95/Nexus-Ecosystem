@@ -40,8 +40,46 @@
 }
 .nn-bar { border-bottom: 1px solid var(--nx-line); }
 .nn-bar .nn-notebook, .nn-bar .nn-view { color: var(--nx-accent); }
-.nn-bar .nn-notebook svg { width: 34px; height: 34px; padding: 6px; border-radius: 10px; background: var(--nx-soft); }
-.nn-bar .nn-notebook { padding: 0; }
+.nn-workspace .nn-bar button.ny-notes-list, .nn-bar .nn-notebook {
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  line-height: 1.12;
+}
+.nn-workspace .nn-bar button.ny-notes-list {
+  align-items: flex-start;
+  font-size: clamp(18px, 5.7cqi, 25px);
+}
+.nn-bar .ny-notes-list > span { display: flex; align-items: center; gap: 4px; }
+.nn-bar .ny-notes-list small, .nn-bar .nn-notebook span {
+  font-size: max(.77rem, 12px);
+  font-weight: 580;
+  letter-spacing: 0;
+}
+.nn-bar .ny-notes-list small { color: var(--nx-muted); }
+.nn-bar .nn-notebook { margin-right: 3px; }
+.nn-workspace .ny-document {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 6px;
+}
+.nn-workspace .ny-document :is(.nn-title,.ny-note-tags) { grid-column: 1 / -1; }
+.nn-workspace .ny-document button.nn-open-contents {
+  grid-column: 2;
+  gap: 5px;
+  padding-inline: 8px;
+  font-weight: 630;
+  color: var(--nx-accent);
+  background: linear-gradient(110deg, var(--nx-soft), transparent);
+}
+.nn-workspace .ny-document .ny-save { min-width: 0; }
+.nn-workspace .nn-library[data-quick=true] .nn-result > button { padding-block: 9px; }
+.nn-workspace .nn-library[data-quick=true] .nn-result-title strong {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
 .nn-workspace button:active { background-color: var(--nx-soft); }
 .nn-workspace > .nx-mobile-context {
   padding: 0 16px;
@@ -82,12 +120,25 @@
   gap: 3px;
   box-shadow: 0 3px 12px #070d1712;
 }
-.nn-dock button { flex: 1 1 44px; padding: 0; font-size: max(.92rem, 13px); gap: 5px; font-weight: 640; }
-.nn-aa { font-weight: 600; font-size: 19px; letter-spacing: -.05em; }
-.nn-dock .nn-open-magic { background: var(--nx-accent); color: var(--nx-page); flex: 2 0 78px; }
-.nn-dock .nn-open-contents { background: var(--nx-soft); color: var(--nx-accent); flex: 2 0 77px; }
-.nn-dock button:last-child { color: var(--nx-accent); }
-.nn-dock button.nn-open-magic:active { background: var(--nx-accent); }
+.nn-dock button {
+  flex: 1 1 44px;
+  padding: 4px 0;
+  font-weight: 620;
+  min-height: 50px;
+  font-size: max(.8rem, 12px);
+  gap: 3px;
+  line-height: 1.16;
+}
+.nn-dock button:has(span) { flex: 1.65 1 61px; flex-direction: column; }
+.nn-dock .nn-aa { font-weight: 650; font-size: 19px; line-height: 21px; letter-spacing: -.05em; }
+.nn-dock .nn-open-format {
+  border: 1px solid color-mix(in srgb, var(--nx-accent) 26%, transparent);
+  background: linear-gradient(115deg, color-mix(in srgb, var(--nx-accent) 17%, transparent), var(--nx-soft));
+  color: var(--nx-accent);
+}
+.nn-dock .nn-open-insert svg { color: var(--nx-accent); }
+.nn-dock .nn-open-magic { background: var(--nx-soft); }
+.nn-dock .nn-open-magic svg { color: color-mix(in srgb, #ad80ff 65%, var(--nx-ink)); }
 .nn-dock button:disabled { opacity: .43; }
 .nn-status {
   overflow-wrap: anywhere;
@@ -217,7 +268,7 @@
 .nn-row { display: flex; gap: 8px; margin-block: 8px; }
 .nn-row > * { flex: 1; min-width: 0; }
 .nn-row button:not(.nn-accent,[aria-pressed=true]), .nn-formats button, .nn-tags button { background: var(--nx-soft); }
-.nn-modes button, .nn-formats button { font-size: .86rem; flex-direction: column; padding: 10px 4px; }
+.nn-modes button, .nn-formats button { font-size: max(.86rem, 13px); flex-direction: column; padding: 10px 4px; }
 .nn-formats { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit,minmax(min(88px,100%),1fr)); }
 .nn-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .nn-emoji { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px,1fr)); gap: 3px; margin: 12px 0; }
@@ -240,10 +291,12 @@
 .nn-search input::placeholder { color: var(--nx-muted); opacity: 1; }
 @container notes (max-width: 374px) {
   .nn-dock { gap: 1px; border-radius: 0; border-width: 1px 0 0; margin: 0; width: 100%; padding: 3px 2px; }
-  .nn-dock .nn-open-magic, .nn-dock .nn-open-contents { flex: 1 1 68px; gap: 3px; font-size: 13px; }
+  .nn-workspace .nn-bar { padding-inline: 8px; }
+  .nn-workspace .nn-bar button.nn-notebook { margin-right: 0; }
+  .nn-workspace .ny-document .ny-save { font-size: max(12px,.8rem); }
 }
 @container notes (max-width: 345px) {
-  .nn-formats button { font-size: .81rem; }
+  .nn-formats button { font-size: max(.81rem, 12px); }
 }
 @container notes (min-width: 700px) {
   .nn-workspace[data-mode=split] .nn-panes { grid-template: minmax(0,1fr) / var(--nn-ratio) minmax(0,1fr); }
@@ -252,5 +305,10 @@
 @media (max-height: 420px) {
   .nn-bar, .nn-dock { padding-block: 0; margin-block: 0; }
   .nn-dock { border-radius: 0; width: 100%; max-width: none; border-width: 1px 0 0; }
-  .nn-dock button { max-width: 96px; }
+  .nn-dock button { max-width: 96px; min-height: 44px; }
+  @container notes (min-width: 520px) {
+    .nn-dock button:has(span) { flex-direction: row; max-width: 118px; }
+  }
+  .nn-workspace:focus-within .ny-document button.nn-open-contents { grid-row: 1; }
+  .nn-workspace:focus-within .ny-document:has(.nn-open-contents) .nn-title { grid-row: 1; grid-column: 1; }
 }

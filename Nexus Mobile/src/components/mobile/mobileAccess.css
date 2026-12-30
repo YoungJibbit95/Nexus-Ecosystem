@@ -1,0 +1,52 @@
+.nx-access-check {
+  flex: none;
+  padding: 8px 14px;
+  color: var(--nx-accent);
+  font-size: .9rem;
+  background: var(--nx-page);
+}
+.nx-access-content {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  color: var(--nx-ink);
+}
+.nx-access-content > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.nx-access-content span {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 13px;
+  color: var(--nx-accent);
+  background: color-mix(in srgb, var(--nx-brand) 15%, transparent);
+}
+.nx-access-content p {
+  margin: 0 0 8px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.nx-access-content button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--nx-line);
+  border-radius: 13px;
+  background: var(--nx-soft);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  min-height: 46px;
+  padding: 8px;
+}
+.nx-access-content .nx-access-next {
+  background: color-mix(in srgb, var(--nx-brand) 16%, transparent);
+  border-color: color-mix(in srgb, var(--nx-brand) 45%, transparent);
+  color: var(--nx-accent);
+}

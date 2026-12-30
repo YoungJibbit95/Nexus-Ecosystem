@@ -5,7 +5,7 @@ import './index.css'
 import './mobileTodayLayout.css'
 import './mobileNavigationLayout.css'
 import './mobileToolsLayout.css'
-import { installProject, mobileProjectMode, observeNativeAccount } from '@nexus/core/cloud/cloudControl'
+import { choiceKey, installProject, mobileProjectMode, observeNativeAccount } from '@nexus/core/cloud/cloudControl'
 
 const root = ReactDOM.createRoot(document.getElementById('root')!)
 async function launch() {
@@ -50,9 +50,12 @@ async function start() {
   let active=false
   const onDevice = (id?:string) => {
     localStorage.setItem(mobileProjectMode,'local')
-    if (!id) { window.location.reload(); return }
-    void import('./app/mobileWorkspace').then(({activateWorkspace})=>{
-      activateWorkspace(id,'')
+    void import('./app/mobileWorkspace').then(({activateWorkspace,readWorkspaces,rememberLocalChoice})=>{
+      if (id) activateWorkspace(id,'')
+      else {
+        const { active: localId } = readWorkspaces()
+        rememberLocalChoice(localStorage, choiceKey(localId), !!links.get(localId))
+      }
       window.location.reload()
     }).catch(()=>window.location.reload())
   }

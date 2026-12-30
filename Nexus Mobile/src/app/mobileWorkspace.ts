@@ -23,6 +23,11 @@ export function readWorkspaces() {
   return parseCatalog(typeof window === 'undefined' ? null : window.localStorage.getItem(catalogKey))
 }
 
+// The iPhone's explicit local choice answers the invitation for this workspace only.
+export function rememberLocalChoice(storage: Pick<Storage, 'getItem' | 'setItem'>, key: string, linked: boolean) {
+  if (!linked && storage.getItem(key) === null) storage.setItem(key, 'local')
+}
+
 // Scope is immutable for the lifetime of the JS context. All stores, journals
 // and pending operations stay attached to their original workspace until reload.
 function initialWorkspace() {

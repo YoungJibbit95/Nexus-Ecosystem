@@ -71,7 +71,7 @@ export function MobileNav({ view, onChange, safeBottom, availableViews, top = fa
       style={{ '--bottom-inset': safeBottom + 'px' } as React.CSSProperties}>
       {primary.map(id => {
         const { label, icon: Icon } = destinations[id]
-        return <button key={id} type="button" aria-current={view === id ? 'page' : undefined} onClick={() => go(id)}>
+        return <button key={id} type="button" data-id={id} aria-current={view === id ? 'page' : undefined} onClick={() => go(id)}>
           <Icon size={21}/><span>{label}</span>
         </button>
       })}
@@ -80,7 +80,10 @@ export function MobileNav({ view, onChange, safeBottom, availableViews, top = fa
         <Ellipsis size={22}/><span>Mehr</span>
       </button>
       <button className="nx-dock-spotlight" type="button" aria-label="Suchen" title="Spotlight" aria-haspopup="dialog"
-        onClick={() => window.dispatchEvent(new Event('nx-open-spotlight'))}><Search size={22}/></button>
+        onClick={event => {
+          event.currentTarget.focus({ preventScroll: true })
+          window.dispatchEvent(new Event('nx-open-spotlight'))
+        }}><Search size={22}/></button>
     </nav>
     <MobileSheet key={String(edit)} open={more} onClose={close} title={edit ? 'Favoriten' : 'Alle Bereiche'} maxHeight="97dvh"
       footer={edit ? <button className="nv-done" type="button" onClick={() => setEdit(false)}>Fertig</button> : undefined}>

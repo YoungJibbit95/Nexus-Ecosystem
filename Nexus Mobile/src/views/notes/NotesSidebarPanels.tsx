@@ -2,6 +2,7 @@ import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'r
 import { Check, FileText, Link2, Pin, Search, SlidersHorizontal, X } from 'lucide-react'
 import { rankNotesForQuery } from '@nexus/core/notes/knowledge'
 import { useApp, type Note } from '../../store/appStore'
+import { displayTitle } from '../../lib/displayTitle'
 import { cleanPreview, matchingNotes, previewLine } from './noteLibrary'
 
 export type NoteOrder = 'updated' | 'created' | 'title'
@@ -29,7 +30,7 @@ export function NotesSidebarPanels({
   const [limit, setLimit] = useState(40)
   const [filters, setFilters] = useState(false)
   const deferred = useDeferredValue(query)
-  const tags = useMemo(() => Array.from(new Set(notes.flatMap(note => note.tags))).sort(), [notes])
+  const tags = useMemo(() => quick ? [] : Array.from(new Set(notes.flatMap(note => note.tags))).sort(), [notes, quick])
   const filtered = useMemo(() => matchingNotes(notes.filter(note =>
     (!linking || note.id !== activeId) && (!tag || note.tags.includes(tag))), deferred),
   [notes, deferred, tag, linking, activeId])
@@ -50,7 +51,7 @@ export function NotesSidebarPanels({
   const heading = order === 'title' ? 'Nach Titel' : order === 'created' ? 'Zuletzt erstellt' : 'Zuletzt geändert'
   const firstUnpinned = results.findIndex(item => !item.note.pinned)
 
-  return <div className="nn-library">
+  return <div className="nn-library" data-quick={quick}>
     <div className="nn-finder">
       <div className="nn-search">
         <Search size={18} />
@@ -69,7 +70,7 @@ export function NotesSidebarPanels({
           }}/>
         {query && <button aria-label="Suche leeren" onClick={() => { onQuery(''); input.current?.focus() }}><X size={18}/></button>}
       </div>
-      <button aria-label="Sortieren und filtern" aria-expanded={filters} onClick={() => setFilters(!filters)}><SlidersHorizontal size={19}/></button>
+      {!quick && <button aria-label="Sortieren und filtern" aria-expanded={filters} onClick={() => setFilters(!filters)}><SlidersHorizontal size={19}/></button>}
     </div>
     {filters && <div className="nn-row">
       <label>Tag<select aria-label="Nach Tag filtern" value={tag || ''} onChange={event => onTag(event.target.value || null)}>
@@ -93,7 +94,7 @@ export function NotesSidebarPanels({
     <ul className="nn-results" aria-busy={deferred !== query}>
       {results.map(({ note, preview }, index) => {
         const active = note.id === activeId
-        const title = note.title || 'Ohne Titel'
+        const title = displayTitle(note.title)
         return <React.Fragment key={note.id}>
           {(index === 0 || !searching && index === firstUnpinned) &&
             <li className="nn-divider"><h3>{searching ? 'Treffer' : note.pinned ? 'Angeheftet' : heading}</h3>
@@ -103,11 +104,11 @@ export function NotesSidebarPanels({
             <button type="button" onClick={() => onSelect(note)} aria-current={active || undefined} disabled={deferred !== query}>
               <span className="nn-result-title">{active && <Check size={16}/>}<strong>{title}</strong></span>
               <span>{(searching ? cleanPreview(preview) : preview) || 'Leer'}</span>
-              <small>{new Date(note.updated).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}
-                {note.tags.slice(0, 3).map(value => '  ·  #' + value)}{note.dirty ? '  ·  Geändert' : ''}</small>
+              {!quick && <small>{new Date(note.updated).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}
+                {note.tags.slice(0, 3).map(value => '  ·  #' + value)}{note.dirty ? '  ·  Geändert' : ''}</small>}
               {linking && <Link2 size={17} aria-hidden/>}
             </button>
-            {!linking && <button aria-pressed={!!note.pinned} aria-label={(note.pinned ? 'Lösen: ' : 'Anheften: ') + title}
+            {!quick && !linking && <button aria-pressed={!!note.pinned} aria-label={(note.pinned ? 'Lösen: ' : 'Anheften: ') + title}
               onClick={() => updateNote(note.id, { pinned: !note.pinned })}>
               <Pin size={17} fill={note.pinned ? 'currentColor' : 'none'}/>
             </button>}
