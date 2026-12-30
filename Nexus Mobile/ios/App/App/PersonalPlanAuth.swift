@@ -382,7 +382,7 @@ final class PersonalPlanAuth {
         return base64(data)
     }
 
-    private static func opaque(_ value: String) -> Bool {
+    private nonisolated static func opaque(_ value: String) -> Bool {
         (1...32768).contains(value.utf8.count) && value.utf8.allSatisfy { (33...126).contains($0) }
     }
 
