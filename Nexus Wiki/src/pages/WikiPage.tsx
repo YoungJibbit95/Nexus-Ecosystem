@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useRef, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   BookOpen,
@@ -50,14 +50,96 @@ import {
   type WikiEntry,
 } from "./wikiPageData";
 
+const mainViews = [
+  { id: "main-dashboard-guide", image: "dashboard", width: 1402, height: 748,
+    de: ["Dashboard", "Tagesübersicht mit sechs Notizen und leerem Tagesplan."],
+    en: ["Dashboard", "Day overview with six notes and no scheduled work."] },
+  { id: "main-notes-guide", image: "notes", width: 952, height: 502,
+    de: ["Notizen", "Fortschrittsbalken und Statusangaben in einer Projektnotiz."],
+    en: ["Notes", "Progress bars and status labels in a project note."] },
+  { id: "main-tasks-guide", image: "connect", width: 508, height: 256,
+    de: ["Aufgaben", "Manuelle Auswahl im Board. Unter „Linked Note“ ist noch keine Notiz ausgewählt."],
+    en: ["Tasks", "Manual selection on the board. Linked Note still shows No linked note."] },
+  { id: "main-agenda-guide", image: "schedule", width: 454, height: 434,
+    de: ["Agenda", "Zeit einplanen vor der Auswahl von Aufgabe, Dauer und Beginn."],
+    en: ["Agenda", "Scheduling form before choosing a task, duration and start time."] },
+] as const;
+
+function MainPhoto({ view, lang }: { view: typeof mainViews[number]; lang: Language }) {
+  const url = import.meta.env.BASE_URL + "showcase/main-v6/" + view.image + ".webp";
+  return (
+    <figure className="main-photo">
+      <a href={url} target="_blank" rel="noopener noreferrer">
+        <img src={url} width={view.width} height={view.height} alt={view[lang][1]} decoding="async" />
+        <span>{lang === "de" ? "Ausschnitt vergrößern" : "Enlarge screenshot"} ↗</span>
+      </a>
+    </figure>
+  );
+}
+
+function MainWalkthrough({ lang, index }: { lang: Language; index: Map<string, WikiEntry> }) {
+  const [selected, setSelected] = useState(0);
+  const view = mainViews[selected];
+  const entry = index.get(view.id);
+  if (!entry) return null;
+  return (
+    <section className="main-tour" aria-label={lang === "de" ? "Nexus Main kennenlernen" : "Explore Nexus Main"}>
+      <div className="main-tour-nav" role="group" aria-label={lang === "de" ? "Ansicht" : "View"}>
+        {mainViews.map((item, i) => (
+          <button type="button" key={item.id} aria-pressed={i === selected} aria-controls="main-tour-guide"
+            onClick={() => setSelected(i)}>{item[lang][0]}</button>
+        ))}
+      </div>
+      <div className="main-tour-body" id="main-tour-guide">
+        <div>
+          <p className="main-tour-label">Nexus Main · Windows</p>
+          <div aria-live="polite" aria-atomic="true">
+            <h2>{entry.title}</h2>
+            <p>{entry.summary}</p>
+          </div>
+          <details key={entry.id}>
+            <summary>{lang === "de" ? "Schritt für Schritt" : "Step by step"}</summary>
+            {entry.guide.map(step => <p key={step.title}><strong>{step.title}</strong> {step.detail}</p>)}
+          </details>
+        </div>
+        <MainPhoto view={view} lang={lang} />
+      </div>
+    </section>
+  );
+}
+
 export function WikiPage() {
   const [activeSection, setActiveSection] = useState<SectionId>("getting-started");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window === "undefined"
       ? false
-      : window.matchMedia("(max-width: 767px)").matches,
+      : window.matchMedia("(width < 48rem)").matches,
   );
+  const trigger = useRef<HTMLButtonElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!isMobileViewport) {
+      setIsMobileMenuOpen(false);
+      return;
+    }
+    if (!isMobileMenuOpen) return;
+    const opener = trigger.current;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setIsMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    sidebar.current?.querySelector<HTMLElement>("select, button")?.focus({ preventScroll: true });
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (opener?.getClientRects().length) opener.focus({ preventScroll: true });
+    };
+  }, [isMobileMenuOpen, isMobileViewport]);
+
   const [query, setQuery] = useState("");
   const [appFilter, setAppFilter] = useState<AppFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
@@ -76,7 +158,7 @@ export function WikiPage() {
   }, [lang]);
 
   useEffect(() => {
-    const mobileQuery = window.matchMedia("(max-width: 767px)");
+    const mobileQuery = window.matchMedia("(width < 48rem)");
     const syncViewport = () => setIsMobileViewport(mobileQuery.matches);
     syncViewport();
     mobileQuery.addEventListener("change", syncViewport);
@@ -353,7 +435,7 @@ export function WikiPage() {
     const scrollToEntry = (attempt = 0) => {
       const target = document.getElementById(`entry-${entry.id}`);
       if (target) {
-        target.scrollIntoView({ behavior: "smooth", block: "start" });
+        target.scrollIntoView({ behavior: "auto", block: "start" });
         return;
       }
       if (attempt >= 16) return;
@@ -368,8 +450,10 @@ export function WikiPage() {
       <div className="pointer-events-none opacity-35"><SpaceBackground /></div>
 
       <button
+        ref={trigger}
         onClick={() => setIsMobileMenuOpen((prev) => !prev)}
-        aria-label={isMobileMenuOpen ? "Navigation schließen" : "Navigation öffnen"}
+        aria-label={lang === "de" ? (isMobileMenuOpen ? "Navigation schließen" : "Navigation öffnen")
+          : (isMobileMenuOpen ? "Close navigation" : "Open navigation")}
         aria-expanded={isMobileMenuOpen}
         aria-controls="wiki-navigation"
         className="md:hidden fixed top-4 right-4 z-50 p-3 rounded-xl bg-cyan-500/15 text-cyan-200 border border-cyan-400/40 backdrop-blur-xl"
@@ -377,7 +461,11 @@ export function WikiPage() {
         {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
       </button>
 
+      {isMobileViewport && isMobileMenuOpen && (
+        <div className="wiki-nav-shade" aria-hidden="true" onClick={() => setIsMobileMenuOpen(false)} />
+      )}
       <aside
+        ref={sidebar}
         id="wiki-navigation"
         aria-hidden={isMobileViewport && !isMobileMenuOpen}
         inert={isMobileViewport && !isMobileMenuOpen ? true : undefined}
@@ -471,41 +559,43 @@ export function WikiPage() {
         </div>
       </aside>
 
-      <main className="wiki-main flex-1 h-screen overflow-y-auto overflow-x-hidden relative z-10 custom-scrollbar scroll-smooth">
+      <main inert={isMobileViewport && isMobileMenuOpen ? true : undefined} className="wiki-main flex-1 h-screen overflow-y-auto overflow-x-hidden relative z-10 custom-scrollbar scroll-smooth">
         <div className="max-w-[1320px] mx-auto px-5 md:px-9 py-6 md:py-8 space-y-5">
           <div className="sticky top-2 md:top-4 z-30">
             <div className="wiki-search-dock relative overflow-hidden rounded-2xl border border-white/12 backdrop-blur-2xl shadow-[0_10px_40px_rgba(3,7,18,0.45)]">
               <div className="absolute inset-0 bg-[linear-gradient(110deg,rgba(14,116,144,0.12),rgba(99,102,241,0.12),rgba(168,85,247,0.08))]" />
               <div className="relative p-3 md:p-4 space-y-3">
                 <div className="flex flex-col lg:flex-row gap-3 lg:items-center">
-                  <div className="relative flex-1">
+                  <div className="wiki-search-input relative flex-1">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-slate-500" />
                     <input
                       type="text"
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                       aria-label={t.searchPlaceholder}
-                      placeholder={t.searchPlaceholder}
-                      className="w-full bg-black/35 border border-white/10 rounded-xl py-3 pl-10 pr-4 text-sm text-slate-200 focus:outline-none focus:border-cyan-400/50 focus:ring-1 focus:ring-cyan-400/40 transition-all placeholder:text-slate-500"
+                      placeholder={lang === "de" ? "Wiki durchsuchen" : "Search the wiki"}
+                      className="w-full bg-black/35 border border-white/10 rounded-xl py-3 pl-10 pr-4 text-sm text-slate-200 focus:outline-none focus:border-cyan-400/50 focus:ring-1 focus:ring-cyan-400/40 transition-all placeholder:text-slate-400"
                     />
                   </div>
 
                   <div className="inline-flex items-center rounded-xl border border-white/10 bg-black/35 p-1 w-fit">
                     <button
+                      lang="de" aria-label="Deutsch" aria-pressed={lang === "de"}
                       onClick={() => setLang("de")}
-                      className={`px-3 py-1.5 text-xs rounded-lg transition ${
+                      className={`wiki-lang px-3 text-sm font-medium rounded-lg transition ${
                         lang === "de" ? "bg-cyan-500/25 text-cyan-100" : "text-slate-400 hover:text-slate-200"
                       }`}
                     >
-                      🇩🇪 DE
+                      DE
                     </button>
                     <button
+                      lang="en" aria-label="English" aria-pressed={lang === "en"}
                       onClick={() => setLang("en")}
-                      className={`px-3 py-1.5 text-xs rounded-lg transition ${
+                      className={`wiki-lang px-3 text-sm font-medium rounded-lg transition ${
                         lang === "en" ? "bg-cyan-500/25 text-cyan-100" : "text-slate-400 hover:text-slate-200"
                       }`}
                     >
-                      🇬🇧 EN
+                      EN
                     </button>
                   </div>
                 </div>
@@ -575,6 +665,10 @@ export function WikiPage() {
               })}
             </div>
           </section>
+
+          {activeSection === "getting-started" && !query.trim() && appFilter === "all" && categoryFilter === "all" && (
+            <MainWalkthrough lang={lang} index={localizedEntryById} />
+          )}
 
           <details className="rounded-2xl border border-white/10 bg-slate-900/45">
             <summary className="cursor-pointer px-5 py-3 text-sm text-slate-300 focus-visible:outline-cyan-300">
@@ -875,6 +969,7 @@ function EntryCard({
   lang: Language;
   isFocused: boolean;
 }) {
+  const view = mainViews.find(item => item.id === entry.id);
   const [completedSteps, setCompletedSteps] = useState<Record<number, boolean>>({});
   const completedCount = entry.guide.reduce((count, _step, index) => {
     if (completedSteps[index]) return count + 1;
@@ -914,6 +1009,8 @@ function EntryCard({
             </span>
           </div>
         </div>
+
+        {view && <MainPhoto view={view} lang={lang} />}
 
         <div className="wiki-markdown-strip rounded-2xl border border-white/10 p-4 md:p-5">
           <p className="text-xs font-mono text-cyan-200/80">### {entry.title}</p>

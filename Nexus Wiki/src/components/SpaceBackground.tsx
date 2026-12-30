@@ -4,11 +4,11 @@ import { lazy, memo, Suspense, useEffect, useState } from "react";
 const FloatingLines = lazy(() => import("./FloatingLines"));
 
 export const SpaceBackground = memo(function SpaceBackground() {
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce), (width < 64rem)").matches);
   const [showLines, setShowLines] = useState(false);
 
   useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const media = window.matchMedia("(prefers-reduced-motion: reduce), (width < 64rem)");
     const update = () => setReducedMotion(media.matches);
     update();
 
@@ -35,7 +35,7 @@ export const SpaceBackground = memo(function SpaceBackground() {
 
     const enable = () => setShowLines(true);
     if (reducedMotion) {
-      enable();
+      setShowLines(false);
       return;
     }
 
@@ -59,18 +59,18 @@ export const SpaceBackground = memo(function SpaceBackground() {
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(15,23,42,0.9)_0%,_rgba(2,6,23,0.95)_55%,_rgba(2,6,23,1)_100%)]" />
 
       <div className="absolute inset-0 opacity-[0.78] [mask-image:radial-gradient(ellipse_95%_88%_at_50%_50%,black_66%,transparent_100%)]">
-        {showLines ? (
+        {showLines && !reducedMotion ? (
           <Suspense fallback={null}>
             <FloatingLines
               enabledWaves={["top", "middle", "bottom"]}
-              lineCount={reducedMotion ? [3, 4, 3] : [4, 5, 4]}
-              lineDistance={reducedMotion ? [4, 5, 4] : [5, 6, 5]}
+              lineCount={[4, 5, 4]}
+              lineDistance={[5, 6, 5]}
               bendRadius={5.6}
               bendStrength={-0.58}
-              interactive={!reducedMotion}
-              parallax={!reducedMotion}
+              interactive
+              parallax
               parallaxStrength={0.12}
-              animationSpeed={reducedMotion ? 0.45 : 0.82}
+              animationSpeed={0.82}
               linesGradient={["#67e8f9", "#22d3ee", "#818cf8", "#6366f1", "#a78bfa"]}
               mixBlendMode="screen"
               className="absolute inset-0"
