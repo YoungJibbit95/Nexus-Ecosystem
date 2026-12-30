@@ -1,8 +1,17 @@
 // The linked workspace owns this process-local snapshot. Never retain a
-// credential, conflict title, entity ID or any other workspace data here.
+// credential, conflict title, entity ID or document content here.
+import type { Kind } from '../../../../tools/cloud-foundation/client.mts'
 type Phase = 'idle'|'working'|'ready'|'pending'|'offline'|'paused'|'conflict'|'waiting'|'retrying'
 type Counts = { pending:number, waiting:number, more:boolean }
-export type SyncStatus = Readonly<Counts & { state:Phase, conflicts:number, lastSync?:number, blocked?:number, oversized?:number }>
+type BlockedRecord = Readonly<{ kind:Kind, reason:'size'|'schema'|'id', position?:number }>
+type Transfer = {
+  quotaFull?:boolean, uploaded?:number, downloaded?:number, lastUpload?:number
+  remoteCount?:number, sequence?:number, highWater?:number
+}
+export type SyncStatus = Readonly<Counts & Transfer & {
+  state:Phase, conflicts:number, lastSync?:number, blocked?:number, oversized?:number
+  blockedRecords?:readonly BlockedRecord[]
+}>
 const idle:SyncStatus = Object.freeze({ state:'idle', pending:0, waiting:0, more:false, conflicts:0 })
 let current = idle
 let owner:symbol|undefined
@@ -28,11 +37,15 @@ export function beginSyncStatus(token=Symbol()) {
       if (token!==owner || current.state===state) return
       update({ ...current, state })
     },
-    complete({pending,waiting,more,conflicts,blocked=[]}:Counts & {conflicts:readonly unknown[],blocked?:readonly {reason:string}[]}) {
+    complete(result:Counts & Transfer & {conflicts:readonly unknown[], blocked?:readonly BlockedRecord[]}) {
       if (token!==owner) return
-      const state=conflicts.length ? 'conflict' : blocked.length ? 'paused' : waiting ? 'waiting' : pending||more ? 'pending' : 'ready'
-      update({ state, pending, waiting, more, conflicts:conflicts.length,
-        ...(blocked.length?{blocked:blocked.length,oversized:blocked.filter(row=>row.reason==='size').length}:{}),
+      const {pending,waiting,more,conflicts,blocked=[],quotaFull=false,remoteCount,sequence,highWater,lastUpload}=result
+      const state=conflicts.length ? 'conflict' : blocked.length||quotaFull ? 'paused' : waiting ? 'waiting' : pending||more ? 'pending' : 'ready'
+      const records=blocked.map(({kind,reason,position})=>Object.freeze({kind,reason,...(position?{position}:{})}))
+      update({ state, pending, waiting, more, conflicts:conflicts.length, quotaFull, remoteCount, sequence, highWater, lastUpload,
+        uploaded:(current.uploaded??0)+(result.uploaded??0), downloaded:(current.downloaded??0)+(result.downloaded??0),
+        ...(blocked.length?{blocked:blocked.length,blockedRecords:Object.freeze(records),
+          oversized:blocked.filter(row=>row.reason==='size').length}:{}),
         lastSync:state==='ready' ? Date.now() : current.lastSync })
     },
     end() {

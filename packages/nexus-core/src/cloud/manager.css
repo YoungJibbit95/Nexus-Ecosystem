@@ -56,3 +56,6 @@
 .nm-manager .nm-picker summary{padding:4px}
 .nm-manager .nm-choice input[type=checkbox]{appearance:auto}
 @media(pointer:coarse){.nm-manager .nm-choice{padding-block:7px}.nm-manager .nm-picker summary{min-height:32px}}
+.nm-studio{display:grid;gap:6px;margin:6px 0 12px}
+.nm-studio .na-line{display:flex;flex-wrap:wrap;gap:6px}
+.nm-studio .na-line button{white-space:normal;overflow-wrap:anywhere}

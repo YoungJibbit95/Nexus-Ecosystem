@@ -71,7 +71,26 @@ export default function ManagerPanel({access,profile,personal,settings,leave}:Pr
   const end=offset+count
   const setFilter=(patch:Partial<ContextFilter>)=>{
     if(!patch.coverage||patch.coverage==='none')isolate(undefined)
-    remember(false);filterBy({...filter,offset:0,...patch})}
+    remember(false);warn('');filterBy({...filter,offset:0,...patch})}
+
+  function refreshSources(){
+    const next=managerItems(linked.runtime)
+    setItems(next)
+    remember(false)
+    // Keep an explicit selection by identity, even after a rename. A deleted
+    // item or a changed page must never silently widen the next request.
+    if(single){
+      const updated=next.find(item=>item.kind===single.kind&&item.id===single.id)
+      isolate(updated)
+      if(updated)return
+    }else{
+      const keys=new Set(Array.from(ctx.refs.values(),({original:i})=>i.kind+':'+i.id))
+      const refreshed=contextFor(next,filter)
+      if(Array.from(refreshed.refs.values()).every(({original:i})=>keys.has(i.kind+':'+i.id)))return
+    }
+    filterBy({...filter,offset:0,coverage:'none'})
+    warn('Die Quellenauswahl hat sich geändert. Bis du neu auswählst, wird nur dein Auftrag gesendet.')
+  }
 
   function cancel(){
     const key=operation.current
@@ -103,7 +122,7 @@ export default function ManagerPanel({access,profile,personal,settings,leave}:Pr
   useLayoutEffect(()=>{
     const area=feed.current
     if(!area)return
-    const target=area.querySelector<HTMLElement>('[data-current=true]')
+    const target=area.querySelector<HTMLElement>(finished?'[data-current=true] .nm-review':'[data-current=true]')
     area.scrollTop=peek?0:busy||error?area.scrollHeight:target?target.offsetTop:0
   },[peek,last,busy,error,finished,offset,single])
 
@@ -128,8 +147,7 @@ export default function ManagerPanel({access,profile,personal,settings,leave}:Pr
     if(!ok||!permit.valid())return stop(inactive)
     try{
       if(workspaceOperation.isActive())throw Error()
-      setItems(managerItems(linked.runtime))
-      setFilter({})
+      refreshSources()
     }catch{warn('Einlesen nicht möglich. Die bisherige Auswahl bleibt erhalten.')}
     finally{operation.current='';work('')}
   }
@@ -167,7 +185,7 @@ export default function ManagerPanel({access,profile,personal,settings,leave}:Pr
         receipt:(index,result)=>record(list=>{const out=list.slice();out[index]=result;return out})})
       if(!active())return
       if(!permit.valid())return stop(inactive)
-      setItems(managerItems(linked.runtime));setFilter({});finish(true)
+      refreshSources();finish(true)
     }catch{if(active()){finish(true);warn('Bitte prüfe den Stand im Workspace, bevor du fortfährst.')}}
     finally{if(active()){operation.current='';work('')}}
   }
@@ -207,7 +225,7 @@ export default function ManagerPanel({access,profile,personal,settings,leave}:Pr
     <div className="na-feed" ref={feed}>
       {peek?<div className="nm-picker">
         <div className="nm-row"><strong>Quellen für ChatGPT</strong>
-          <div className="na-line">{!single&&<button disabled={!!busy} onClick={()=>void reload()}>{busy||'Neu einlesen'}</button>}
+          <div className="na-line"><button disabled={!!busy} onClick={()=>void reload()}>{busy||'Neu einlesen'}</button>
             <button disabled={!!busy} className="na-primary" onClick={()=>preview(false)}>Fertig</button></div></div>
         <div className="nm-grid">
           <label>Umfang<select value={filter.coverage} onChange={e=>setFilter({coverage:e.target.value as ContextFilter['coverage']})}>
@@ -218,7 +236,7 @@ export default function ManagerPanel({access,profile,personal,settings,leave}:Pr
           </select></label>}
         </div>
         {filter.coverage!=='none'&&<>
-          {single?<button onClick={()=>setFilter({})}>← Zur Trefferliste</button>:<input type="search" aria-label="Quellen filtern" placeholder="Titel oder Tag suchen …" value={filter.query} onChange={e=>setFilter({query:e.target.value})}/>}
+          {single?<button onClick={()=>setFilter({})}>← Zur Trefferliste</button>:<input type="search" aria-label="Quellen filtern" placeholder={filter.coverage==='details'?'Titel, Tag oder Text suchen …':'Titel oder Tag suchen …'} value={filter.query} onChange={e=>setFilter({query:e.target.value})}/>}
           <div className="nm-row"><small>{count?offset+1+'–'+end:'0'} von {ctx.matched} Treffern · {items.length} insgesamt</small>
             {!!offset&&<button onClick={()=>setFilter({})}>Zum Anfang</button>}
             {count>0&&end<ctx.matched&&<button onClick={()=>setFilter({offset:end})}>Weitere →</button>}</div>
@@ -238,8 +256,14 @@ export default function ManagerPanel({access,profile,personal,settings,leave}:Pr
         {turns.map(t=><article key={t.id} data-current={t===last}>
           <div className="nm-question">{t.question}<small>{t.count} {t.count===1?'Quelle':'Quellen'}</small></div>
           <p className="nm-answer">{t.plan.answer}</p>
-          {t.plan.visual&&<><AgentVisual spec={t.plan.visual}/><button disabled={!!busy}
-            onClick={()=>{if(permit.valid()&&!openAgentStudio(t.plan.visual))warn('Studio ist gerade nicht verfügbar.')}}>Im Studio öffnen ↗</button></>}
+          {t.plan.visual&&<><AgentVisual spec={t.plan.visual}/>
+            <div className="nm-studio"><small>Momentaufnahme aus dieser Antwort</small>
+              <div className="na-line">
+                <button disabled={!!busy} onClick={()=>{if(permit.valid()&&!openAgentStudio(t.plan.visual))warn('Studio ist gerade nicht verfügbar.')}}>Im Studio öffnen ↗</button>
+                {t.plan.visual.kind==='graph'&&<button disabled={!!busy} onClick={()=>{
+                  if(permit.valid()&&!openAgentStudio(t.plan.visual,'project'))warn('Projektkarte ist gerade nicht verfügbar.')
+                }}>Aktuelle Projektkarte ↗</button>}
+              </div></div></>}
           {t===last&&t.plan.open&&!pending&&<button disabled={!!busy} onClick={()=>void jump(t.plan.open!)}>{sections[t.plan.open]} öffnen ↗</button>}
           {t===last&&!!t.plan.steps.length&&<ManagerReview steps={t.plan.steps} receipts={receipts} save={save}
             busy={!!busy} finished={finished} jump={jump} clear={()=>show(turns.map(a=>a===t?{...a,plan:{...a.plan,steps:[]}}:a))}/>}

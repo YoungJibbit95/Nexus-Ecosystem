@@ -15,14 +15,14 @@ export type StudioHostProps = {
 }
 
 export function AgentStudioHost(props: StudioHostProps) {
-  const [request, setRequest] = useState<{ spec?: VisualSpec }>()
+  const [request, setRequest] = useState<{ spec?: VisualSpec; start?: 'project' }>()
   const open = useRef(false)
   const close = () => { open.current = false; setRequest(undefined) }
   useLayoutEffect(() => {
-    const off = bindAgentStudio(spec => {
+    const off = bindAgentStudio((spec, start) => {
       if (open.current || workspaceOperation.isActive()) return false
       open.current = true
-      setRequest({spec})
+      setRequest({spec,start})
       return true
     })
     const unsubscribe = workspaceOperation.subscribe(() => {
@@ -32,10 +32,10 @@ export function AgentStudioHost(props: StudioHostProps) {
   }, [])
 
   if (!request) return null
-  return <StudioDialog {...props} spec={request.spec} close={close} />
+  return <StudioDialog {...props} {...request} close={close} />
 }
 
-function StudioDialog({ spec, close, ...props }: StudioHostProps & { spec?: VisualSpec; close: () => void }) {
+function StudioDialog({ spec, start, close, ...props }: StudioHostProps & { spec?: VisualSpec; start?: 'project'; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const heading = useId()
   useLayoutEffect(() => {
@@ -70,7 +70,7 @@ function StudioDialog({ spec, close, ...props }: StudioHostProps & { spec?: Visu
       </button>
     </header>
     <Suspense fallback={<p role="status" className="ns-wait">Studio wird geladen …</p>}>
-      <Studio {...props} spec={spec} />
+      <Studio {...props} spec={spec} start={start} />
     </Suspense>
   </dialog>
 }

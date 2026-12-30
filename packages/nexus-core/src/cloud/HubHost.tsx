@@ -8,7 +8,7 @@ import type { Drafts } from './agentPost'
 import { localRoute } from './localNavigation'
 
 const Hub = lazy(() => import('./CloudHub'))
-export type Snapshot = { workspaces: Workspace[], active: Workspace, agents: Connection[], pending:boolean, unavailable:boolean }
+export type Snapshot = { workspaces: Workspace[], active: Workspace, agents: Connection[], pending:boolean, unavailable:boolean, lost?:boolean }
 
 // Mounted only for the current linked account, never by a standalone local shell.
 // A UI event can request a recheck, never supply membership, a tier or identities.
@@ -29,6 +29,7 @@ export function HubHost({ session, linked, launch=false, daily=false, memory, pr
   useEffect(() => {
     const owner = {}
     const { auth, signal, workspace } = linked
+    let hadAccess = false
     let disposed = false, running = false, requested = false, timer: number
     const hide = () => {
       if (signal.aborted) drafts.current.clear()
@@ -65,8 +66,9 @@ export function HubHost({ session, linked, launch=false, daily=false, memory, pr
         if (grants) for (const id of drafts.current.keys()) {
           if (!agents.some(a=>a.id===id)) drafts.current.delete(id)
         }
+        if (agents.length) hadAccess = true
         setHubAccess(owner,true)
-        setSnapshot({workspaces:items, active, agents, unavailable:!grants,
+        setSnapshot({workspaces:items, active, agents, unavailable:!grants, lost:!!grants && hadAccess && !agents.length,
           pending:!!grants?.items.some(a=>a.status==='pending')})
         setVisible(opened.current)
         setLoading(false)

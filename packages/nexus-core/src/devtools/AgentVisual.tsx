@@ -21,7 +21,7 @@ function Mark({name}:{name:keyof typeof marks}) {
     strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={marks[name]}/></svg>
 }
 
-function Graph({nodes, edges}: GraphSpec) {
+function Graph({nodes, edges, local}: GraphSpec & { local?: boolean }) {
   const links = nodes.map(n => edges.filter(e => e.from === n.id || e.to === n.id))
   const [active, select] = useState(() => links.reduce((best,l,i) => l.length > links[best].length ? i : best, 0))
   const node = nodes[active]
@@ -51,6 +51,7 @@ function Graph({nodes, edges}: GraphSpec) {
       {nodes.map((n,i) => <button key={n.id} type="button" className="nv-node" title={n.label}
         aria-pressed={i === active} onClick={() => select(i)}>
         <span>{n.label}</span>
+        {local && n.detail && <small className="nv-state">{n.detail.split(' · ').pop()}</small>}
       </button>)}
     </div>
     <div className="nv-focus" aria-live="polite">
@@ -123,6 +124,8 @@ function Prototype({screens}: PrototypeSpec) {
   const [fields, setFields] = useState<Record<string,string>>({})
   const ref = useRef<HTMLSelectElement>(null)
   const screen = screens[selected]
+  const checked = screen.blocks.reduce((n, b, i) =>
+    n + Number(b.kind === 'toggle' && flags[selected + '-' + i] === true), 0)
   const show = (target: string) => {
     select(screens.findIndex(s=>s.id===target))
     ref.current?.focus({preventScroll:true})
@@ -139,7 +142,7 @@ function Prototype({screens}: PrototypeSpec) {
     </div>
     <small>Lokale Vorschau · Nur Testdaten eingeben</small>
     <div key={screen.id} className="nv-sheet">
-      {screen.blocks.map(({kind,label,detail,target},i)=>{
+      {screen.blocks.map(({kind,label,detail,target,counter},i)=>{
         const id = selected+'-'+i
         const toggle = ()=>setFlags(prev=>({...prev,[id]:!prev[id]}))
         const body = <span>{label}{detail && <small>{detail}</small>}</span>
@@ -147,7 +150,9 @@ function Prototype({screens}: PrototypeSpec) {
           case 'heading': return <div className="nv-heading" key={i}>{body}</div>
           case 'text': return <p key={i}>{body}</p>
           case 'metric': return <div key={i} className="nv-metric">
-            <small>{label}</small>{detail && <strong>{detail}</strong>}
+            <small>{label}</small>{detail && <strong aria-live={counter ? 'polite' : undefined}>
+              {counter === 'remaining' ? Math.max(0,Number(detail)-checked) : detail}
+            </strong>}
           </div>
           case 'input': return <label key={i}>{label}
             <input autoComplete="off" spellCheck={false} type="text" placeholder={detail} maxLength={240}
@@ -170,7 +175,7 @@ function Prototype({screens}: PrototypeSpec) {
   </div>
 }
 
-function Preview({spec,json}:{spec:VisualSpec,json:string}) {
+function Preview({spec,json,local}:{spec:VisualSpec,json:string,local?:boolean}) {
   const [copy,setCopy] = useState<'ready'|'copied'|'manual'>('ready')
   const exportJSON = async () => {
     try {
@@ -190,16 +195,16 @@ function Preview({spec,json}:{spec:VisualSpec,json:string}) {
     </label>}
     <div className="nv-title">{spec.title}</div>
     {spec.subtitle && <p>{spec.subtitle}</p>}
-    {spec.kind==='graph' && <Graph {...spec}/>}
+    {spec.kind==='graph' && <Graph {...spec} local={local}/>}
     {spec.kind==='prototype' && <Prototype {...spec}/>}
     {spec.kind==='chart' && <Chart {...spec}/>}
     {spec.kind==='timeline' && <Timeline {...spec}/>}
   </section>
 }
 
-export function AgentVisual({spec}:{spec:VisualSpec}) {
+export function AgentVisual({spec,local}:{spec:VisualSpec,local?:boolean}) {
   const safe = parseVisual(spec)
   if (!safe) return <p role="alert">Diese Vorschau lässt sich nicht darstellen. Prüfe den Aufbau des Entwurfs.</p>
   const json = JSON.stringify(safe)
-  return <React.Fragment key={json}><Preview json={json} spec={safe}/></React.Fragment>
+  return <React.Fragment key={json}><Preview json={json} spec={safe} local={local}/></React.Fragment>
 }

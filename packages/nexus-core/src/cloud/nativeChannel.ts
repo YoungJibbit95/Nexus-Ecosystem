@@ -9,7 +9,7 @@ type Reply = Awaited<ReturnType<Transport>>
 export interface NativeCloud {
   authenticate(input:Account):Promise<Account & {expiresAt:number}>
   workspaces(input:Account):Promise<{items:Workspace[]}>
-  createWorkspace(input:Account & {name:string}):Promise<Workspace>
+  createWorkspace(input:Account & {name:string,id?:string}):Promise<Workspace>
   open(input:Account & {workspace:string}):Promise<Session & {device:string|null}>
   pair(input:Session & {consent:true}):Promise<{device:string}>
   pull(input:Device & {cursor:string,limit:number}):Promise<Reply>

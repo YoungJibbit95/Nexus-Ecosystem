@@ -189,7 +189,7 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
   const files=React.useMemo(()=>tab==='files' ? linked.runtime.hubFiles?.() ?? [] : [],[linked,tab,v,snapshot])
   const access=agent?.workspaceWide ? workspaceAccess(agent.scopes) : undefined
   const blocked=active.connectionStatus==='disabled'||active.connectionStatus==='pending'
-  const status=blocked ? active.connectionStatus==='pending'?'ChatGPT wird eingerichtet':'ChatGPT ist deaktiviert' : agents.length ? 'ChatGPT-Plugin verbunden' : snapshot.unavailable ? 'Verbindung prüfen' : snapshot.pending ? 'Bestätigung ausstehend' : 'ChatGPT verbinden'
+  const status=blocked ? active.connectionStatus==='pending'?'ChatGPT wird eingerichtet':'ChatGPT ist deaktiviert' : agents.length ? 'ChatGPT-Plugin verbunden' : snapshot.unavailable ? 'Verbindung prüfen' : snapshot.pending ? 'Bestätigung ausstehend' : snapshot.lost ? 'Freigabe nicht mehr aktiv' : 'ChatGPT verbinden'
   const tier=active.planTier==='admin'?'Admin':active.planTier==='lifetime_pro'?'Lifetime Pro':active.planTier==='lifetime'?'Lifetime':active.planTier==='pro'?'Pro':''
   return <div className="nh-shell" data-page={tab}>
     <header className="nh-head">
@@ -236,6 +236,7 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
             {blocked ? <p>Der Cloud-Abgleich bleibt verfügbar. Eine neue ChatGPT-Freigabe ist derzeit auf diesem Server nicht möglich.</p> : <>
             <p>{snapshot.unavailable ? 'Nexus kann die Freigabe gerade nicht prüfen. Dein Workspace bleibt verfügbar.' :
               snapshot.pending ? 'Bestätige die Freigabe in ChatGPT. Nexus prüft sie bei deiner Rückkehr.' :
+              snapshot.lost ? 'Der Workspace ist erreichbar. Prüfe unter „Freigaben“, ob der Zugriff abgelaufen ist oder getrennt wurde. Mit „Verbindung prüfen“ lädst du den aktuellen Stand.' :
               'Wähle die Inhalte, die ChatGPT sehen darf. Beim Verbinden bestätigst du die verfügbaren Aktionen.'}</p>
             <div className="nh-start-steps">
               <div><Glyph name="check"/>Workspace verknüpft</div>
@@ -246,6 +247,7 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
             </>}
             {tab==='agent' && <Probe snapshot={snapshot} refresh={refresh}/>}
           </section>}
+          {agents.length>0 && selected && !agent && <p role="status">Die bisherige Freigabe ist nicht mehr aktiv. Wähle eine andere Verbindung für diesen Workspace.</p>}
           {(agents.length>1 || (agents.length===1 && !agent)) && <label className="nh-choose">Verbindung auswählen
             <select value={agent?.id??''} onChange={e=>setSelected(e.target.value)}>
               <option value="" disabled>ChatGPT-Verbindung …</option>

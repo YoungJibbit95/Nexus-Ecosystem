@@ -47,6 +47,11 @@ test('Daily desktop renews both credentials without exposing secrets and revokes
     assert.equal(auth,access)
     if(p===api+'account')return result({session:{userId:account,deviceId,username:'Test',cloudRole:'developer',
       cloudEligible:true,emailVerified:true,deviceVerificationRequired:true,deviceVerified:true,expiresAt:end}})
+    if(p===api+'workspaces'){
+      assert.equal(method,'POST')
+      assert.equal(JSON.parse(body).id,workspace)
+      return result({item:{...JSON.parse(body),changeCount:0}})
+    }
     if(p===api+'workspaces/'+workspace+'/devices')return result({item:method==='GET'?[]:{
       id:device,name:'Nexus Main',client:'main',expiresAt:new Date(end).toISOString(),token:pairing}})
     if(p===api+'end'){ended++;return result({})}
@@ -66,6 +71,10 @@ test('Daily desktop renews both credentials without exposing secrets and revokes
   assert.equal(profile.token,undefined)
   assert.equal(row.token,lease)
   assert.equal(loggedOut,1)
+  await assert.rejects(call('createWorkspace',{account,id:'bad',name:'Test'}),/invalid/)
+  const created=await call('createWorkspace',{account,id:workspace,name:'Test'})
+  assert.equal(created.id,workspace)
+  assert.equal(created.changeCount,0)
   const {session}=await call('open',{account,workspace})
   const paired=await call('pair',{session,consent:true})
   assert.equal(paired.device,device)
@@ -101,4 +110,68 @@ test('Daily desktop renews both credentials without exposing secrets and revokes
   await assert.rejects(call('current'),/forbidden/)
   assert.equal(row.token,undefined)
   assert.equal(await call('current'),null)
+})
+
+test('restart recovery is scoped, coalesced, read-only and bounded',async()=>{
+  const account='user_test',workspace=randomUUID(),other=randomUUID(),device=randomUUID()
+  const lease='nxr_'+'F'.repeat(43), pairing='nd_'+'G'.repeat(43), until=Date.now()+86400000
+  let row={account,deviceId:randomUUID(),token:lease,expiresAt:until,
+    devices:{[workspace]:{id:device,token:pairing,end:until}}}
+  const vault={load:()=>row,save:value=>{row=structuredClone(value)}}
+  const renewals=new Map(),active=new Map()
+  let writes=0, deny=false
+  const wire=async(url,{method,headers})=>{
+    const auth=headers.Authorization.slice(7)
+    const path=new URL(url).pathname.replace('/api/cloud/v1','')
+    const result=x=>Response.json({ok:true,...x})
+    if(path==='/renew'){
+      assert.ok(auth===lease||auth===pairing)
+      const n=(renewals.get(auth)||0)+1
+      renewals.set(auth,n)
+      await new Promise(resolve=>setImmediate(resolve))
+      const token=(auth===lease?'nxa_':'nd_')+String(n).padStart(43,'T')
+      active.set(auth,token)
+      return result({token,expiresAt:until})
+    }
+    const journal=path==='/changes'
+    if(method==='POST')writes++
+    if(deny||active.get(journal?pairing:lease)!==auth)return new Response(null,{status:401})
+    if(path==='/account')return result({session:{userId:account,deviceId:row.deviceId,
+      username:'Test',cloudRole:'developer',cloudEligible:true,emailVerified:true,
+      deviceVerificationRequired:true,deviceVerified:true,expiresAt:until}})
+    if(journal)return result({item:{changes:[]}})
+    if(path==='/workspaces/'+workspace+'/devices')return result({item:[{
+      id:device,name:'Nexus Main',client:'main',expiresAt:new Date(until).toISOString()}]})
+    if(path==='/workspaces/'+other+'/devices')return result({item:[]})
+    assert.fail('Unexpected path')
+  }
+  const app={exports:{}}
+  runInNewContext(readFileSync(join(__dirname,'cloud-beta.cjs'),'utf8'),{
+    module:app,URL,Buffer,Date,TextDecoder,AbortSignal,fetch:wire,
+    process:{versions:{electron:'test'}},require:id=>id==='../package.json'?{name:'nexus-private-daily'}:require(id)})
+  const call=app.exports.createBetaHost(vault,()=>assert.fail('unexpected login'))
+  const refresh=()=>call('refresh',{account})
+  await Promise.all([refresh(),refresh(),refresh()])
+  assert.equal(renewals.get(lease),1)
+  const first=await call('open',{account,workspace:other})
+  await call('close',{session:first.session})
+  const {session}=await call('open',{account,workspace})
+  const pull=()=>call('pull',{session,device,cursor:'0',limit:10})
+  assert.equal((await pull()).status,200)
+  active.clear()
+  const replies=await Promise.all([refresh(),refresh(),pull(),pull()])
+  assert.deepEqual(replies.map(r=>r.account||r.status),[account,account,200,200])
+  assert.deepEqual([...renewals.values()],[2,2])
+  active.clear()
+  const push=await call('push',{session,device,mutation:{sample:true}})
+  assert.equal(push.status,503)
+  assert.equal(writes,1)
+  assert.equal((await pull()).status,200)
+  assert.equal(row.devices[workspace].id,device)
+  assert.equal(renewals.get(pairing),3)
+  deny=true
+  await assert.rejects(refresh,/unauthorized/)
+  assert.equal(renewals.get(lease),3)
+  assert.equal(await call('current'),null)
+  assert.equal(row.token,undefined)
 })

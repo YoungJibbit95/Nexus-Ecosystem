@@ -112,7 +112,7 @@ export function SetupGuide({ scopes, selected, notes, daily, toggle, select, rev
   </fieldset>
 }
 
-export function PairCode({ code, daily, hide }: { code: { text:string,end:number }, daily: boolean, hide: () => void }) {
+export function PairCode({ code, daily, hide, workspace, device }: { workspace:string, device:string, code: { id:string,text:string,end:number }, daily: boolean, hide: () => void }) {
   const [now, setNow] = useState(Date.now)
   const [copy,setCopy] = useState<'idle'|'done'|'select'>('idle')
   useEffect(() => {
@@ -132,6 +132,8 @@ export function PairCode({ code, daily, hide }: { code: { text:string,end:number
     <div className="nxb-row"><h3>In ChatGPT bestätigen</h3>
       <span className="nxb-count" role="timer">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2,'0')}</span></div>
     <progress max={300} value={seconds} aria-label="Verbleibende Zeit in Sekunden"/>
+    <strong><bdi>{workspace}</bdi></strong>
+    <small>Dieses Gerät …{device.slice(-6)} · Anfrage …{code.id.slice(-6)}</small>
     <p>Beim App-Wechsel verschwindet dieser Code. Kopiere ihn zuerst.</p>
     <output aria-label="Einmalcode" aria-live="off">{code.text}</output>
     <div className="nxb-row">
@@ -146,7 +148,7 @@ export function PairCode({ code, daily, hide }: { code: { text:string,end:number
         ChatGPT-Plugins öffnen <Glyph name="arrow"/></a>}
     </div>
     <ol className="nxb-directions" data-next={copied}>
-      <li><span>1</span><div>Wähle in ChatGPT <strong>Plugins → Nexus Main → Verbinden</strong>.</div></li>
+      <li><span>1</span><div>Wähle in ChatGPT <strong>Plugins → Nexus Main → Verbinden</strong>. Schon verbunden? Nutze „Weiteres Konto verbinden“, falls angeboten. Behalte die bisherige Verbindung.</div></li>
       <li><span>2</span><div>Code nur auf <strong>nexus-api.cloud</strong> einfügen, niemals im Chat. Prüfe den Workspace und die Rechte vor dem Bestätigen.</div></li>
       <li><span>3</span><div>Zurück in Nexus wird die Verbindung automatisch geprüft.</div></li>
     </ol>

@@ -5,6 +5,10 @@ import { emptyPlanningDocument } from '../src/planning/domain.ts'
 import { bindManagerRuntime, managerApply, managerItems } from '../src/cloud/managerStore.ts'
 import { createReplica } from '../src/cloud/replica.ts'
 
+import { applySelection as applyBatch } from '../src/cloud/managerBatch.ts'
+import { contextFor } from '../src/cloud/managerContext.ts'
+import { parsePlan } from '../src/cloud/managerProtocol.ts'
+
 const key = () => crypto.randomUUID()
 const enabled = () => true
 const start = '2098-04-04T10:00:00Z'
@@ -182,4 +186,146 @@ test('revocation, journal rollback, replay and duplicate clicks cannot create ex
   assert.equal((await first).ok,true)
   assert.equal((await write()).code,'duplicate')
   assert.equal(f.items().length,1)
+})
+
+const step = (change,before,target) => ({key:key(),change,before,target})
+const followUp = task => step({kind:'reminder',title:'Farbcheck',start:later,repeat:'none',target:reference(task)},undefined,task)
+const update = task => step({kind:'task',id:task.id,status:'doing',minutes:35},task)
+async function select(f,steps,{selected,receipt,valid,verify}={}) {
+  const results=[]
+  await applyBatch({
+    access:{linked:{runtime:f.runtime}}, permit:{valid:valid??enabled,verify:verify??(async()=>true)},
+    steps,selected:selected??steps.map(enabled),allowUnknown:steps.map(()=>false),active:enabled,
+    receipt:(index,result)=>{results[index]=result;receipt?.(index,result)},
+  })
+  return results
+}
+
+test('B79 task edit and linked reminder use the same reviewed plan and two durable receipts',async()=>{
+  const f=fixture()
+  const task=await f.save({kind:'task',title:'Farbprobe',priority:'high',minutes:20})
+  const context=contextFor(f.items(),{coverage:'details',kind:'task',query:'Farbprobe'})
+  const plan=parsePlan(JSON.stringify({answer:'Plan',changes:[
+    {kind:'task',ref:'r1',status:'doing',minutes:35},
+    {kind:'reminder',title:'Farbcheck',target:'r1',start:later,repeat:'none'},
+  ]}),context)
+  let checks=0
+  const result=await select(f,plan.steps,{verify:async()=>{checks++;return true}})
+  assert.equal(checks,2)
+  assert.deepEqual(result.map(r=>r.state),['saved','saved'])
+  assert.deepEqual(result[0],{state:'saved',id:task.id})
+  assert.equal(f.current().state.tasks[0].durationMinutes,35)
+  assert.equal(f.current().state.tasks[0].status,'doing')
+  assert.equal(f.current().state.reminders[0].linkedTaskId,task.id)
+  assert.equal(f.current().state.reminders[0].id,result[1].id)
+  assert.equal(f.current().planning.revision,3)
+  assert.equal((await select(f,plan.steps))[0].state,'error')
+  assert.equal(f.current().state.reminders.length,1)
+  assert.equal((await select(f,[followUp(task)]))[0].state,'error')
+})
+
+test('only approved successors for the exact reviewed object are used for later edits and links',async()=>{
+  const f=fixture()
+  const task=await f.save({kind:'task',title:'Erster Stand'})
+  const alternate=f.items()[0]
+  const result=await select(f,[
+    update(task),step({kind:'task',id:task.id,priority:'high'},task),followUp(task),followUp(alternate),
+  ])
+  assert.deepEqual(result.map(r=>r.state),['saved','saved','saved','error'])
+  assert.match(result[3].message,/Original wurde geändert/)
+  assert.equal(f.current().state.tasks[0].durationMinutes,35)
+  assert.equal(f.current().state.tasks[0].priority,'high')
+  assert.equal(f.current().state.reminders.length,1)
+  assert.equal(task.title,'Erster Stand')
+  assert.equal(task.status,'todo')
+})
+
+test('metadata changed after the first commit cannot be endorsed by a second write or link',async()=>{
+  for (const edit of [false,true]) {
+    const f=fixture()
+    const task=await f.save({kind:'task',title:'Plan'})
+    const next=edit ? step({kind:'task',id:task.id,priority:'high'},task) : followUp(task)
+    const result=await select(f,[update(task),next,step({kind:'note',title:'Nicht senden'})],{
+      receipt(index){if(index===0) f.current().state.tasks[0].metadata={revision:'other-device'}},
+    })
+    assert.deepEqual(result.map(r=>r.state),['saved','error'])
+    assert.match(result[1].message,/Original wurde geändert/)
+    assert.equal(f.current().state.tasks[0].metadata.revision,'other-device')
+    assert.equal(f.current().state.tasks[0].priority,'mid')
+    assert.equal(f.current().state.reminders.length,0)
+    assert.equal(f.current().state.notes.length,0)
+  }
+})
+
+test('new entries are linked only at their own acknowledged revision, even if changed before the receipt',async()=>{
+  for(const changed of [false,true]){
+    const f=fixture()
+    const first=step({kind:'task',title:'Neu'})
+    const second={...step({kind:'reminder',title:'Prüfen',start:later}),dependsOn:0}
+    if(changed) f.journal=async next=>{next.state.tasks[0].title='Änderung eines anderen Geräts'}
+    const result=await select(f,[first,second])
+    assert.equal(result[0].state,'saved')
+    assert.equal(result[1].state,changed?'error':'saved')
+    assert.equal(f.current().state.reminders.length,changed?0:1)
+    if(!changed) assert.equal(f.current().state.reminders[0].linkedTaskId,result[0].id)
+  }
+})
+
+test('permission loss and replacement of a workspace stop a batch after its last approved write',async()=>{
+  for (const issue of ['permit','verify','generation','tamper']) {
+    const f=fixture()
+    const task=await f.save({kind:'task',title:'Plan'})
+    let first=true
+    const result=await select(f,[update(task),followUp(task)],{
+      valid:()=>issue!=='permit'||first, verify:async()=>issue!=='verify'||first,
+      receipt(index){
+        if(index!==0)return
+        first=false
+        if(issue==='generation') f.current().planning.generation=key()
+        if(issue==='tamper') task.title='Geänderte Vorschau'
+      },
+    })
+    assert.deepEqual(result.map(r=>r.state),['saved','error'])
+    assert.equal(f.current().state.reminders.length,0)
+  }
+})
+
+test('a renamed excerpt and a newly redacted postimage remain protected from whole-text replacement',async()=>{
+  for (const cropped of [false,true]) {
+    const f=fixture()
+    const media='Anhang data:image/png;base64,AAAA'
+    const note=await f.save({kind:'note',title:'Start',content:cropped?media:'Text'})
+    const first=step({kind:'note',id:note.id,...(cropped?{title:'Neu'}:{content:media})},note)
+    const replace=step({kind:'note',id:note.id,content:'Ersatz'},note)
+    const result=await select(f,[first,replace])
+    assert.deepEqual(result.map(r=>r.state),['saved','error'])
+    assert.equal(f.current().state.notes[0].content,media)
+  }
+})
+
+test('unrelated creates cannot jump to a replacement generation or runtime mid-selection',async()=>{
+  for (const reset of ['generation','binding','runtime']) {
+    const f=fixture(), other=fixture()
+    const linked={runtime:f.runtime}
+    const results=[]
+    let replacementAccessed=false
+    await applyBatch({
+      access:{linked}, permit:{valid:enabled,verify:async()=>true},
+      selected:[true,true],allowUnknown:[false,false],active:enabled,
+      steps:[step({kind:'note',title:'Erste'}),step({kind:'note',title:'Zweite'})],
+      receipt(index,result){
+        results.push(result.state)
+        if(index!==0)return
+        if(reset==='generation')f.current().planning.generation=key()
+        if(reset==='runtime')linked.runtime=other.runtime
+        if(reset==='binding')bindManagerRuntime(f.runtime,{
+          expected:()=>{replacementAccessed=true;throw Error('replacement owner accessed')},
+        },other.current)
+      },
+    })
+    assert.deepEqual(results,['saved','error'])
+    assert.equal(replacementAccessed,false)
+    assert.equal(f.current().state.notes.length,1)
+    assert.equal(other.current().state.notes.length,0)
+  }
 })

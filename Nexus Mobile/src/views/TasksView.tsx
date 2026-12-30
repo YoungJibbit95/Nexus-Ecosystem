@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import './tasks/tasks.css'
 import { ArrowDownUp, CalendarDays, Bell, CalendarClock, CheckCircle2, CheckSquare, Circle, CircleDashed, Clock3, Ellipsis, Eye, Filter, Flag, ListChecks, LockKeyhole, Plus, Search, Square, Trash2 } from 'lucide-react'
 import { taskRevision, type TaskRecord } from '@nexus/core/planning/domain'
@@ -16,7 +16,7 @@ import { useApp, type Task } from '../store/appStore'
 import { useProductOverview } from './product/useProductOverview'
 import { NavigationNotice, planTask, ProductStatus, type Navigate } from './product/MobileProductParts'
 import { useOrganizer, useSavedChoice, useShortcuts, ViewPicker } from './planning/organizer'
-import { modeLabels, modes, priorities, statuses, taskFilter, taskLanes, templates, type Mode } from './tasks/taskModel'
+import { modeLabels, modes, priorities, statuses, taskSelection, taskFilter, taskLanes, templates, type Mode } from './tasks/taskModel'
 import { localDay } from './dashboard/mobilePulse'
 import { TaskEditor } from './tasks/TaskEditor'
 import { formatDeadline } from './tasks/taskDeadline'
@@ -54,7 +54,7 @@ function Tasks({navigate}: {navigate?: Navigate}) {
   const [selecting,setSelecting] = useState(false)
   const [selected,setSelected] = useState<string[]>([])
   const [newTag,setNewTag] = useState('')
-  const [confirmDelete,setConfirmDelete] = useState(false)
+  const [deleteIds,setDeleteIds] = useState<string[] | null>(null)
   const [limit,setLimit] = useState(35)
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
@@ -102,8 +102,20 @@ function Tasks({navigate}: {navigate?: Navigate}) {
   const done = tasks.filter(task => task.status === 'done').length
   const edited = editing?.id ? byId.get(editing.id) : undefined
   const hasFilters = mode !== 'board' || Boolean(priority.length || tag || query) || !showDone
-  const selection = selected.filter(id => byId.has(id))
+  const page = visible.slice(0,limit)
+  const { selection, confirmDelete } = taskSelection(page, selected, deleteIds)
   const picked = new Set(selection)
+  const batchIds = useRef<Set<string>>(new Set())
+  useLayoutEffect(() => {
+    batchIds.current = active && !frozen && selecting ? picked : new Set()
+    return () => { batchIds.current = new Set() }
+  })
+  // Remove hidden selections permanently. Clearing a filter must never reselect them.
+  useEffect(() => {
+    if (selection.length !== selected.length) setSelected(selection)
+    if (deleteIds && !confirmDelete) setDeleteIds(null)
+    if (tool === 'batch' && (!selection.length || !active)) setTool(null)
+  }, [selection, selected, deleteIds, confirmDelete, tool, active])
   const navigationMessage = useProductNavigationTarget('task', target => {
     if (useApp.getState().tasks.filter(task => task.id === target.id).length !== 1) return false
     setTool(null)
@@ -115,7 +127,7 @@ function Tasks({navigate}: {navigate?: Navigate}) {
     setTool(null)
     setSelecting(!selecting)
     setSelected([])
-    setConfirmDelete(false)
+    setDeleteIds(null)
   }
   function toggle(id: string) {
     setSelected(picked.has(id) ? selection.filter(value => value !== id) : [...selection,id])
@@ -152,7 +164,9 @@ function Tasks({navigate}: {navigate?: Navigate}) {
     if (key === 'f') { setSearchOpen(true); requestAnimationFrame(() => search.current?.focus()) }
   })
   function batchChange(patch: ((task: Task) => Partial<Task>) | null) {
-    if (locked) return
+    if (locked || !active || !selection.length || (!patch && !confirmDelete)) return
+    // Reject a stale dialog while a concurrent sync is changing the visible list.
+    if (tasks !== useApp.getState().tasks) { setDeleteIds(null); return }
     const updated = new Date().toISOString()
     useApp.setState(state => ({
       tasks: patch ? state.tasks.map(task => picked.has(task.id) ? {...task, ...patch(task), updated} : task)
@@ -166,8 +180,10 @@ function Tasks({navigate}: {navigate?: Navigate}) {
     setBusy(true)
     setError('')
     const generation = planningStore.getSnapshot().generation
+    const batch = selecting
     try {
       for (const id of ids) {
+        if (batch && !batchIds.current.has(id)) continue
         const task = useApp.getState().tasks.find(item => item.id === id)
         if (!task || task.status === 'done') continue
         const result = await planningCommands.execute({
@@ -215,7 +231,7 @@ function Tasks({navigate}: {navigate?: Navigate}) {
         {tasks.length > 0 && <button onClick={reset}>Alle anzeigen</button>}
         <button className="primary" onClick={() => create()} disabled={locked}><Plus size={18}/>Aufgabe erstellen</button>
       </div> : <div className="task-list">
-        {visible.slice(0,limit).map((task,index) => {
+        {page.map((task,index) => {
           const finished = task.status === 'done'
           const facts = reasons.get(task.id)
           const Icon = selecting ? picked.has(task.id) ? CheckSquare : Square : finished ? CheckCircle2 : task.status === 'doing' ? CircleDashed : Circle
@@ -291,13 +307,13 @@ function Tasks({navigate}: {navigate?: Navigate}) {
       {visible.length > limit && <button className="more" onClick={() => setLimit(limit + 35)}>Weitere Aufgaben</button>}
     </div>
     {selecting && <MobileStickyBar><div className="row spread wrap">
-      <button onClick={() => setSelected(visible.slice(0,limit).map(task => task.id))}>Alle sichtbaren</button>
-      <button className="primary" disabled={!selection.length || locked} onClick={() => setTool('batch')}>{selection.length} bearbeiten</button>
+      <button onClick={() => setSelected(page.map(task => task.id))}>Alle sichtbaren</button>
+      <button className="primary" disabled={!selection.length || locked} onClick={() => {setDeleteIds(null); setTool('batch')}}>{selection.length} bearbeiten</button>
       <button className="bare" onClick={toggleBatch}>Abbrechen</button>
     </div></MobileStickyBar>}
     {editing && (!editing.id || edited) && <TaskEditor key={editing.id || 'new'} task={edited} template={editing.template} navigate={navigate} frozen={locked} initialStatus={lane === 'doing' ? 'doing' : 'todo'}
       onClose={() => setEditing(null)} onSaved={status => {if (!edited) reset(); else if (lane !== 'all' && status !== lane) setLane('all'); setEditing(null)}}/>}
-    <MobileSheet open={!!tool} title={tool === 'filters' ? 'Aufgaben filtern' : tool === 'batch' ? selection.length + ' ausgewählt' : 'Aufgabenmenü'} onClose={() => {setTool(null); setConfirmDelete(false)}}>
+    <MobileSheet open={!!tool} title={tool === 'filters' ? 'Aufgaben filtern' : tool === 'batch' ? selection.length + ' ausgewählt' : 'Aufgabenmenü'} onClose={() => {setTool(null); setDeleteIds(null)}}>
       <div className="nx-organizer stack">
         {tool === 'options' && <>
           <button disabled={!tasks.length || locked} onClick={toggleBatch}><ListChecks size={18}/>{selecting ? 'Auswahl beenden' : 'Mehrere auswählen'}</button>
@@ -324,9 +340,9 @@ function Tasks({navigate}: {navigate?: Navigate}) {
           <div className="row"><input aria-label="Tag" placeholder="Neuer Tag" value={newTag} onChange={event => setNewTag(event.target.value)}/>
             <button disabled={locked || !newTag.trim().replace(/^#/,'')} onClick={() => batchChange(task => ({tags:[...new Set([...(task.tags || []),newTag.trim().replace(/^#/,'')])]}))}>Hinzufügen</button>
           </div>
-          {!confirmDelete ? <button className="danger" disabled={locked} onClick={() => setConfirmDelete(true)}><Trash2 size={17}/>Löschen</button> : <>
+          {!confirmDelete ? <button className="danger" disabled={locked} onClick={() => setDeleteIds(selection)}><Trash2 size={17}/>Löschen</button> : <>
             <p>Alle {selection.length} ausgewählten Aufgaben und ihre Teilaufgaben löschen?</p>
-            <div className="foot"><button onClick={() => setConfirmDelete(false)}>Abbrechen</button><button className="danger" disabled={locked} onClick={() => batchChange(null)}>Löschen</button></div>
+            <div className="foot"><button onClick={() => setDeleteIds(null)}>Abbrechen</button><button className="danger" disabled={locked} onClick={() => batchChange(null)}>Löschen</button></div>
           </>}
         </>}
       </div>

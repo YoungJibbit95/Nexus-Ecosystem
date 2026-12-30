@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createReminderTimeEdit, resolveReminderTimeEdit } from '../../../../packages/nexus-core/src/time/reminderTimeEdit.ts'
-import { normalizeTags, taskFilter, taskLanes } from './taskModel.ts'
+import { normalizeTags, taskFilter, taskLanes, taskSelection } from './taskModel.ts'
 import { deadlineChange, formatDeadline, reminderInstant } from './taskDeadline.ts'
 
 test('editing a task preserves precise instants and associates a zone only with new civil deadlines', () => {
@@ -54,4 +54,26 @@ test('status summaries preserve the filtered order and respect hidden completed 
   assert.equal(open.todo.length, 1)
   assert.deepEqual(taskLanes(tasks, true).all, tasks)
   assert.deepEqual(taskLanes([], true), { all: [], todo: [], doing: [], done: [] })
+})
+
+test('batch edits drop filtered, collapsed and paginated tasks and require a fresh delete confirmation', () => {
+  const rows = [
+    {id:'a', status:'todo', title:'Alpha', tags:['day']},
+    {id:'b', status:'doing', title:'Beta', tags:['week']},
+    {id:'c', status:'done', title:'Closed', tags:[]},
+  ]
+  const selected = ['a','b']
+  const view = (query='', tag='') => taskFilter(rows,new Map(),'board',query,[],tag)
+  for (const page of [taskLanes(view(),true).doing, view('Beta'), view('', 'week'), view().slice(1,2)]) {
+    const { selection, confirmDelete } = taskSelection(page,selected,selected)
+    assert.deepEqual(selection,['b'])
+    assert.equal(confirmDelete,false)
+    assert.deepEqual(taskSelection(rows,selection,null).selection,['b'])
+    assert.equal(taskSelection(rows,selection,selection).confirmDelete,true)
+  }
+  assert.equal(taskSelection(rows,['a'],['b']).confirmDelete,false)
+  assert.deepEqual(taskSelection([],selected,selected), {selection:[],confirmDelete:false})
+  assert.deepEqual(taskSelection(taskLanes(view(),false).all,['a','c'],null).selection,['a'])
+  const many = Array.from({length:36},(_,i) => ({id:String(i)}))
+  assert.deepEqual(taskSelection(many.slice(0,35),['34','35'],null).selection,['34'])
 })

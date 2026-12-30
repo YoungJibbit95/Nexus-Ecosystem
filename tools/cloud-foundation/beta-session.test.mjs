@@ -16,7 +16,10 @@ function fixture(initial = auth(), cache = new Map(), client = 'mobile', options
     login: async () => initial,
     refresh: async () => initial,
     workspaces: async () => ({ items: [space] }),
-    open: async () => ({ session:'fixture', device:null }),
+    open: async ({workspace}) => {
+      native.expectedRemote=workspace
+      return { session:'fixture', device:null }
+    },
     pair: async ({consent}) => { assert.equal(consent,true); calls.push('pair'); return {device:crypto.randomUUID()} },
     close: async () => { calls.push('close') },
     signOut: async () => { calls.push('logout') },
@@ -27,7 +30,7 @@ function fixture(initial = auth(), cache = new Map(), client = 'mobile', options
       notes: () => [],
       start(channel) {
         assert.equal(channel.workspace, id)
-        assert.equal(channel.remote, space.id)
+        assert.equal(channel.remote, native.expectedRemote ?? space.id)
         assert.equal(channel.account, initial.account)
         calls.push('start')
         return () => { calls.push('stop') }
@@ -140,11 +143,11 @@ const local = { id: 'local', name: space.name }
 function projectFixture(cache = new Map(), initial = auth(), options = { project:local }) {
   const x = fixture(initial,cache,'main',{ auto:false, dismiss: () => x.calls.push('dismiss'), ...options })
   x.native.workspaces = async () => ({items:[]})
-  x.native.createWorkspace = async ({account,name}) => {
+  x.native.createWorkspace = async ({account,name,id}) => {
     assert.equal(account,initial.account)
     assert.equal(name,space.name)
     x.calls.push('create')
-    return space
+    return {id,name}
   }
   return x
 }
@@ -158,25 +161,27 @@ test('existing local project stays local until a new destination is explicitly c
   await assert.rejects(x.session.createProject(local.name),/scope/)
   await assert.rejects(x.session.connect(created,false),/unpaired/)
   await x.session.connect(created,true)
-  const scope = await localScope('main','test-A',space.id)
+  const scope = await localScope('main','test-A',created.id)
   assert.deepEqual(x.calls,['create','pair',scope,'start'])
   const stored = JSON.stringify([...x.cache])
-  for (const secret of ['test-A',space.id,space.name]) assert.ok(!stored.includes(secret))
+  for (const secret of ['test-A',created.id,space.name]) assert.ok(!stored.includes(secret))
   await x.session.exit('pause')
   assert.deepEqual(x.calls.slice(-4),['stop','close','save','dismiss'])
   const next = projectFixture(x.cache)
   await next.session.begin()
-  await assert.rejects(next.session.connect(space,false),/unpaired/)
-  await next.session.connect(space,true)
+  await assert.rejects(next.session.connect(created,false),/unpaired/)
+  await next.session.connect(created,true)
   assert.equal(next.calls.at(-1),'start')
 })
 
 test('verified paired device resumes the same project, account and project changes fail closed', async () => {
   const x = projectFixture()
   await x.session.begin()
-  await x.session.connect(await x.session.createProject(space.name),true)
+  const created = await x.session.createProject(space.name)
+  await x.session.connect(created,true)
   const next = projectFixture(x.cache)
-  next.native.workspaces = async () => ({items:[space]})
+  next.native.expectedRemote = created.id
+  next.native.workspaces = async () => ({items:[created]})
   next.native.open = async () => ({session:'fixture',device:crypto.randomUUID()})
   await next.session.begin()
   await next.session.connect((await next.session.list()).selected,false)
@@ -187,7 +192,7 @@ test('verified paired device resumes the same project, account and project chang
     other.native.workspaces = next.native.workspaces
     await other.session.begin()
     assert.equal((await other.session.list()).selected,undefined)
-    await assert.rejects(other.session.connect(space,true),/unpaired/)
+    await assert.rejects(other.session.connect(created,true),/unpaired/)
     assert.deepEqual(other.calls,[])
   }
   await next.session.exit('revoked')
@@ -198,12 +203,12 @@ test('verified paired device resumes the same project, account and project chang
 test('cloud selection routes linked entries to the original instead of a second replica', async () => {
   const x = projectFixture()
   await x.session.begin()
-  await x.session.createProject(space.name)
+  const created=await x.session.createProject(space.name)
   const selected = []
   const chooser = projectFixture(x.cache,auth(),{ openLocal: id => selected.push(id) })
   await chooser.session.begin()
-  await assert.rejects(chooser.session.connect(space,true),/unpaired/)
-  assert.equal(await chooser.session.openOriginal(space),true)
+  await assert.rejects(chooser.session.connect(created,true),/unpaired/)
+  assert.equal(await chooser.session.openOriginal(created),true)
   assert.deepEqual(selected,['local'])
   assert.deepEqual(chooser.calls,['dismiss'])
 })
@@ -213,10 +218,11 @@ test('iOS local workspace keeps its store on pause and the picker returns to tha
   const user={...auth('admin'),agentPlanTier:'admin'}
   const x=fixture(user,cache,'mobile',{mobile:true,project:local,dismiss:()=>x.calls.push('dismiss')})
   x.native.workspaces=async()=>({items:[]})
-  x.native.createWorkspace=async()=>space
+  x.native.createWorkspace=async({id,name})=>({id,name})
   assert.equal((await x.session.begin()).agentPlanTier,'admin')
   await assert.rejects(x.session.connect(space,true),/unpaired/)
-  await x.session.connect(await x.session.createProject(space.name),true)
+  const created=await x.session.createProject(space.name)
+  await x.session.connect(created,true)
   assert.equal(x.session.main.links.get('local').paused,false)
   await x.session.exit('pause')
   assert.deepEqual(x.calls.slice(-4),['stop','close','save','dismiss'])
@@ -224,8 +230,8 @@ test('iOS local workspace keeps its store on pause and the picker returns to tha
   const selected=[]
   const picker=fixture(user,cache,'mobile',{mobile:true,openLocal:id=>selected.push(id),dismiss:()=>{}})
   await picker.session.begin()
-  await assert.rejects(picker.session.connect(space,true),/unpaired/)
-  assert.equal(await picker.session.openOriginal(space),true)
+  await assert.rejects(picker.session.connect(created,true),/unpaired/)
+  assert.equal(await picker.session.openOriginal(created),true)
   assert.deepEqual(selected,['local'])
 })
 
@@ -233,6 +239,7 @@ test('same-name remote never merges, damaged or unwritable association blocks sy
   const x = projectFixture()
   await x.session.begin()
   x.native.workspaces = async () => ({items:[space]})
+  x.native.createWorkspace = async () => space // backend substituted another workspace with the same name
   await assert.rejects(x.session.createProject(space.name),/scope/)
   assert.ok(!x.calls.includes('start'))
   const damaged = new ProjectLinks({getItem: () => '[{}]'})
@@ -240,3 +247,80 @@ test('same-name remote never merges, damaged or unwritable association blocks sy
   const full = new ProjectLinks({getItem: () => null, setItem: () => { throw Error('full') }})
   assert.throws(() => full.reserve('local',crypto.randomUUID()),/full/)
 })
+
+for (const client of ['main','mobile']) test(client+' · picker remembers only a current, account-local choice without resuming sync', async () => {
+  const cache = new Map()
+  const options = { mobile: client==='mobile', dismiss() {} }
+  const first = fixture(auth(),cache,client,options)
+  await first.session.begin()
+  await first.session.connect(space,true)
+  await first.session.exit('workspace')
+  assert.deepEqual([...cache.values()],[await localScope(client,'test-A',space.id)])
+  const other = {id:crypto.randomUUID(),name:space.name}
+  const next = fixture(auth(),cache,client,options)
+  next.native.workspaces = async () => ({items:[other,space]})
+  await next.session.begin()
+  const result = await next.session.list()
+  assert.equal(result.lastChoice,space)
+  assert.equal(result.selected,undefined)
+  await assert.rejects(() => next.session.connect(space,false),/unpaired/)
+  assert.deepEqual(next.calls,[])
+  next.native.workspaces = async () => ({items:[other]})
+  assert.equal((await next.session.list()).lastChoice,undefined)
+  const changed = fixture(auth('developer','test-B'),cache,client,options)
+  await changed.session.begin()
+  assert.equal((await changed.session.list()).lastChoice,undefined)
+  await next.session.exit('logout')
+  assert.deepEqual([...cache.values()],['1'])
+})
+
+for (const client of ['main','mobile']) for (const fail of ['before','after','network']) {
+  test(client+' · resume an interrupted project exactly once · '+fail, async () => {
+    const cache=new Map(), remote=new Map(), writes=[]
+    let interrupted=true
+    const store=cache.set.bind(cache)
+    cache.set=(k,v)=>{
+      if (interrupted && ((fail==='before' && k.startsWith('nx-cloud-create')) ||
+          (fail==='after' && k==='nx-main-cloud-projects-v1'))) throw Error('QuotaExceededError')
+      return store(k,v)
+    }
+    const start=async (user=auth(),project=local)=>{
+      const x=fixture(user,cache,client,{mobile:client==='mobile',project,dismiss(){}})
+      x.native.workspaces=async()=>({items:[...remote.values()]})
+      x.native.createWorkspace=async({id,name})=>{
+        assert.match(id,/^[a-f0-9-]{36}$/)
+        writes.push(id)
+        remote.set(id,{id,name})
+        if(interrupted && fail==='network')throw Error('offline')
+        return remote.get(id)
+      }
+      await x.session.begin()
+      return x
+    }
+    const a=await start()
+    await assert.rejects(a.session.createProject(space.name),/storage|setup-incomplete|offline/)
+    assert.equal(remote.size,fail==='before'?0:1)
+    assert.equal(a.calls.length,0)
+    assert.equal(a.session.main.links.get(local.id),undefined)
+    assert.equal((await (await start(auth('owner','test-B'))).session.list()).pending,undefined)
+    assert.equal((await (await start(auth(),{...local,id:crypto.randomUUID()})).session.list()).pending,undefined)
+    const b=await start()
+    if(fail!=='before'){
+      const state=await b.session.list()
+      assert.equal(state.pending.id,writes[0])
+      assert.equal(state.pending.name,space.name)
+      assert.equal(state.selected,undefined)
+      await assert.rejects(b.session.createProject('anderes Projekt'),/setup-name/)
+      await assert.rejects(b.session.connect(remote.get(writes[0]),true),/unpaired/)
+      for (const secret of ['test-A',writes[0],space.name]) assert.ok(!JSON.stringify([...cache]).includes(secret))
+    }
+    interrupted=false
+    const created=await b.session.createProject(space.name)
+    assert.equal(new Set(writes).size,1)
+    assert.equal(remote.size,1)
+    assert.equal((await b.session.list()).pending,undefined)
+    assert.equal(b.session.main.links.get(local.id).paused,true)
+    await b.session.connect(created,true)
+    assert.equal(b.calls.at(-1),'start')
+  })
+}

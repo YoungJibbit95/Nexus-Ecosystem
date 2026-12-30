@@ -152,7 +152,7 @@ main.nxb-account { position:fixed; inset:0; height:fit-content; z-index:12000 }
   .nxb-account .nxb-row > div { flex-basis:65% }
   .nxb-account .nxb-actions { bottom:calc(-1 * max(12px,env(safe-area-inset-bottom))); padding:10px 0 max(12px,env(safe-area-inset-bottom)) }
   .nxb-account .nxb-actions button { padding-inline:10px }
-  .nxb-account .nxb-welcome button,.nxb-account > button { width:100% }
+  .nxb-account .nxb-welcome button,.nxb-account > button { width:100%; margin-inline:0 }
   .nxb-account .nxb-welcome small { font-size:12px }
   .nxb-account .nxb-options label { padding:10px; gap:9px }
   .nxb-account .nxb-device button { flex:auto }
@@ -170,7 +170,9 @@ main.nxb-account { position:fixed; inset:0; height:fit-content; z-index:12000 }
 @keyframes nxb-draw { from { stroke-dashoffset:125 } }
 @keyframes nxb-pulse { to { opacity:.45 } }
 @media(prefers-reduced-motion:reduce) {
-  .nxb-account[open],.nxb-account *,.nxb-account *::after,.nxb-sync-panel *::before { animation:none!important; transition:none!important; transform:none!important }
+  .nxb-account[open],.nxb-account *,.nxb-account *::after,.nxb-sync-panel *::before { animation:none!important; transition:none!important }
+  /* SVG groups use transforms to position the icons even in a still frame. */
+  .nxb-account[open],.nxb-account *:not(svg *),.nxb-account *::after,.nxb-sync-panel *::before { transform:none!important }
 }
 .nxb-account .nxb-name { display:block; font-weight:650 }
 .nxb-account .nxb-project button { margin:6px 6px 0 0 }

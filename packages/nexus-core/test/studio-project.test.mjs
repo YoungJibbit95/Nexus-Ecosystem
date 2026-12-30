@@ -57,6 +57,48 @@ test('studio bounds large projects, handles empty workspaces, rejects malformed 
   assert.match(filename,/12345678\.nexus-visual\.json$/)
 })
 
+test('project graph uses persisted relations and current statuses, independent of model links', () => {
+  const agent = {
+    kind:'graph', title:'Vorher',
+    nodes:[{id:'one',label:'Anrufen',detail:'Offen'},{id:'two',label:'Fremdes Objekt'}],
+    edges:[{from:'one',to:'two'}],
+  }
+  const done = {...project, reminders:project.reminders.map(r => ({...r,done:true}))}
+  const {graph} = projectVisuals(done,'Demo',agent)
+  assert.equal(graph.nodes.find(n => n.label === 'Anrufen').detail, 'Erinnerung · Erledigt')
+  assert.equal(graph.nodes.find(n => n.label === 'Planung').detail, 'Aufgabe · In Arbeit')
+  assert.ok(!graph.nodes.some(n => n.label === 'Fremdes Objekt'))
+  assert.equal(graph.edges.length, 3)
+  assert.equal(agent.nodes[0].detail,'Offen')
+  const noLinks = projectVisuals(readProject(done,new Set(['reminders'])), 'Demo',agent)
+  assert.equal(noLinks.graph.nodes.length, 1)
+  assert.deepEqual(noLinks.graph.edges, [])
+  const duplicate = projectVisuals({...done, tasks:[...done.tasks,done.tasks[0]]}, 'Demo',agent)
+  assert.deepEqual(duplicate.graph.edges, [])
+})
+
+test('graph gives related workspace entries priority in a large project and the local counter is declarative', () => {
+  const other = Array.from({length:20},(_,i) => ({
+    id:'other'+i, title:'Aufgabe '+i, status:'todo', linkedNoteId:'n',
+  }))
+  const {graph,prototype} = projectVisuals({...project,tasks:[...other,...project.tasks]},'Demo',{
+    kind:'graph', title:'Früher', nodes:[{id:'one',label:'Anrufen'}], edges:[],
+  })
+  assert.ok(graph.nodes.some(n => n.label === 'Anrufen'))
+  const metric = prototype.screens[0].blocks.find(b => b.kind === 'metric')
+  assert.equal(metric.counter, 'remaining')
+  assert.deepEqual(parseStudioFile(JSON.stringify(prototype)), prototype)
+  metric.counter = 'eval'
+  assert.equal(parseStudioFile(JSON.stringify(prototype)), null)
+})
+
+test('studio bridge can start on a local map while retaining the submitted draft', () => {
+  const snapshot = projectVisuals(project,'Demo').graph
+  const stop = bindAgentStudio((spec, start) => spec === snapshot && start === 'project')
+  assert.equal(openAgentStudio(snapshot, 'project'), true)
+  stop()
+})
+
 test('studio bridge never queues a request for the next workspace', () => {
   const seen = []
   assert.equal(openAgentStudio(), false)

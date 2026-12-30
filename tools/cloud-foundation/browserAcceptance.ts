@@ -1,3 +1,4 @@
+import { getSyncStatus } from '../../packages/nexus-core/src/cloud/syncStatus'
 import { startWorkspaceSync } from '../../packages/nexus-core/src/cloud/workspaceSync'
 import { emptyReminderLedger, reconcileReminderSources } from '../../packages/nexus-core/src/reminders/reminderDomain'
 
@@ -33,7 +34,7 @@ export async function browserAcceptance() {
   const sent:any[]=[]
   let requests=0, drop=true
   let identity={id:'A'}
-  let switchNow=false
+  let switchNow=false, quota=false
   const mount=(id:string,target=remote)=>startWorkspaceSync('mobile',{user:identity={id},expiresAt:Date.now()+60000},
     scope,app,{account:id,client:'mobile',device:crypto.randomUUID(),workspace:scope,remote:target,
       request:async r=>{
@@ -47,6 +48,7 @@ export async function browserAcceptance() {
           const job=r.body as any
           sent.push(job)
           if (drop) throw Error('offline')
+          if (quota) return {status:429,body:{ok:false,error:{code:'full'}}}
           const row={...job,seq:changes.length+1,version:job.baseVersion+1}
           changes.push(row)
           return {status:200,body:{ok:true,item:{...row,replayed:false}}}
@@ -85,6 +87,38 @@ export async function browserAcceptance() {
   window.dispatchEvent(new Event('online'))
   await wait(()=>status('getrennt') || app.getState().codes.length===0)
   check(app.getState().codes.length===1 && status('getrennt'),'ignore reply during in-place account switch')
+  stop()
+  switchNow=false
+  quota=true
+  const fields={title:'Local',content:'Plan',tags:[],created:date,updated:date}
+  app.setState({notes:[fields,{id:'draft',...fields}]})
+  const receive=(id:string)=>changes.push({kind:'note',id,op:'put',seq:changes.length+1,version:1,
+    value:{...fields,title:'Remote'}})
+  receive('page-a')
+  stop=mount('A')
+  await wait(()=>status('Upload pausiert'))
+  check(sent.length===3 && app.getState().notes[0].id==='page-a','quota still accepts incoming records')
+  check(getSyncStatus().quotaFull && getSyncStatus().pending===1 && getSyncStatus().downloaded===1,
+    'upload pause and successful download are distinct')
+  check(getSyncStatus().blockedRecords?.[0]?.position===2 && status('ID fehlt'),'missing ID stays local with a position')
+  stop()
+  receive('page-b')
+  stop=mount('A')
+  await wait(()=>status('Upload pausiert'))
+  check(sent.length===3 && app.getState().notes[0].id==='page-b','read-only syncing survives reconnect')
+  quota=false
+  const retry=Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Upload erneut versuchen')
+  check(retry,'explicit upload retry available')
+  retry!.click()
+  await wait(()=>!getSyncStatus().quotaFull && status('Nur lokal'))
+  check(sent.length===4 && sent[2].key===sent[3].key && getSyncStatus().pending===0,
+    'exact outbox key retried once')
+  const lastUpload=getSyncStatus().lastUpload
+  stop()
+  stop=mount('A')
+  await wait(()=>status('Nur lokal'))
+  check(!!lastUpload && lastUpload===getSyncStatus().lastUpload && sent.length===4,
+    'last upload survives restart without another write')
   stop()
   check(!document.querySelector('[role=status]'),'teardown')
   return cases

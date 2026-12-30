@@ -43,6 +43,7 @@ const fixture=(role='developer')=>{
       return ok(row)
     }
     if(path===prefix+'/connections'){
+      if(api.denyConnection)return {status:403,body:{ok:false}}
       if(method==='GET')return ok(connections)
       if(body.conversation) {
         api.last=body
@@ -86,6 +87,22 @@ test('normal user, missing eligibility and unverified device fail closed',async(
     await assert.rejects(host('login'),/forbidden/)
     assert.equal(await restart()('current'),null)
   }
+})
+
+test('connection permissions cannot terminate a verified account or silently retry the original action',async()=>{
+  const {host,api,scope,calls,session,restart}=fixture()
+  await host('login')
+  api.denyConnection=true
+  await assert.rejects(host('createConnection',{...scope,scopes:['notes:read','notes:create','notes:write','planning:propose'],workspaceWide:true,noteIds:[]}),/connection-denied/)
+  assert.equal(calls.filter(v=>v.path.endsWith('/connections')).length,1)
+  assert.equal((await restart()('current')).account,scope.account)
+  api.offline=true
+  await assert.rejects(host('connections',scope),/offline/)
+  api.offline=false
+  assert.equal((await restart()('current')).account,scope.account)
+  session.cloudEligible=false
+  await assert.rejects(host('connections',scope),/forbidden/)
+  assert.equal(await restart()('current'),null)
 })
 
 test('offline refresh preserves vault, role withdrawal removes it',async()=>{
@@ -225,8 +242,8 @@ test('direct replies require an explicit boolean send option and a typed respons
 
 test('OS encryption is mandatory',()=>{
   const vault=createVault({app:{getPath:()=>'.'},safeStorage:{isEncryptionAvailable:()=>false}})
-  assert.throws(()=>vault.load(),/storage/)
-  assert.throws(()=>vault.save({}),/storage/)
+  assert.throws(()=>vault.load(),{message:'keychain'})
+  assert.throws(()=>vault.save({}),{message:'keychain'})
 })
 
 test('workspace reading requires the matching live capability and never requests writing',async()=>{
@@ -302,4 +319,64 @@ test('Daily refuses enrollment, probes only an explicit 403 and logs out without
       if(c.method==='GET')assert.equal(c.headers['X-Nexus-Device-Id'],saved.deviceId)
     }
   }
+})
+
+test('native vault failures reach the isolated renderer as distinct safe codes without clearing a session',async()=>{
+  const {Script}=require('node:vm')
+  const {readFileSync}=require('node:fs')
+  const path=require('node:path')
+  const {pathToFileURL}=require('node:url')
+  const host=new Script(readFileSync(path.join(__dirname,'cloud-beta.cjs'),'utf8'))
+  const preload=new Script(readFileSync(path.join(__dirname,'../preload.cjs'),'utf8'))
+  const origin=pathToFileURL(path.resolve(__dirname,'../dist/index.html')).href
+  const fail=code=>()=>{throw Object.assign(Error('private OS details'),{code})}
+  const installed=JSON.stringify({deviceId:randomUUID()})
+  for(const [code,op,overrides,files] of [
+    ['keychain','current',{isEncryptionAvailable:()=>false}],
+    ['keychain','login',{getSelectedStorageBackend:()=> 'basic_text'}],
+    ['keychain','profile',{isEncryptionAvailable:fail('EACCES')}],
+    ['keychain','current',{decryptString:fail('ERR_DECRYPT')}],
+    ['keychain','login',{encryptString:fail('ERR_ENCRYPT')}],
+    ['session-damaged','current',{decryptString:()=>'{invalid'}],
+    ['session-damaged','current',{decryptString:()=>'null'}],
+    ['session-damaged','current',{decryptString:()=>JSON.stringify({deviceId:randomUUID(),account:'a'})}],
+    ['session-damaged','login',{}, {readFileSync:()=>Buffer.alloc(0)}],
+    ['storage-read','login',{}, {readFileSync:fail('EACCES')}],
+    ['storage','login',{}, {writeFileSync:fail('ENOSPC')}],
+  ]) {
+    const fs={readFileSync:()=>Buffer.from('synthetic'),...files}
+    const electron={app:{getPath:()=>'.',isPackaged:false},safeStorage:{isEncryptionAvailable:()=>true,
+      getSelectedStorageBackend:()=>'gnome_libsecret',decryptString:()=>installed,
+      encryptString:()=>Buffer.from('synthetic'),...overrides}}
+    let invoke,api,unexpected=0
+    fs.unlinkSync=fs.renameSync=()=>{unexpected++}
+    const app={exports:{}}
+    host.runInNewContext({module:app,__dirname,Buffer,process:{versions:{},platform:'linux',argv:['--cloud-beta']},
+      require:id=>id==='node:fs'?fs:require(id)})
+    app.exports.registerBeta(()=>null,(_channel,_window,run)=>{invoke=run},electron)
+    const ipcRenderer={invoke:async(channel,method,input)=>{
+      assert.equal(channel,'cloud:beta')
+      return invoke({senderFrame:{url:origin}},method,input)
+    }}
+    const contextBridge={exposeInMainWorld:(_name,value)=>{api=value}}
+    preload.runInNewContext({require:()=>({ipcRenderer,contextBridge}),process:{argv:['--nexus-cloud-beta']}})
+    await assert.rejects(api.cloudBeta[op](),{message:code,code})
+    assert.equal(unexpected,0)
+    ipcRenderer.invoke=async()=>({error:'private OS details'})
+    await assert.rejects(api.cloudBeta.current(),{message:'unavailable',code:'unavailable'})
+  }
+})
+
+test('temporary keychain errors allow a clean retry of the original record',async()=>{
+  let locked=true
+  const deviceId=randomUUID()
+  const vault={load(){
+    if (locked) throw Error('keychain')
+    return {deviceId}
+  }}
+  const call=createBetaHost(vault)
+  await assert.rejects(call('profile'),{message:'keychain'})
+  locked=false
+  assert.equal((await call('profile')).deviceSuffix,deviceId.slice(-6))
+  assert.equal(await call('current'),null)
 })

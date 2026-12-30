@@ -8,6 +8,7 @@ type Block = {
   label: string
   detail?: string
   target?: string
+  counter?: 'remaining'
 }
 
 export type GraphSpec = Base & { kind: 'graph'; nodes: Node[]; edges: Edge[] }
@@ -84,9 +85,12 @@ function valid(value: unknown): value is VisualSpec {
         if (!record(screen, ['id', 'title', 'blocks']) || !uniqueId(screen.id, ids) || !text(screen.title)) return false
       }
       return value.screens.every(s => record(s, ['id', 'title', 'blocks']) && list(s.blocks, 16) &&
-        s.blocks.every(b => record(b, ['kind', 'label', 'detail', 'target']) &&
+        s.blocks.every(b => record(b, ['kind', 'label', 'detail', 'target', 'counter']) &&
           typeof b.kind === 'string' && ['heading', 'text', 'card', 'metric', 'input', 'toggle', 'button'].includes(b.kind) &&
-          text(b.label) && optional(b, 'detail') && (!('target' in b) ||
+          text(b.label) && optional(b, 'detail') &&
+          (!('counter' in b) || (b.kind === 'metric' && b.counter === 'remaining' &&
+            typeof b.detail === 'string' && /^\d{1,12}$/.test(b.detail))) &&
+          (!('target' in b) ||
             ((b.kind === 'button' || b.kind === 'card') && text(b.target) && ids.has(b.target)))))
     }
     default:
