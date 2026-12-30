@@ -12,7 +12,7 @@ const key = 'nx-mobile-tabs-v2'
 const groups: { title: string; views: View[]; terminal?: boolean }[] = [
   { title: 'Planen', views: ['dashboard','calendar','tasks','reminders'] },
   { title: 'Arbeitsbereich', views: ['notes','files','canvas','flux'] },
-  { title: 'Werkzeuge', terminal: true, views: ['code','devtools','diagnostics','settings','info'] },
+  { title: 'Werkzeuge', terminal: true, views: ['code','settings','diagnostics','devtools','info'] },
 ]
 
 function readPins(): View[] {
@@ -81,7 +81,7 @@ export function MobileNav({ view, onChange, safeBottom, availableViews, top = fa
       <button className="nx-dock-spotlight" type="button" aria-label="Suchen" title="Spotlight" aria-haspopup="dialog"
         onClick={() => window.dispatchEvent(new Event('nx-open-spotlight'))}><Search size={22}/></button>
     </nav>
-    <MobileSheet key={String(edit)} open={more} onClose={close} title={edit ? 'Favoriten' : 'Alle Bereiche'} maxHeight="94dvh"
+    <MobileSheet key={String(edit)} open={more} onClose={close} title={edit ? 'Favoriten' : 'Alle Bereiche'} maxHeight="97dvh"
       footer={edit ? <button className="nv-done" type="button" onClick={() => setEdit(false)}>Fertig</button> : undefined}>
       <div className="nv-menu">
         {!edit ? <div className="nv-launch">

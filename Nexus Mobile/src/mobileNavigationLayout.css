@@ -1,0 +1,283 @@
+/* Keep the user’s brand, theme, density and effects across the mobile sheets. */
+.nx-app-shell {
+  --nn-wash: color-mix(in srgb,var(--nx-brand) 7%,transparent);
+  --nn-rim: color-mix(in srgb,var(--nx-accent) 24%,var(--nx-line));
+  --nn-card: linear-gradient(128deg,var(--nn-wash),transparent 72%),var(--nx-soft);
+  --nn-primary: linear-gradient(120deg,color-mix(in srgb,var(--nx-accent) 84%,white),var(--nx-accent));
+  --nn-padding: clamp(10px,4.1vw,18px);
+}
+.nx-app-shell[data-mode=light] { --nn-primary: var(--nx-accent); }
+.nx-app-shell .nx-sheet:has(:is(.nn-command,.nx-spotlight,.nv-menu,.nd-sheet)) {
+  background: linear-gradient(150deg,var(--nn-wash),transparent 36%),var(--nx-surface);
+  border-top: 1px solid var(--nn-rim);
+  border-radius: 24px 24px 0 0;
+  color: var(--nx-ink);
+  overflow-wrap: anywhere;
+}
+.nx-app-shell .nx-sheet:has(:is(.nn-command,.nx-spotlight,.nv-menu,.nd-sheet))::before {
+  content: ""; flex: none; align-self: center; margin-top: 9px;
+  width: 40px; height: 4px; background: color-mix(in srgb,var(--nx-muted) 50%,transparent);
+  border-radius: 8px;
+}
+.nx-app-shell .nx-sheet:has(:is(.nn-command,.nx-spotlight,.nv-menu,.nd-sheet)) .nx-sheet-title {
+  margin: 0 var(--nn-padding); padding: 5px 0 8px; border-bottom: 1px solid var(--nx-line);
+  position: static; display: flex; justify-content: space-between;
+}
+.nx-app-shell .nx-sheet:has(:is(.nn-command,.nx-spotlight,.nv-menu,.nd-sheet)) .nx-sheet-title h2 {
+  font-size: max(19px,1.28rem); font-weight: 720; letter-spacing: -.033em; clip-path: none;
+  position: static; width: auto; height: auto; line-height: 1.18; margin: 0;
+}
+.nx-app-shell .nx-sheet:has(:is(.nn-command,.nx-spotlight,.nv-menu,.nd-sheet)) .nx-sheet-title button {
+  background: var(--nx-soft); color: var(--nx-ink);
+}
+@media (prefers-reduced-transparency: no-preference) {
+  .nx-app-shell[data-nx-frosted=true] .nx-sheet:has(:is(.nn-command,.nx-spotlight,.nv-menu,.nd-sheet))::backdrop {
+    backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  }
+}
+
+/* Dock, favorites and the three launchers. */
+@media (min-height: 501px) {
+  .nx-app-shell .nx-dock[data-top=false] { padding-top: 7px; padding-bottom: max(7px,env(safe-area-inset-bottom,var(--bottom-inset))); }
+  .nx-app-shell .nx-dock[data-top=false] button:not(.nx-dock-spotlight) { min-height: 53px; gap: 5px; }
+}
+.nx-app-shell .nx-dock button[aria-current] {
+  background: linear-gradient(130deg,var(--nn-wash),transparent),color-mix(in srgb,var(--nx-brand) 14%,transparent);
+  border-radius: 15px;
+}
+.nx-app-shell .nx-dock button.nx-dock-spotlight { border-color: var(--nn-rim); }
+.nx-app-shell .nv-menu { padding: 12px var(--nn-padding) 2px; }
+.nx-app-shell .nv-launch button {
+  min-height: 72px; border-radius: 15px;
+  border: 1px solid color-mix(in srgb,var(--nv-hue) 34%,transparent);
+  background: linear-gradient(125deg,color-mix(in srgb,var(--nv-hue) 16%,transparent),color-mix(in srgb,var(--nv-hue) 8%,transparent));
+}
+.nx-app-shell :is(.nv-menu,.nn-command) .nx-destinations {
+  grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1px 5px;
+  padding: 4px; border-radius: 16px; background: var(--nx-soft); border: 1px solid var(--nx-line);
+}
+.nx-app-shell .nv-menu .nx-destinations button { min-height: 52px; }
+.nx-app-shell .nv-menu .nx-destinations .nv-icon { width: 34px; height: 34px; border-radius: 11px; }
+.nx-app-shell :is(.nv-menu,.nn-command) h3 {
+  color: var(--nx-ink); margin: 16px 0 9px; font-size: max(16px,1.05rem);
+  font-weight: 660; letter-spacing: -.025em;
+}
+.nn-command { padding: 12px var(--nn-padding) 10px; }
+.nn-command .nx-workspaces { padding: 0; }
+.nn-command .nx-workspaces .nx-result {
+  display: flex; min-height: 68px; padding: 10px 12px; background: var(--nn-card); font-size: max(15px,.97rem);
+  border: 1px solid var(--nx-line); border-radius: 16px; gap: 12px;
+}
+.nn-command .nx-workspaces .nx-result[aria-current=true] { border-color: var(--nn-rim); }
+.nn-command .nx-workspaces .nx-result[aria-current=true] svg:last-child { color: #43bfa0; }
+.nn-command .nx-workspaces .nx-result + .nx-result { margin-top: 8px; }
+.nn-command .nx-workspaces .nx-result small { display: block; font-size: max(13px,.88rem); font-weight: 450; margin-top: 4px; color: var(--nx-muted); }
+.nn-command .nx-workspaces .nx-new-canvas { gap: 12px; }
+.nn-command .nx-workspaces .nx-new-canvas button { background: var(--nn-primary); color: var(--nx-page); border-radius: 50%; }
+.nn-command .nx-destinations button {
+  background: transparent; gap: 8px; min-width: 0; min-height: 55px; padding: 5px 7px;
+  font-size: max(14px,.93rem); letter-spacing: -.015em;
+}
+.nn-create .nx-destinations button { min-height: 64px; }
+.nx-app-shell [data-kind=tasks], .nx-app-shell [data-kind=terminal] { --nn-hue: #29c59a; }
+.nx-app-shell [data-kind=notes], .nx-app-shell [data-kind=theme] { --nn-hue: #f3a43e; }
+.nx-app-shell [data-kind=canvas], .nx-app-shell [data-kind=code] { --nn-hue: #a48afa; }
+.nx-app-shell [data-kind=calendar], .nx-app-shell [data-kind=reminders] { --nn-hue: #ee789a; }
+.nx-app-shell .nn-command :is(.nx-destinations button,.nx-result) > svg:first-child,
+.nx-app-shell .nx-spot-results .nx-result svg.nn-object-icon, .nx-app-shell .nn-selected svg:first-child {
+  box-sizing: border-box;
+  width: 35px; height: 35px; border-radius: 11px; padding: 8px;
+  color: color-mix(in srgb,var(--nn-hue,var(--nx-accent)) 76%,var(--nx-ink));
+  background: color-mix(in srgb,var(--nn-hue,var(--nx-accent)) 14%,transparent);
+}
+:is(.nx-spotlight,.nn-command) .nn-workspace {
+  display: flex; align-items: center; gap: 8px; font-size: max(13px,.87rem); line-height: 1.45;
+  margin: 16px 0 2px; font-weight: 500; color: var(--nx-muted);
+}
+:is(.nx-spotlight,.nn-command) .nn-workspace svg { flex: none; }
+
+/* Search, additional object filters and keyboard selection. */
+.nx-app-shell .nx-spotlight { padding: 12px var(--nn-padding) 8px; }
+.nx-app-shell .nx-spotlight .nx-search-bar {
+  position: static; margin-right: 0; padding: 2px 2px 2px 12px; gap: 9px;
+  background: color-mix(in srgb,var(--nx-page) 55%,transparent);
+  border: 1px solid var(--nx-line); border-radius: 13px;
+}
+.nx-app-shell .nx-spotlight .nx-search-bar:focus-within {
+  border-color: var(--nx-accent); color: var(--nx-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb,var(--nx-accent) 13%,transparent);
+}
+.nx-app-shell .nn-tabs {
+  flex: none; display: flex; align-items: stretch; gap: 3px; margin-block: 14px 0;
+  background: color-mix(in srgb,var(--nx-page) 72%,var(--nx-surface));
+  border: 1px solid var(--nx-line); border-radius: 15px; padding: 3px;
+}
+.nx-app-shell .nn-tabs > :is(button,label) {
+  flex: 1 1 0; min-width: 0; display: flex; position: relative; justify-content: center; align-items: center;
+  font: inherit; font-size: max(.92rem,14px); font-weight: 580;
+  border: none; color: var(--nx-muted); border-radius: 12px; background: transparent; padding: 4px 1px;
+  min-height: 44px; margin: 0;
+}
+.nx-app-shell .nn-tabs > :is([aria-pressed=true],[data-active=true]) {
+  color: var(--nx-ink); background: color-mix(in srgb,var(--nx-brand) 16%,var(--nx-surface));
+  box-shadow: inset 0 0 0 1px var(--nn-rim);
+}
+.nx-app-shell :is(.nn-sort,.nn-tabs label) select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.nx-app-shell :is(.nn-sort,.nn-tabs label):focus-within { outline: 2px solid var(--nx-accent); border-radius: 9px; }
+.nx-app-shell .nx-spotlight p[role=status] {
+  color: var(--nx-ink); margin: 16px 0 10px; font-size: max(16px,1.05rem); font-weight: 650;
+}
+.nx-app-shell .nx-spot-results {
+  border: 1px solid var(--nx-line); border-radius: 16px; padding: 0 6px;
+  background: color-mix(in srgb,var(--nx-soft) 64%,transparent);
+}
+.nx-app-shell .nx-spot-results > div + div { border-top: 1px solid var(--nx-line); }
+.nx-app-shell .nx-spot-results .nx-result { padding: 12px 3px; min-height: 70px; line-height: 1.35; }
+.nx-app-shell .nx-spot-results .nx-result small { display: block; white-space: nowrap; margin-top: 4px; color: var(--nx-muted); }
+.nx-app-shell .nx-spot-results .nx-result > svg:last-child { color: var(--nx-accent); }
+
+/* Dots keeps the handoff and explicit inclusion of full content separate. */
+.nx-app-shell .nx-dots.nd-sheet { padding: 12px var(--nn-padding) 4px; }
+.nx-app-shell .nx-dots .nx-dots-tabs { border: 1px solid var(--nx-line); background: color-mix(in srgb,var(--nx-page) 64%,transparent); }
+.nx-app-shell .nx-dots .nx-dots-tabs [aria-pressed=true] {
+  background: color-mix(in srgb,var(--nx-brand) 16%,var(--nx-surface));
+  box-shadow: inset 0 0 0 1px var(--nn-rim);
+}
+.nx-app-shell .nx-dots .nn-instructions { display: grid; grid-template-columns: 1fr 1.56fr 1fr; gap: 7px; margin-top: 12px; }
+.nx-app-shell .nx-dots .nn-instructions button { padding: 6px 4px; font-size: max(.86rem,13px); min-width: 0; }
+.nx-app-shell .nx-dots .nn-choices { border: none; margin-block: 14px 0; }
+.nx-app-shell .nx-dots .nn-choices summary::after { display: none; }
+.nn-choices summary strong { color: var(--nx-ink); font-size: max(15px,1.04rem); letter-spacing: -.02em; }
+.nn-choices summary span, .nn-guidance { display: flex; align-items: center; gap: 7px; }
+.nn-guidance { align-items: flex-start; font-size: max(14px,.92rem); }
+.nn-guidance svg { color: var(--nx-accent); margin-top: 1px; flex: none; }
+.nx-app-shell .nx-dots .nn-selected {
+  background: var(--nn-card); border: 1px solid var(--nx-line); border-radius: 16px; margin-top: 0;
+  padding: 10px 12px; gap: 12px;
+}
+.nn-selected span { flex: 1; }
+.nx-app-shell .nx-dots .nd-check { margin-block: 5px; }
+.nx-app-shell .nx-dots .nd-main { background: var(--nn-primary); min-height: 48px; }
+
+/* Reminder focus card and calendar groups. */
+.nx-app-shell .nn-reminders.screen {
+  padding: 10px var(--nn-padding) 26px;
+  background: linear-gradient(160deg,var(--nn-wash),transparent 40%),var(--nx-page);
+}
+.nx-app-shell .nn-reminders .organizer-bar > button.primary {
+  background: var(--nn-primary); color: var(--nx-page); border-radius: 50%;
+}
+.nx-app-shell .nn-reminders .organizer-bar h1 { font-size: clamp(18px,5.75vw,24px); }
+.nx-app-shell .nn-reminders .nn-tabs { background: var(--nx-soft); }
+.nn-reminders .group > header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px;
+}
+.nn-reminders .group > header h3 { font-size: max(16px,1.08rem); }
+.nx-app-shell .nn-reminders .nn-sort {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+  font-size: max(14px,.92rem); color: var(--nx-accent); font-weight: 560; flex: none;
+}
+.nn-next {
+  position: relative; padding: 16px; border-radius: 20px; overflow: hidden;
+  border: 1px solid var(--nn-rim); margin-bottom: 10px;
+  background: radial-gradient(ellipse at 82% 0%,color-mix(in srgb,var(--nx-brand) 20%,transparent),transparent 65%),
+    linear-gradient(135deg,var(--nn-wash),transparent 72%),var(--nx-surface);
+}
+.nn-wave {
+  position: absolute; pointer-events: none; right: 0; top: 0; width: min(52%,290px);
+  opacity: .31; color: var(--nx-accent); stroke-width: 1;
+}
+.nn-next > :not(.nn-wave) { position: relative; }
+.nn-reminders button.nn-next-title {
+  width: 100%; display: grid; grid-template-columns: minmax(0,1fr); justify-items: start;
+  text-align: left; background: transparent; padding: 0; border: 0; gap: 8px;
+}
+.nn-next-title > span:first-child {
+  display: flex; align-items: center; gap: 8px; font-size: max(18px,1.15rem); color: #ffbf64; font-weight: 670;
+}
+[data-mode=light] .nn-next-title > span:first-child { color: #935200; }
+.nn-next-title strong { font-size: max(20px,1.3rem); font-weight: 720; letter-spacing: -.025em; }
+.nn-next-title strong + span {
+  font-size: max(14px,.95rem); font-weight: 450; line-height: 1.5;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.nn-reminders button.nn-link { padding-inline: 0; text-align: left; background: none; color: var(--nx-accent); }
+.nn-next-actions {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) 44px; margin-top: 10px; gap: 9px;
+}
+.nn-reminders .nn-next-actions button { font-size: max(14px,.95rem); padding: 6px 2px; min-width: 0; }
+.nn-reminders .nn-next-actions button.primary { background: var(--nn-primary); color: var(--nx-page); }
+.nn-reminders .nn-next-actions button:last-child { background: none; color: var(--nx-accent); }
+.nn-reminders .nn-next button[aria-expanded=true] { box-shadow: inset 0 0 0 1px var(--nn-rim); }
+.nn-reminders .paper.list > article { padding-block: 9px; }
+
+/* Shared file rows leave room for the name and a single metadata line. */
+.nx-app-shell .nf-library .nf-browser { background: linear-gradient(150deg,var(--nn-wash),transparent 70%); }
+.nx-app-shell .nf-library .nx-screen-heading { padding-block: 10px; flex-wrap: nowrap; }
+.nx-app-shell .nf-library .nx-screen-heading h1 { font-size: max(23px,1.55rem); margin: 0; }
+.nx-app-shell .nf-library .nx-screen-heading p { font-size: max(13px,.89rem); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 0; }
+.nx-app-shell .nf-library .nf-sections { border: 1px solid var(--nx-line); }
+.nx-app-shell .nf-library .nf-sections button[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--nn-rim); }
+.nx-app-shell .nf-library .nf-types { margin-block: 12px 4px; }
+.nx-app-shell .nf-library .nf-items[data-layout=list] { border: 1px solid var(--nx-line); }
+.nx-app-shell .nf-library .nf-items[data-layout=list] .nf-main { min-height: 55px; padding-block: 7px; }
+.nx-app-shell .nf-library .nf-items[data-layout=list] .nf-entry + .nf-entry::before { inset-inline: 12px; }
+.nx-app-shell .nf-library .nf-heading small { font-size: max(15px,1rem); color: var(--nx-ink); font-weight: 640; }
+.nn-latest { font-size: max(13px,.89rem); color: var(--nx-accent); }
+@media (max-width: 364px), (min-width: 560px) and (max-height: 500px) {
+  .nn-latest { display: none; }
+}
+@media (max-width: 359px) {
+  .nx-app-shell .nn-search-tabs button { font-size: 13px; letter-spacing: -.02em; }
+  .nx-app-shell .nn-search-tabs button:nth-of-type(3) { flex: 1.2; }
+  .nx-app-shell .nv-menu .nx-destinations .nv-icon { width: 26px; height: 26px; border-radius: 8px; }
+  .nx-app-shell .nv-menu .nx-destinations button, .nn-command .nx-destinations button {
+    font-size: 13px; padding-inline: 3px; gap: 5px;
+  }
+  .nx-app-shell .nn-command .nx-destinations button > svg:first-child { width: 27px; height: 27px; padding: 5px; }
+  .nx-app-shell .nx-dots .nn-instructions { grid-template-columns: 1fr 1.82fr 1fr; gap: 4px; }
+  .nn-next { padding: 12px; }
+  .nn-reminders .nn-next-actions button { font-size: max(13px,.85rem); gap: 4px; }
+}
+@media (min-width: 540px) {
+  .nx-app-shell :is(.nv-menu,.nn-command) .nx-destinations { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+/* Keep the search and close buttons on a single row above the iOS keyboard. */
+.nx-app-shell .nx-sheet:has(.nx-spotlight[data-compact=true])::before,
+.nx-app-shell .nx-spotlight[data-compact=true] .nn-workspace { display: none; }
+.nx-app-shell .nx-sheet:has(.nx-spotlight[data-compact=true]) .nx-sheet-title {
+  position: absolute; width: 44px; height: 44px; right: 6px; top: 6px; padding: 0; margin: 0; border: 0; z-index: 3;
+}
+.nx-app-shell .nx-sheet:has(.nx-spotlight[data-compact=true]) .nx-sheet-title h2 {
+  position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden;
+}
+.nx-app-shell .nx-spotlight[data-compact=true] { padding: 5px 9px; }
+.nx-app-shell .nx-spotlight[data-compact=true] .nx-search-bar { margin-right: 47px; }
+.nx-app-shell .nx-spotlight[data-compact=true] :is(p[role=status],.nn-tabs) { margin-block: 4px; }
+.nx-app-shell .nx-spotlight[data-compact=true] .nx-spot-results .nx-result { min-height: 54px; padding-block: 5px; }
+@media (max-height: 500px) {
+  .nx-app-shell .nx-sheet:has(:is(.nn-command,.nx-spotlight,.nv-menu,.nd-sheet))::before { display: none; }
+  .nx-app-shell .nx-sheet:has(.nx-spotlight) .nx-sheet-title { padding-block: 0; }
+  .nx-app-shell .nx-spotlight { padding-block: 5px; }
+  .nx-app-shell .nx-spotlight p[role=status], .nx-app-shell .nx-spotlight .nn-tabs { margin-block: 3px; }
+  .nx-spotlight .nn-workspace { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nx-app-shell[data-nx-effects=full] :is(.nn-next,.nn-selected) { animation: nn-reveal 180ms ease-out; }
+  .nx-app-shell[data-nx-effects=full] .nn-wave { animation: nn-wave 510ms cubic-bezier(.15,.78,.28,1); }
+  .nx-app-shell .nv-launch button:active, .nx-app-shell .nn-command .nx-destinations button:active { transform: scale(.976); }
+}
+@keyframes nn-reveal { from { opacity: .6; transform: translateY(5px); } }
+@keyframes nn-wave { from { opacity: 0; transform: translateX(16px); } }
+
+.nx-app-shell .nx-spotlight .nx-prefixes {
+  overflow-x: auto;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: nowrap;
+}
+.nx-app-shell .nx-spotlight .nx-prefixes button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-height: 44px;
+}

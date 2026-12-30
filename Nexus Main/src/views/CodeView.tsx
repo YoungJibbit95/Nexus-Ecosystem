@@ -1,9 +1,10 @@
+import { InlineViewTools } from "../app/InlineViewTools";
 import React, { useMemo, useState } from "react";
-import { Archive, Download, Search } from "lucide-react";
+import { Copy, Download, FileCode2, LockKeyhole, Search } from "lucide-react";
 import { useApp } from "../store/appStore";
 import { useTheme } from "../store/themeStore";
 import { buildCodeArchive, codeDownloadName, downloadCodeArchiveFile } from "./codeArchive";
-import "./CodeArchive.css";
+import "./ToolsWorkspace.css";
 
 /** Compatibility route for files saved before code editing moved to Nexus Code. */
 export function CodeView() {
@@ -27,49 +28,80 @@ export function CodeView() {
     }
   };
 
+  const [picked, setPicked] = useState(activeCodeId);
+  const selected = visibleFiles.find(file => file.id === picked) ?? visibleFiles[0];
+  const content = String(selected?.content ?? "");
+  const lineCount = useMemo(() => content ? content.split(/\r\n?|\n/).length : 0, [content]);
+  const numbers = useMemo(() => lineCount <= 20000
+    ? Array.from({ length: lineCount }, (_, i) => i + 1).join("\n")
+    : null, [lineCount]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setStatus("Quelltext kopiert.");
+    } catch {
+      setStatus("Kopieren fehlgeschlagen. Markiere den Quelltext und kopiere ihn manuell.");
+    }
+  };
+
   return (
-    <section className="nx-code-archive custom-scrollbar" data-theme={theme.mode} aria-labelledby="code-archive-title">
-      <div className="nx-code-archive-content">
-        <header className="nx-code-archive-header">
-          <Archive size={24} aria-hidden="true" />
-          <div>
-            <h1 id="code-archive-title">Code-Archiv</h1>
-            <p>Code bearbeiten und ausführen kannst du in Nexus Code. Deine bisherigen Dateien bleiben hier erhalten.</p>
-          </div>
-        </header>
-        <div className="nx-code-archive-toolbar">
-          <label className="nx-code-archive-search">
-            <Search size={16} aria-hidden="true" />
-            <input aria-label="Archivdateien durchsuchen" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Dateien durchsuchen" />
-          </label>
-          <button type="button" disabled={files.length === 0} onClick={() => download("nexus-code-archive.json", buildCodeArchive(files, folders), "application/json")}>
-            <Download size={16} aria-hidden="true" /> Gesamtes Archiv (.json)
-          </button>
+    <section className="nx-tools-page" data-theme={theme.mode} aria-labelledby="code-archive-title">
+      <header className="nt-row nt-heading">
+        <div>
+          <h1 id="code-archive-title">Code-Archiv</h1>
+          <p>Gespeicherte Dateien lesen und exportieren</p>
         </div>
-        <p className="nx-code-archive-count">{files.length} {files.length === 1 ? "Datei" : "Dateien"} · Nur lesen und exportieren</p>
-        {files.length === 0 ? (
-          <div className="nx-code-archive-empty">Keine alten Code-Dateien vorhanden. Neue Projekte startest du in Nexus Code.</div>
-        ) : visibleFiles.length === 0 ? (
-          <div className="nx-code-archive-empty">Keine Datei entspricht deiner Suche.</div>
-        ) : (
-          <ul className="nx-code-archive-list">
-            {visibleFiles.map((file) => (
-              <li key={file.id}>
-                <div className="nx-code-archive-file-heading">
-                  <div><strong>{file.name || "Unbenannte Datei"}</strong><span>{file.lang || "Text"}</span></div>
-                  <button type="button" aria-label={(file.name || "Datei") + " herunterladen"} onClick={() => download(codeDownloadName(file.name), String(file.content ?? ""))}>
-                    <Download size={16} aria-hidden="true" /> Datei
+        <button type="button" className="nt-action nt-primary" disabled={!files.length}
+          onClick={() => download("nexus-code-archive.json", buildCodeArchive(files, folders), "application/json")}>
+          <Download size={16}/> Gesamtes Archiv (.json)
+        </button>
+        <InlineViewTools />
+      </header>
+      <div className="nt-grid nt-archive">
+        <section className="nt-card">
+          <div className="nt-row"><h2>Dateien</h2><span className="nt-tag">{visibleFiles.length}</span></div>
+          <label className="nt-search">
+            <Search size={16}/>
+            <input type="search" aria-label="Archivdateien durchsuchen" value={query} onChange={(event) => {
+              setQuery(event.target.value);
+              setStatus("");
+            }} placeholder="Dateien durchsuchen" />
+          </label>
+          <div className="nt-scroll custom-scrollbar">
+            {visibleFiles.map(file => (
+              <button type="button" className="nt-item" key={file.id} aria-pressed={file.id === selected.id}
+                onClick={() => { setPicked(file.id); setStatus(""); }}>
+                <FileCode2 size={18}/><span>{file.name || "Unbenannte Datei"}<small>{file.lang || "Text"}</small></span>
+              </button>
+            ))}
+            {!visibleFiles.length && <p>{files.length ? "Keine Treffer." : "Keine Dateien vorhanden."}</p>}
+          </div>
+          <p className="nt-note">Code bearbeiten und ausführen kannst du in Nexus Code.</p>
+        </section>
+        <section className="nt-card nt-dark nt-reader">
+          {selected ? (
+            <>
+              <div className="nt-row nt-bar">
+                <strong>{selected.name || "Unbenannte Datei"}</strong>
+                <span className="nt-tag"><LockKeyhole size={13}/> Nur lesen</span>
+                <div className="nt-actions">
+                  <button className="nt-action" type="button" onClick={copy} disabled={!content}><Copy size={15}/> Kopieren</button>
+                  <button type="button" className="nt-action" aria-label={(selected.name || "Datei") + " herunterladen"}
+                    onClick={() => download(codeDownloadName(selected.name), content)}>
+                    <Download size={15}/> Datei exportieren
                   </button>
                 </div>
-                <details open={file.id === activeCodeId || undefined}>
-                  <summary>Quelltext ansehen</summary>
-                  <pre tabIndex={0} aria-label={(file.name || "Datei") + " Quelltext"}>{file.content || "(Leere Datei)"}</pre>
-                </details>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p role="status" className="nx-code-archive-status">{status}</p>
+              </div>
+              <pre tabIndex={0} className="nt-scroll custom-scrollbar" aria-label={(selected.name || "Datei") + " Quelltext"}>
+                {numbers && <span aria-hidden="true">{numbers}</span>}<code>{content || "(Leere Datei)"}</code>
+              </pre>
+              <div className="nt-row nt-bar">
+                <small>{selected.lang || "Text"} · {lineCount} {lineCount === 1 ? "Zeile" : "Zeilen"}</small>
+                <span role="status">{status}</span>
+              </div>
+            </>
+          ) : <p className="nt-blank">{files.length ? "Keine Datei entspricht deiner Suche." : "Keine alten Code-Dateien vorhanden. Neue Projekte startest du in Nexus Code."}</p>}
+        </section>
       </div>
     </section>
   );

@@ -4,6 +4,7 @@ import { ArrowDownUp, ArrowLeft, ArrowUpRight, BellPlus, Check, ChevronDown, Clo
 import { shallow } from 'zustand/shallow'
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation'
 import { draftRegistry } from '@nexus/core/storage/draftRegistry'
+import { workspace } from '../app/mobileWorkspace'
 import { openProductTarget } from '../app/useProductNavigation'
 import { useActiveViewCommandScope, isViewCommandScopeActive } from '../app/ViewCommandScope'
 import { MobileSheet, MobileViewHeader } from '../components/mobile/MobileViewContract'
@@ -76,10 +77,10 @@ export function FilesView({ setView }: { setView?: Navigate } = {}) {
     ...codes.map((c): FileItem => ({ id: c.id, type: 'code', title: c.name, updated: c.updated || c.created,
       preview: c.lang, folderId: c.folderId, pinned: c.pinned })),
     ...tasks.map((task): FileItem => ({ id: task.id, type: 'task', title: task.title, updated: task.updated || task.created,
-      preview: task.desc?.slice(0, 250), tags: task.tags, folderId: task.folderId,
+      scheduled: task.deadline, preview: task.desc?.slice(0, 250), tags: task.tags, folderId: task.folderId,
       status: task.status === 'done' ? 'Erledigt' : task.blocked ? 'Blockiert' : task.status === 'doing' ? 'In Arbeit' : 'Offen' })),
     ...reminders.map((r): FileItem => ({ id: r.id, type: 'reminder', title: r.title, updated: r.datetime,
-      preview: r.msg?.slice(0, 250), folderId: r.folderId, status: r.done ? 'Erledigt' : undefined })),
+      scheduled: r.snoozeUntil || r.datetime, preview: r.msg?.slice(0, 250), folderId: r.folderId, status: r.done ? 'Erledigt' : undefined })),
     ...canvases.map((c): FileItem => ({ id: c.id, type: 'canvas', title: c.name || 'Ohne Titel', updated: c.updated || c.created,
       preview: c.nodes.length + ' Elemente · ' + c.connections.length + ' Verbindungen' })),
   ], [notes, codes, tasks, reminders, canvases])
@@ -242,7 +243,7 @@ export function FilesView({ setView }: { setView?: Navigate } = {}) {
   const filterActive = type !== 'all' || order !== 'updated'
   return <div ref={root} className="nf-library nx-mobile-files-screen nx-mobile-view-screen">
     <div className="nf-browser">
-      <MobileViewHeader title="Dateien" right={<>
+      <MobileViewHeader title="Dateien" subtitle={workspace.name} right={<>
         <button aria-label="Workspace austauschen" onClick={() => setSheet('exchange')}><ArrowDownUp size={19} /></button>
         <button className="nf-add" aria-label="Hinzufügen" onClick={() => setSheet('new')}><Plus size={23} /></button>
       </>} />
@@ -281,13 +282,13 @@ export function FilesView({ setView }: { setView?: Navigate } = {}) {
         <button className="nf-scope" aria-label={'Bereich auswählen, ' + heading} onClick={() => setSheet('scope')}>
           <span>{heading}</span><ChevronDown size={16} />
         </button>
-        <small aria-live="polite">{total}<span className="nf-sr">{total === 1 ? ' Eintrag' : ' Einträge'}</span></small>
+        <small aria-live="polite">· {total}<span className="nf-sr">{total === 1 ? ' Eintrag' : ' Einträge'}</span></small>
         {section === 'library' && <>
           <button aria-label="Angeheftet" aria-pressed={scope === 'pinned'} onClick={() => update({ scope: scope === 'pinned' ? 'all' : 'pinned' })}>
             <Pin size={18} />
           </button>
           <button aria-label="Letzte 7 Tage" aria-pressed={scope === 'recent'} onClick={() => update({ scope: scope === 'recent' ? 'all' : 'recent' })}>
-            <Clock3 size={19} />
+            <Clock3 size={19} /><span className="nn-latest">Zuletzt</span>
           </button>
         </>}
         {folder && <button aria-label={'Ordner bearbeiten: ' + folder.name} onClick={() => editFolder(folder.id)}><Pencil size={17} /></button>}

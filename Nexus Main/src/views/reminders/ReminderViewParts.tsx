@@ -4,27 +4,27 @@ import { createReminderTimeEdit, resolveReminderTimeEdit } from "@nexus/core/tim
 import { executeReminderCommand, type ReminderCommandResult } from "@nexus/core/reminders/reminderDomain";
 import {
   AlarmClock,
-  AlertCircle,
+
   Bell,
   BellRing,
   Check,
-  CheckCircle2,
-  ChevronDown,
+
+
   Edit3,
-  Repeat,
+
   Trash2,
   X,
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { Glass } from "../../components/Glass";
 import { InteractiveIconButton } from "../../components/render/InteractiveIconButton";
-import { SurfaceHighlight } from "../../components/render/SurfaceHighlight";
+
 import { NexusMarkdown } from "../../components/NexusMarkdown";
 import { useApp, type Reminder } from "../../store/appStore";
 import { shallow } from "zustand/shallow";
 import { useTheme } from "../../store/themeStore";
 import { hexToRgb } from "../../lib/utils";
-import { useInteractiveSurfaceMotion } from "../../render/useInteractiveSurfaceMotion";
+
 import { useRenderSurfaceBudget } from "../../render/useRenderSurfaceBudget";
 import { useSurfaceMotionRuntime } from "../../render/useSurfaceMotionRuntime";
 import {
@@ -674,15 +674,14 @@ export function ReminderCard({ now, ...props }: CardProps) {
   const tomorrow = new Date(now);
   tomorrow.setDate(tomorrow.getDate() + 1);
   const day = dt.toDateString();
-  const dayLabel = day === now.toDateString() ? "Today" : day === tomorrow.toDateString() ? "Tomorrow" : "";
+  const dayLabel = day === now.toDateString() ? "Heute" : day === tomorrow.toDateString() ? "Morgen" : "";
   return <ReminderCardContent {...props} isPast={isPast} isSoon={isSoon} dayLabel={dayLabel} />;
 }
 
 const ReminderCardContent = React.memo(function ReminderCardContent({
   r, onEdit, setView, isPast, isSoon, dayLabel,
 }: Omit<CardProps, "now"> & { isPast: boolean; isSoon: boolean; dayLabel: string }) {
-  const t = useTheme();
-  const rgb = hexToRgb(t.accent);
+  const [snoozeOpen, setSnoozeOpen] = useState(false);
   const { doneRem, delRem, snoozeRem, linkedTask, linkedNote, openNote, setNote } = useApp(s => ({
     doneRem: s.doneRem, delRem: s.delRem, snoozeRem: s.snoozeRem,
     linkedTask: linkedEntry(s.tasks, r.linkedTaskId),
@@ -690,57 +689,12 @@ const ReminderCardContent = React.memo(function ReminderCardContent({
     openNote: s.openNote, setNote: s.setNote,
   }), shallow);
   const [commandMessage, setCommandMessage] = useState("");
-  const runCommand = async (pending:Promise<ReminderCommandResult>) => { const result=await pending; setCommandMessage(result.ok===false?result.message:result.skipped?`Advanced; ${result.skipped} missed occurrences skipped.`:""); };
-  const hasnotes = !!r.notes;
-  const [expanded, setExpanded] = useState(false);
-  const cardDecision = useRenderSurfaceBudget({
-    id: `reminder-card-${r.id}`,
-    surfaceClass: "panel-surface",
-    effectClass: "status-highlight",
-    interactionState: expanded ? "active" : "idle",
-    visibilityState: "visible",
-    budgetPriority: isPast ? "high" : "normal",
-    areaHint: 132,
-    motionClassHint: "content",
-    transformOwnerHint: "surface",
-    filterOwnerHint: "none",
-    opacityOwnerHint: "surface",
-  });
-  const cardRuntime = useSurfaceMotionRuntime(cardDecision, { family: "content" });
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const [pressed, setPressed] = useState(false);
-  const interaction = useInteractiveSurfaceMotion({
-    id: `reminders-card-hover-${r.id}`,
-    hovered,
-    focused,
-    selected: expanded || isPast,
-    pressed,
-    surfaceClass: "panel-surface",
-    effectClass: "status-highlight",
-    budgetPriority: isPast ? "high" : "normal",
-    areaHint: 136,
-    family: "content",
-  });
-  const cardTransition = {
-    duration: Math.max(0.12, cardRuntime.timings.quickMs / 1000),
-    ease: cardRuntime.timings.framerEase,
-  };
-  const statusColor = r.done ? "#30d158" : isPast ? "#ff453a" : isSoon ? "#ff9f0a" : t.accent;
-  const statusIcon = r.done ? (
-    <CheckCircle2 size={14} />
-  ) : isPast ? (
-    <AlertCircle size={14} />
-  ) : isSoon ? (
-    <AlarmClock size={14} />
-  ) : (
-    <Bell size={14} />
-  );
+  const runCommand = async (pending:Promise<ReminderCommandResult>) => { const result=await pending; setCommandMessage(result.ok===false?result.message:result.skipped?`${result.skipped} vergangene Termine übersprungen.`:""); };
 
   const timeLabel = useMemo(() => {
     const date = new Date(r.snoozeUntil || r.datetime);
-    const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    return `${dayLabel || date.toLocaleDateString([], { month: "short", day: "numeric" })} ${time}`;
+    const time = date.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    return `${dayLabel || date.toLocaleDateString("de-DE", { month: "short", day: "numeric" })} ${time}`;
   }, [r.datetime, r.snoozeUntil, dayLabel]);
 
   const openLinkedNote = () => {
@@ -750,293 +704,31 @@ const ReminderCardContent = React.memo(function ReminderCardContent({
     setView?.("notes");
   };
 
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      transition={cardTransition}
-    >
-      <motion.div
-        className="nx-motion-managed"
-        animate={interaction.content.animate}
-        transition={interaction.content.transition}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => {
-          setHovered(false);
-          setPressed(false);
-        }}
-        onFocusCapture={(event) => setFocused(event.target.matches(":focus-visible"))}
-        onBlurCapture={() => {
-          setFocused(false);
-          setPressed(false);
-        }}
-        onPointerDown={() => setPressed(true)}
-        onPointerUp={() => setPressed(false)}
-        onPointerCancel={() => setPressed(false)}
-      >
-        <Glass
-          glow={isSoon && !r.done}
-          style={{
-            padding: "12px 16px",
-            marginBottom: 8,
-            opacity: r.done ? 0.55 : 1,
-            borderLeft: `2px solid ${statusColor}`,
-            transition: "opacity 150ms ease, border-color 150ms ease",
-            position: "relative",
-            overflow: "hidden",
-          }}
-        >
-          <SurfaceHighlight highlight={interaction.highlight} inset={1} radius={10}>
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                borderRadius: 10,
-                border: `1px solid rgba(${rgb},0.22)`,
-                background: `radial-gradient(circle at 50% 50%, rgba(${rgb},0.18), rgba(${rgb},0.06) 68%, rgba(${rgb},0.02) 100%)`,
-              }}
-            />
-          </SurfaceHighlight>
-          <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
-            <button
-              aria-label="Complete occurrence"
-              disabled={r.done}
-              onClick={() => {void runCommand(doneRem(r.id))}}
-              style={{
-                width: 22,
-                height: 22,
-                borderRadius: 6,
-                border: `2px solid ${r.done ? statusColor : "rgba(255,255,255,0.2)"}`,
-                background: r.done ? statusColor : "transparent",
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
-                marginTop: 1,
-                color: r.done ? "#fff" : "inherit",
-                transition: "opacity 150ms ease, border-color 150ms ease",
-              }}
-            >
-              {r.done && <Check size={12} />}
-            </button>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 600,
-                    opacity: r.done ? 0.5 : 1,
-                    textDecoration: r.done ? "line-through" : undefined,
-                    lineHeight: 1.4,
-                  }}
-                >
-                  {r.title}
-                </span>
-                <div style={{ display: "flex", gap: 2, flexShrink: 0 }}>
-                  {hasnotes && (
-                    <InteractiveIconButton
-                      motionId={`reminder-expand-${r.id}`}
-                      intent="accent"
-                      idleOpacity={0.5}
-                      radius={4}
-                      onClick={() => setExpanded((state) => !state)}
-                    >
-                      <motion.span
-                        aria-hidden="true"
-                        animate={{ rotate: expanded ? 180 : 0 }}
-                        transition={cardRuntime.framer.transformTransition}
-                        style={{ display: "inline-flex" }}
-                      >
-                        <ChevronDown size={12} />
-                      </motion.span>
-                    </InteractiveIconButton>
-                  )}
-                  <InteractiveIconButton
-                    motionId={`reminder-edit-${r.id}`}
-                    onClick={() => onEdit(r.id)}
-                    idleOpacity={0.3}
-                    radius={4}
-                  >
-                    <Edit3 size={12} />
-                  </InteractiveIconButton>
-                  <InteractiveIconButton
-                    motionId={`reminder-del-${r.id}`}
-                    onClick={() => delRem(r.id)}
-                    intent="danger"
-                    idleOpacity={0.3}
-                    radius={4}
-                  >
-                    <Trash2 size={12} />
-                  </InteractiveIconButton>
-                </div>
-              </div>
-
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 7 }}>
-                <span
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 3,
-                    fontSize: 11,
-                    color: statusColor,
-                    fontWeight: 600,
-                  }}
-                >
-                  {statusIcon} {timeLabel}
-                </span>
-                {r.repeat !== "none" && (
-                  <span
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 3,
-                      fontSize: 10,
-                      padding: "2px 7px",
-                      borderRadius: 10,
-                      background: `rgba(${rgb},0.12)`,
-                      color: t.accent,
-                    }}
-                  >
-                    <Repeat size={9} /> {formatReminderRepeat(r.repeat)} (UTC)
-                  </span>
-                )}
-                {linkedTask ? (
-                  <button
-                    onClick={() => setView?.("tasks")}
-                    style={{
-                      fontSize: 10,
-                      padding: "2px 7px",
-                      borderRadius: 10,
-                      border: "1px solid rgba(255,255,255,0.16)",
-                      background: "rgba(255,255,255,0.06)",
-                      color: "inherit",
-                      cursor: "pointer",
-                      maxWidth: 180,
-                      whiteSpace: "nowrap",
-                      textOverflow: "ellipsis",
-                      overflow: "hidden",
-                    }}
-                    title={linkedTask.title}
-                  >
-                    Task: {linkedTask.title}
-                  </button>
-                ) : null}
-                {linkedNote ? (
-                  <button
-                    onClick={openLinkedNote}
-                    style={{
-                      fontSize: 10,
-                      padding: "2px 7px",
-                      borderRadius: 10,
-                      border: "1px solid rgba(255,255,255,0.16)",
-                      background: "rgba(255,255,255,0.06)",
-                      color: "inherit",
-                      cursor: "pointer",
-                      maxWidth: 180,
-                      whiteSpace: "nowrap",
-                      textOverflow: "ellipsis",
-                      overflow: "hidden",
-                    }}
-                    title={linkedNote.title}
-                  >
-                    Note: {linkedNote.title}
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          </div>
-
-          <AnimatePresence>
-            {expanded && hasnotes && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{
-                  duration: Math.max(0.14, cardRuntime.timings.regularMs / 1000),
-                  ease: cardRuntime.timings.framerEase,
-                }}
-                style={{ overflow: "hidden" }}
-              >
-                <div
-                  style={{
-                    marginTop: 10,
-                    paddingTop: 10,
-                    borderTop: "1px solid rgba(255,255,255,0.07)",
-                  }}
-                >
-                  <NexusMarkdown content={(r as any).notes} />
-                </div>
-                {linkedTask || linkedNote ? (
-                  <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    {linkedTask ? (
-                      <button
-                        onClick={() => setView?.("tasks")}
-                        style={{
-                          padding: "4px 9px",
-                          borderRadius: 7,
-                          border: "1px solid rgba(255,255,255,0.14)",
-                          background: "rgba(255,255,255,0.06)",
-                          cursor: "pointer",
-                          fontSize: 10,
-                          fontWeight: 700,
-                          color: "inherit",
-                        }}
-                      >
-                        Open Task
-                      </button>
-                    ) : null}
-                    {linkedNote ? (
-                      <button
-                        onClick={openLinkedNote}
-                        style={{
-                          padding: "4px 9px",
-                          borderRadius: 7,
-                          border: "1px solid rgba(255,255,255,0.14)",
-                          background: "rgba(255,255,255,0.06)",
-                          cursor: "pointer",
-                          fontSize: 10,
-                          fontWeight: 700,
-                          color: "inherit",
-                        }}
-                      >
-                        Open Note
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {isPast && !r.done && (
-            <div style={{ display: "flex", gap: 5, marginTop: 10 }}>
-              {REMINDER_SNOOZE_PRESETS.map((minutes) => (
-                <button
-                  key={minutes}
-                  onClick={() => {void runCommand(snoozeRem(r.id, minutes))}}
-                  style={{
-                    padding: "4px 10px",
-                    borderRadius: 7,
-                    border: "1px solid rgba(255,159,10,0.2)",
-                    background: "rgba(255,159,10,0.08)",
-                    cursor: "pointer",
-                    fontSize: 10,
-                    fontWeight: 600,
-                    color: "#ff9f0a",
-                  }}
-                >
-                  Snooze {minutes < 60 ? `${minutes}m` : "1h"}
-                </button>
-              ))}
-            </div>
-          )}
-          {r.repeat !== "none" && !r.done && <button onClick={()=>{void runCommand(executeReminderCommand('main',{kind:'stop',id:r.id}))}} style={{marginTop:8}}>Stop series</button>}
+  return <>
+    <header>
+      <Bell size={19}/><strong>Details</strong>
+      <button aria-label="Erinnerung bearbeiten" onClick={() => onEdit(r.id)}><Edit3 size={16}/></button>
+      <button aria-label="Erinnerung löschen" onClick={() => delRem(r.id)}><Trash2 size={16}/></button>
+    </header>
+    <time dateTime={r.snoozeUntil || r.datetime}><AlarmClock size={16}/>{timeLabel}</time>
+    <h2>{r.title}</h2>
+    {r.msg && <p>{r.msg}</p>}
+    <dl>
+      <dt>Wiederholung</dt><dd>{r.repeat === 'none' ? 'Keine' : formatReminderRepeat(r.repeat) + ' (UTC)'}</dd>
+      <dt>Status</dt><dd>{r.done ? 'Erledigt' : isPast ? 'Überfällig' : r.snoozeUntil ? 'Verschoben' : isSoon ? 'In den nächsten 30 Minuten' : 'Anstehend'}</dd>
+    </dl>
+    {linkedTask && <button onClick={() => setView?.('tasks')}>Aufgabe · {linkedTask.title}</button>}
+    {linkedNote && <button onClick={openLinkedNote}>Notiz · {linkedNote.title}</button>}
+    {r.notes && <details><summary>Notizen</summary><NexusMarkdown content={r.notes}/></details>}
+    {!r.done && <footer>
+      <button className="rm-main" onClick={() => {void runCommand(doneRem(r.id))}}><Check size={16}/>Erledigt</button>
+      <button onClick={() => isPast ? setSnoozeOpen(!snoozeOpen) : onEdit(r.id)}><AlarmClock size={16}/>Verschieben</button>
+    </footer>}
+    {isPast && !r.done && snoozeOpen && <footer>
+      {REMINDER_SNOOZE_PRESETS.map(minutes => <button key={minutes} onClick={() => {void runCommand(snoozeRem(r.id, minutes))}}>+{minutes} Min.</button>)}
+      <button onClick={() => onEdit(r.id)}>Datum wählen</button>
+    </footer>}
+          {r.repeat !== "none" && !r.done && <button onClick={()=>{void runCommand(executeReminderCommand('main',{kind:'stop',id:r.id}))}} style={{marginTop:8}}>Serie beenden</button>}
           {commandMessage && <div role="status" style={{fontSize:12,marginTop:8}}>{commandMessage}</div>}
-        </Glass>
-      </motion.div>
-    </motion.div>
-  );
+  </>;
 })

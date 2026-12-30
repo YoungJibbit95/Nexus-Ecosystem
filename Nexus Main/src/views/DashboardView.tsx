@@ -16,6 +16,8 @@ import { buildDashboardWidgetContent } from "./dashboard/widgetContent";
 import { useDashboardLayoutEditing } from "./dashboard/useDashboardLayoutEditing";
 import { useDashboardDerivedData } from "./dashboard/useDashboardDerivedData";
 import "./dashboard/dashboard.css";
+import "./dashboard/daily.css";
+import "./notes/mainCapture.css";
 
 export function DashboardView({ setView, prefetch }: { setView?: (v: string) => void; prefetch?: (view: 'calendar' | 'flux') => void }) {
   const t = useTheme();

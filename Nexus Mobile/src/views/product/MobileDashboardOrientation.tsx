@@ -1,27 +1,46 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import { WalkthroughInvite } from '../../components/MobileWalkthrough'
 import { workspace, localWorkspace } from '../../app/mobileWorkspace'
-import { ChevronDown, Plus, Sparkles, ChevronRight, Zap } from 'lucide-react'
+import { Layers, Plus, Sparkles, ChevronRight, Clock3, Focus, Notebook, CalendarClock } from 'lucide-react'
 import { openProductTarget } from '../../app/useProductNavigation'
-import { AttentionRow, CommitmentRow, MobileProductFrame, ProductStatus, type Navigate } from './MobileProductParts'
+import { useApp } from '../../store/appStore'
+import { usePlanning } from '../../store/planningStore'
+import { MobileProductFrame, ProductStatus, planTask, type Navigate } from './MobileProductParts'
+import { openMobileContext } from './MobileContext'
 import type { useProductOverview } from './useProductOverview'
+import { collectDates, dateLabel, defaultFilter, onDay, kindLabel } from '../calendar/calendarModel'
+import { timeLabel } from '../calendar/CalendarOverview'
+import { formatDeadline } from '../tasks/taskDeadline'
+
+const clock = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' })
+const time = (instant: string) => clock.format(new Date(instant))
 
 export function MobileDashboardOrientation({ state, navigate }: { state: ReturnType<typeof useProductOverview>; navigate: Navigate }) {
   const { overview } = state
   const usable = state.ready && !state.error && overview !== null
-  const suggestion = overview?.current.length ? null : overview?.suggestion
-  const alerts = overview?.attention.filter(item => item.key !== suggestion?.key && item.reasons.some(reason => reason !== 'unplanned')) || []
-  const date = new Date().toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })
+  const tasks = useApp(state => state.tasks)
+  const reminders = useApp(state => state.reminders)
+  const planning = usePlanning()
+  const day = overview?.day
+  const zone = overview?.timeZone
+  const schedule = useMemo(() => day && zone
+    ? onDay(collectDates(tasks, reminders, planning, zone, defaultFilter), day).filter(row => row.kind !== 'task')
+    : [], [tasks, reminders, planning, zone, day])
+  const upcoming = schedule.filter(row => row.allDay || Date.parse(row.end || row.start!) > Date.now())
+  const focus = overview?.current[0] ?? overview?.next.find(item => item.taskId && upcoming.some(row => row.block?.taskId === item.taskId))
+  const task = tasks.find(item => item.id === (focus ? focus.taskId : overview?.suggestion?.task?.id))
+  const note = useApp(state => task?.linkedNoteId && state.notes.find(item => item.id === task.linkedNoteId))
+  const deadline = task && formatDeadline(task)
+  const date = day ? dateLabel(day, { weekday: 'long', day: 'numeric', month: 'long' }) : ''
   return <MobileProductFrame><div data-product-overview="dashboard" data-today-tasks={usable ? overview.todayTaskCount : undefined}>
     <header className="nx-date">
       <div className="nx-today-title">
-        <h1><button className="nx-workspace-button" aria-label="Workspace wechseln" aria-haspopup="dialog"
-          onClick={() => window.dispatchEvent(new Event('nx-open-workspace'))}>
-          <span><strong>Heute <ChevronDown size={16}/></strong><small>{date}{!localWorkspace && ' · ' + workspace.name}</small></span>
-        </button></h1>
+        <h1>Heute<small>{date}</small></h1>
         <WalkthroughInvite />
       </div>
       <div className="nx-today-actions">
+        <button aria-label="Workspace wechseln" title={localWorkspace ? 'Lokaler Workspace' : workspace.name} aria-haspopup="dialog"
+          onClick={() => window.dispatchEvent(new Event('nx-open-workspace'))}><Layers size={21}/></button>
         <button aria-label="ChatGPT Dots" aria-haspopup="dialog" onClick={() => window.dispatchEvent(new Event('nx-open-dots'))}><Sparkles size={21}/></button>
         <button className="nx-create" aria-label="Neu erstellen" aria-haspopup="dialog" onClick={() => window.dispatchEvent(new Event('nx-open-create'))}><Plus/></button>
       </div>
@@ -29,23 +48,36 @@ export function MobileDashboardOrientation({ state, navigate }: { state: ReturnT
     <ProductStatus state={state}/>
     <fieldset disabled={!usable || state.operation.kind !== 'idle'}>{usable && <>
       <section className="nx-focus" aria-label="Jetzt">
-        <p className="nx-kicker">{suggestion ? 'Vorschlag für jetzt' : 'Jetzt'}</p>
-        {overview.current.length ? <>
-          {overview.overlappingNow && <p>Mehrere Planzeiten überschneiden sich.</p>}
-          <ul><CommitmentRow item={overview.current[0]} zone={overview.timeZone} navigate={navigate}/></ul>
-          {overview.current.length > 1 && <p>{overview.current.length - 1} weitere laufende Planzeiten in der Agenda.</p>}
-        </> : suggestion ? <ul><AttentionRow item={suggestion} navigate={navigate}/></ul> :
-          <><h2>Dein Tag ist noch frei.</h2><button onClick={() => navigate?.('calendar')}>Zeit einplanen</button></>}
+        <svg className="ny-wave" aria-hidden="true" viewBox="0 0 170 80">
+          {Array.from({ length: 14 }, (_, i) => <path key={i} d={'M0 ' + (40 + 3*i) + ' C78 ' + (17 + 3*i) + ' 84 ' + (40 - 4*i) + ' 180 ' + (80 - 6*i)}/>)}
+        </svg>
+        <p className="nx-kicker"><Focus size={17}/>Im Fokus</p>
+        <h2>{focus?.title || task?.title || 'Dein Tag ist noch frei.'}</h2>
+        {overview.overlappingNow && <p>Mehrere Planzeiten überschneiden sich.</p>}
+        {(focus || task) && <p className="ny-time"><Clock3 size={15}/>
+          {[focus && 'Heute, ' + time(focus.start) + '–' + time(focus.end), deadline && 'Frist ' + deadline,
+            !focus && !deadline && 'Noch nicht eingeplant'].filter(Boolean).join(' · ')}</p>}
+        <div className="ny-cta">
+          {task && <button onClick={() => openProductTarget({ kind:'task', id:task.id }, navigate)}>Aufgabe öffnen</button>}
+          {note ? <button onClick={() => openMobileContext({kind:'note', id:note.id}, navigate)}><Notebook size={17}/>Zur Notiz</button>
+            : task && !focus ? <button onClick={() => planTask(task.id,navigate)}><CalendarClock size={17}/>Zeit planen</button>
+            : <button onClick={() => openProductTarget({kind:'agenda',day:overview.day},navigate)}>{focus ? 'Zur Agenda' : 'Zeit einplanen'}</button>}
+        </div>
       </section>
-      <section className="nx-next" aria-label="Als Nächstes">
-        <div className="nx-then"><h2>Als Nächstes</h2>
-          <button onClick={() => openProductTarget({ kind: 'agenda', day: overview.day }, navigate)}>Agenda <ChevronRight size={16}/></button></div>
-        {overview.next.length ? <ul><CommitmentRow item={overview.next[0]} zone={overview.timeZone} navigate={navigate}/></ul> :
-          <p>Keine weiteren Planzeiten eingetragen.</p>}
-      </section>
-      <section className="nx-alerts" aria-label="Aufmerksamkeit">
-        <button onClick={() => navigate?.('flux')}><Zap size={19}/><span>Aufmerksamkeit in Flux</span><strong>{alerts.length}</strong><ChevronRight size={17}/></button>
-        {!!alerts.length && <details><summary>{alerts[0].title}</summary><ul><AttentionRow item={alerts[0]} navigate={navigate}/></ul></details>}
+      <section className="ny-plan">
+        <div className="ny-heading"><h2>Tagesplan</h2>
+          <button onClick={() => openProductTarget({kind:'agenda',day:overview.day},navigate)}>Zur Agenda <ChevronRight size={16}/></button></div>
+        <div className="ny-group">
+          {upcoming.slice(0,3).map(row => {
+            const [start,end] = timeLabel(row,{ day:overview.day,time }).split(' – ')
+            return <button key={row.kind + row.id} className="ny-row" data-kind={row.kind} onClick={() =>
+              openProductTarget(row.kind === 'reminder' ? {kind:'reminder',id:row.id} : row.block ? {kind:'task',id:row.block.taskId} : {kind:'agenda',day:overview.day},navigate)}>
+              <time>{start}<small>{end}</small></time><span>{row.title}<small>{kindLabel[row.kind]}
+                {row.block && ' · ' + Math.round((Date.parse(row.block.end) - Date.parse(row.block.start)) / 60000) + ' Min.'}</small></span><ChevronRight size={17}/>
+            </button>
+          })}
+          {!upcoming.length && <p>Keine weiteren Planzeiten für heute.</p>}
+        </div>
       </section>
     </>}</fieldset>
   </div></MobileProductFrame>

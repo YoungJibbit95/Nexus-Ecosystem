@@ -1,3 +1,4 @@
+import { requestEntityNavigation } from "@nexus/core/planning/entityNavigation";
 import React from "react";
 import { motion } from "framer-motion";
 import {
@@ -143,7 +144,7 @@ export function buildDashboardWidgetContent({
             {recentNotes.map((note) => (
               <button
                 key={note.id}
-                onClick={() => setView?.("notes")}
+                onClick={() => {requestEntityNavigation("main", { kind: "note", id: note.id }); setView?.("notes")}}
                 style={{
                   width: "100%",
                   padding: "9px 10px",
@@ -269,62 +270,16 @@ export function buildDashboardWidgetContent({
     ),
     tasks: visible.has("tasks") && (
       <Glass gradient style={{ padding: "16px 18px", background: `linear-gradient(145deg, rgba(${rgb},0.28), rgba(255,159,10,0.2) 62%, rgba(255,255,255,0.03))` }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
-          <BarChart3 size={14} style={{ color: "#FF9F0A" }} />
-          <span style={{ fontSize: 12, fontWeight: 700 }}>Task-Übersicht</span>
+        <div className="nx-daily-widget-head"><BarChart3 size={18}/><strong>Aufgaben</strong>
+          <button onClick={() => setView?.("tasks")}>Zum Board <ArrowRight size={14}/></button>
         </div>
-        {tasks.length === 0 ? (
-          <div style={{ opacity: 0.35, fontSize: 12, textAlign: "center", padding: "12px 0" }}>Keine Tasks</div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {[
-              { status: "todo", label: "Offen", color: "#8E8E93" },
-              { status: "doing", label: "In Arbeit", color: t.accent },
-              { status: "done", label: "Fertig", color: "#30D158" },
-            ].map(({ status, label, color }) => {
-              const count = tasksByStatus[status] || 0;
-              const pct = tasks.length ? (count / tasks.length) * 100 : 0;
-              const rgbS = hexToRgb(color);
-              return (
-                <div key={status}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, marginBottom: 4 }}>
-                    <span style={{ opacity: 0.65 }}>{label}</span>
-                    <span style={{ fontWeight: 700, color }}>{count}</span>
-                  </div>
-                  <div style={{ height: 5, borderRadius: 3, background: "rgba(255,255,255,0.07)", overflow: "hidden" }}>
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${pct}%` }}
-                      transition={{ delay: 0.1, duration: 0.55, ease: [0.4, 0, 0.2, 1] }}
-                      style={{ height: "100%", background: `rgba(${rgbS},0.8)`, borderRadius: 3 }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-            <button
-              onClick={() => setView?.("tasks")}
-              style={{
-                marginTop: 6,
-                width: "100%",
-                padding: "8px",
-                borderRadius: 8,
-                border: "none",
-                background: `rgba(${rgb},0.08)`,
-                cursor: "pointer",
-                color: t.accent,
-                fontSize: 11,
-                fontWeight: 600,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 5,
-              }}
-            >
-              Task Board öffnen <ArrowRight size={11} />
-            </button>
+        <div className="nx-daily-tasks">
+          <div className="nx-daily-ring" style={{ backgroundImage: "conic-gradient(#67e2bd 0 " + 100*doneTasks/(tasks.length || 1) + "%, #85bfff 0 " + 100*(doneTasks + (tasksByStatus.doing || 0))/(tasks.length || 1) + "%, " + (tasks.length ? "#ffc567" : "var(--nx-v6-line)") + " 0)" }}>
+            <span><strong>{tasks.length ? Math.round(100 * doneTasks/tasks.length) + "%" : "–"}</strong>erledigt</span>
           </div>
-        )}
+          <dl>{[["todo","Offen"],["doing","In Arbeit"],["done","Erledigt"]].map(([key,title]) =>
+            <div key={key}><dt>{title}</dt><dd>{tasksByStatus[key] || 0}</dd></div>)}</dl>
+        </div>
       </Glass>
     ),
     activity: visible.has("activity") && (

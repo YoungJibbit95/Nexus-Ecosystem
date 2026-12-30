@@ -1,0 +1,10 @@
+#root [data-application-capture=main]:not(:has(select)){backdrop-filter:blur(7px);background:#050d21a6;padding:14px}
+#root [data-application-capture=main]:not(:has(select)) .nx-application-capture-dialog{width:min(616px,100%);max-height:calc(100dvh - 36px);padding:clamp(15px,3vw,24px);overflow:auto;border-radius:20px;background:linear-gradient(130deg,color-mix(in srgb,var(--nx-v6-view-accent,#398beb) 12%,transparent),transparent 72%),var(--capture-paper,#18243a);color:var(--nx-v6-text,#eef5ff);border:1px solid var(--nx-v6-line,#496180);box-shadow:0 20px 70px #01092473}
+#root [data-application-capture=main]:not(:has(select)) .nx-application-capture-dialog :is(input,textarea){background:#152036;border:1px solid #495a77;color:#f4f7ff;border-radius:10px;padding:12px 14px;min-height:44px;font-size:15px;width:100%;box-sizing:border-box}
+#root [data-application-capture=main]:not(:has(select)) textarea{height:clamp(100px,29vh,235px);line-height:1.75;resize:vertical}
+#root [data-application-capture=main]:not(:has(select)) .nx-application-capture-actions{display:flex;justify-content:flex-end;gap:12px;border-top:1px solid #92a4bc40;padding-top:16px;flex-wrap:wrap}
+#root [data-application-capture=main]:not(:has(select)) button{min-height:38px;border-radius:10px;padding:9px 16px}
+#root [data-application-capture=main]:not(:has(select)) button:last-child{background:linear-gradient(145deg,#1979da,#095eba);color:white}
+
+#root [data-nx-color-mode=light] [data-application-capture=main]{--capture-paper:#f5f8ff}
+#root [data-nx-color-mode=light] [data-application-capture=main]:not(:has(select)) .nx-application-capture-dialog :is(input,textarea){background:#fff;border-color:#aabed9;color:#162037}

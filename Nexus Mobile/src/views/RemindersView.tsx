@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { AlarmClock, Bell, CheckCircle2, ChevronRight, Circle, Ellipsis, Plus, Search, Settings2, Trash2 } from 'lucide-react'
+import { AlarmClock, ArrowDownUp, ArrowUpRight, Bell, BellRing, Check, CheckCircle2, Link2, ChevronRight, Circle, Ellipsis, Plus, Search, Settings2, Trash2 } from 'lucide-react'
 import { executeReminderCommand, type ReminderCommandResult } from '@nexus/core/reminders/reminderDomain'
 import {
   createReminderFromTemplate, REMINDER_TEMPLATES, REMINDER_FILTERS, REMINDER_OVERDUE_SNOOZE_PRESETS, REMINDER_SNOOZE_PRESETS,
@@ -122,6 +122,7 @@ function ReminderModal({reminder, template, onClose, onSave, setView, frozen}: R
 
 type ReminderCardProps = {
   r: Reminder
+  featured?: boolean
   now: Date
   onEdit: () => void
   setView?: Navigate
@@ -129,8 +130,10 @@ type ReminderCardProps = {
   onFeedback?: (value: string) => void
 }
 
-function ReminderCard({r,now,onEdit,setView,frozen,onFeedback}: ReminderCardProps) {
+function ReminderCard({r,featured,now,onEdit,setView,frozen,onFeedback}: ReminderCardProps) {
   const [expanded,setExpanded] = useState(false)
+  const [postpone,setPostpone] = useState(false)
+  const task = useApp(state => featured && r.linkedTaskId ? state.tasks.find(item => item.id === r.linkedTaskId) : undefined)
   const [confirm,setConfirm] = useState(false)
   const [message,setMessage] = useState('')
   const [pending,setPending] = useState(false)
@@ -148,13 +151,31 @@ function ReminderCard({r,now,onEdit,setView,frozen,onFeedback}: ReminderCardProp
       if (result.ok === false) setMessage(result.message)
       else {
         setExpanded(false)
+        setPostpone(false)
         if (result.skipped) onFeedback?.(result.skipped + ' verpasste Wiederholungen übersprungen.')
       }
     } catch { setMessage('Änderung nicht bestätigt. Bitte prüfe die Zustellung.') }
     finally { setPending(false) }
   }
-  return <article>
-    <div className="row">
+  return <article className={featured ? 'nn-next' : undefined}>
+    {featured ? <>
+      <svg className="nn-wave" viewBox="0 0 220 100" fill="none" stroke="currentColor" aria-hidden="true">
+        {Array.from({ length: 14 }, (_, i) => <path key={i} d={`M0 ${84-i*3} C100 ${98-i*5} 126 ${-25+i*5} 220 ${15+i*4}`}/>)}
+      </svg>
+      <button className="nn-next-title" onClick={onEdit} disabled={locked}>
+        <span><BellRing size={19}/>{time(at)}{r.snoozeUntil && ' · Verschoben'}{series && ' · ' + repeatLabels[r.repeat] + ' (UTC)'}</span>
+        <strong>{r.title}</strong>
+        {r.msg && <span>{r.msg}</span>}
+      </button>
+      {task && <button className="nn-link" disabled={locked} onClick={() => openProductTarget({kind:'task',id:task.id},setView)}>
+        <Link2 size={16}/><span>{task.title}</span><ArrowUpRight size={16}/>
+      </button>}
+      <div className="nn-next-actions">
+        <button className="primary" disabled={locked} onClick={() => void run(() => doneRem(r.id))}><Check size={18}/>Erledigt</button>
+        <button aria-expanded={postpone} disabled={locked} onClick={() => {setExpanded(false); setConfirm(false); setPostpone(!postpone)}}><AlarmClock size={17}/>Später</button>
+        <button aria-label={'Aktionen für ' + r.title} aria-expanded={expanded} onClick={() => {setConfirm(false); setExpanded(!expanded); setPostpone(false)}}><Ellipsis size={20}/></button>
+      </div>
+    </> : <div className="row">
       {r.done ? <span className="accent" style={{width:44,display:'grid',placeItems:'center'}}><CheckCircle2 size={22}/></span> :
         <button className="icon bare check" aria-label="Erinnerung erledigen" title={'Erledigen · ' + r.title} disabled={locked} onClick={() => void run(() => doneRem(r.id))}><Circle size={23}/></button>}
       <button className="identity fill" onClick={onEdit} disabled={locked}>
@@ -163,24 +184,26 @@ function ReminderCard({r,now,onEdit,setView,frozen,onFeedback}: ReminderCardProp
         <span className={'sub' + (late ? ' danger' : '')}>{r.snoozeUntil ? 'Verschoben · ' : ''}{time(at)}{late ? ' · Überfällig' : ''}{series && ' · ' + repeatLabels[r.repeat] + ' (UTC)'}</span>
       </button>
       <button className="icon bare" aria-expanded={expanded} aria-label={'Aktionen für ' + r.title} onClick={() => {setConfirm(false); setExpanded(!expanded)}}><Ellipsis size={21}/></button>
-    </div>
+    </div>}
     {message && <p role="alert">{message}</p>}
-    {expanded && <div className="stack" style={{padding:8}}>
-      {!r.done && <>
+    {(expanded || (featured && postpone)) && <div className="stack" style={{padding:8}}>
+      {!r.done && (!featured || postpone) && <>
         <h3>Später erinnern</h3>
         <div className="row wrap">{REMINDER_SNOOZE_PRESETS.map(minutes => <button key={minutes} disabled={locked} onClick={() => void run(() => snoozeRem(r.id,minutes))}>
           {minutes === 60 ? '1 Std.' : minutes + ' Min.'}
         </button>)}</div>
       </>}
-      {r.notes && <NexusMarkdown content={r.notes}/>}
-      {r.linkedTaskId && <button disabled={locked} onClick={() => openProductTarget({kind:'task',id:r.linkedTaskId!},setView)}>Aufgabe öffnen</button>}
-      {r.linkedNoteId && <button disabled={locked} onClick={() => openMobileContext({kind:'note',id:r.linkedNoteId!},setView)}>Notiz öffnen</button>}
-      {!confirm ? <button className="danger" disabled={locked} onClick={() => setConfirm(true)}><Trash2 size={17}/>Löschen</button> :
-        <div className="foot"><button onClick={() => setConfirm(false)}>Abbrechen</button><button className="danger" disabled={locked} onClick={() => delRem(r.id)}>Jetzt löschen</button></div>}
-      {series && !r.done && <details className="series-actions">
-      <summary>Serie verwalten</summary>
-      <button disabled={locked} className="danger" onClick={() => void run(() => executeReminderCommand('mobile',{kind:'stop',id:r.id}))}>Serie beenden</button>
-      </details>}
+      {expanded && <>
+        {r.notes && <NexusMarkdown content={r.notes}/>}
+        {r.linkedTaskId && <button disabled={locked} onClick={() => openProductTarget({kind:'task',id:r.linkedTaskId!},setView)}>Aufgabe öffnen</button>}
+        {r.linkedNoteId && <button disabled={locked} onClick={() => openMobileContext({kind:'note',id:r.linkedNoteId!},setView)}>Notiz öffnen</button>}
+        {!confirm ? <button className="danger" disabled={locked} onClick={() => setConfirm(true)}><Trash2 size={17}/>Löschen</button> :
+          <div className="foot"><button onClick={() => setConfirm(false)}>Abbrechen</button><button className="danger" disabled={locked} onClick={() => delRem(r.id)}>Jetzt löschen</button></div>}
+        {series && !r.done && <details className="series-actions">
+        <summary>Serie verwalten</summary>
+        <button disabled={locked} className="danger" onClick={() => void run(() => executeReminderCommand('mobile',{kind:'stop',id:r.id}))}>Serie beenden</button>
+        </details>}
+      </>}
     </div>}
   </article>
 }
@@ -201,6 +224,7 @@ function ReminderList({setView}: {setView?: Navigate}) {
   const [searchOpen,setSearchOpen] = useState(false)
   const [filter,setFilter] = useSavedChoice('nx-mobile-reminders-filter-v1',REMINDER_FILTERS,'upcoming')
   const [limit,setLimit] = useState(35)
+  const [sort,setSort] = useState<'default' | 'first' | 'last'>('default')
   const [editing,setEditing] = useState<Edit | null>(null)
   const [tool,setTool] = useState<Tool>(null)
   const [busy,setBusy] = useState(false)
@@ -211,8 +235,10 @@ function ReminderList({setView}: {setView?: Navigate}) {
   const buckets = useMemo(() => reminderBuckets(index,+now), [index,now])
   const rows = useMemo(() => {
     const value = query.trim().toLocaleLowerCase()
-    return value ? buckets[filter].filter(row => row.search.includes(value)) : buckets[filter]
-  }, [query,buckets,filter])
+    const selected = value ? buckets[filter].filter(row => row.search.includes(value)) : buckets[filter]
+    const reverse = sort !== 'default' && (sort === 'last') !== (filter === 'done')
+    return reverse ? [...selected].reverse() : selected
+  }, [query,buckets,filter,sort])
   const grouped = useMemo(() => groupReminders(rows.slice(0,limit),now), [rows,limit,now])
   const edited = editing?.id ? reminders.find(item => item.id === editing.id) : undefined
   const locked = frozen || busy
@@ -249,7 +275,7 @@ function ReminderList({setView}: {setView?: Navigate}) {
     } catch {setMessage('Nicht alle Erinnerungen konnten verschoben werden.')}
     finally {setBusy(false); setTool(null)}
   }
-  return <div className="nx-organizer screen custom-scrollbar">
+  return <div className="nx-organizer screen custom-scrollbar nn-reminders">
     <header className="organizer-bar">
       <ViewPicker title="Erinnerungen" detail={filterLabels[filter] + ' · ' + rows.length}>
         <select aria-label="Erinnerungen filtern" value={filter} onChange={event => choose(event.target.value as ReminderFilter)}>
@@ -260,18 +286,32 @@ function ReminderList({setView}: {setView?: Navigate}) {
       <button className="icon" aria-label="Erinnerungsmenü" onClick={() => {setConfirm(false); setTool('options')}}><Ellipsis size={22}/></button>
       <button className="icon primary" aria-label="Neue Erinnerung" disabled={locked} onClick={() => create()}><Plus size={22}/></button>
     </header>
+    <div className="nn-tabs" role="group" aria-label="Erinnerungsstatus">
+      {(['upcoming','done'] as const).map(id => <button key={id} aria-pressed={filter === id} onClick={() => choose(id)}>{filterLabels[id]}</button>)}
+    </div>
     <NavigationNotice message={navigationMessage}/>
     {message && <div role="status" className="row wrap">{message}<button onClick={() => setMessage('')}>OK</button></div>}
     {searchOpen && <div className="toolbar"><input ref={search} type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label="Erinnerungen durchsuchen" placeholder="Titel, Nachricht oder Notiz"/></div>}
     {!query && filter === 'upcoming' && buckets.overdue.length > 0 && <button className="row spread more" onClick={() => choose('overdue')}>
       <AlarmClock className="danger" size={18}/>{buckets.overdue.length} überfällig<ChevronRight size={18}/>
     </button>}
-    {grouped.map(([label,items]) => <section key={label} className="group">
-      <header><h3>{label}</h3></header>
-      <div className="paper list">
-        {items.map(item => <ReminderCard key={item.id} r={item} now={now} setView={setView} frozen={locked} onFeedback={setMessage} onEdit={() => setEditing({id:item.id})}/>)}
-      </div>
-    </section>)}
+    {grouped.map(([label,items], groupIndex) => {
+      const first = groupIndex === 0 && (filter === 'upcoming' || filter === 'soon') && sort !== 'last'
+      const rest = first ? items.slice(1) : items
+      const card = (item: Reminder, featured = false) => <ReminderCard key={item.id} r={item} featured={featured} now={now} setView={setView} frozen={locked}
+        onFeedback={setMessage} onEdit={() => setEditing({id:item.id})}/>
+      return <section key={label} className="group">
+        <header><h3>{label}</h3>
+          {groupIndex === 0 && <label className="nn-sort"><ArrowDownUp size={16}/>{sort === 'default' ? 'Sortieren' : sort === 'first' ? 'Früheste' : 'Späteste'}
+            <select aria-label="Erinnerungen sortieren" value={sort} onChange={event => {setLimit(35); setSort(event.target.value as typeof sort)}}>
+              <option value="default">Standard</option><option value="first">Früheste zuerst</option><option value="last">Späteste zuerst</option>
+            </select>
+          </label>}
+        </header>
+        {first && card(items[0], true)}
+        {!!rest.length && <div className="paper list">{rest.map(item => card(item))}</div>}
+      </section>
+    })}
     {rows.length > limit && <button className="more" onClick={() => setLimit(limit + 35)}>Weitere Erinnerungen</button>}
     {!rows.length && <div className="empty">
       <Bell size={34}/>

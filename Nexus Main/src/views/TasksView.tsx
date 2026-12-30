@@ -38,52 +38,37 @@ import { useCanvas } from '../store/canvasStore'
 import { TaskContextSection, openContext } from './context/ContextRelations'
 import type { EntityRef } from '@nexus/core/planning/entityLinks'
 
+import './tasks/TaskBoardLayout.css'
+import { usePlanning } from '../store/planningStore'
+import { MoreHorizontal } from 'lucide-react'
 const PRIORITY_COLOR = { low: '#30d158', mid: '#ffd60a', high: '#ff453a' }
-const PRIORITY_LABEL = { low: 'Low', mid: 'Medium', high: 'High' }
+const PRIORITY_LABEL = { low: 'Niedrig', mid: 'Mittel', high: 'Hoch' }
 const COLS: { id: 'todo'|'doing'|'done'; label: string; emoji: string; color: string }[] = [
-  { id: 'todo',  label: 'To Do',       emoji: '01', color: '#007AFF' },
-  { id: 'doing', label: 'In Progress', emoji: '02', color: '#FF9F0A' },
-  { id: 'done',  label: 'Done',        emoji: '03', color: '#30D158' },
+  { id: 'todo',  label: 'Offen',       emoji: '01', color: '#007AFF' },
+  { id: 'doing', label: 'In Arbeit', emoji: '02', color: '#FF9F0A' },
+  { id: 'done',  label: 'Erledigt',        emoji: '03', color: '#30D158' },
 ]
 
 const TASK_WORK_MODE_META: Record<TaskWorkMode, { label: string; icon: React.ReactNode }> = {
   board: { label: 'Board', icon: <CheckSquare size={11} /> },
-  focus: { label: 'My Day / Focus', icon: <Pin size={11} /> },
-  'due-soon': { label: 'Due Soon', icon: <Clock size={11} /> },
-  'high-priority': { label: 'High Priority', icon: <Flag size={11} /> },
-  blocked: { label: 'Blocked', icon: <AlertCircle size={11} /> },
+  focus: { label: 'Mein Tag', icon: <Pin size={11} /> },
+  'due-soon': { label: 'Bald fällig', icon: <Clock size={11} /> },
+  'high-priority': { label: 'Hohe Priorität', icon: <Flag size={11} /> },
+  blocked: { label: 'Blockiert', icon: <AlertCircle size={11} /> },
 }
 
 const TASK_MODE_STORAGE_KEY = 'nx-tasks-work-mode-v1'
 
 function StatsBar({ stats, visible }: { stats: ReturnType<typeof buildTaskBoard>['stats']; visible: number }) {
-  const t = useTheme()
-  const rgb = hexToRgb(t.accent)
-  const { total, done, doing, overdue } = stats
-  const pct      = total ? Math.round((done / total) * 100) : 0
-
-  return (
-    <div className="nx-tasks-stats-bar nx-release-strip" style={{ display:'flex', alignItems:'center', gap:8, padding:'6px 10px', borderBottom:'1px solid rgba(255,255,255,0.055)', background:'rgba(255,255,255,0.025)', flexShrink:0, minHeight:36 }}>
-      <div style={{ display:'flex', alignItems:'center', gap:7, flex:'1 1 220px', minWidth:180 }}>
-        <span style={{ fontSize:10, fontWeight:900, letterSpacing:0.6, textTransform:'uppercase', color:t.accent }}>Fortschritt {pct}%</span>
-        <div style={{ height:4, flex:1, borderRadius:999, background:'rgba(255,255,255,0.07)', overflow:'hidden', boxShadow:'inset 0 0 0 1px rgba(255,255,255,0.04)' }}>
-          <div style={{ width:'100%', transform:`scaleX(${pct / 100})`, transformOrigin:'left', height:'100%', borderRadius:999, background:`linear-gradient(90deg, ${t.accent}, ${t.accent2})`, transition:'transform var(--nx-motion-regular, 180ms) ease-out', boxShadow:`0 0 16px rgba(${rgb},0.28)` }} />
-        </div>
-      </div>
-      {[
-        ...(visible !== total ? [{ label:'Sichtbar', val:visible, color:'inherit' }] : []),
-        { label:'In Arbeit', val:doing, color:t.accent },
-        { label:'Erledigt', val:done,  color:'#30d158' },
-        { label:'Überfällig', val:overdue, color: overdue > 0 ? '#ff453a' : 'inherit' },
-
-      ].map((stat) => (
-        <div key={stat.label} style={{ display:'flex', alignItems:'center', gap:5, padding:'4px 7px', borderRadius:999, border:'1px solid rgba(255,255,255,0.09)', background:'rgba(255,255,255,0.045)', fontSize:10, whiteSpace:'nowrap' }}>
-          <strong style={{ color:stat.color, fontSize:12, lineHeight:1 }}>{stat.val}</strong>
-          <span style={{ opacity:0.58 }}>{stat.label}</span>
-        </div>
-      ))}
-    </div>
-  )
+  return <div className="tb-progress">
+    <strong>Fortschritt</strong>
+    <progress value={stats.done} max={stats.total || 1} aria-label="Erledigte Aufgaben" />
+    <strong>{stats.done} / {stats.total}</strong>
+    <span style={{color:'#85beff'}}>● {stats.doing} in Arbeit</span>
+    <span style={{color:'#5de4c2'}}>● {stats.done} erledigt</span>
+    {stats.overdue > 0 && <span style={{color:'#ff90a3'}}>{stats.overdue} überfällig</span>}
+    {visible !== stats.total && <span>{visible} sichtbar</span>}
+  </div>
 }
 
 type TaskCardProps = {
@@ -120,115 +105,55 @@ const TaskCard = React.memo(function TaskCard({
   const onEdit = () => edit(tk.id)
   const onSchedule = () => schedule(tk.id)
   const onDelete = () => remove(tk.id)
-  const t = useTheme()
-  const rgb = hexToRgb(t.accent)
+  const [menu, setMenu] = useState(false)
+  const block = usePlanning().blocks.find(item => item.taskId === tk.id && item.state === 'active')
+  const done = tk.status === 'done'
+  const date = taskDeadlineDate(tk.deadline)
+  const priority = PRIORITY_COLOR[tk.priority]
   const [, drag] = useDrag({ type: 'TASK', item: tk })
 
   const subDone  = (tk.subtasks || []).filter((sub) => sub.done).length
   const subTotal = (tk.subtasks || []).length
 
   return (
-    <div ref={drag as any} className="nx-task-card-wrap" style={{ cursor: batchMode ? 'default' : 'grab', marginBottom:7 }}>
-      <motion.div
-        className="nx-motion-managed"
-        animate={{ opacity: tk.status === 'done' ? 0.68 : 1 }}
-        transition={{ duration: 0.12, ease: 'easeOut' }}
-      >
-        <Glass className="nx-task-card" glow={selected || tk.status === 'doing' || overdue} style={{ padding:'9px 10px', transition:'border-color 0.15s ease, background 0.15s ease', position:'relative', overflow:'hidden', borderRadius:12 }} onDoubleClick={onEdit}>
-          <div style={{ display:'flex', gap:9 }}>
-            <div style={{ width:4, borderRadius:999, background:PRIORITY_COLOR[tk.priority], flexShrink:0, alignSelf:'stretch', boxShadow:`0 0 14px ${PRIORITY_COLOR[tk.priority]}55` }} />
-            <div style={{ flex:1, minWidth:0 }}>
-              <div style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', gap:8 }}>
-                <div style={{ display:'flex', alignItems:'flex-start', gap:8, minWidth:0, flex:1 }}>
-                  {batchMode && (
-                    <button
-                      onClick={() => onToggleSelect(tk.id)}
-                      style={{
-                        marginTop: 1,
-                        width: 16,
-                        height: 16,
-                        borderRadius: 5,
-                        border: `1px solid ${selected ? t.accent : 'rgba(255,255,255,0.35)'}`,
-                        background: selected ? t.accent : 'transparent',
-                        color: '#fff',
-                        display: 'grid',
-                        placeItems: 'center',
-                        cursor: 'pointer',
-                        flexShrink: 0,
-                      }}
-                      aria-label={selected ? 'Deselect task' : 'Select task'}
-                    >
-                      {selected && <Check size={10} />}
-                    </button>
-                  )}
-                  <span style={{ fontSize:12.5, fontWeight:760, lineHeight:1.35, opacity: tk.status==='done'?0.75:1, textDecoration: tk.status==='done'?'line-through':undefined, overflow:'hidden', textOverflow:'ellipsis', letterSpacing:-0.1 }}>
-                    {tk.title}
-                  </span>
-                </div>
-                <div className="nx-task-card-actions" style={{ display:'flex', gap:3, flexShrink:0 }}>
-                  <InteractiveIconButton motionId={`task-edit-${tk.id}`} title="Aufgabe bearbeiten" aria-label={`Bearbeiten: ${tk.title}`} onClick={onEdit} idleOpacity={0.8} radius={4}>
-                    <Edit3 size={11}/>
-                  </InteractiveIconButton>
-                  {tk.status !== 'done' && <button type="button" aria-label={`Schedule ${tk.title}`} onClick={onSchedule} style={{ background: 'none', border: 0, color: 'inherit', cursor: 'pointer', padding: 4 }}><Calendar size={12} /></button>}
-                  <InteractiveIconButton motionId={`task-delete-${tk.id}`} title="Aufgabe löschen" aria-label={`Löschen: ${tk.title}`} onClick={onDelete} intent="danger" idleOpacity={0.75} radius={4}>
-                    <Trash2 size={11}/>
-                  </InteractiveIconButton>
-                </div>
-              </div>
-
-              {tk.desc && (
-                <div style={{ fontSize:11.5, opacity:0.6, marginTop:4, lineHeight:1.5, overflow:'hidden', display:'-webkit-box', WebkitLineClamp:2, WebkitBoxOrient:'vertical' as any }}>
-                  {tk.desc}
-                </div>
-              )}
-
-              <div style={{ display:'flex', flexWrap:'wrap', alignItems:'center', gap:5, marginTop:7 }}>
-                {tk.deadline && (
-                  <span style={{ display:'flex', alignItems:'center', gap:3, fontSize:10, padding:'2px 7px', borderRadius:10, background: overdue ? 'rgba(255,69,58,0.15)' : 'rgba(255,255,255,0.07)', color: overdue ? '#ff453a' : 'inherit', border: overdue ? '1px solid rgba(255,69,58,0.3)' : '1px solid transparent' }}>
-                    <Calendar size={9}/> {new Date(tk.deadline).toLocaleDateString()}
-                    {overdue && ' ⚠️'}
-                  </span>
-                )}
-                {subTotal > 0 && (
-                  <span style={{ display:'flex', alignItems:'center', gap:3, fontSize:10, padding:'2px 7px', borderRadius:10, background: subDone===subTotal?'rgba(48,209,88,0.12)':'rgba(255,255,255,0.07)', color: subDone===subTotal?'#30d158':'inherit' }}>
-                    <CheckSquare size={9}/> {subDone}/{subTotal}
-                  </span>
-                )}
-                {isBlocked && (
-                  <span style={{ display:'flex', alignItems:'center', gap:3, fontSize:10, padding:'2px 7px', borderRadius:10, background:'rgba(255,69,58,0.14)', color:'#ff453a', border:'1px solid rgba(255,69,58,0.26)' }}>
-                    <AlertCircle size={9} /> Blocked
-                  </span>
-                )}
-                {blockedByDepsCount > 0 && (
-                  <span style={{ display:'flex', alignItems:'center', gap:3, fontSize:10, padding:'2px 7px', borderRadius:10, background:'rgba(255,159,10,0.14)', color:'#ff9f0a', border:'1px solid rgba(255,159,10,0.24)' }}>
-                    <Pin size={9} /> {blockedByDepsCount} deps
-                  </span>
-                )}
-                {reminderCount > 0 && (
-                  <span style={{ display:'flex', alignItems:'center', gap:3, fontSize:10, padding:'2px 7px', borderRadius:10, background:'rgba(100,210,255,0.14)', color:'#64d2ff', border:'1px solid rgba(100,210,255,0.24)' }}>
-                    <Bell size={9} /> {reminderCount}
-                  </span>
-                )}
-                {linkedNoteTitle && (
-                  <button
-                    onClick={() => onOpenLinkedNote?.(tk)}
-                    style={{ display:'flex', alignItems:'center', gap:3, fontSize:10, padding:'2px 7px', borderRadius:10, background:`rgba(${rgb},0.12)`, color:t.accent, border:`1px solid rgba(${rgb},0.2)`, cursor:'pointer', maxWidth:170 }}
-                    title={linkedNoteTitle}
-                  >
-                    <Link size={9} />
-                    <span style={{ overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{linkedNoteTitle}</span>
-                  </button>
-                )}
-                {(tk.tags || []).map((tag) => (
-                  <span key={tag} style={{ fontSize:10, padding:'2px 7px', borderRadius:10, background:`rgba(${rgb},0.12)`, color:t.accent, border:`1px solid rgba(${rgb},0.2)` }}>#{tag}</span>
-                ))}
-              </div>
-            </div>
+    <div ref={drag as any} className="nx-task-card-wrap">
+      <Glass className="nx-task-card tb-card" glow={selected || tk.status === 'doing' || overdue} style={{padding:0}} onDoubleClick={onEdit}>
+        <div className="tb-card-inner" data-state={tk.status} data-selected={selected} style={{'--task-priority':priority} as React.CSSProperties}>
+        <div className="tb-card-head">
+          {batchMode ? <input type="checkbox" checked={selected} onChange={() => onToggleSelect(tk.id)} aria-label={tk.title + ' auswählen'} />
+            : <span className="tb-status">{done && <Check size={12}/>}</span>}
+          <button className="tb-title" onClick={batchMode ? () => onToggleSelect(tk.id) : onEdit}>{tk.title}</button>
+          <div className="tb-actions" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false) }}
+             onKeyDown={e => { if (e.key === 'Escape') setMenu(false) }}>
+            <button aria-label={'Aktionen für ' + tk.title} aria-expanded={menu} onClick={() => setMenu(!menu)}><MoreHorizontal size={19}/></button>
+            {menu && <div>
+              <button onClick={() => {setMenu(false); onEdit()}}><Edit3 size={15}/> Bearbeiten</button>
+              <button onClick={() => {setMenu(false); onSchedule()}}><Calendar size={15}/> Zeit planen</button>
+              <button onClick={onDelete}><Trash2 size={15}/> Löschen</button>
+            </div>}
           </div>
-        </Glass>
-      </motion.div>
+        </div>
+        {tk.desc && <p>{tk.desc}</p>}
+        {linkedNoteTitle && <button className="tb-link" onClick={() => onOpenLinkedNote?.(tk)}><Link size={14}/>{linkedNoteTitle}</button>}
+        {block && <button className="tb-link" onClick={onSchedule}><Clock size={14}/>
+          {new Date(block.start).toLocaleString('de-DE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}–{new Date(block.end).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}
+        </button>}
+        {subTotal > 0 && <div className="tb-sub">Teilaufgaben <span>{subDone} / {subTotal}</span>
+          <progress aria-label="Teilaufgaben" value={subDone} max={subTotal} /></div>}
+        <div className="tb-footer">
+          <span style={{color:priority}}><Flag size={12}/> {PRIORITY_LABEL[tk.priority]}</span>
+          {date && <span title={date} style={{color:overdue?'#ff90a3':undefined}}><Calendar size={12}/>{new Date(date + 'T12:00:00').toLocaleDateString('de-DE',{day:'numeric',month:'short'})}</span>}
+          {isBlocked && <span><AlertCircle size={12}/> Blockiert</span>}
+          {blockedByDepsCount > 0 && <span><Pin size={12}/> {blockedByDepsCount}</span>}
+          {reminderCount > 0 && <span><Bell size={12}/> {reminderCount}</span>}
+          {(tk.tags || []).map(tag => <span key={tag}>#{tag}</span>)}
+          {!done && <button aria-label={'Zeit planen für ' + tk.title} title="Zeit planen" onClick={onSchedule}><Calendar size={16}/></button>}
+        </div>
+      </div>
+      </Glass>
     </div>
   )
+
 })
 
 function DropCol({ id, children }: { id: string; children: React.ReactNode }) {
@@ -336,6 +261,9 @@ function TaskModal({
   const [desc,     setDesc]     = useState(task?.desc ?? '')
   const [priority, setPriority] = useState<'low'|'mid'|'high'>(task?.priority ?? 'low')
   const [deadline, setDeadline] = useState(taskDeadlineDate(task?.deadline))
+  const [nextStatus, setNextStatus] = useState(task?.status ?? status ?? 'todo')
+  const [minutes, setMinutes] = useState(String((task as (Task & { durationMinutes?: number }) | undefined)?.durationMinutes ?? ''))
+  const durationValid = minutes === '' || (Number.isInteger(+minutes) && +minutes > 0 && +minutes <= 1440)
   const [tagInput, setTagInput] = useState('')
   const [tags,     setTags]     = useState<string[]>(task?.tags ?? [])
   const [notesMd,  setNotesMd]  = useState((task as any)?.notes ?? '')
@@ -451,9 +379,10 @@ function TaskModal({
   }
 
   const save = () => {
-    if (!title.trim()) return
-
-    const taskPatch: Partial<Task> & { entityLinks?: EntityRef[] } = {
+    if (!title.trim() || !durationValid) return
+    const taskPatch: Partial<Task> & { entityLinks?: EntityRef[]; durationMinutes?: number } = {
+      status: nextStatus,
+      durationMinutes: minutes ? Number(minutes) : undefined,
       title,
       desc,
       priority,
@@ -475,7 +404,7 @@ function TaskModal({
     }
 
     const beforeIds = new Set(useApp.getState().tasks.map((entry) => entry.id))
-    addTask(title, status || 'todo', desc, priority)
+    addTask(title, nextStatus, desc, priority)
     const stateAfterCreate = useApp.getState()
     const createdTask = stateAfterCreate.tasks.find((entry) => !beforeIds.has(entry.id))
     if (createdTask) {
@@ -505,67 +434,43 @@ function TaskModal({
         exit={panelInitial}
         transition={panelTransition}
         onClick={(event) => event.stopPropagation()}
-        style={{ width:520, maxWidth:'calc(100vw - 24px)', maxHeight:'85vh', display:'flex', flexDirection:'column' }}
+        style={{ width:590, maxWidth:'calc(100vw - 24px)', maxHeight:'85vh', display:'flex', flexDirection:'column' }}
       >
-        <Glass type="modal" className="nx-task-modal-sheet nx-entity-sheet" glow style={{ padding:0, display:'flex', flexDirection:'column', maxHeight:'85vh', color:t.mode==='light'?'rgba(15,23,42,0.92)':undefined }}>
+        <Glass type="modal" className="nx-task-modal-sheet nx-entity-sheet tb-sheet" glow style={{ padding:0, display:'flex', flexDirection:'column', maxHeight:'85vh', color:t.mode==='light'?'rgba(15,23,42,0.92)':undefined }}>
           <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'16px 20px 12px', borderBottom:'1px solid rgba(255,255,255,0.08)', flexShrink:0 }}>
-            <div id={dialogLabelId} style={{ fontSize:15, fontWeight:800 }}>{task ? 'Edit Task' : 'New Task'}</div>
+            <div className="tb-heading" id={dialogLabelId}><CheckSquare size={22} color="#ffcb71"/>{task ? 'Aufgabe bearbeiten' : 'Neue Aufgabe'}</div>
             <button aria-label="Close task dialog" onClick={onClose} style={{ background:'none', border:'none', cursor:'pointer', opacity:0.5, color:'inherit', padding:4, borderRadius:6 }}>
               <X size={16}/>
             </button>
           </div>
 
-          <div style={{ padding:'14px 20px 0', flexShrink:0 }}>
-            <label htmlFor={titleInputId} style={{ fontSize:11, opacity:0.65, display:'block', marginBottom:5 }}>Task title</label>
-            <input id={titleInputId} aria-label="Task title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Task title…" style={{ width:'100%', padding:'9px 12px', borderRadius:9, background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.12)', outline:'none', fontSize:14, fontWeight:600, color:'inherit', marginBottom:10 }} />
-            <div style={{ display:'flex', gap:6, marginBottom:10 }}>
-              {(['low','mid','high'] as const).map((priorityKey) => (
-                <button
-                  key={priorityKey}
-                  onClick={() => setPriority(priorityKey)}
-                  style={{
-                    flex:1,
-                    padding:'6px 0',
-                    borderRadius:8,
-                    border:`1px solid ${priority===priorityKey?PRIORITY_COLOR[priorityKey]:'rgba(255,255,255,0.1)'}`,
-                    background: priority===priorityKey?`${PRIORITY_COLOR[priorityKey]}22`:'transparent',
-                    cursor:'pointer',
-                    fontSize:11,
-                    fontWeight:700,
-                    color: priority===priorityKey?PRIORITY_COLOR[priorityKey]:'inherit',
-                    transition:'all 0.12s',
-                  }}
-                >
-                  <Flag size={10} style={{ display:'inline', marginRight:4 }} /> {PRIORITY_LABEL[priorityKey]}
-                </button>
-              ))}
+          <div className="tb-form-top">
+            <label htmlFor={titleInputId}>Titel</label>
+            <input id={titleInputId} aria-label="Task title" value={title} onChange={event => setTitle(event.target.value)} placeholder="Aufgabe benennen …" />
+            <div className="tb-tabs">
+              {(['details','subtasks','notes'] as const).map(key =>
+                <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>
+                  {key === 'details' ? 'Details' : key === 'notes' ? 'Notizen' : 'Teilaufgaben (' + (task?.subtasks?.length ?? 0) + ')'}
+                </button>)}
             </div>
           </div>
-
-          <div style={{ display:'flex', gap:0, borderBottom:'1px solid rgba(255,255,255,0.07)', flexShrink:0, padding:'0 20px' }}>
-            {(['details','subtasks','notes'] as const).map((tabKey) => (
-              <button
-                key={tabKey}
-                onClick={() => setTab(tabKey)}
-                style={{ padding:'7px 14px', background:'none', border:'none', cursor:'pointer', fontSize:11, fontWeight:700, textTransform:'uppercase', letterSpacing:0.5, color:tab===tabKey?t.accent:'inherit', opacity:tab===tabKey?1:0.45, borderBottom:`2px solid ${tab===tabKey?t.accent:'transparent'}`, transition:'all 0.12s', marginBottom:-1 }}
-              >
-                {tabKey}
-              </button>
-            ))}
-          </div>
-
           <div style={{ flex:1, overflow:'hidden', display:'flex', flexDirection:'column' }}>
             {tab === 'details' && (
               <div className="nx-entity-fields" style={{ flex:1, overflowY:'auto', padding:'14px 20px' }}>
-                <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Description</label>
-                <textarea value={desc} onChange={(event) => setDesc(event.target.value)} placeholder="Add a description…" rows={3} style={{ width:'100%', padding:'9px 12px', borderRadius:9, background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', outline:'none', fontSize:13, color:'inherit', resize:'vertical', fontFamily:'inherit', marginBottom:14 }} />
-
-                <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Deadline</label>
-                <input aria-label="Deadline date" aria-describedby="nx-task-deadline-help" type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} style={{ width:'100%', padding:'8px 12px', borderRadius:9, background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', outline:'none', fontSize:13, color:'inherit', marginBottom:5, colorScheme: t.mode==='dark'?'dark':'light' }} />
-                <div id="nx-task-deadline-help" style={{ fontSize:11, opacity:0.65, marginBottom:14 }}>
-                  {task?.deadline?.includes('T') ? 'Changing the date keeps the existing time and UTC offset. Clear the date to remove the deadline.' : 'A date-only deadline stays date-only. Clear the date to remove it.'}
+                <div className="tb-form-grid">
+                  <label>Status<select value={nextStatus} onChange={e => setNextStatus(e.target.value as Task['status'])}>
+                    {COLS.map(col => <option key={col.id} value={col.id}>{col.label}</option>)}
+                  </select></label>
+                  <label>Priorität<select value={priority} onChange={e => setPriority(e.target.value as Task['priority'])}>
+                    {(['low','mid','high'] as const).map(key => <option key={key} value={key}>{PRIORITY_LABEL[key]}</option>)}
+                  </select></label>
+                  <label>Dauer in Minuten<input type="number" min={1} max={1440} aria-invalid={!durationValid} value={minutes} onChange={e => setMinutes(e.target.value)} placeholder="Optional" /></label>
+                  <label>Frist<input type="date" aria-label="Deadline date" aria-describedby="nx-task-deadline-help" value={deadline} onChange={e => setDeadline(e.target.value)} /></label>
+                  {!durationValid && <small>Gib 1 bis 1440 volle Minuten an.</small>}
+                  <small id="nx-task-deadline-help">{task?.deadline?.includes('T') ? 'Uhrzeit und Zeitzone bleiben erhalten. Zum Entfernen das Datum löschen.' : 'Für eine Frist ohne Uhrzeit genügt das Datum.'}</small>
+                  <label>Beschreibung<textarea value={desc} onChange={e => setDesc(e.target.value)} rows={3} placeholder="Details hinzufügen …" /></label>
                 </div>
-
+                <details open={tags.length > 0}><summary>Tags ({tags.length})</summary>
                 <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Tags</label>
                 <div style={{ display:'flex', flexWrap:'wrap', gap:5, marginBottom:6 }}>
                   {tags.map((taskTag) => (
@@ -581,7 +486,7 @@ function TaskModal({
                   <input value={tagInput} onChange={(event) => setTagInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addTag() } }} placeholder="#tag" style={{ flex:1, padding:'7px 10px', borderRadius:8, background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', outline:'none', fontSize:12, color:'inherit' }} />
                   <button onClick={addTag} style={{ padding:'7px 12px', borderRadius:8, background:t.accent, border:'none', cursor:'pointer', color:'#fff', fontSize:12, fontWeight:700 }}>Add</button>
                 </div>
-
+                </details>
                 <div style={{ borderTop:'1px solid rgba(255,255,255,0.08)', paddingTop:12, marginTop:2, display:'grid', gap:12 }}>
                   {task ? <TaskContextSection taskId={task.id} navigate={setView} /> : <div>
                     <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Linked Note</label>
@@ -597,7 +502,7 @@ function TaskModal({
                       </button>
                     </div>
                   </div>}
-
+                  <details open={blocked || dependsOnTaskIds.length > 0}><summary>Abhängigkeiten und weitere Optionen</summary>
                   <div>
                     <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Task Dependencies</label>
                     <input type="search" value={dependencyQuery} className="nx-dependency-search"
@@ -680,6 +585,7 @@ function TaskModal({
                       </div>
                     </div>
                   )}
+                  </details>
                 </div>
               </div>
             )}
@@ -707,7 +613,7 @@ function TaskModal({
                 {task && (
                   <input
                     ref={subRef}
-                    placeholder="New subtask… (Enter)"
+                    placeholder="Neue Teilaufgabe … (Enter)"
                     style={{ width:'100%', padding:'9px 12px', borderRadius:9, background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', outline:'none', fontSize:13, color:'inherit' }}
                     onKeyDown={(event) => {
                       if (event.key==='Enter' && event.currentTarget.value.trim()) {
@@ -717,7 +623,7 @@ function TaskModal({
                     }}
                   />
                 )}
-                {!task && <div style={{ textAlign:'center', padding:20, fontSize:13, opacity:0.4 }}>Save the task first to add subtasks</div>}
+                {!task && <div style={{ textAlign:'center', padding:20, fontSize:13, opacity:0.4 }}>Speichere zuerst die Aufgabe, um Teilaufgaben hinzuzufügen.</div>}
               </div>
             )}
 
@@ -729,9 +635,9 @@ function TaskModal({
           </div>
 
           <div style={{ display:'flex', gap:8, padding:'12px 20px 16px', borderTop:'1px solid rgba(255,255,255,0.07)', flexShrink:0 }}>
-            <button onClick={onClose} style={{ flex:1, padding:'9px', borderRadius:9, background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.1)', cursor:'pointer', fontSize:13, color:'inherit' }}>Cancel</button>
-            <button onClick={save} style={{ flex:2, padding:'9px', borderRadius:9, background:t.accent, border:'none', cursor:'pointer', fontSize:13, fontWeight:700, color:'#fff', boxShadow:`0 2px 14px rgba(${rgb},0.4)` }}>
-              {task ? 'Save Changes' : 'Create Task'}
+            <button onClick={onClose} style={{ flex:1, padding:'9px', borderRadius:9, background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.1)', cursor:'pointer', fontSize:13, color:'inherit' }}>Abbrechen</button>
+            <button disabled={!title.trim() || !durationValid} onClick={save} style={{ flex:2, padding:'9px', borderRadius:9, background:t.accent, border:'none', cursor:'pointer', fontSize:13, fontWeight:700, color:'#fff', boxShadow:`0 2px 14px rgba(${rgb},0.4)` }}>
+              {task ? 'Speichern' : 'Aufgabe erstellen'}
             </button>
           </div>
         </Glass>
@@ -764,6 +670,15 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
   const deferredSearch = React.useDeferredValue(search)
   const [editId, setEditId] = useState<string | null>(null)
   const [newStatus, setNewStatus] = useState<'todo'|'doing'|'done'|null>(null)
+  const [review, setReview] = useState<string[]>([])
+  const [reviewing, setReviewing] = useState(false)
+  const reviewRef = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const dialog = reviewRef.current
+    if (!reviewing || !dialog) return
+    dialog.showModal()
+    return () => dialog.close()
+  }, [reviewing])
   const [filterPri, setFilterPri] = useState<string[]>([])
   const [filterTag, setFilterTag] = useState('')
   const [filterPanel, setFilterPanel] = useState(false)
@@ -847,6 +762,8 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
   }, [setView])
 
   const selectedCount = selectedTaskIds.length
+  const shown = useMemo(() => new Set(Object.values(columns).flatMap(col => col.map(row => row.task.id))), [columns])
+  const hidden = review.filter(id => !shown.has(id)).length
 
   const toggleSelectedTask = useCallback((taskId: string) => {
     setSelectedTaskIds((previous) => (
@@ -877,10 +794,12 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
     setBatchTagInput('')
   }, [batchTagInput, selectedIds, changeTasks])
 
-  const batchDelete = useCallback(() => {
-    changeTasks(selectedIds, null)
+  const batchDelete = () => {
+    if (!review.length) return
+    changeTasks(new Set(review), null)
     setSelectedTaskIds([])
-  }, [changeTasks, selectedIds])
+    setReviewing(false)
+  }
 
   const openLinkedNote = useCallback((task: Task) => {
     if (task.linkedNoteId) openContext({ kind: 'note', id: task.linkedNoteId }, setView)
@@ -914,7 +833,7 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!canHandleViewKeyboardEvent(event, active) || newStatus || editId || isEditableShortcutTarget(event.target)) return
+      if (!canHandleViewKeyboardEvent(event, active) || reviewing || newStatus || editId || isEditableShortcutTarget(event.target)) return
       const key = event.key.toLowerCase()
       const cmd = event.metaKey || event.ctrlKey
 
@@ -989,64 +908,20 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [active, editId, newStatus, quickAdd])
+  }, [active, editId, reviewing, newStatus, quickAdd])
 
   return (
     <DndProvider backend={HTML5Backend}>
       {navigationMessage && <p role="alert">{navigationMessage}</p>}
       <div className="nx-tasks-v6 nx-release-view" style={{ display:'flex', flexDirection:'column', height:'100%', overflow:'hidden', background:'linear-gradient(140deg, rgba(255,255,255,0.018), rgba(255,255,255,0.006))' }}>
-        <div className="nx-tasks-toolbar nx-release-toolbar" style={{ display:'flex', alignItems:'center', gap:8, padding:'8px 10px 5px', flexShrink:0, background:'transparent' }}>
-          <div style={{ position:'relative', flex:'1 1 420px', maxWidth:460 }}>
-            <Search size={13} style={{ position:'absolute', left:10, top:'50%', transform:'translateY(-50%)', opacity:0.4 }}/>
-            <input ref={searchInputRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tasks..." style={{ width:'100%', padding:'7px 10px 7px 32px', borderRadius:999, background:'rgba(255,255,255,0.055)', border:'1px solid rgba(255,255,255,0.105)', outline:'none', fontSize:12, color:'inherit' }}/>
-          </div>
-
-          <button onClick={() => setFilterPanel((state) => !state)} style={{ display:'flex', alignItems:'center', gap:5, padding:'7px 11px', borderRadius:9, background: filterPanel||filterPri.length||filterTag?`rgba(${rgb},0.15)`:'rgba(255,255,255,0.07)', border:`1px solid ${filterPanel||filterPri.length||filterTag?t.accent:'rgba(255,255,255,0.1)'}`, cursor:'pointer', fontSize:12, color: filterPri.length||filterTag?t.accent:'inherit', fontWeight:600 }}>
-            <Filter size={12}/> Filter {filterPri.length||filterTag?`(${filterPri.length+(filterTag?1:0)})`:''}
-          </button>
-
-          <button onClick={() => setShowDone((state) => !state)} style={{ padding:'7px 11px', borderRadius:9, background:!showDone?`rgba(${rgb},0.12)`:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.1)', cursor:'pointer', fontSize:12, color:!showDone?t.accent:'inherit' }}>
-            {showDone?'Hide Done':'Show Done'}
-          </button>
-
-          <button onClick={() => setBatchMode((state) => !state)} style={{ padding:'7px 11px', borderRadius:9, background:batchMode?`rgba(${rgb},0.16)`:'rgba(255,255,255,0.07)', border:`1px solid ${batchMode?t.accent:'rgba(255,255,255,0.1)'}`, cursor:'pointer', fontSize:12, color:batchMode?t.accent:'inherit', fontWeight:700 }}>
-            {batchMode ? 'Batch On' : 'Batch'}
-          </button>
-        </div>
-
-        <div className="nx-tasks-mode-strip nx-release-strip" style={{ display:'flex', alignItems:'center', gap:6, padding:'0 10px 7px', borderBottom:'1px solid rgba(255,255,255,0.055)', flexShrink:0, background:'transparent', flexWrap:'wrap' }}>
-          {TASK_WORK_MODES.map((mode) => {
-            const active = mode === workMode
-            const meta = TASK_WORK_MODE_META[mode]
-            return (
-              <button
-                key={mode}
-                aria-pressed={active}
-                onClick={() => setWorkMode(mode)}
-                style={{
-                  display:'flex',
-                  alignItems:'center',
-                  gap:5,
-                  padding:'4px 9px',
-                  borderRadius:999,
-                  border: `1px solid ${active ? t.accent : 'rgba(255,255,255,0.12)'}`,
-                  background: active ? `rgba(${rgb},0.16)` : 'rgba(255,255,255,0.045)',
-                  color: active ? t.accent : 'inherit',
-                  fontSize:11,
-                  fontWeight:700,
-                  cursor:'pointer',
-                }}
-              >
-                {meta.icon}
-                {meta.label}
-                <span style={{ opacity:0.65 }}>{modeCounts[mode]}</span>
-              </button>
-            )
-          })}
-          <div className="nx-task-presets" style={{ marginLeft:'auto', display:'flex', gap:6 }}>
-            <button onClick={() => quickAdd('today')} style={{ padding:'5px 9px', borderRadius:8, border:`1px solid rgba(${rgb},0.3)`, background:`rgba(${rgb},0.14)`, color:t.accent, fontSize:10, fontWeight:700, cursor:'pointer' }}>+ Heute</button>
-            <button onClick={() => quickAdd('focus')} style={{ padding:'5px 9px', borderRadius:8, border:'1px solid rgba(255,255,255,0.14)', background:'rgba(255,255,255,0.06)', color:'inherit', fontSize:10, fontWeight:700, cursor:'pointer' }}>+ Fokus</button>
-            <button onClick={() => quickAdd('bug')} style={{ padding:'5px 9px', borderRadius:8, border:'1px solid rgba(255,69,58,0.35)', background:'rgba(255,69,58,0.12)', color:'#FF453A', fontSize:10, fontWeight:700, cursor:'pointer' }}>+ Bugfix</button>
+        <div className="tb-tools">
+          <label><Search size={16}/><input ref={searchInputRef} type="search" aria-label="Aufgaben suchen" value={search} onChange={event => setSearch(event.target.value)} placeholder="Aufgaben suchen" /></label>
+          <button aria-expanded={filterPanel} aria-pressed={Boolean(filterPanel || filterPri.length || filterTag || !showDone)} onClick={() => setFilterPanel(!filterPanel)}><Filter size={15}/> Filter</button>
+          <button aria-pressed={batchMode} onClick={() => setBatchMode(!batchMode)}><CheckSquare size={15}/> {batchMode ? 'Fertig' : 'Auswählen'}</button>
+          <div className="tb-tabs" aria-label="Ansicht" role="group">
+            {TASK_WORK_MODES.map(mode => <button key={mode} aria-pressed={mode === workMode} onClick={() => setWorkMode(mode)}>
+              {TASK_WORK_MODE_META[mode].label} <small>{modeCounts[mode]}</small>
+            </button>)}
           </div>
         </div>
 
@@ -1061,21 +936,21 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
             >
               <div className="nx-tasks-batch-bar nx-release-strip" style={{ padding:'8px 14px', borderBottom:'1px solid rgba(255,255,255,0.06)', background:'rgba(0,0,0,0.07)', display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
                 <span style={{ fontSize:11, padding:'3px 8px', borderRadius:999, background:'rgba(255,255,255,0.08)', border:'1px solid rgba(255,255,255,0.12)' }}>
-                  {selectedCount} selected
+                  {selectedCount} ausgewählt
                 </span>
 
-                <button onClick={() => applyBatchStatus('todo')} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(255,255,255,0.12)', background:'rgba(255,255,255,0.07)', color:'inherit', cursor:'pointer', fontSize:10, fontWeight:700 }}>To Do</button>
-                <button onClick={() => applyBatchStatus('doing')} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(255,159,10,0.24)', background:'rgba(255,159,10,0.12)', color:'#ff9f0a', cursor:'pointer', fontSize:10, fontWeight:700 }}>Doing</button>
-                <button onClick={() => applyBatchStatus('done')} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(48,209,88,0.28)', background:'rgba(48,209,88,0.12)', color:'#30d158', cursor:'pointer', fontSize:10, fontWeight:700 }}>Done</button>
+                <button onClick={() => applyBatchStatus('todo')} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(255,255,255,0.12)', background:'rgba(255,255,255,0.07)', color:'inherit', cursor:'pointer', fontSize:10, fontWeight:700 }}>Offen</button>
+                <button onClick={() => applyBatchStatus('doing')} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(255,159,10,0.24)', background:'rgba(255,159,10,0.12)', color:'#ff9f0a', cursor:'pointer', fontSize:10, fontWeight:700 }}>In Arbeit</button>
+                <button onClick={() => applyBatchStatus('done')} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(48,209,88,0.28)', background:'rgba(48,209,88,0.12)', color:'#30d158', cursor:'pointer', fontSize:10, fontWeight:700 }}>Erledigt</button>
 
-                <button onClick={() => applyBatchPriority('low')} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(48,209,88,0.28)', background:'rgba(48,209,88,0.12)', color:'#30d158', cursor:'pointer', fontSize:10, fontWeight:700 }}>Low</button>
-                <button onClick={() => applyBatchPriority('mid')} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(255,214,10,0.3)', background:'rgba(255,214,10,0.12)', color:'#ffd60a', cursor:'pointer', fontSize:10, fontWeight:700 }}>Mid</button>
-                <button onClick={() => applyBatchPriority('high')} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(255,69,58,0.28)', background:'rgba(255,69,58,0.12)', color:'#ff453a', cursor:'pointer', fontSize:10, fontWeight:700 }}>High</button>
+                <button onClick={() => applyBatchPriority('low')} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(48,209,88,0.28)', background:'rgba(48,209,88,0.12)', color:'#30d158', cursor:'pointer', fontSize:10, fontWeight:700 }}>Niedrig</button>
+                <button onClick={() => applyBatchPriority('mid')} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(255,214,10,0.3)', background:'rgba(255,214,10,0.12)', color:'#ffd60a', cursor:'pointer', fontSize:10, fontWeight:700 }}>Mittel</button>
+                <button onClick={() => applyBatchPriority('high')} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(255,69,58,0.28)', background:'rgba(255,69,58,0.12)', color:'#ff453a', cursor:'pointer', fontSize:10, fontWeight:700 }}>Hoch</button>
 
                 <div style={{ display:'flex', alignItems:'center', gap:5, marginLeft:'auto' }}>
                   <input value={batchTagInput} onChange={(event) => setBatchTagInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applyBatchTag() } }} placeholder="#tag" style={{ width:90, padding:'4px 7px', borderRadius:8, border:'1px solid rgba(255,255,255,0.14)', background:'rgba(255,255,255,0.06)', color:'inherit', fontSize:10, outline:'none' }} />
                   <button onClick={applyBatchTag} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(255,255,255,0.14)', background:'rgba(255,255,255,0.07)', color:'inherit', cursor:'pointer', fontSize:10, fontWeight:700, display:'flex', alignItems:'center', gap:4 }}><Tag size={10} /> Tag</button>
-                  <button onClick={batchDelete} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(255,69,58,0.3)', background:'rgba(255,69,58,0.12)', color:'#ff453a', cursor:'pointer', fontSize:10, fontWeight:700, display:'flex', alignItems:'center', gap:4 }}><Trash2 size={10} /> Delete</button>
+                  <button disabled={!selectedCount} onClick={() => {setReview(selectedTaskIds); setReviewing(true)}} style={{ padding:'5px 8px', borderRadius:8, border:'1px solid rgba(255,69,58,0.3)', background:'rgba(255,69,58,0.12)', color:'#ff453a', cursor:'pointer', fontSize:10, fontWeight:700, display:'flex', alignItems:'center', gap:4 }}><Trash2 size={10} /> Auswahl prüfen …</button>
                 </div>
               </div>
             </motion.div>
@@ -1092,8 +967,16 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
               style={{ overflow:'hidden', flexShrink:0 }}
             >
               <div className="nx-tasks-filter-bar nx-release-strip" style={{ padding:'10px 16px', borderBottom:'1px solid rgba(255,255,255,0.07)', display:'flex', flexWrap:'wrap', gap:10, background:'rgba(0,0,0,0.08)' }}>
+          <button onClick={() => setShowDone((state) => !state)} style={{ padding:'7px 11px', borderRadius:9, background:!showDone?`rgba(${rgb},0.12)`:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.1)', cursor:'pointer', fontSize:12, color:!showDone?t.accent:'inherit' }}>
+            {showDone?'Erledigte ausblenden':'Erledigte zeigen'}
+          </button>
+          <div className="nx-task-presets" style={{  display:'flex', gap:6 }}>
+            <button onClick={() => quickAdd('today')} style={{ padding:'5px 9px', borderRadius:8, border:`1px solid rgba(${rgb},0.3)`, background:`rgba(${rgb},0.14)`, color:t.accent, fontSize:10, fontWeight:700, cursor:'pointer' }}>+ Heute</button>
+            <button onClick={() => quickAdd('focus')} style={{ padding:'5px 9px', borderRadius:8, border:'1px solid rgba(255,255,255,0.14)', background:'rgba(255,255,255,0.06)', color:'inherit', fontSize:10, fontWeight:700, cursor:'pointer' }}>+ Fokus</button>
+            <button onClick={() => quickAdd('bug')} style={{ padding:'5px 9px', borderRadius:8, border:'1px solid rgba(255,69,58,0.35)', background:'rgba(255,69,58,0.12)', color:'#FF453A', fontSize:10, fontWeight:700, cursor:'pointer' }}>+ Bugfix</button>
+          </div>
                 <div>
-                  <div style={{ fontSize:10, opacity:0.45, marginBottom:5, fontWeight:700, textTransform:'uppercase', letterSpacing:0.5 }}>Priority</div>
+                  <div style={{ fontSize:10, opacity:0.45, marginBottom:5, fontWeight:700, textTransform:'uppercase', letterSpacing:0.5 }}>Priorität</div>
                   <div style={{ display:'flex', gap:5 }}>
                     {(['low','mid','high'] as const).map((priorityKey) => (
                       <button key={priorityKey} onClick={() => setFilterPri((previous) => previous.includes(priorityKey) ? previous.filter((entry) => entry !== priorityKey) : [...previous, priorityKey])} style={{ padding:'4px 10px', borderRadius:7, border:`1px solid ${filterPri.includes(priorityKey)?PRIORITY_COLOR[priorityKey]:'rgba(255,255,255,0.1)'}`, background:filterPri.includes(priorityKey)?`${PRIORITY_COLOR[priorityKey]}20`:'transparent', cursor:'pointer', fontSize:11, color:filterPri.includes(priorityKey)?PRIORITY_COLOR[priorityKey]:'inherit' }}>
@@ -1132,33 +1015,41 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
             const items = columns[column.id]
 
             return (
-              <div key={column.id} className="nx-tasks-column" style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0, minHeight:0 }}>
-                <Glass className="nx-tasks-column-header" style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'8px 10px', marginBottom:7, flexShrink:0, borderRadius:12, background:`linear-gradient(90deg, ${column.color}12, rgba(255,255,255,0.035))` }}>
-                  <div style={{ display:'flex', alignItems:'center', gap:8 }}>
-                    <span style={{ fontSize:9, fontWeight:900, color:column.color, padding:'2px 5px', borderRadius:999, border:`1px solid ${column.color}44`, background:`${column.color}16` }}>{column.emoji}</span>
-                    <span style={{ fontSize:12, fontWeight:820, letterSpacing:-0.1 }}>{column.label}</span>
-                    <span style={{ fontSize:11, padding:'2px 8px', borderRadius:10, background:`${column.color}1a`, color:column.color, fontWeight:700 }}>{items.length}</span>
-                  </div>
+              <div key={column.id} className="nx-tasks-column tb-column" style={{'--column-hue':column.color} as React.CSSProperties}>
+                <div className="tb-head">
+                  <i/><strong>{column.label}</strong><span>{items.length}</span>
                   <InteractiveIconButton motionId={`task-col-add-${column.id}`} aria-label={`Aufgabe hinzufügen · ${column.label}`} title={`Aufgabe hinzufügen · ${column.label}`} intent="accent" idleOpacity={0.7} radius={6} style={{ padding: '3px 5px' }} onClick={() => setNewStatus(column.id)}>
                     <Plus size={15}/>
                   </InteractiveIconButton>
-                </Glass>
+                </div>
 
                 <div className="nx-tasks-column-list" style={{ flex:1, overflowY:'auto', padding:'4px 8px 10px' }}>
                   <DropCol id={column.id}>
-                    {items.length === 0 ? (
-                      <div className="nx-release-empty" style={{ height:94, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', border:'1px dashed rgba(255,255,255,0.11)', borderRadius:12, fontSize:12, opacity:0.42, gap:5, background:'rgba(255,255,255,0.018)' }}>
-                        <span>Drop tasks here</span>
-                      </div>
-                    ) : items.length <= 12 ? items.map(renderCard) : items.map((row, index) => (
+                    {items.length <= 12 ? items.map(renderCard) : items.map((row, index) => (
                       <TaskCardSlot key={row.task.id} row={row} initial={index < initialCardCount} renderCard={renderCard} />
                     ))}
+                    <button className="tb-add" onClick={() => setNewStatus(column.id)}><Plus size={16}/> Aufgabe hinzufügen</button>
                   </DropCol>
                 </div>
               </div>
             )
           })}
         </div>
+        {reviewing && <dialog ref={reviewRef} className="tb-review" aria-label="Auswahl prüfen" onCancel={() => setReviewing(false)}>
+          <div className="tb-heading"><CheckSquare size={21}/>Auswahl prüfen<button onClick={() => setReviewing(false)} aria-label="Schließen"><X size={18}/></button></div>
+          <p>{review.length} von {selectedCount} ausgewählt. Das Löschen kann nicht rückgängig gemacht werden.</p>
+          {hidden > 0 && <p className="tb-warning"><AlertCircle size={17}/> {hidden} durch Filter ausgeblendet</p>}
+          <div className="tb-review-list">{selectedTaskIds.map(id => {
+            const item = taskMap.get(id)
+            return item && <label key={id}>
+              <input type="checkbox" checked={review.includes(id)} onChange={e => setReview(e.currentTarget.checked ? [...review, id] : review.filter(key => key !== id))}/>
+              <div>{item.title}<small>{COLS.find(col => col.id === item.status)?.label}</small></div>
+              <small>{shown.has(id) ? 'Sichtbar' : 'Ausgeblendet'}</small>
+            </label>
+          })}</div>
+          <footer><button onClick={() => setReviewing(false)}>Abbrechen</button>
+            <button disabled={!review.length} onClick={batchDelete}><Trash2 size={16}/> {review.length} {review.length === 1 ? 'Aufgabe' : 'Aufgaben'} löschen</button></footer>
+        </dialog>}
       </div>
 
       <AnimatePresence>

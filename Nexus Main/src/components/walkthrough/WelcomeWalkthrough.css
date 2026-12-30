@@ -121,3 +121,18 @@
   .nx-tour-columns main section {padding:13px;}
   .nx-tour-open label {margin-left:0;}
 }
+
+/* Keep the first four starting points together while preserving the full tour. */
+@media (min-width: 920px) and (min-height: 670px) {
+  .nx-guided-tour-overlay .nx-guided-tour-modal:has(.nx-tour-choices) {
+    width: min(936px, 100%) !important;
+    height: min(630px, 100%) !important;
+  }
+  .nx-tour-columns:has(.nx-tour-choices) { grid-template-columns: 200px minmax(0, 1fr); }
+  .nx-tour-columns main section:has(.nx-tour-choices) { padding: 24px 30px; gap: 12px; }
+  .nx-tour-columns main section:has(.nx-tour-choices) h2 { font-size: clamp(25px,2vw,30px); }
+  .nx-tour-choices { gap: 14px; }
+  .nx-tour-choices button { min-height: 118px; padding: 16px 18px; align-content: center; }
+  .nx-tour-choices button > svg { margin-bottom: 5px; }
+  .nx-guided-tour-dialog:has(.nx-tour-choices) .nx-tour-columns nav button { padding-block: 7px; }
+}

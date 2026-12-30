@@ -198,3 +198,72 @@
     backdrop-filter: none;
   }
 }
+
+/* Workspace margins belong to the shell. Embedded headers share its tools. */
+.nx-inline-view-tools { display: none; }
+@media (min-width: 1000px) and (min-height: 640px) {
+  #root .nx-shell-workspace .nx-v6-view-shell {
+    --workspace-gutter: clamp(14px, 1.65vw, 24px);
+    padding: 10px var(--workspace-gutter) 8px;
+    gap: 8px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  #root .nx-v6-view-shell .nx-v6-view-header {
+    min-height: 56px;
+    max-height: none;
+    padding: 8px 14px;
+    overflow: visible;
+  }
+  #root .nx-v6-title-copy h1 {
+    font-size: clamp(18px, 1.55vw, 23px);
+    letter-spacing: -.035em;
+    font-weight: 680;
+    line-height: 1.24;
+  }
+  #root .nx-v6-header-actions { gap: 10px; }
+  #root .nx-v6-header-actions .nx-v6-action {
+    padding-inline: 13px;
+    min-height: 36px;
+    font-size: 13.5px;
+  }
+  #root .nx-v6-header-primary-actions { order: 2; }
+  #root .nx-v6-view-shell:has(.nx-inline-view-tools) .nx-v6-content-frame { background: transparent; border: 0; box-shadow: none; }
+  #root .nx-v6-header-primary-actions:empty { display: none; }
+  #root .nx-shell-workspace .nx-v6-view-shell:has(.nx-inline-view-tools) {
+    grid-template-rows: minmax(0,1fr) auto;
+    padding-block-start: 18px;
+  }
+  #root .nx-v6-view-shell:has(.nx-inline-view-tools) > .nx-v6-view-header {
+    display: none;
+  }
+  #root .nx-inline-view-tools {
+    display: inline-flex;
+    gap: 6px;
+    flex: none;
+    align-items: center;
+  }
+  #root .nx-inline-view-tools button {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    min-height: 36px;
+    padding: 0;
+    background: color-mix(in srgb, currentColor 5%, transparent);
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+    color: inherit;
+    cursor: pointer;
+  }
+  #root .nx-inline-view-tools button:is(:hover,[aria-pressed=true]) {
+    background: color-mix(in srgb, var(--nx-ui-accent) 24%, transparent);
+    border-color: var(--nx-ui-accent);
+  }
+  #root .nx-shell-toolbar-slot { padding-block: 4px 8px !important; }
+  #root .nx-shell-sidebar-slot .nx-sidebar-nav-row { min-height: 39px; }
+  #root .nx-shell-sidebar-slot .nx-sidebar-main-nav { gap: 3px !important; }
+}
+@media (min-width:1000px) and (min-height: 640px) and (max-height: 799px) {
+  #root .nx-shell-workspace .nx-v6-view-shell { padding-block: 6px; gap: 5px; }
+  #root .nx-v6-view-shell .nx-v6-view-header { min-height: 45px; }
+  #root .nx-shell-sidebar-slot .nx-sidebar-nav-row { min-height: 34px; }
+}

@@ -1,3 +1,18 @@
+import { InlineViewTools } from "../app/InlineViewTools";
+
+const shortGuides: Record<string, string> = {
+  dashboard: "Tagesplan und eigene Widgets anordnen.",
+  calendar: "Termine und Arbeitszeit einplanen.",
+  notes: "Texte schreiben und Aufgaben verknüpfen.",
+  tasks: "Das Board nutzen und Fristen setzen.",
+  reminders: "Zeitpunkt und Wiederholung einstellen.",
+  files: "Inhalte im Workspace wiederfinden.",
+  flux: "Dringende Einträge erkennen und ordnen.",
+  canvas: "Ideen auf der Fläche verbinden.",
+  code: "Gespeicherten Code lesen und exportieren.",
+  settings: "Darstellung und Bedienung anpassen.",
+};
+
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, BookOpen, Check, ChevronRight, ClipboardCopy, FileText, Keyboard, Layers, Search, ShieldCheck, Sparkles, Terminal, X, type LucideIcon } from "lucide-react";
 import { writeClipboardTextSafely } from "@nexus/core/canvas/markdownSafety";
@@ -133,6 +148,7 @@ export function InfoView({ onOpenWalkthrough, onOpenView }: { onOpenWalkthrough?
         {query ? <button type="button" aria-label="Suche leeren" onClick={() => {setQuery("");field.current?.focus();}}><X /></button> : <kbd>/</kbd>}</label>
       {onOpenWalkthrough && <button type="button" onClick={onOpenWalkthrough}><Sparkles />Rundgang</button>}
       <a href="https://nexusproject.dev" target="_blank" rel="noreferrer" aria-label="Nexus Website">Website <ArrowUpRight /></a>
+      <InlineViewTools />
     </header>
     <div className="nx-manual-body">
       <nav aria-label="Handbuch">
@@ -152,7 +168,7 @@ export function InfoView({ onOpenWalkthrough, onOpenView }: { onOpenWalkthrough?
           <div className="nx-manual-directory">{guideIds.map(id => {
             const item = MAIN_VIEW_REGISTRY[id], guide = guideFor(id);
             return <button key={id} type="button" onClick={() => select(id)} style={{"--tone":item.color} as React.CSSProperties}>
-              <item.icon /><span><b>{guide.label}</b>{guide.intro}</span><ChevronRight /></button>;
+              <item.icon /><span><b>{guide.label}</b>{shortGuides[id] ?? guide.intro}</span><ChevronRight /></button>;
           })}</div>
         </>}
         {searching && <h2 role="status">{empty ? "Keine Treffer" : "Ergebnisse"} für „{query.trim()}“</h2>}

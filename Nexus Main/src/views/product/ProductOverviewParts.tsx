@@ -33,14 +33,14 @@ function ContextActions({ item, navigate }: { item: AttentionItem; navigate?: Na
   const links = taskEntityLabels(item.task!, { notes, canvases } as unknown as EntityCatalog)
   return <>{links.map((link, index) => link.ref && link.resolved ? <button key={index} type="button" disabled={!navigate} onClick={() => { if (!workspaceOperation.isActive()) { requestEntityNavigation('main', link.ref!); navigate?.(link.ref!.kind === 'note' ? 'notes' : 'canvas') } }} aria-label={`${link.kind === 'note' ? 'Notiz' : 'Canvas'} öffnen: ${link.resolved.title}`}><Link2 size={14} aria-hidden="true" />{link.kind === 'note' ? 'Notiz' : 'Canvas'}</button> : <button key={index} type="button" disabled={!navigate} onClick={() => openProductTarget(item.target, navigate)}>Kontext prüfen</button>)}</>
 }
-export const AttentionRow = React.memo(function AttentionRow({ item, navigate }: { item: AttentionItem; navigate?: Navigate }) {
+export const AttentionRow = React.memo(function AttentionRow({ item, navigate, featured }: { item: AttentionItem; navigate?: Navigate; featured?: boolean }) {
   const Icon = item.kind === 'task' ? CheckSquare : item.kind === 'reminder' ? Bell : CalendarDays
   const hasContext = item.task && (item.task.linkedNoteId || item.task.linkedCanvasNodeId || Array.isArray(item.task.entityLinks) && item.task.entityLinks.length)
   return <li className="nx-product-row" data-product-item={item.key} data-kind={item.kind}>
     <Icon size={18} aria-hidden="true" className="nx-product-row-icon" />
-    <div className="nx-product-row-body"><h3>{item.title}</h3><p className="nx-product-reasons">{item.reasons.map(reason => <span key={reason} data-reason={reason}>{attentionReasonLabels[reason]}</span>)}</p>{item.detail && <p>{item.detail}</p>}</div>
+    <div className="nx-product-row-body"><h3>{item.title}</h3><p className="nx-product-reasons">{item.reasons.map(reason => <span key={reason} data-reason={reason}>{attentionReasonLabels[reason]}</span>)}</p>{item.detail && <p>{item.detail}</p>}{featured && item.task && "desc" in item.task && typeof item.task.desc === "string" && item.task.desc && <p className="nx-daily-description">{item.task.desc}</p>}</div>
     <div className="nx-product-actions">
-      <button type="button" disabled={!navigate} onClick={() => openProductTarget(item.target, navigate)} aria-label={`${item.kind === 'task' ? 'Aufgabe' : item.kind === 'reminder' ? 'Erinnerung' : 'Agenda'} öffnen: ${item.title}`}>Öffnen <ArrowRight size={14} aria-hidden="true" /></button>
+      <button type="button" disabled={!navigate} onClick={() => openProductTarget(item.target, navigate)} aria-label={`${item.kind === 'task' ? 'Aufgabe' : item.kind === 'reminder' ? 'Erinnerung' : 'Agenda'} öffnen: ${item.title}`}>{featured && item.task ? "Aufgabe öffnen" : "Öffnen"} <ArrowRight size={14} aria-hidden="true" /></button>
       {item.task && <button type="button" disabled={!navigate} onClick={() => { if (!workspaceOperation.isActive()) { requestPlanningNavigation('main', { mode: 'schedule', taskId: item.task!.id, localStart: '' }); navigate?.('calendar') } }} aria-label={`Zeit planen: ${item.title}`}><CalendarClock size={15} aria-hidden="true" />Zeit planen</button>}
       {hasContext ? <ContextActions item={item} navigate={navigate} /> : null}
     </div>

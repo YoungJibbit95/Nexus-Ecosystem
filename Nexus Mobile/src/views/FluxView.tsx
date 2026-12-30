@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { AlarmClock, ArrowUpRight, CalendarDays, CircleSlash, Clock3, Flag, History, ListFilter, RotateCcw, Search, Zap } from 'lucide-react'
+import { AlarmClock, ArrowDownUp, ArrowUpRight, Bell, CalendarClock, CalendarDays, CircleCheck, CircleSlash, Clock3, Flag, ListFilter, Plus, RotateCcw, Search } from 'lucide-react'
 import { getApplicationCapture, openApplicationCapture } from '@nexus/core/application/captureNavigation'
 import { scopedKey } from '../app/mobileWorkspace'
 import { isViewCommandScopeActive, useActiveViewCommandScope } from '../app/ViewCommandScope'
@@ -7,8 +7,8 @@ import { openProductTarget } from '../app/useProductNavigation'
 import { MobileSheet } from '../components/mobile/MobileViewContract'
 import { useApp, type Activity } from '../store/appStore'
 import { openMobileContext } from './product/MobileContext'
-import { AttentionRow, CaptureActions, MobileProductFrame, ProductStatus } from './product/MobileProductParts'
-import { attentionReasonLabels } from './product/productAttention'
+import { MobileProductFrame, ProductStatus, planTask } from './product/MobileProductParts'
+import { attentionReasonLabels, type AttentionItem } from './product/productAttention'
 import { useProductOverview } from './product/useProductOverview'
 import { openTaskEditor } from './tasks/taskNavigation'
 import {
@@ -26,6 +26,32 @@ const pageSize = 50
 const activityDate = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' })
 const countLabel = (n: number) => n + (n === 1 ? ' Hinweis' : ' Hinweise')
 
+const dayLabel = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })
+const types = {
+  reminder: ['Erinnerung', Bell], task: ['Aufgabe', CircleCheck], planning: ['Agenda', CalendarDays],
+} as const
+
+function AttentionRow({ item, navigate }: { item: AttentionItem; navigate?: (view: string) => void }) {
+  const [label, Icon] = types[item.kind]
+  const detail = item.detail.split(' · ')
+  // The domain projects the civil deadline in its own zone. Converting the
+  // exclusive end instant to a local day here could shift it by one day.
+  const dated = Number.isFinite(item.time) && item.kind !== 'planning'
+  const stamp = dated ? detail.shift()?.replace(/^(Frist|Erinnerung) /, '') : ''
+  const description = [...item.reasons.map(reason => attentionReasonLabels[reason]), ...detail.filter(Boolean)]
+  return <li className="nx-mobile-product-row" data-product-item={item.key} data-type={item.kind}>
+    <div className="nt-kind"><strong><Icon size={17} />{label}</strong>{stamp && <span>{stamp}</span>}</div>
+    <h3>{item.title}</h3>
+    <p>{description.join(' · ')}</p>
+    <div className="nx-mobile-product-actions">
+      <button type="button" disabled={!navigate} aria-label={label + ' öffnen: ' + item.title}
+        onClick={() => openProductTarget(item.target, navigate)}><ArrowUpRight size={18}/>Öffnen</button>
+      {item.task && <button type="button" disabled={!navigate} aria-label={'Zeit planen: ' + item.title}
+        onClick={() => planTask(item.task!.id, navigate)}><CalendarClock size={17}/>Zeit planen</button>}
+    </div>
+  </li>
+}
+
 function initialFilters() {
   try { return readFilters(localStorage.getItem(preferenceKey)) }
   catch { return readFilters(null) }
@@ -38,6 +64,7 @@ export function FluxView({ setView }: { setView?: (view: string) => void } = {})
   const [filters, setFilters] = useState(initialFilters)
   const [storageError, setStorageError] = useState(false)
   const [query, setQuery] = useState(''), [history, setHistory] = useState(false)
+  const [creating, setCreating] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
   const [missing, setMissing] = useState('')
   const [limit, setLimit] = useState(pageSize)
@@ -115,19 +142,20 @@ export function FluxView({ setView }: { setView?: (view: string) => void } = {})
   return <MobileProductFrame className="nx-mobile-product-flux">
     <div data-product-overview="flux" data-today-tasks={usable ? overview.todayTaskCount : undefined}>
       <header>
-        <h1>Flux</h1>
+        <div><h1>Flux</h1>{usable && <p>{dayLabel.format(new Date(overview.now))}</p>}</div>
         <button type="button" className="nx-flux-today" disabled={disabled || !setView} aria-label="Heutige Agenda öffnen"
           onClick={() => openProductTarget({ kind: 'agenda', day: overview.day }, setView)}>
           <CalendarDays size={18} aria-hidden="true"/>Agenda
         </button>
-        <CaptureActions navigate={setView} disabled={disabled}/>
+        <button type="button" className="nt-plus" aria-haspopup="dialog" aria-label="Erfassen"
+          disabled={disabled || !setView} onClick={() => setCreating(true)}><Plus size={23}/></button>
       </header>
       <ProductStatus state={state}/>
       {storageError && <p role="status">Die Filter lassen sich gerade nur für diese Sitzung speichern.</p>}
       <fieldset disabled={disabled}>
         <div className="nx-flux-tabs" role="group" aria-label="Flux-Ansicht">
-          <button type="button" aria-pressed={!history} onClick={() => setHistory(false)}><Zap size={17} aria-hidden="true"/>Hinweise</button>
-          <button type="button" aria-pressed={history} onClick={() => setHistory(true)}><History size={17} aria-hidden="true"/>Letzte Aktivitäten</button>
+          <button type="button" aria-pressed={!history} onClick={() => setHistory(false)}>Hinweise</button>
+          <button type="button" aria-pressed={history} onClick={() => setHistory(true)}>Letzte Aktivitäten</button>
         </div>
         <div className="nx-flux-search">
           <label><Search size={18} aria-hidden="true"/>
@@ -166,6 +194,10 @@ export function FluxView({ setView }: { setView?: (view: string) => void } = {})
           </div>
           <div className="nx-flux-info">
             <h2 aria-live="polite">{countLabel(rows.length)}</h2>
+            <button type="button" className="nt-sort" aria-label={sort === 'time' ? 'Nach Schwere sortieren' : 'Nach Zeit sortieren'}
+              onClick={() => change({ sort: sort === 'time' ? 'severity' : 'time' })}>
+              <ArrowDownUp size={17}/>{sort === 'time' ? 'Nach Schwere' : 'Nach Zeit'}
+            </button>
             {(activeLabels.length > 0 || query) && <button type="button" aria-label="Filter zurücksetzen" onClick={clear}><RotateCcw size={17} aria-hidden="true"/>Zurücksetzen</button>}
           </div>
           {!!activeLabels.length && <p className="nx-flux-active">{activeLabels.join(' · ')}</p>}
@@ -176,6 +208,17 @@ export function FluxView({ setView }: { setView?: (view: string) => void } = {})
           Weitere {history ? 'Aktivitäten' : 'Hinweise'} ({remaining})
         </button>}
       </fieldset>
+      <MobileSheet open={creating && !disabled} title="Erstellen" onClose={() => setCreating(false)}>
+        <div className="nt-create">
+          {([['task', 'Neue Aufgabe'], ['note', 'Neue Notiz'], ['reminder', 'Neue Erinnerung'], ['event', 'Neuer Termin']] as const)
+            .map(([kind, label]) => <button key={kind} type="button" disabled={disabled || !setView} onClick={() => {
+              if (!setView || !isViewCommandScopeActive(active)) return
+              setCreating(false)
+              if (kind === 'task') openTaskEditor(setView)
+              else openApplicationCapture('mobile', kind, setView)
+            }}>{label}<Plus size={18}/></button>)}
+        </div>
+      </MobileSheet>
       <MobileSheet open={showFilters && !disabled} title="Hinweise filtern" onClose={() => setShowFilters(false)}
         footer={<button type="button" className="nx-flux-apply" onClick={() => setShowFilters(false)}>{countLabel(rows.length)} anzeigen</button>}>
         <div className="nx-flux-fields">

@@ -2,7 +2,8 @@ import { MobileSpotlight } from './MobileSpotlight'
 import { openTaskEditor } from '../../views/tasks/taskNavigation'
 import { WorkspacePicker } from '../../app/WorkspacePicker'
 import React, { useEffect, useState } from 'react'
-import { Command, Moon, Sun, Terminal } from 'lucide-react'
+import { workspace } from '../../app/mobileWorkspace'
+import { Layers, Moon, Search, Sun, Terminal } from 'lucide-react'
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
 import { useCanvas } from '../../store/canvasStore'
@@ -46,31 +47,37 @@ export function MobileCommandBar({ authorize, available, view, navigate, searchO
     {dots && <React.Suspense fallback={<MobileSheet open title="ChatGPT Dots" onClose={() => setDots(false)}><p role="status">Wird geladen …</p></MobileSheet>}>
       <DotSheet authorize={authorize} available={available} view={view} navigate={navigate} close={() => setDots(false)}/>
     </React.Suspense>}
-    <MobileSheet open={searchOpen || !!panel} onClose={close} title={searchOpen ? 'Spotlight' : panel === 'new' ? 'Neu erstellen' : 'Workspace'}>
+    <MobileSheet open={searchOpen || !!panel} onClose={close} title={searchOpen ? 'Suche' : panel === 'new' ? 'Neu erstellen' : 'Workspace'}>
       {searchOpen ? <MobileSpotlight authorize={authorize} available={available} navigate={go} initialQuery={initialQuery} close={close} view={view}/> : panel === 'new' ?
+        <div className="nn-command nn-create">
+          <div className="nx-destinations">
+            {createItems.map(([kind, id, label]) => {
+              if (!isAvailable(id, available)) return null
+              const Icon = destinations[id].icon
+              return <button key={kind} data-kind={id} onClick={() => {
+                if (workspaceOperation.isActive()) return
+                close()
+                if (kind === 'task') openTaskEditor(navigate)
+                else openApplicationCapture('mobile', kind, navigate)
+              }}><Icon size={21}/>{label}</button>
+            })}
+            {available.includes('canvas') && <NewCanvas authorize={authorize} go={go}/>}
+          </div>
+          <div className="nn-workspace"><Layers size={16}/>{workspace.id === 'local' ? 'Workspace auf diesem Gerät' : workspace.name}</div>
+        </div> : <div className="nn-command">
+        <WorkspacePicker/>
+        <h3>Schnellzugriff</h3>
         <div className="nx-destinations">
-          {createItems.map(([kind, id, label]) => {
-            if (!isAvailable(id, available)) return null
-            const Icon = destinations[id].icon
-            return <button key={kind} onClick={() => {
-              if (workspaceOperation.isActive()) return
-              close()
-              if (kind === 'task') openTaskEditor(navigate)
-              else openApplicationCapture('mobile', kind, navigate)
-            }}><Icon size={21}/>{label}</button>
-          })}
-          {available.includes('canvas') && <NewCanvas authorize={authorize} go={go}/>}
-        </div> : <><WorkspacePicker/><div className="nx-destinations">
           {(['files', 'settings', 'info'] as const).filter(id => available.includes(id)).map(id => {
             const { icon: Icon, label } = destinations[id]
-            return <button key={id} onClick={() => go(id)}><Icon size={20}/>{label}</button>
+            return <button key={id} data-kind={id} onClick={() => go(id)}><Icon size={20}/>{label}</button>
           })}
-          <button onClick={() => { useTheme.getState().setMode(mode === 'light' ? 'dark' : 'light'); close() }}>
-            {mode === 'light' ? <Moon size={20}/> : <Sun size={20}/>}{mode === 'light' ? 'Dunkel' : 'Hell'}
+          <button data-kind="theme" onClick={() => { useTheme.getState().setMode(mode === 'light' ? 'dark' : 'light'); close() }}>
+            {mode === 'light' ? <Moon size={20}/> : <Sun size={20}/>}{mode === 'light' ? 'Dunkelmodus' : 'Hellmodus'}
           </button>
-          <button onClick={() => { close(); useTerminal.getState().setOpen(true) }}><Terminal size={20}/>Terminal</button>
-          <button onClick={() => { setPanel(null); setSearchOpen(true) }}><Command size={20}/>Suchen</button>
-        </div></>}
+          <button data-kind="terminal" onClick={() => { close(); useTerminal.getState().setOpen(true) }}><Terminal size={20}/>Terminal</button>
+          <button onClick={() => { setPanel(null); setSearchOpen(true) }}><Search size={20}/>Suchen</button>
+        </div></div>}
     </MobileSheet>
   </>
 }
@@ -80,7 +87,7 @@ function NewCanvas({ go, authorize }: { go: Navigate; authorize: (view: View) =>
   const [error, setError] = useState(false)
   const [name, setName] = useState<string | null>(null)
   const Icon = destinations.canvas.icon
-  if (name === null) return <button onClick={() => setName('')}><Icon size={20}/>Canvas</button>
+  if (name === null) return <button data-kind="canvas" onClick={() => setName('')}><Icon size={20}/>Canvas</button>
   return <form className="nx-new-canvas" onSubmit={async event => {
     event.preventDefault()
     if (busy || !name.trim() || workspaceOperation.isActive()) return

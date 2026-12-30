@@ -14,6 +14,7 @@ import { WorkspaceFolderView } from './files/WorkspaceFolderView';
 import { ProjectTree } from './files/ProjectTree';
 import { AgentButton } from '../app/useAgent';
 import './files/WorkspaceFiles.css';
+import './files/FileLibraryLayout.css';
 
 const dateFormatter = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium' });
 const date = (timestamp: number) => Number.isFinite(timestamp) ? dateFormatter.format(timestamp) : '—';
@@ -30,7 +31,7 @@ const FileRow = memo(function FileRow({ item, collection, selected, select, open
   open: (item: FileItem) => void;
 }) {
   const Icon = TYPE_META[item.type].icon;
-  return <li><button type="button" className="nx-files-v7-row nx-files-card" aria-pressed={selected}
+  return <li data-type={item.type}><button type="button" className="nx-files-v7-row nx-files-card" aria-pressed={selected}
     onClick={() => select(item.key)} onDoubleClick={() => open(item)}>
     <Icon size={18} /><span><strong>{item.title}</strong>{collection && <small>{collection}</small>}</span>
     <small>{TYPE_META[item.type].label}</small><time>{date(item.timestamp)}</time>
@@ -48,7 +49,7 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
   const [type, setType] = useState<ItemType | 'all'>('all');
   const [folder, setFolder] = useState('all');
   const [limit, setLimit] = useState(pageSize);
-  const [selection, setSelection] = useState<string>();
+  const [selection, setSelection] = useState<string | null>(null);
   const [tab, setTab] = useState<'library' | 'tree' | 'disk'>('library');
   const diskTab = tab === 'disk';
   const [visitedDisk, setVisitedDisk] = useState(false);
@@ -81,7 +82,7 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
     return items.filter(item => (type === 'all' || type === item.type) && (folder === 'all' || item.folderId === folder)
       && (!searchText || searchIndex(item).includes(searchText)));
   }, [items, type, folder, deferredQuery, searchIndex]);
-  const selected = selection ? visible.find(item => item.key === selection) : undefined;
+  const selected = selection === null ? visible[0] : selection ? visible.find(item => item.key === selection) : undefined;
   const SelectedIcon = selected && TYPE_META[selected.type].icon;
 
   useEffect(() => {
@@ -118,36 +119,31 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
     : diskStatus?.kind === 'error' ? 'Ordner konnte nicht gespeichert werden' : 'Lokaler Workspace';
 
   return <section className="nx-files-v7 nx-release-view" aria-label="Dateien im Workspace">
-    <header className="nx-files-v7-header">
-      <div className="nx-files-v7-heading"><h2>{session?.name || 'Lokaler Workspace'}</h2><p title={session?.directory}>{session?.directory || 'Auf diesem Gerät'}</p></div>
-      <span className="nx-files-v7-status" role="status" data-error={diskStatus?.kind === 'error'}>
-        {diskStatus?.kind === 'saved' && <Check size={15} />}{statusLabel}
-      </span>
-      {session && <button className="nx-files-v7-button" type="button" onClick={session.returnHome}><Layers3 size={16} /> Workspace wechseln</button>}
-    </header>
+
     {diskStatus?.kind === 'error' && <div role="alert" className="nx-files-v7-error">
       <span>{diskStatus.message} Die lokale Kopie bleibt erhalten.</span>
       <button type="button" className="nx-files-v7-button" onClick={() => void session?.saveDisk().catch(() => undefined)}>Erneut speichern</button>
     </div>}
+    <div className="fl-tools">
     <nav className="nx-files-v7-areas" aria-label="Inhaltsbereich">
       <button type="button" aria-pressed={tab === 'library'} onClick={() => setTab('library')}><FileText size={17} /> Nexus-Inhalte</button>
       <button type="button" aria-pressed={tab === 'tree'} onClick={() => setTab('tree')}><Layers3 size={17} /> Projektbaum</button>
       {session?.directory && <button type="button" aria-pressed={diskTab} onClick={() => { setVisitedDisk(true); setTab('disk'); }}><FolderOpen size={17} /> Ordnerdateien</button>}
       {session?.agent && <AgentButton agent={session.agent} />}
     </nav>
-    {tab === 'tree' && <ProjectTree open={open} calendar={() => setView?.('calendar')} />}
-    {tab === 'library' && <section className="nx-files-v7-library" aria-label="Nexus-Inhalte im Workspace">
-      <div className="nx-files-v7-toolbar">
-        <label className="nx-files-v7-search"><Search size={16} /><input type="search" ref={search} aria-label="Dateien durchsuchen"
-          placeholder="Workspace durchsuchen" value={query} onChange={event => { setQuery(event.target.value); setLimit(pageSize); }} /></label>
+      {tab === 'library' && <>
         <label className="nx-files-v7-select"><select aria-label="Inhaltstyp" value={type} onChange={event => { setType(event.target.value as ItemType | 'all'); setLimit(pageSize); }}>
           <option value="all">Alle Typen</option>{Object.entries(TYPE_META).map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
         </select><ChevronDown size={15} aria-hidden="true" /></label>
         {folders.length > 0 && <label className="nx-files-v7-select"><select aria-label="Nexus-Ordner" value={folder} onChange={event => { setFolder(event.target.value); setLimit(pageSize); }}>
           <option value="all">Alle Nexus-Ordner</option>{folders.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
         </select><ChevronDown size={15} aria-hidden="true" /></label>}
-        <span role="status" className="nx-files-v7-count">{visible.length} {visible.length === 1 ? 'Eintrag' : 'Einträge'}</span>
-      </div>
+        <label className="nx-files-v7-search"><Search size={16} /><input type="search" ref={search} aria-label="Dateien durchsuchen"
+          placeholder="Workspace durchsuchen" value={query} onChange={event => { setQuery(event.target.value); setLimit(pageSize); }} /></label>
+      </>}
+    </div>
+    {tab === 'tree' && <ProjectTree open={open} calendar={() => setView?.('calendar')} />}
+    {tab === 'library' && <section className="nx-files-v7-library" aria-label="Nexus-Inhalte im Workspace">
       <div className="nx-files-v7-content" data-details={Boolean(selected)}>
         <div className="nx-files-v7-scroll">
           {visible.length ? <>
@@ -155,7 +151,7 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
             <ul className="nx-files-v7-list">
               {visible.slice(0, limit).map(item => (
                 <FileRow key={item.key} item={item} collection={item.folderId ? foldersById.get(item.folderId) : undefined}
-                  selected={item.key === selection} select={setSelection} open={open} />
+                  selected={item.key === selected?.key} select={setSelection} open={open} />
               ))}
             </ul>
             {visible.length > limit && <button type="button" className="nx-files-v7-button nx-files-v7-more" onClick={() => setLimit(limit + pageSize)}>Weitere Inhalte</button>}
@@ -165,19 +161,28 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
           </div>}
         </div>
         {selected && SelectedIcon && <aside id="nx-files-detail-pane" className="nx-files-v7-details" aria-label="Inhaltsdetails">
-          <div className="nx-files-v7-detail-heading"><SelectedIcon size={19} /><h3>{selected.title}</h3>
-            <button type="button" className="nx-files-v7-button" aria-label="Details schließen" onClick={() => setSelection(undefined)}><X size={16} /></button></div>
+          <div className="nx-files-v7-detail-heading"><SelectedIcon size={19} /><h3>Vorschau</h3>
+            <button type="button" className="nx-files-v7-button" aria-label="Details schließen" onClick={() => setSelection('')}><X size={16} /></button></div>
+          <h2>{selected.title}</h2>
           <dl><dt>Typ</dt><dd>{TYPE_META[selected.type].label}</dd><dt>{selected.type === 'reminder' ? 'Erinnerungszeit' : 'Datum'}</dt><dd>{date(selected.timestamp)}</dd></dl>
           {selected.preview && <p className="nx-files-v7-preview">{selected.preview}</p>}
-          <div className="nx-files-v7-detail-actions nx-files-detail-actions"><button type="button" className="nx-files-v7-button" disabled={!setView}
-            aria-label={`${TYPE_META[selected.type].destination}: ${selected.title}`} onClick={() => open(selected)}>{TYPE_META[selected.type].destination} <ArrowUpRight size={16} /></button></div>
           {selected.type === 'note' || selected.type === 'canvas'
             ? <ContextUsagePanel key={selected.key} target={{ kind: selected.type, id: selected.id }} navigate={setView} />
             : selected.type === 'task' && <TaskContextSummary taskId={selected.id} navigate={setView} />}
+          <div className="nx-files-v7-detail-actions nx-files-detail-actions"><button type="button" className="nx-files-v7-button" disabled={!setView}
+            aria-label={`${TYPE_META[selected.type].destination}: ${selected.title}`} onClick={() => open(selected)}>{TYPE_META[selected.type].destination} <ArrowUpRight size={16} /></button></div>
         </aside>}
       </div>
     </section>}
     {visitedDisk && session?.directory && <WorkspaceFolderView key={session.directory} root={session.directory} active={diskTab} />}
+    <header className="nx-files-v7-header">
+      <div className="nx-files-v7-heading"><h2>{session?.name || 'Lokaler Workspace'}</h2><p title={session?.directory}>{session?.directory || 'Auf diesem Gerät'}</p></div>
+      <span className="nx-files-v7-status" role="status" data-error={diskStatus?.kind === 'error'}>
+        {diskStatus?.kind === 'saved' && <Check size={15} />}{statusLabel}
+      </span>
+        {tab === 'library' && <span role="status" className="nx-files-v7-count">{visible.length} {visible.length === 1 ? 'Eintrag' : 'Einträge'}</span>}
+      {session && <button className="nx-files-v7-button" type="button" onClick={session.returnHome}><Layers3 size={16} /> Workspace wechseln</button>}
+    </header>
     <ContextNavigationNotice message={error} />
   </section>;
 }

@@ -21,6 +21,8 @@ type Props = {
   onAdd: () => void
   active: boolean
   connecting: boolean
+  historyControls: React.ReactNode
+  templates: React.ReactNode
 }
 
 type Gesture = {
@@ -227,38 +229,52 @@ export function BoardStage(props: Props) {
   const withOffset = (node: CanvasNode) => offset && node === selected ? { ...node, ...offset } : node
   const visible = (n: CanvasNode) => (n.x + n.width) * zoom + panX >= -OVERSCAN && n.x * zoom + panX <= size.w + OVERSCAN
     && (n.y + n.height) * zoom + panY >= -OVERSCAN && n.y * zoom + panY <= size.h + OVERSCAN
-  return <div className="cb-board">
-    <div {...handlers} className="cb-stage" ref={stage} role="group" aria-label="Canvas-Arbeitsfläche">
-      <div ref={pattern} className="cb-pattern" data-grid={prefs.gridMode} style={{ backgroundSize: grid + 'px ' + grid + 'px' }} />
-      <div className="cb-world" ref={world} data-density-level={zoom < .5 ? 'tiny' : zoom < .8 ? 'compact' : 'full'}>
-        <svg width={1} height={1} aria-hidden="true" overflow="visible">
-          {canvas.connections.map(link => {
-            const source = index.get(link.fromId), target = index.get(link.toId)
-            if (!source || !target) return null
-            const a = withOffset(source), b = withOffset(target)
-            // Dense hubs can have thousands of outgoing links. Keep only the
-            // local edges on screen; the inspector always lists the full graph.
-            if (canvas.connections.length > 300 && (!visible(a) || !visible(b))) return null
-            const x1 = a.x + a.width / 2, y1 = a.y + a.height / 2
-            const x2 = b.x + b.width / 2, y2 = b.y + b.height / 2
-            const dx = (x2 - x1) / 2
-            if (!visible({ ...a, x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(2 * dx), height: Math.abs(y2 - y1) })) return null
-            return <g key={link.id}>
-              <path d={`M${x1} ${y1} C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2} ${y2}`}
-                fill="none" stroke={link.color || source.color || 'currentColor'} strokeWidth={2 / zoom} opacity={.75} />
-              {link.label && zoom > .45 && <text x={x1 + dx} y={(y1 + y2) / 2 - 7} textAnchor="middle" fill="currentColor" fontSize="14">{link.label}</text>}
-            </g>
-          })}
-        </svg>
-        {nodes.map(withOffset).filter(visible).map(node => <Card key={node.id} node={node} selected={node.id === selected?.id} tiny={zoom < .5} tap={onTap} />)}
-      </div>
+  return <>
+    <div className="nt-board-actions">
+      {props.historyControls}
+      {!!nodes.length && <div className="cb-zoom" role="group" aria-label="Zoom">
+        <button aria-label="Verkleinern" disabled={zoom <= .15} onClick={() => setZoomCentered(zoom / 1.3)}><ZoomOut size={18} /></button>
+        <button aria-label="Alle Karten einpassen" onClick={props.onFit}><Scan size={16} /><span ref={zoomLabel}/></button>
+        <button aria-label="Vergrößern" disabled={zoom >= 3} onClick={() => setZoomCentered(zoom * 1.3)}><ZoomIn size={18} /></button>
+      </div>}
+      {props.templates}
     </div>
-    {showOverview && <Overview nodes={nodes} drawRef={overview} size={size} onFit={props.onFit} />}
-    {!nodes.length && <div className="cb-empty"><strong>Platz für deine Ideen</strong><button className="cb-primary" onClick={props.onAdd}><Plus size={19} />Erste Karte</button></div>}
-    {!!nodes.length && <div className="cb-zoom" role="group" aria-label="Zoom">
-      <button aria-label="Verkleinern" disabled={zoom <= .15} onClick={() => setZoomCentered(zoom / 1.3)}><ZoomOut size={18} /></button>
-      <button aria-label="Alle Karten einpassen" onClick={props.onFit}><Scan size={16} /><span ref={zoomLabel}/></button>
-      <button aria-label="Vergrößern" disabled={zoom >= 3} onClick={() => setZoomCentered(zoom * 1.3)}><ZoomIn size={18} /></button>
-    </div>}
-  </div>
+    <div className="cb-board">
+      <div {...handlers} className="cb-stage" ref={stage} role="group" aria-label="Canvas-Arbeitsfläche">
+        <div ref={pattern} className="cb-pattern" data-grid={prefs.gridMode} style={{ backgroundSize: grid + 'px ' + grid + 'px' }} />
+        <div className="cb-world" ref={world} data-density-level={zoom < .5 ? 'tiny' : zoom < .8 ? 'compact' : 'full'}>
+          <svg width={1} height={1} aria-hidden="true" overflow="visible">
+            {canvas.connections.map(link => {
+              const source = index.get(link.fromId), target = index.get(link.toId)
+              if (!source || !target) return null
+              const a = withOffset(source), b = withOffset(target)
+              // Dense hubs can have thousands of outgoing links. Keep only the
+              // local edges on screen; the inspector always lists the full graph.
+              if (canvas.connections.length > 300 && (!visible(a) || !visible(b))) return null
+              const ax = a.x + a.width / 2, ay = a.y + a.height / 2
+              const bx = b.x + b.width / 2, by = b.y + b.height / 2
+              const dx = bx - ax, dy = by - ay
+              if (!visible({ ...a, x: Math.min(ax, bx), y: Math.min(ay, by), width: Math.abs(dx), height: Math.abs(dy) })) return null
+              const vertical = Math.abs(dy) - (a.height + b.height) / 2 > Math.abs(dx) - (a.width + b.width) / 2
+              const sx = vertical ? 0 : Math.sign(dx) / 2, sy = vertical ? Math.sign(dy) / 2 : 0
+              const x1 = ax + a.width * sx, y1 = ay + a.height * sy
+              const x2 = bx - b.width * sx, y2 = by - b.height * sy
+              const mx = (x1 + x2) / 2, my = (y1 + y2) / 2
+              const handles = vertical ? [x1, my, x2, my] : [mx, y1, mx, y2]
+              const color = link.color || source.color || 'currentColor'
+              return <g key={link.id}>
+                <path d={['M', x1, y1, 'C', ...handles, x2, y2].join(' ')}
+                  fill="none" stroke={color} strokeWidth={2 / zoom} opacity={.75} />
+                {zoom >= .5 && <><circle cx={x1} cy={y1} r={4 / zoom} fill={color}/><circle cx={x2} cy={y2} r={4 / zoom} fill={color}/></>}
+                {link.label && zoom > .45 && <text x={mx} y={my - 7} textAnchor="middle" fill="currentColor" fontSize="14">{link.label}</text>}
+              </g>
+            })}
+          </svg>
+          {nodes.map(withOffset).filter(visible).map(node => <Card key={node.id} node={node} selected={node.id === selected?.id} tiny={zoom < .5} tap={onTap} />)}
+        </div>
+      </div>
+      {showOverview && <Overview nodes={nodes} drawRef={overview} size={size} onFit={props.onFit} />}
+      {!nodes.length && <div className="cb-empty"><strong>Platz für deine Ideen</strong><button className="cb-primary" onClick={props.onAdd}><Plus size={19} />Erste Karte</button></div>}
+    </div>
+  </>
 }

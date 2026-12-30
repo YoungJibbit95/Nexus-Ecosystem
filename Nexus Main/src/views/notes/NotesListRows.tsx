@@ -18,6 +18,7 @@ const NoteRow = React.memo(function NoteRow({ note: n, active, onSelect, updateN
         onSelect(n.id);
       }}
       onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
         onSelect(n.id);
@@ -84,9 +85,9 @@ const NoteRow = React.memo(function NoteRow({ note: n, active, onSelect, updateN
           whiteSpace: "nowrap",
         }}
       >
-        {noteExcerpt(n.content)}…
+        {noteExcerpt(n.content.replace(/<!-- nexus-guide-version:[^>]*-->/g, ""))}
       </div>
-      {n.tags.length > 0 && (
+      {(
         <div
           className="nx-notes-list-tags"
           style={{
@@ -96,7 +97,8 @@ const NoteRow = React.memo(function NoteRow({ note: n, active, onSelect, updateN
             flexWrap: "wrap",
           }}
         >
-          {n.tags.slice(0, 3).map((tag) => (
+          <time dateTime={n.updated}>{new Date(n.updated).toLocaleDateString("de-DE",{day:"numeric",month:"short"})}</time>
+          {n.tags.slice(0, 2).map((tag) => (
             <span
               key={tag}
               style={{
@@ -122,9 +124,9 @@ const NoteRow = React.memo(function NoteRow({ note: n, active, onSelect, updateN
           opacity: 0,
           transition: "opacity 0.15s",
         }}
-        className="group-hover:opacity-100"
+        className="nx-daily-note-actions"
       >
-        <button
+        <button aria-label={(n.pinned ? "Lösen: " : "Anheften: ") + n.title} aria-pressed={!!n.pinned}
           onClick={(e) => {
             e.stopPropagation();
             updateNote(n.id, { pinned: !n.pinned });
@@ -143,10 +145,10 @@ const NoteRow = React.memo(function NoteRow({ note: n, active, onSelect, updateN
             style={{ color: n.pinned ? "#FFCC00" : undefined }}
           />
         </button>
-        <button
+        <button aria-label={"Notiz löschen: " + n.title}
           onClick={(e) => {
             e.stopPropagation();
-            delNote(n.id);
+            if (window.confirm("„" + (n.title || "Ohne Titel") + "“ aus dem Workspace löschen?")) delNote(n.id);
           }}
           className="nx-interactive nx-bounce-target"
           style={{

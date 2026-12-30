@@ -127,12 +127,12 @@ export function InfoView({ setView, available, startTour, onTourOpened }: Props 
           </nav>
         </>}
       </> : <>
-        <h2>Zum Ausprobieren</h2>
+        <h2>Ausprobieren</h2>
         <div className="nm-catalog">
-          {exampleGroups.map(({group, Icon, tone}) => <button key={group} data-tone={tone} aria-haspopup="dialog"
+          {exampleGroups.map(({group, Icon, tone}) => <button key={group} data-tone={tone} aria-label={group + ' · ' + exampleCount(group) + ' Beispiele'} aria-haspopup="dialog"
             onClick={() => { select(group); open(exampleTopic) }}>
             <i aria-hidden><Icon size={24} strokeWidth={1.8}/></i>
-            <strong>{exampleCount(group)}</strong><span>{group}</span>
+            <span>{group}</span>
           </button>)}
         </div>
         <h2>Anleitungen</h2>

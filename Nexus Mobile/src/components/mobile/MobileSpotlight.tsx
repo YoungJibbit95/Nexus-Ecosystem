@@ -4,7 +4,8 @@ import { ArrowUpRight, CircleX, Clock3, Cloud, Layers, Moon, Palette, Pin, Plus,
 import { zonedDate } from '@nexus/core/planning/domain'
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
-import { scopedKey } from '../../app/mobileWorkspace'
+import { resourceTime } from './resourceTime'
+import { scopedKey, workspace } from '../../app/mobileWorkspace'
 import { openProductTarget } from '../../app/useProductNavigation'
 import { useApp } from '../../store/appStore'
 import { useCanvas } from '../../store/canvasStore'
@@ -18,7 +19,7 @@ import { destinations, orderedViews, isAvailable } from './destinations'
 import { spotlightInput, searchText, prioritized } from './spotlightModel'
 import './spotlight.css'
 
-type Hit = { id?: string; title: string; detail: string; icon: LucideIcon; run: () => void }
+type Hit = { target?: View; id?: string; title: string; detail: string | (() => string); icon: LucideIcon; run: () => void }
 type Props = { authorize: (view: View) => Promise<boolean>; available: View[]; view: View; navigate: (id: View) => void; close: () => void; initialQuery: string }
 const creation = {
   note: ['notes', 'Neue Notiz', 'note: '], task: ['tasks', 'Neue Aufgabe', 'task: '],
@@ -42,6 +43,17 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const [query, set] = useState(initialQuery)
+  // iOS changes the visual viewport with the keyboard while media queries
+  // can keep reporting the full screen. The shell follows the visual viewport.
+  const [compact, setCompact] = useState(false)
+  useEffect(() => {
+    const shell = input.current?.closest('.nx-app-shell')
+    if (!shell || typeof ResizeObserver === 'undefined') return
+    const resize = new ResizeObserver(([entry]) => setCompact(entry.contentRect.height < 458))
+    resize.observe(shell)
+    return () => resize.disconnect()
+  }, [])
+  const [target, setTarget] = useState<View | 'all'>('all')
   const noteText = useRef(new WeakMap<object, string>())
   const [pins, setPins] = useState(() => readList(pinsKey))
   const [recent] = useState(() => readList(recentKey))
@@ -55,11 +67,12 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
   const reduced = useTheme(s => s.qol.reducedMotion)
   const change = (text: string) => {
     set(text); more(24); highlight(0)
+    if (!text.trim() || spotlightInput(text).kind !== 'search') setTarget('all')
     list.current?.scrollTo(0, 0)
   }
   useEffect(() => change(initialQuery), [initialQuery])
   const cloudHub = useCloudHubAvailable()
-  const hits = useMemo(() => {
+  const matches = useMemo(() => {
     const { kind, title } = spotlightInput(query)
     const needle = searchText(title)
     const results: Hit[] = []
@@ -68,10 +81,10 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
     const command = (id: string, label: string, icon: LucideIcon, run: () => void, keywords = '', detail = 'Aktion') => {
       if (!needle || searchText(label + ' ' + keywords).includes(needle)) results.push({ id, title: label, detail, icon, run })
     }
-    const add = (target: View, label: string, run: () => void, text = '', detail = destinations[target].label) => {
+    const add = (target: View, label: string, run: () => void, text = '', detail: Hit['detail'] = destinations[target].label) => {
       if (!valid(target)) return
       if (searchText(label).includes(needle) || text && searchText(text).includes(needle)) {
-        results.push({ title: label, detail, icon: destinations[target].icon, run })
+        results.push({ target, title: label, detail, icon: destinations[target].icon, run })
       }
     }
     if (kind === 'terminal') {
@@ -130,12 +143,15 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
         noteText.current.set(n, text)
       }
       if (text.includes(needle)) results.push({
-        title: n.title || 'Ohne Titel', detail: destinations.notes.label, icon: destinations.notes.icon,
+        target: 'notes', title: n.title || 'Ohne Titel', icon: destinations.notes.icon,
+        detail: () => ['Notiz', n.content?.slice(0, 150).replace(/^#+\s*/gm, '').replace(/\s+/g,' ').trim()].filter(Boolean).join(' · '),
         run: () => openMobileContext({ kind: 'note', id: n.id }, navigate),
       })
     }
-    for (const task of tasks) add('tasks', task.title, () => openProductTarget({ kind: 'task', id: task.id }, navigate), [task.desc, task.notes, ...task.tags || []].join(' '))
-    for (const r of reminders) add('reminders', r.title, () => openProductTarget({ kind: 'reminder', id: r.id }, navigate), [r.msg, r.notes].join(' '))
+    for (const task of tasks) add('tasks', task.title, () => openProductTarget({ kind: 'task', id: task.id }, navigate), [task.desc, task.notes, ...task.tags || []].join(' '),
+      () => ['Aufgabe', task.status === 'done' ? 'Erledigt' : task.deadline && 'Frist · ' + resourceTime(task.deadline)].filter(Boolean).join(' · '))
+    for (const r of reminders) add('reminders', r.title, () => openProductTarget({ kind: 'reminder', id: r.id }, navigate), [r.msg, r.notes].join(' '),
+      () => ['Erinnerung', r.done ? 'Erledigt' : resourceTime(r.snoozeUntil || r.datetime)].filter(Boolean).join(' · '))
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
     for (const event of events) {
       if (!searchText(event.title).includes(needle)) continue
@@ -149,9 +165,25 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
     }
     for (const file of codes) add('code', file.name, () => { useApp.getState().openCode(file.id); navigate('code') })
     for (const preset of PRESETS) command('theme-' + preset, preset, Palette, () => useTheme.getState().preset(preset), 'theme farbe design', 'Design anwenden')
-    return prioritized(results, pins, recent)
+    // Prefer a title match over a snippet match without reordering pinned actions.
+    const direct: Hit[] = [], snippets: Hit[] = []
+    for (const result of results) {
+      if (!result.target || searchText(result.title).includes(needle)) direct.push(result)
+      else snippets.push(result)
+    }
+    return [...prioritized(direct, pins, recent), ...snippets]
   }, [query, notes, tasks, reminders, codes, canvases, events, authorize, available, view, dark, reduced, navigate, pins, recent, cloudHub])
 
+  const filters = (['notes', 'tasks', 'reminders', 'calendar', 'canvas', 'code'] as const).filter(id => isAvailable(id, available))
+  const filtering = !!query.trim() && spotlightInput(query).kind === 'search'
+  const selected = filtering && filters.some(id => id === target) ? target : 'all'
+  const hits = useMemo(() => selected === 'all' ? matches : matches.filter(item => item.target === selected), [matches, selected])
+  function filterBy(id: View | 'all') {
+    setTarget(id)
+    highlight(0)
+    more(24)
+    list.current?.scrollTo(0, 0)
+  }
   const run = (item?: Hit) => {
     if (!item || workspaceOperation.isActive()) return
     if (item.id) remember(recentKey, [item.id, ...recent.filter(id => id !== item.id)].slice(0, 6))
@@ -164,7 +196,7 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
   }
   const shortcuts = [...Object.values(creation).filter(([id]) => available.includes(id)).map(([id,,prefix]) =>
     [destinations[id].label, prefix] as const), ['Terminal', '> '], ['Bereich', 'goto: ']]
-  return <div className="nx-spotlight">
+  return <div className="nx-spotlight" data-compact={compact}>
     <div className="nx-search-bar"><Search size={20}/>
       <input ref={input} type="search" autoComplete="off" autoCorrect="off" data-initial-focus
         aria-label="Workspace durchsuchen" placeholder="Suchen oder Befehl eingeben" value={query} onChange={event => change(event.target.value)}
@@ -183,11 +215,23 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
     </div>
     {!query && <div className="nx-prefixes">{shortcuts.map(([label, prefix]) =>
       <button key={prefix} onClick={() => { change(prefix); input.current?.focus() }}>{label}</button>)}</div>}
-    <p role="status">{query ? hits.length + ' Treffer' : 'Vorschläge · Häufige Aktionen anheften'}</p>
+    {filtering && filters.length > 0 && <div className="nn-tabs nn-search-tabs" role="group" aria-label="Treffer filtern">
+      <button aria-pressed={selected === 'all'} onClick={() => filterBy('all')}>Alle</button>
+      {filters.filter(id => id === 'notes' || id === 'tasks').map(id => <button key={id}
+        aria-pressed={selected === id} onClick={() => filterBy(id)}>{destinations[id].label}</button>)}
+      {filters.some(id => id !== 'notes' && id !== 'tasks') && <label data-active={selected !== 'all' && selected !== 'notes' && selected !== 'tasks'}>
+        Filter
+        <select aria-label="Weitere Filter" value={selected} onChange={event => filterBy(event.target.value as View | 'all')}>
+          <option value="all">Alle</option>
+          {filters.map(id => <option key={id} value={id}>{destinations[id].label}</option>)}
+        </select>
+      </label>}
+    </div>}
+    <p role="status">{selected !== 'all' && destinations[selected].label + ' · '}{query ? hits.length + ' Treffer' : 'Vorschläge · Häufige Aktionen anheften'}</p>
     <div className="nx-spot-results" ref={list}>
-      {hits.slice(0,limit).map((hit, i) => <div key={hit.id || i} data-current={i === index}>
+      {hits.slice(0,limit).map((hit, i) => <div key={hit.id || i} data-kind={hit.target} data-current={i === index}>
         <button className="nx-result" onClick={() => run(hit)}>
-          <hit.icon size={19}/><span>{hit.title}<small>{hit.detail}</small></span>
+          <hit.icon className="nn-object-icon" size={19}/><span>{hit.title}<small>{typeof hit.detail === 'function' ? hit.detail() : hit.detail}</small></span>
           {hit.id && recent.includes(hit.id) && !pins.includes(hit.id) && <Clock3 size={15}/>}
           {!hit.id && <ArrowUpRight size={17}/>}
         </button>
@@ -197,5 +241,6 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
       {!hits.length && <p>Kein Treffer. Probiere einen Titel oder „task: Einkauf“.</p>}
       {hits.length > limit && <button className="nx-text-button" onClick={() => more(limit + 24)}>Weitere Treffer</button>}
     </div>
+    <div className="nn-workspace"><Layers size={16}/>{workspace.name}</div>
   </div>
 }
