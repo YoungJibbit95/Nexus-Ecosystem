@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildTaskBoard, filterTaskBoard, TASK_WORK_MODES } from './taskBoardModel.ts'
+import { buildTaskBoard, filterTaskBoard, selectedOnBoard, TASK_WORK_MODES } from './taskBoardModel.ts'
 
 const now = Date.parse('2026-12-13T10:00:00Z')
 const hours = n => new Date(now + n * 3600000).toISOString()
@@ -51,4 +51,18 @@ test('combined search, tag and priority filters stay current on immutable edits'
   assert.equal(query([{ ...original, desc: 'edited' }]).visible, 0)
   assert.equal(query([{ ...original, priority: 'low' }]).visible, 0)
   assert.equal(query([{ ...original, tags: [] }]).visible, 0)
+})
+
+test('batch actions lose hidden tasks on search, work mode, tag, status or priority change', () => {
+  const { rows } = buildTaskBoard(tasks, now)
+  const ids = ['normal','first','working','finished','removed']
+  const visible = (mode='board', query='', priorities=[], tag='', done=true) =>
+    [...selectedOnBoard(ids, filterTaskBoard(rows,mode,query,priorities,tag,done).columns)]
+  assert.deepEqual(visible('board','FIRST'), ['first'])
+  assert.deepEqual(visible('high-priority'), ['working'])
+  assert.deepEqual(visible('board','',['high']), ['working','finished'])
+  assert.deepEqual(visible('board','',[],'today'), ['first'])
+  assert.deepEqual(visible('board','',[],'',false), ['normal','first','working'])
+  assert.deepEqual(visible('board','absent'), [])
+  assert.deepEqual([...selectedOnBoard(visible('board','FIRST'),filterTaskBoard(rows,'board','',[],'',true).columns)], ['first'])
 })

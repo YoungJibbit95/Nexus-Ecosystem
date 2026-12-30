@@ -32,3 +32,13 @@ function dayBoundary(date: string, timeZone: string) {
 export function planningDayHorizon(day: string, timeZone: string) {
   return { start: dayBoundary(day, timeZone), end: dayBoundary(nextCivilDay(day), timeZone) }
 }
+
+// Compare only in memory. A confirmation belongs to one form and one version of the calendar.
+export function conflictConsentScope(fields: {
+  mode: string; taskId: string; blockId: string; title: string; duration: string
+  start: string; end: string; fold: string; endFold: string; zone: string; day: string
+  requestId?: string | number; generation: string; revision: number; taskVersion: string
+}) {
+  const { mode, taskId, blockId, title, duration, start, end, fold, endFold, zone, day, requestId, generation, revision, taskVersion } = fields
+  return JSON.stringify([mode, taskId, blockId, title, duration, start, end, fold, endFold, zone, day, requestId, generation, revision, taskVersion])
+}

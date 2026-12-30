@@ -90,3 +90,14 @@ export function filterTaskBoard(rows: TaskBoardRow[], mode: TaskWorkMode, search
   }
   return { columns, visible }
 }
+
+// Derive every bulk action from the same filtered rows as the board.
+export function selectedOnBoard(ids: readonly string[], columns: Record<Task['status'], TaskBoardRow[]>) {
+  if (!ids.length) return new Set<string>()
+  const wanted = new Set(ids)
+  const selected = new Set<string>()
+  for (const column of Object.values(columns)) {
+    for (const { task } of column) if (wanted.has(task.id)) selected.add(task.id)
+  }
+  return selected
+}
