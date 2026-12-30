@@ -81,7 +81,10 @@ async function run() {
       const noteEditor = await waitFor('.nx-notes-v6 textarea[aria-label="Markdown-Editor"]') as HTMLTextAreaElement
       assert(Boolean(noteEditor), 'Actual Notes editor is mounted in the active view')
       noteEditor.focus()
-      assert(!key(noteEditor, 'f', { ctrlKey: true }) && document.activeElement === noteEditor, 'Actual Notes editor retains Ctrl+F without hidden-view search theft')
+      const handled = key(noteEditor, 'f', { ctrlKey: true })
+      const noteSearch = document.querySelector<HTMLInputElement>('.nx-notes-v6 input[aria-label="Notizen durchsuchen"]')
+      assert(handled && noteSearch && document.activeElement === noteSearch && document.activeElement !== tasksSearch(),
+        'Active Notes owns Ctrl+F in the editor without hidden Tasks stealing focus')
     }
   }
 
