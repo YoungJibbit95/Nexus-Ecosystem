@@ -5,7 +5,7 @@ import { PUBLIC_PACKAGES } from './lib/public-packages.mjs'
 
 const root = new URL('../', import.meta.url)
 let failed = false
-for (const directory of PUBLIC_PACKAGES) {
+for (const directory of [...PUBLIC_PACKAGES, 'tools/cerebri-engine']) {
   const file = new URL(`${directory}/package-lock.json`, root)
   const errors = validateLockfile(JSON.parse(readFileSync(file, 'utf8')))
   if (errors.length) {

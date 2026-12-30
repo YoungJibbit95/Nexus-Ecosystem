@@ -7,7 +7,7 @@ independent qualification described in [N2](../../packages/nexus-core/src/planni
 
 ## Build in the existing workspace
 
-The adjacent `Nexus Cerebri Project` must have clean Rust inputs at
+The Windows preview build requires the adjacent `Nexus Cerebri Project` to have clean Rust inputs at
 `8458196e788d852909f94091c3f524fa2e89bbde`. The prototype uses the Rust integration
 boundary with CPIR 0.2 and Integration 0.1. Install the normal Main, Mobile and
 nexus-core dependencies. From the Ecosystem root, use PowerShell and Node 24+.
@@ -76,13 +76,14 @@ assumes a trusted local app package.
 node tools/typecheck-nexus-core.mjs
 npm test --prefix packages/nexus-core
 node --test tools/cloud-foundation/*.test.mjs
-$env:NEXUS_CEREBRI_PLAYWRIGHT = (Resolve-Path '../Nexus Cerebri Project/apps/cerebri-site/node_modules/playwright').Path
-node tools/cerebri-engine/agenda-smoke.mjs
-node tools/cerebri-engine/chat-smoke.mjs
+node tools/cerebri-engine/node_modules/playwright/cli.js install chromium --only-shell
+npm run test:browser --prefix tools/cerebri-engine
 ```
 
-The engine test compares complete results with the adjacent debug bridge and
-Wasm. The two Chromium fixtures require an installed Chromium for Playwright.
+The standard public suite runs the worker contract tests without local build artifacts.
+The separate Windows CI job builds the pinned source and compares complete results
+with the adjacent debug bridge and Wasm. It builds both opt-in clients and runs
+the Chromium fixtures. The build remaps local paths before hashing the worker.
 They use synthetic planning data, a real worker and an in-memory chat transport.
 They block external requests. Native packaging, physical devices and live ChatGPT
 delivery require separate verification.

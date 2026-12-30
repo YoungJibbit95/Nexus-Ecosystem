@@ -1,104 +1,61 @@
+// Public-checkout contract tests. Real Rust parity runs in engine.parity.mjs.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
+import { runInNewContext } from 'node:vm'
 import { cerebriPreview } from './vite.mjs'
 
-const core = createRequire(new URL('../../packages/nexus-core/package.json', import.meta.url))
-const ts = core('tsx/cjs/api').require
-const { findTimes } = ts('../../packages/nexus-core/src/planning/cerebri/localPreview.ts', import.meta.url)
-const { emptyPlanningDocument } = ts('../../packages/nexus-core/src/planning/domain.ts', import.meta.url)
-const bridge = fileURLToPath(new URL('../../../Nexus Cerebri Project/target/debug/cerebri-node-bridge' +
-  (process.platform === 'win32' ? '.exe' : ''), import.meta.url))
-const binary = readFileSync(new URL('./.cache/target/wasm32-unknown-unknown/release/nexus_cerebri_preview.wasm', import.meta.url))
-const wasm = new WebAssembly.Instance(new WebAssembly.Module(binary)).exports
-const js = await import('./.cache/target/compiled.mjs')
-const native = input => JSON.parse(execFileSync(bridge, [input ? '--suggest' : '--describe-integration'], {input, maxBuffer: 16777216}))
-function run(engine, input) {
-  const bytes = Buffer.from(input)
-  const address = engine.nexus_input()
-  new Uint8Array(engine.memory.buffer, address, bytes.length).set(bytes)
-  const length = engine.nexus_preview(bytes.length)
-  return JSON.parse(Buffer.from(engine.memory.buffer, engine.nexus_output(), length).toString())
-}
-
-test('disabled by default, pinned worker and admission profile agree with native Rust', () => {
-  delete process.env.NEXUS_CEREBRI_PREVIEW
-  assert.equal(cerebriPreview(), false)
-  process.env.NEXUS_CEREBRI_PREVIEW = '1'
-  assert.ok(cerebriPreview())
-  for (const payload of ['', '{}', 'invalid', '{"operation":"CREATE"}']) {
-    assert.deepEqual(run(js, payload), native(payload))
-    assert.deepEqual(run(wasm, payload), native(payload))
+test('only the explicit preview build can load an engine asset', () => {
+  for (const value of [undefined, '', 'false', 'true', '0']) {
+    if (value === undefined) delete process.env.NEXUS_CEREBRI_PREVIEW
+    else process.env.NEXUS_CEREBRI_PREVIEW = value
+    assert.equal(cerebriPreview(), false)
   }
 })
 
-const range = (a,b) => ({ start: new Date(Date.UTC(2099, 0, 3, 0, a)).toISOString(), end: new Date(Date.UTC(2099, 0, 3, 0, b)).toISOString() })
-function fixture() {
-  const planning = emptyPlanningDocument('secret-workspace')
-  const updated = '2020-01-01T10:00:00Z'
-  const window = range(540,720)
-  planning.availability = { coverage:'complete', updatedAt:updated, horizon:window, windows:[window], timeZone:'UTC', sourceIds:['secret-source'] }
-  const task = { id:'secret-task', title:'private', desc:'private', status:'todo', priority:'mid', created:updated, updated }
-  return { tasks:[task], planning, timeZone:'UTC', taskId:task.id, window, durationMinutes:30, current:()=>true }
+// Exercise the checked-in worker transport without a browser, compiler or peer repo.
+// A small memory fixture records input bytes and serves controlled protocol replies.
+function worker(reply) {
+  const calls = [], messages = []
+  const bytes = new Uint8Array(262144)
+  const context = {
+    TextEncoder, TextDecoder, Uint8Array, memory:{ buffer:bytes.buffer },
+    nexus_input:() => 0,
+    nexus_output:() => 0,
+    nexus_preview(length) {
+      calls.push(new TextDecoder().decode(bytes.subarray(0, length)))
+      const response = length ? reply : '{"execution_supported":false}'
+      if (typeof response === 'number') return response
+      const encoded = new TextEncoder().encode(response)
+      bytes.set(encoded)
+      return encoded.length
+    },
+    postMessage:value => messages.push(structuredClone(value)), close:() => calls.push('closed'),
+  }
+  runInNewContext(readFileSync(new URL('./worker.mjs', import.meta.url), 'utf8'), context)
+  return { calls, messages, submit:data => context.onmessage({ data }) }
 }
-const busy = (a,b) => ({ ...range(a,b), id:'secret-event', title:'private', revision:1, timeZone:'UTC', source:{kind:'manual'}, allDay:false })
-const signal = () => new AbortController().signal
-for (const [name,patch,expected] of [
-  ['free', () => {}, 'solution'],
-  ['busy and deadline', f => { f.planning.events.push(busy(540,600)); f.tasks[0].deadline=range(600,645).end }, 'solution'],
-  ['fully occupied', f => f.planning.events.push(busy(540,720)), 'empty'],
-  ['too short', f => { f.durationMinutes=181 }, 'empty'],
-  ['search budget', f => {
-    f.window=range(0,1440)
-    Object.assign(f.planning.availability, { horizon:f.window, windows:[f.window] })
-  }, 'solution'],
-]) test(name + ' matches both forms of Rust, preserves order and never mutates', async () => {
-  const f=fixture()
-  patch(f)
-  const before=JSON.stringify(f)
-  let request
-  const result=await findTimes(f,signal(),async input => { request=input; return run(js,input) })
-  assert.ok(request)
-  assert.doesNotMatch(request,/secret|private/)
-  const envelope=JSON.parse(request).request
-  assert.equal(envelope.operation,'FIND_SLOT')
-  assert.equal(envelope.scope.max_mutations,0)
-  assert.deepEqual(envelope.planning_capability.mutations,[])
-  const truth=native(request)
-  assert.deepEqual(run(wasm,request),truth)
-  assert.deepEqual(run(js,request),truth)
-  assert.equal(JSON.stringify(f),before)
-  assert.equal(result.status,expected,JSON.stringify([result.status,truth.result.outcome,result.message]))
-  if (result.status==='solution') {
-    assert.deepEqual(result.slots,truth.result.candidates.map(item=>item.proposed.placements[0].range))
-    assert.equal(result.bestFound,name==='search budget')
-    assert.ok(result.isCurrent())
-    f.planning.revision++
-    assert.equal(result.isCurrent(),false)
+
+test('the worker sends the manifest first and transports exactly one UTF-8 request', () => {
+  const { calls, messages, submit } = worker('{"status":"rejected","code":"invalid_request"}')
+  assert.deepEqual(messages, [{execution_supported:false}])
+  submit('{"test":"Zeit für mich"}')
+  assert.deepEqual(calls, ['', '{"test":"Zeit für mich"}', 'closed'])
+  assert.deepEqual(messages[1], {status:'rejected',code:'invalid_request'})
+})
+
+test('invalid input and byte overflow stop before the preview call', () => {
+  for (const input of [null, {}, '', 'x'.repeat(262145), 'ü'.repeat(131073)]) {
+    const { calls, submit } = worker('{}')
+    assert.throws(() => submit(input), /Invalid request|Request too large/)
+    assert.deepEqual(calls, [''])
   }
 })
 
-test('incomplete coverage, cancellation, stale data and malformed responses cannot yield times', async () => {
-  for (const change of [f=>f.planning.revision++, f=>f.tasks[0].blocked=true,
-    f=>f.planning.events.push(busy(550,580)), f=>f.planning.generation='other']) {
-    const f=fixture()
-    const result=await findTimes(f,signal(),async input => { change(f); return run(js,input) })
-    assert.equal(result.status,'cancelled')
+test('invalid responses never reach the renderer', () => {
+  for (const response of [0, -1, 16 * 1024 * 1024 + 1, '{']) {
+    const { messages, submit } = worker(response)
+    assert.throws(() => submit('{}'))
+    assert.deepEqual(messages, [{execution_supported:false}])
   }
-  const f=fixture()
-  let calls=0
-  const unused=async()=>{calls++}
-  assert.equal((await findTimes(f,AbortSignal.abort(),unused)).status,'cancelled')
-  assert.equal((await findTimes(f,signal(),async()=>({}))).status,'error')
-  assert.equal((await findTimes(f,signal(),async input=>{
-    const response=run(js,input)
-    response.request_id='other'
-    return response
-  })).status,'error')
-  f.planning.availability.coverage='unknown'
-  assert.equal((await findTimes(f,signal(),unused)).status,'error')
-  assert.equal(calls,0)
 })

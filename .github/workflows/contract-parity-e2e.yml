@@ -47,3 +47,60 @@ jobs:
         run: |
           npm run check:no-private-strings
           npm run check:secrets
+
+  cerebri-preview:
+    name: Cerebri parity and Agent UI
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Nexus-Ecosystem
+        shell: pwsh
+    steps:
+      - name: Checkout clients
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: Nexus-Ecosystem
+          persist-credentials: false
+
+      - name: Checkout pinned public Rust source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: YoungJibbit95/Nexus-Cerebri
+          ref: 8458196e788d852909f94091c3f524fa2e89bbde
+          path: Nexus Cerebri Project
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install locked client and test dependencies
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node tools/verify-lockfiles.mjs
+          npm ci --prefix packages/nexus-core --ignore-scripts
+          npm ci --prefix "Nexus Main" --ignore-scripts
+          npm ci --prefix "Nexus Mobile" --ignore-scripts
+          npm ci --prefix tools/cerebri-engine --ignore-scripts
+          node tools/cerebri-engine/node_modules/playwright/cli.js install chromium --only-shell
+
+      - name: Compare native Rust, Wasm and the static worker
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup toolchain install 1.97.0 --profile minimal --target wasm32-unknown-unknown
+          cargo +1.97.0 build --locked --manifest-path "../Nexus Cerebri Project/Cargo.toml" -p cerebri-node --bin cerebri-node-bridge
+          npm run build --prefix tools/cerebri-engine
+          npm test --prefix tools/cerebri-engine
+
+      - name: Exercise opt-in builds and isolated browser flows
+        env:
+          NEXUS_CEREBRI_PREVIEW: '1'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node tools/typecheck-nexus-core.mjs
+          npm run build:cloud-beta --prefix "Nexus Main"
+          npm run build:cloud-beta --prefix "Nexus Mobile"
+          npm run test:browser --prefix tools/cerebri-engine
