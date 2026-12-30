@@ -1,5 +1,6 @@
 import type { NexusViewAccessResult } from '../../types'
 import type { NexusViewWarmupOptions, NexusViewWarmupResult } from '../options'
+import { deniedViewAccess } from './view-access'
 import { clamp, normalizeUserTier, normalizeViewId } from '../utils'
 
 const uniqueNormalizedViews = (viewIds: string[]) => {
@@ -47,6 +48,7 @@ export const warmupViewAccess = async (
   viewIds: string[],
   options: NexusViewWarmupOptions = {},
 ): Promise<NexusViewWarmupResult> => {
+  const session = client.writeSession
   const checkedViews = uniqueNormalizedViews(viewIds || [])
   const checkedAt = new Date().toISOString()
   const startedAt = Date.now()
@@ -68,6 +70,7 @@ export const warmupViewAccess = async (
     options.concurrency ?? 4,
     async (viewId) => {
       try {
+        if (session !== client.writeSession) return { viewId, result: deniedViewAccess(client, viewId, options, true) }
         return {
           viewId,
           result: await client.validateViewAccess(viewId, {

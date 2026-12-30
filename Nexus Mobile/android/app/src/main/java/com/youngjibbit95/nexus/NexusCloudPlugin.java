@@ -119,6 +119,7 @@ public final class NexusCloudPlugin extends Plugin {
         final LinkedHashMap<String,CloudConnection> opened = new LinkedHashMap<>();
         long expires;
         String role,username;
+        JSONObject mobileViews;
         final java.util.LinkedHashSet<String> scopes=new java.util.LinkedHashSet<>();
 
         Login(String account, String token, long epoch) throws Exception {
@@ -152,6 +153,14 @@ public final class NexusCloudPlugin extends Plugin {
         void verify() throws Exception {
             JSONObject s=request("GET","/api/v1/session",null,
                 () -> require(enabled() && generation.get()==epoch)).getJSONObject("session");
+            mobileViews = null;
+            JSONObject rights = s.optJSONObject("mobileViews");
+            if (rights != null) {
+                mobileViews = new JSONObject();
+                for (String id : Arrays.asList("canvas","flux")) {
+                    if (rights.opt(id) instanceof Boolean) mobileViews.put(id,rights.opt(id));
+                }
+            }
             role=s.optString("cloudRole","");
             username=s.optString("username","");
             if (!Boolean.TRUE.equals(s.opt("cloudEligible")) ||
@@ -455,7 +464,7 @@ public final class NexusCloudPlugin extends Plugin {
 
     private JSObject identity(Login candidate) throws Exception {
         require(candidate.current());
-        return new JSObject().put("account",candidate.account).put("role",candidate.role)
+        return new JSObject().put("mobileViews",candidate.mobileViews).put("account",candidate.account).put("role",candidate.role)
             .put("username",candidate.username).put("expiresAt",candidate.expires);
     }
 

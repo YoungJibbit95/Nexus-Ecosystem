@@ -33,7 +33,7 @@ function fixture() {
     const offset=Number(p.get('cursor'))
     const changes=rows.slice(offset,offset+(f.short ? 1 : Number(p.get('limit'))))
     const cursor=String(offset+changes.length)
-    return ok({cursor,...(f.large ? {noteBytes:2097152} : {}),
+    return ok({cursor,...(f.large ? {noteBytes:2097152} : {}),...(f.boards ? {canvasBytes:1048576} : {}),
       ...(f.short && Number(cursor)<rows.length ? {byteLimited:true} : {}),changes:structuredClone(changes),hasMore:Number(cursor)<rows.length,highWater:rows.length})
   }
   const restart=()=>createReplica(store,journal,request,async()=>true,()=>true,()=>time)
@@ -447,4 +447,25 @@ test('the extended limit applies only to note text with a negotiated capability'
   old.state.notes=[{...note('n'),content:'abc'.repeat(12000)}]
   assert.equal((await old.sync()).blocked.length,1)
   assert.equal(old.rows.length,0)
+})
+
+test('canvas negotiation is independent of notes, bounded and preserved across a restart',async()=>{
+  const f=fixture()
+  f.large=true
+  f.state.canvases=[board('a',805,794),board('b',535,529),board('c',465,452)]
+  const huge=board('big',2,1)
+  huge.nodes[0].content='ü'.repeat(524288)
+  f.state.canvases.push(huge)
+  assert.equal((await f.sync()).blocked.length,4)
+  assert.equal(f.rows.length,0)
+  f.boards=true
+  for(let i=0;i<4;i++){ f.next(8000); await f.sync() }
+  assert.equal(f.rows.length,3)
+  assert.equal((await f.restart()()).blocked.length,1)
+  const target=fixture()
+  target.boards=target.large=true
+  target.rows.push(...f.rows)
+  await target.sync()
+  assert.deepEqual(target.state.canvases.map(c=>c.nodes.length).sort(),[465,535,805])
+  assert.equal(target.calls.some(c=>c.req.method==='POST'),false)
 })

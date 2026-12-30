@@ -8,7 +8,7 @@ const path=require('node:path')
 const root='/api/cloud/v1'
 const allowed=['drafts:write','notes:read','notes:write','notes:create','planning:propose']
 const errors={400:'invalid',401:'unauthorized',403:'forbidden',404:'missing',409:'conflict',410:'expired',429:'full',503:'unavailable'}
-const safeErrors=new Set([...Object.values(errors),'offline','cancelled','storage','storage-read','keychain','session-damaged','connection-denied','disabled','pending-device','pending-email','pending-role'])
+const safeErrors=new Set([...Object.values(errors),'workspace-busy','offline','cancelled','storage','storage-read','keychain','session-damaged','connection-denied','disabled','pending-device','pending-email','pending-role'])
 const ensure=(ok,code='invalid')=>{ if (!ok) throw new Error(code) }
 const uuid=id=>typeof id==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)
 const account=id=>typeof id==='string' && /^[A-Za-z0-9._:-]{1,128}$/.test(id)
@@ -228,6 +228,8 @@ function journalHint(status,body) {
     const n=err.retryAfterSeconds
     return {code:'rate_limited',retryAfterSeconds:Number.isInteger(n) && n>=1 && n<=60 ? n : 60}
   }
+  if (status===400 && err?.code==='invalid' && err.reason==='update_required')
+    return {code:'invalid',reason:'update_required'}
   if (status===400 && err?.code==='invalid' && err.reason==='entry_too_large')
     return {code:'invalid',reason:'entry_too_large'}
 }
@@ -238,9 +240,10 @@ async function exchange(method,route,token,payload,deviceId,diagnose=false) {
   ensure(route===root+'/renew' ? /^(nd|nxr)_[A-Za-z0-9_-]{43}$/.test(token) : login ? (!token && uuid(deviceId)) : journal ? /^nd_[a-zA-Z0-9_-]{43}$/.test(token) : secret(token))
   const body=payload===undefined ? undefined : JSON.stringify(payload)
   const largeNote=journal && method==='POST' && payload?.kind==='note' && payload.op==='put'
-  ensure(!body || Buffer.byteLength(body)<=(largeNote ? 2101248 : 65536))
+  const board=journal && method==='POST' && payload?.kind==='canvas' && payload.op==='put'
+  ensure(!body || Buffer.byteLength(body)<=(largeNote ? 2101248 : board ? 1052672 : 65536))
   const headers={Accept:'application/json','Cache-Control':'no-store'}
-  if (journal) headers['X-Nexus-Journal']='notes-v2'
+  if (journal) { headers['X-Nexus-Journal']='notes-v2'; headers['X-Nexus-Canvas']='boards-v1' }
   if (!login) headers.Authorization='Bearer '+token
   if (login || route==='/api/v1/session') {
     headers['X-Nexus-Device-Id']=deviceId
@@ -250,7 +253,7 @@ async function exchange(method,route,token,payload,deviceId,diagnose=false) {
   // Compress a single journal operation at a time. Never include a bearer,
   // account metadata or another workspace in the compression context.
   let wireBody=body
-  if (largeNote && dailyBuild() && Buffer.byteLength(body)>32768) {
+  if ((largeNote || board) && dailyBuild() && Buffer.byteLength(body)>32768) {
     const packed=await require('node:util').promisify(require('node:zlib').gzip)(body,{level:3})
     if (packed.length<Buffer.byteLength(body)) {
       headers['Content-Encoding']='gzip'
@@ -409,7 +412,10 @@ function createBetaHost(vault,prompt,send=request) {
     }
     if (opened?.ws===ws && opened.id===id) opened=undefined
   }
-  return async function invoke(op,input={}) {
+  // One document may own a channel. Reloading a webContents, or closing the
+  // last macOS window, need not terminate the main process. Fence late calls
+  // without signing out, revoking the device or copying its credential.
+  const invoke = async function invoke(op,input={}) {
     ensure(input && typeof input==='object' && !Array.isArray(input))
     if (op==='profile') return {beta:true,daily:dailyBuild(),deviceSuffix:get().deviceId.slice(-6)}
     const g=epoch
@@ -519,9 +525,9 @@ function createBetaHost(vault,prompt,send=request) {
         if (op==='revokeDevice') forget(ws,input.id)
         return
       }
-      ensure(!opened)
+      ensure(!opened,'workspace-busy')
       const list=(await call(g,'GET',base+'/devices')).map(device)
-      live(g); ensure(!opened)
+      live(g); ensure(!opened,'workspace-busy')
       let saved=get().devices[ws]
       if (saved && !(list.some(v=>v.id===saved.id && v.client==='main') && saved.end>Date.now() &&
         uuid(saved.id) && /^nd_[a-zA-Z0-9_-]{43}$/.test(saved.token))) {
@@ -582,6 +588,8 @@ function createBetaHost(vault,prompt,send=request) {
     ensure(res.body?.ok===true && res.body.item && typeof res.body.item==='object')
     return {status:200,body:{ok:true,item:res.body.item}}
   }
+  invoke.releaseDocument=()=>{ ++epoch; opened=undefined }
+  return invoke
 }
 
 // A separate, sandboxed modal has only a one-shot submit IPC endpoint. The
@@ -624,8 +632,29 @@ function registerBeta(getWindow,trusted,electron) {
   ensure((electron.app.isPackaged ? mainWorkspace() || ['nexus-private-daily', 'nexus-internal-cloud-beta'].includes(require('../package.json').name) : process.argv.includes('--cloud-beta')) && !process.argv.includes('--cloud-acceptance'))
   const invoke=createBetaHost(createVault(electron),()=>promptCredentials(getWindow(),electron))
   const origin=pathToFileURL(path.resolve(__dirname,'../dist/index.html')).href
+  let owner
+  const bind=sender=>{
+    if (!sender || owner?.sender===sender) return
+    if (owner) owner.emitRelease()
+    const navigate=(event,_url,inPlace,mainFrame)=>{
+      if ((event.isMainFrame ?? mainFrame) && !(event.isSameDocument ?? inPlace)) release()
+    }
+    const release=()=>{
+      if (owner?.sender!==sender) return
+      owner=undefined
+      sender.removeListener('did-start-navigation',navigate)
+      sender.removeListener('render-process-gone',release)
+      sender.removeListener('destroyed',release)
+      invoke.releaseDocument()
+    }
+    owner={sender,emitRelease:release}
+    sender.on('did-start-navigation',navigate)
+    sender.once('render-process-gone',release)
+    sender.once('destroyed',release)
+  }
   trusted('cloud:beta',getWindow,async(event,op,input)=>{
     ensure(event.senderFrame.url.split('#')[0]===origin)
+    bind(event.sender)
     try { return {value:await invoke(op,input)} }
     catch (e) { return {error:errorCode(e)} }
   })

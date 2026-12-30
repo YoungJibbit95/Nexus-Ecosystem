@@ -5,6 +5,7 @@ export type Identity = {
   username: string
   role: 'developer' | 'admin' | 'owner'
   agentPlanTier?: PlanTier
+  mobileViews?: Partial<Record<'canvas'|'flux',boolean>>
   expiresAt: number
 }
 export type PlanTier = 'pro'|'lifetime'|'lifetime_pro'|'admin'
@@ -126,6 +127,6 @@ export function connectionRequest(scopes: Permission[], selected: string[], note
 
 export function errorCode(error: unknown) {
   const candidate = error as { code?: string, message?: string } | null
-  return ['pending-device', 'pending-email', 'pending-role', 'cancelled', 'unauthorized', 'forbidden', 'offline', 'expired', 'permissions', 'selection', 'unpaired', 'storage', 'keychain', 'session-damaged', 'storage-read', 'setup-name', 'setup-incomplete', 'connection-denied', 'conflict', 'full']
+  return ['workspace-busy','invalid','missing','pending-device', 'pending-email', 'pending-role', 'cancelled', 'unauthorized', 'forbidden', 'offline', 'expired', 'permissions', 'selection', 'unpaired', 'storage', 'keychain', 'session-damaged', 'storage-read', 'setup-name', 'setup-incomplete', 'connection-denied', 'conflict', 'full']
     .find(code => [candidate?.code, candidate?.message].includes(code)) ?? 'unavailable'
 }

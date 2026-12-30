@@ -2,6 +2,7 @@ import { AgentStudioHost } from '@nexus/core/devtools/AgentStudioHost'
 import { useApp as studioStore } from './store/appStore'
 import { workspace as studioWorkspace } from './app/mobileWorkspace'
 import { useAccountEntry } from '@nexus/core/cloud/hubAccess'
+import { checkNativeView } from './app/nativeViews'
 import { useProjectInvitation } from '@nexus/core/cloud/cloudControl'
 import { bindCloudNavigation } from '@nexus/core/cloud/localNavigation'
 import { MobileWalkthrough } from './components/MobileWalkthrough'
@@ -865,7 +866,7 @@ export default function App() {
     const runtime = runtimeRef.current
     if (!runtime || !availableViews.includes(next) || (next === 'diagnostics' && !(import.meta as any).env?.DEV)) return false
     try {
-      const access = await runtime.control.validateViewAccess(next, viewAccessContext)
+      const access = await (checkNativeView(next) ?? runtime.control.validateViewAccess(next, viewAccessContext))
       if (runtime !== runtimeRef.current) return false
       if (access.reason === 'VIEW_VALIDATION_HTTP_401_FAIL_CLOSED') {
         expireSession()
@@ -916,9 +917,9 @@ export default function App() {
 
     void preloadViewChunk(next)
     setViewGuardState({ ...idleAccess, checking: true })
-    let access: NexusViewAccessResult
+    let access: Pick<NexusViewAccessResult, 'allowed' | 'reason'>
     try {
-      access = await runtime.control.validateViewAccess(next, refresh ? { ...viewAccessContext, forceRefresh: true } : viewAccessContext)
+      access = await (checkNativeView(next) ?? runtime.control.validateViewAccess(next, refresh ? { ...viewAccessContext, forceRefresh: true } : viewAccessContext))
     } catch {
       if (runtime === runtimeRef.current && requestId === guardRequestSeq.current) setViewGuardState({
         checking: false, blockedView: next, reason: 'ACCESS_UNAVAILABLE',

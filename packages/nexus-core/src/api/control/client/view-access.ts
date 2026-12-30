@@ -95,6 +95,16 @@ const buildFallbackResult = (
   cacheHit: false,
 })
 
+export const deniedViewAccess = (
+  client: any, viewId: string, options: NexusViewAccessCheckOptions, changed = false,
+) => {
+  const view = normalizeViewId(viewId)
+  return buildFallbackResult(client, view, normalizeUserTier(options.userTier) || client.defaultUserTier, options, {
+    allowed: false, reason: changed ? 'VIEW_VALIDATION_SESSION_CHANGED_FAIL_CLOSED' : 'VIEW_VALIDATION_HTTP_401_FAIL_CLOSED', paywallEnabled: true,
+    requiredTier: REQUIRED_TIER_BY_VIEW[view] || 'pro',
+  })
+}
+
 export const validateViewAccess = async (
   client: any,
   viewId: string,
@@ -152,6 +162,7 @@ export const validateViewAccess = async (
     })
   }
 
+  const session = client.writeSession
   const headers = buildWriteHeaders(client, client.appId)
 
   try {
@@ -165,6 +176,7 @@ export const validateViewAccess = async (
       parseJson: true,
     })
 
+    if (session !== client.writeSession || session?.denied) return deniedViewAccess(client, normalizedView, options, session !== client.writeSession)
     if (response.status === 401 || response.status === 403) {
       return buildFallbackResult(client, normalizedView, requestedTier, options, {
         allowed: false,
@@ -250,6 +262,7 @@ export const validateViewAccess = async (
 
     return result
   } catch (error) {
+    if (session !== client.writeSession || session?.denied) return deniedViewAccess(client, normalizedView, options, session !== client.writeSession)
     const rawMessage = String((error as Error | undefined)?.message || '')
     const offlineFromHttpCode = extractOfflineHttpCode(rawMessage)
 

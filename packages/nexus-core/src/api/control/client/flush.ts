@@ -6,6 +6,8 @@ import { TelemetryScopeFactory, telemetryUuid } from './telemetry-scope'
 import type { TelemetryContext, TelemetryScope } from './telemetry-scope'
 
 interface DeliveryOptions {
+  suspended?: () => boolean
+  authorize?: (send: () => Promise<void>, recovery: boolean) => Promise<void>
   fetchImpl?: (url: string, init: RequestInit) => Promise<Response>
   appVersion: string
   maxQueueSize: number
@@ -340,7 +342,8 @@ export class TelemetryDelivery {
     const destination = this.destination
     const { token, ingestKey, baseUrl } = destination.context
     if (!this.active || !baseUrl || (!token && !ingestKey)) return Promise.resolve()
-    this.inFlight = this.deliver(destination, afterAuthentication)
+    const send = () => this.deliver(destination, afterAuthentication)
+    this.inFlight = (this.options.authorize ? this.options.authorize(send, afterAuthentication) : send())
       .catch(() => this.warn('Delivery state unavailable'))
       .finally(() => { this.inFlight = undefined })
     return this.inFlight
@@ -354,7 +357,8 @@ export class TelemetryDelivery {
     const claim = await store.update(state => this.claim(state, destination, afterAuthentication))
     if (!claim) return
     const owned = (b: TelemetryOutboxBatch) => b.id === claim.id && b.leaseOwner === claim.owner
-    if (destination !== this.destination || !this.active || offline() || Date.now() >= claim.validUntil) {
+    if (destination !== this.destination || !this.active || offline() || (!afterAuthentication && this.options.suspended?.())
+      || Date.now() >= claim.validUntil) {
       await store.update(state => {
         const batch = state.batches.find(owned)
         if (batch) {

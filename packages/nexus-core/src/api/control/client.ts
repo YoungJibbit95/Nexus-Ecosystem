@@ -39,7 +39,7 @@ import { fetchCatalog, fetchCurrentRelease, fetchLayoutSchema, fetchLiveBundle }
 import { showTelemetryStatus } from './client/telemetry-status'
 import { TelemetryDelivery } from './client/flush'
 import { subscribeReleaseUpdates } from './client/subscription'
-import { validateViewAccess } from './client/view-access'
+import { deniedViewAccess, validateViewAccess } from './client/view-access'
 import { warmupViewAccess } from './client/warmup'
 
 const telemetryLimit = (value: number | undefined, fallback: number, min: number, max: number) =>
@@ -55,6 +55,7 @@ export class NexusControlClient {
   private deviceId: string
   private deviceLabel: string
   private fetchImpl: NexusControlClientOptions['fetchImpl']
+  private writeSession = { denied: false, parallel: false, probe: null as Promise<void> | null }
   private flushIntervalMs: number
   private requestTimeoutMs: number
   private requestDedupeEnabled: boolean
@@ -88,7 +89,30 @@ export class NexusControlClient {
     this.ingestKey = options.ingestKey ?? ''
     this.deviceId = String(options.deviceId ?? '').trim().slice(0, 120)
     this.deviceLabel = String(options.deviceLabel ?? '').trim().slice(0, 80)
-    this.fetchImpl = options.fetchImpl
+    const transport = options.fetchImpl
+    this.fetchImpl = async (url, init) => {
+      const session = this.writeSession
+      const recovering = session.denied
+      // V2 capability reports also accept read-only sessions. The first
+      // ingest request still needs its own check before warmup fans out.
+      const ingest = init.method === 'POST' && !url.endsWith('/clients/capabilities')
+      let response: Response
+      try {
+        response = await (transport ?? fetch)(url, init)
+      } finally {
+        if (ingest) session.parallel = true
+      }
+      if (init.method === 'POST' && this.token && !this.ingestKey && this.writeSession === session) {
+        if (response.status === 401) {
+          session.denied = true
+          clearRemoteCaches(this)
+        } else if (recovering && response.status === 202 && url.endsWith('/events/batch')) {
+          // A persisted denial can only reach the network via explicit recovery.
+          session.denied = false
+        }
+      }
+      return response
+    }
     this.flushIntervalMs = telemetryLimit(options.flushIntervalMs, 5_000, 1_000, 60_000)
     this.requestTimeoutMs = telemetryLimit(options.requestTimeoutMs, 4_000, 500, 30_000)
     this.requestDedupeEnabled = options.requestDedupeEnabled !== false
@@ -114,8 +138,31 @@ export class NexusControlClient {
       flushRetryBaseMs: telemetryLimit(options.flushRetryBaseMs, 300, 50, 3_000),
       requestTimeoutMs: this.requestTimeoutMs,
       fetchImpl: this.fetchImpl,
+      suspended: () => this.writeSession.denied,
+      authorize: (send, recovery) => recovery && this.writeSession.denied ? send() : this.write(send, () => undefined),
       debug: this.debug,
     })
+  }
+  // Probe once per bearer before the parallel startup writes. A 401 rejects
+  // this credential for ingest, not the user's native Cloud login or public GETs.
+  private async write<T>(send: () => Promise<T>, refused: (changed: boolean) => T | Promise<T>): Promise<T> {
+    if (!this.token || this.ingestKey) return send()
+    const session = this.writeSession
+    while (session.probe) await session.probe
+    if (session !== this.writeSession || session.denied) return refused(session !== this.writeSession)
+    if (session.parallel) return send()
+    let release!: () => void
+    session.probe = new Promise<void>(resolve => { release = resolve })
+    try {
+      return await send()
+    } finally {
+      session.probe = null
+      release()
+    }
+  }
+  private changeDestination() {
+    this.writeSession = { denied: false, parallel: false, probe: null }
+    this.telemetry.change(this.telemetryContext())
   }
   private telemetryContext() {
     return { appId: this.appId, baseUrl: this.baseUrl, token: this.token, ingestKey: this.ingestKey,
@@ -130,6 +177,7 @@ export class NexusControlClient {
     if (this.debug) console.info(`[NexusAPI:${this.appId}] control client started`) // eslint-disable-line no-console
   }
   stop() {
+    this.writeSession = { ...this.writeSession, probe: null }
     this.telemetry.setActive(false)
     if (!this.started) return
     this.started = false
@@ -143,7 +191,7 @@ export class NexusControlClient {
     const next = token || ''
     if (this.token !== next) {
       this.token = next
-      this.telemetry.change(this.telemetryContext())
+      this.changeDestination()
     }
     clearRemoteCaches(this)
   }
@@ -153,7 +201,7 @@ export class NexusControlClient {
     if (nextDeviceId !== this.deviceId || nextDeviceLabel !== this.deviceLabel) {
       this.deviceId = nextDeviceId
       this.deviceLabel = nextDeviceLabel
-      this.telemetry.change(this.telemetryContext())
+      this.changeDestination()
       clearRemoteCaches(this)
     }
   }
@@ -161,7 +209,7 @@ export class NexusControlClient {
     const next = normalizeBaseUrl(baseUrl)
     if (this.baseUrl !== next) {
       this.baseUrl = next
-      this.telemetry.change(this.telemetryContext())
+      this.changeDestination()
     }
     this.enabled = Boolean(this.baseUrl)
     clearRemoteCaches(this)
@@ -216,7 +264,7 @@ export class NexusControlClient {
     }
   }
   validateViewAccess(viewId: string, options: NexusViewAccessCheckOptions = {}): Promise<NexusViewAccessResult> {
-    return validateViewAccess(this, viewId, options)
+    return this.write(() => validateViewAccess(this, viewId, options), changed => deniedViewAccess(this, viewId, options, changed))
   }
   warmupViewAccess(viewIds: string[], options: NexusViewWarmupOptions = {}): Promise<NexusViewWarmupResult> {
     return warmupViewAccess(this, viewIds, options)
@@ -244,7 +292,8 @@ export class NexusControlClient {
     return resolveFeatureCompatibility(this, input)
   }
   reportCapabilities(report: Partial<NexusCapabilityReport> = {}) {
-    return reportCapabilities(this, report)
+    return this.write(() => reportCapabilities(this, report),
+      changed => ({ ok: false, status: changed ? 0 : 401, item: null, errorCode: changed ? 'SESSION_CHANGED' : 'HTTP_401' }))
   }
   subscribeReleaseUpdates(options: NexusReleaseSubscriptionOptions = {}, listener: (event: any) => void) {
     return subscribeReleaseUpdates(this, options, listener)

@@ -396,7 +396,7 @@ final class CloudWire {
     }
     private static byte[] exchange(String method, String path, String token, byte[] body, int max,
                           Runnable current, Connector transport) throws java.io.IOException {
-        if (body != null && body.length>65536) throw new IllegalArgumentException("Cloud body too large");
+        if (body != null && body.length>(path.equals("/api/cloud/v1/changes") && "POST".equals(method) ? 2101248 : 65536)) throw new IllegalArgumentException("Cloud body too large");
         boolean journal = path.equals("/api/cloud/v1/changes") && "POST".equals(method) ||
             "GET".equals(method) && path.matches("/api/cloud/v1/changes[?]cursor=(0|[a-f0-9-]{36}:[1-9][0-9]{0,4}:[1-9][0-9]{0,4})&limit=([1-9]|[1-4][0-9]|50)");
         String collection = "/api/cloud/v1/workspaces/[0-9a-f-]{36}/(?:devices|connections)";
@@ -424,6 +424,10 @@ final class CloudWire {
             c.setRequestMethod(method);
             c.setRequestProperty("Accept","application/json");
             c.setRequestProperty("Accept-Encoding","identity");
+            if (journal) {
+                c.setRequestProperty("X-Nexus-Journal","notes-v2");
+                c.setRequestProperty("X-Nexus-Canvas","boards-v1");
+            }
             c.setRequestProperty("Cache-Control","no-store");
             if (!login) c.setRequestProperty("Authorization","Bearer "+token);
             if (body != null) {

@@ -216,7 +216,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
         resumeAt=Date.now()+(Number.isFinite(delay)?Math.max(1000,Math.min(60000,delay)):60000)
       }
       const denied = ['unauthorized','forbidden','owner'].includes(code)
-      stopped = denied || ['expired','protocol','invalid','storage'].includes(code)
+      stopped = denied || ['expired','protocol','invalid','storage','update_required'].includes(code)
       const delay=code==='applying' ? 600 : Math.min(60000,1000*2**Math.min(6,failures++))
       report.phase(stopped ? 'paused' : isOffline() ? 'offline' : 'retrying',
         stopped ? undefined : Math.max(resumeAt,Date.now()+delay))
@@ -226,6 +226,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
         : code === 'full' ? 'Cloud-Limit erreicht · Download wird später erneut versucht.'
         : code === 'applying' ? 'Lokale Änderung wird abgeschlossen · Abgleich folgt'
         : code === 'storage' ? 'Cloud pausiert · Lokales Speichern fehlgeschlagen. Prüfe den Gerätespeicher.'
+        : code === 'update_required' ? 'Nexus aktualisieren · Dieser Workspace enthält größere Notizen oder Canvas-Boards.'
         : code === 'invalid' ? 'Cloud pausiert · Ein Eintrag passt nicht zum Datenformat. Sichere den Workspace lokal.'
         : code === 'protocol' ? 'Cloud pausiert · Datenformat beim Abgleich nicht erkannt. Prüfe die App-Version.'
         : 'Cloud offline · erneuter Versuch folgt'

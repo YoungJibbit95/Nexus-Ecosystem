@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 // Keep the isolated renderer on the broker's finite public error vocabulary.
 const cloudErrors = new Set([
     'invalid','unauthorized','forbidden','missing','conflict','expired','full','unavailable',
-    'offline','cancelled','storage','storage-read','keychain','session-damaged','disabled',
+    'workspace-busy','offline','cancelled','storage','storage-read','keychain','session-damaged','disabled',
     'pending-device','pending-email','pending-role','connection-denied',
 ]);
 contextBridge.exposeInMainWorld('api', {

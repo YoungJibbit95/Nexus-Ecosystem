@@ -60,7 +60,9 @@ const areas = new Map([
   ['block','Zeitblock'], ['availability','Verfügbarkeit'], ['reminderOccurrence','Wiederholung'],
 ])
 
-const sizeLimit = (kind:string) => kind === 'note' ? 'bis 2 MiB mit aktuellem Cloud-Dienst' : 'bis 32 KiB'
+const sizeLimit = (kind:string) => (kind === 'note' ? 'bis 2 MiB pro Notiz'
+  : kind === 'canvas' ? 'bis 1 MiB pro Canvas-Board'
+  : 'bis 32 KiB pro Eintrag').replace(/ /g, '\u00a0')
 
 function BlockedRecords({sync}: {sync: SyncStatus}) {
   const [limit, setLimit] = useState(5)
@@ -72,6 +74,8 @@ function BlockedRecords({sync}: {sync: SyncStatus}) {
   if (!sync.blocked) return null
   return <details className="nxb-obstacles">
     <summary>Blockierte Einträge prüfen ({count(sync.blocked)})</summary>
+    {groups.some(row => row.size > 0 && (row.kind === 'canvas' || row.kind === 'note')) &&
+      <small>Nexus prüft beim Abgleich automatisch, ob App und Cloud die höheren Grenzen unterstützen. Bis die Cloud das bestätigt, gelten 32&nbsp;KiB pro Eintrag.</small>}
     {!!groups.length && <dl className="nxb-obstacle-reasons">{groups.map(row=>
       <div key={row.kind}><dt>{row.label}</dt><dd>{[
         row.size && count(row.size)+' an der Größen- oder Strukturgrenze · '+sizeLimit(row.kind),
