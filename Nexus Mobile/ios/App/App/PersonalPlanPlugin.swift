@@ -8,7 +8,7 @@ import UIKit
 public final class PersonalPlanPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "PersonalPlanPlugin"
     public let jsName = "NexusPersonalPlan"
-    public let pluginMethods = [CAPPluginMethod(name: "request", returnType: CAPPluginReturnPromise)]
+    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "request", returnType: CAPPluginReturnPromise)]
     @MainActor private lazy var auth = PersonalPlanAuth()
     @MainActor private var active: Task<Void, Never>?
     @MainActor private var requestID: String?

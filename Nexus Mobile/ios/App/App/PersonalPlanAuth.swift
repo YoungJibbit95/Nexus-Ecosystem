@@ -558,7 +558,9 @@ final class PersonalPlanAuth {
             host.present(controller, animated: true)
         }
 
-        func safariViewControllerDidFinish(_ controller: SFSafariViewController) { stop() }
+        nonisolated func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
+            Task { @MainActor [weak self] in self?.stop() }
+        }
 
         func stop() { finish(.failure(Failure("PLAN_ABORTED"))) }
 
