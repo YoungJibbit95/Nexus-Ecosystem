@@ -165,10 +165,13 @@ export const CanvasInspector = React.memo(function CanvasInspector({
   const CardIcon = preset?.icon ?? PenLine;
   const markdown = node.type === "markdown" || node.type === "note";
   const jump = (group: string) => {
-    const target = bodyRef.current?.querySelector<HTMLElement>("[data-group=" + group + "]");
-    if (!target) return;
-    target.focus({preventScroll:true});
-    target.scrollIntoView({block:"start", inline:"nearest"});
+    const body = bodyRef.current;
+    const target = body?.querySelector<HTMLElement>("[data-group=" + group + "]");
+    if (!body || !target) return;
+    target.focus({ preventScroll: true });
+    // Only the inspector may move. scrollIntoView also scrolls the clipped app shell.
+    const inset = parseFloat(getComputedStyle(body).scrollPaddingTop) || 0;
+    body.scrollTop += target.getBoundingClientRect().top - body.getBoundingClientRect().top - body.clientTop - inset;
   };
   const insert = (before: string, sample: string, after = "") => {
     const field = contentRef.current;

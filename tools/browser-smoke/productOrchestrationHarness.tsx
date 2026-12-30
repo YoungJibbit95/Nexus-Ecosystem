@@ -153,6 +153,25 @@ async function interactions() {
     const inspector = active().querySelector<HTMLElement>('.nx-canvas-inspector-body')!
     assert(inspector.clientWidth > 0 && inspector.scrollWidth <= inspector.clientWidth + 1, 'Canvas inspector fits long node titles')
     await wait(() => inspector.contains(document.activeElement), 'canvas navigation focus settled')
+    const panel = inspector.closest<HTMLElement>('.nx-canvas-inspector')!
+    // A clipped shell can still be scrolled programmatically when its content overflows.
+    const shell = document.getElementById('root')!
+    const overflow = document.createElement('div')
+    overflow.style.height = '100vh'
+    shell.append(overflow)
+    try {
+      const initial = shell.scrollTop
+      assert(shell.scrollHeight > shell.clientHeight, 'Canvas fixture has a scrollable outer shell')
+      for (const [label, group] of [['Bezüge','links'], ['Design','style'], ['Planung','plan'], ['Inhalt','content']]) {
+        click(label, panel.querySelector('.nx-inspector-jump')!)
+        await pause()
+        const target = inspector.querySelector<HTMLElement>('[data-group="' + group + '"]')!
+        const visible = inspector.getBoundingClientRect()
+        const section = target.getBoundingClientRect()
+        assert(document.activeElement === target && section.top >= visible.top - 1 && section.top < visible.bottom &&
+          shell.scrollTop === initial, 'Canvas jump stays inside inspector: ' + label)
+      }
+    } finally { overflow.remove() }
     const x = inspector.querySelector<HTMLInputElement>('input[type="number"]')!
     x.focus()
     assert(document.activeElement === x, 'Inspector coordinate receives focus')
