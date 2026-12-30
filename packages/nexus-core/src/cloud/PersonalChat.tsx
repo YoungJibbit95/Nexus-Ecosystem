@@ -181,7 +181,8 @@ export function PersonalChat({onImport,tasks,notes,settings=false}:{
       {(settings || !enabled) && <div className="na-intro">
         <strong>Mit deinem ChatGPT-Tarif in Nexus schreiben</strong>
         <p>Deine Anmeldung gilt auf diesem Gerät. ChatGPT verwendet dein Kontingent oder Credits. Die Nexus Cloud und das Plugin bleiben getrennt.</p>
-        <p>Öffne das Terminal und gib <code>agent</code> ein. Die Anmeldung bestätigst du einmal im Browser.</p>
+        {settings && <p>Öffne den Chat mit <code>agent</code> im Nexus-Terminal.</p>}
+        {!enabled && <p>Bestätige die Freigabe im Browser. Danach kannst du hier in Nexus schreiben.</p>}
         {!enabled && accounts && <button className="na-continue" disabled={!!busy}
           onClick={()=>void run('login',{confirm:true,id:account?.id,consent:!!account})}>Continue with ChatGPT</button>}
         {enabled && <button onClick={usage}>Nutzung verwalten</button>}
