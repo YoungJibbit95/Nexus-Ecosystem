@@ -56,7 +56,7 @@ const fixture=(role='developer')=>{
     throw Error('unexpected route')
   }
   const restart=()=>createBetaHost(vault,prompt,api)
-  return {restart,host:restart(),api,calls,session,workspace,user,grant,code,token,devices,scope:{account:user,workspace}}
+  return {restart,host:restart(),api,calls,session,workspace,user,grant,code,token,devices,connections,scope:{account:user,workspace}}
 }
 
 for(const role of ['developer','admin','owner'])test('server role, restart and consent: '+role,async()=>{
@@ -152,6 +152,25 @@ test('admin setup and full workspace sharing require the complete explicit permi
   const {items:[saved]}=await host('connections',scope)
   assert.equal(saved.workspaceWide,true)
   assert.equal(saved.code,undefined)
+})
+
+test('workspace OAuth may narrow a four-scope request without narrowing its coverage',async()=>{
+  const {host,scope,connections}=fixture()
+  await host('login')
+  const optional=['notes:write','notes:create','planning:propose']
+  const all={...scope,scopes:['notes:read',...optional],workspaceWide:true,noteIds:[]}
+  await host('createConnection',all)
+  assert.deepEqual(connections[0].scopes,all.scopes)
+  for(let mask=0;mask<8;mask++){
+    const scopes=['notes:read',...optional.filter((_,index)=>mask & (1<<index))]
+    if(mask!==7)await assert.rejects(host('createConnection',{...all,scopes}),/invalid/)
+    Object.assign(connections[0],{status:'connected',agentEligible:true,scopes})
+    const {items:[saved]}=await host('connections',scope)
+    assert.equal(saved.workspaceWide,true)
+    assert.equal(saved.agentEligible,true)
+    assert.equal(saved.code,undefined)
+    assert.deepEqual(saved.scopes,scopes)
+  }
 })
 
 test('hub projects only plan counters and validated messages for the selected connection',async()=>{

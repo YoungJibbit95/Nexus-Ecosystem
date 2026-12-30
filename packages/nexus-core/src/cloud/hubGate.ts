@@ -1,4 +1,4 @@
-import type { Connection, Identity, Workspace } from './betaAccount'
+import { workspaceAccess, type Connection, type Identity, type Workspace } from './betaAccount.ts'
 
 export function eligibleEntry(role?:string, tier?:string) {
   return role==='owner' || role==='admin' || ['pro','lifetime','lifetime_pro'].includes(tier ?? '')
@@ -13,5 +13,6 @@ export function authorizedWorkspace(identity: Identity, workspace?: Workspace, n
 export function activeAgents(identity: Identity, workspace: Workspace | undefined, connections: Connection[], now = Date.now()) {
   if (!authorizedWorkspace(identity,workspace,now)) return []
   return connections.filter(link => link.agentEligible === true && link.status === 'connected' &&
-    link.name === 'ChatGPT' && Date.parse(link.expiresAt) > now)
+    link.name === 'ChatGPT' && Date.parse(link.expiresAt) > now &&
+    (!link.workspaceWide || workspaceAccess(link.scopes).valid))
 }

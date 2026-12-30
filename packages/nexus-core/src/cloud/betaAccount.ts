@@ -74,11 +74,35 @@ export async function localScope(client: Client, account: string, remote: string
   return [hex.slice(0,8), hex.slice(8,12), hex.slice(12,16), hex.slice(16,20), hex.slice(20)].join('-')
 }
 
+const workspaceScopes:Permission[]=['notes:read','notes:write','planning:propose','notes:create']
+
+// The workspace determines which records are visible. OAuth independently
+// determines the permitted actions, which can be narrower than our request.
+export function workspaceAccess(scopes:readonly string[]) {
+  const has=(scope:Permission)=>scopes.includes(scope)
+  const valid=has('notes:read') && new Set(scopes).size===scopes.length &&
+    scopes.every(scope=>workspaceScopes.some(allowed=>allowed===scope))
+  if (!valid) return { valid, canChange:false, summary:'Rechte prüfen', details:'Diese Freigabe ist unvollständig. Bitte neu verbinden.' }
+  const canChange=workspaceScopes.every(has)
+  const actions=['Lesen']
+  if (has('notes:write')) actions.push('Notizen bearbeiten')
+  if (has('notes:create')) actions.push('Notizen erstellen')
+  if (has('planning:propose')) actions.push('Planung vorschlagen')
+  const summary=canChange ? 'Alle vier Rechte' : actions.length===1 ? 'Nur lesen' : actions.join(' · ')
+  const details=[
+    'Alle synchronisierten Inhalte lesen und durchsuchen, auch künftige.',
+    has('notes:write') && 'Notizen direkt bearbeiten.',
+    has('notes:create') && 'Neue Notizen erstellen.',
+    has('planning:propose') && 'Aufgaben, Erinnerungen und Termine zur Prüfung vorschlagen.',
+    canChange && 'Änderungen an bestehenden Einträgen und Umbenennungen vorschlagen.',
+  ].filter(Boolean).join(' ')
+  return { valid, canChange, summary, details }
+}
+
 // A broad grant is a separate, explicit user action. A missing selection
 // in the per-note wizard must never silently become workspace-wide.
 export function wholeWorkspaceRequest() {
-  const scopes:Permission[]=['notes:read','notes:write','planning:propose','notes:create']
-  return {scopes,noteIds:[] as string[],workspaceWide:true as const}
+  return {scopes:[...workspaceScopes],noteIds:[] as string[],workspaceWide:true as const}
 }
 
 export function connectionRequest(scopes: Permission[], selected: string[], notes: NoteLabel[]) {
@@ -93,6 +117,6 @@ export function connectionRequest(scopes: Permission[], selected: string[], note
 
 export function errorCode(error: unknown) {
   const candidate = error as { code?: string, message?: string } | null
-  return ['pending-device', 'unauthorized', 'forbidden', 'offline', 'expired', 'permissions', 'selection', 'unpaired', 'storage']
+  return ['pending-device', 'unauthorized', 'forbidden', 'offline', 'expired', 'permissions', 'selection', 'unpaired', 'storage', 'conflict', 'full']
     .find(code => [candidate?.code, candidate?.message].includes(code)) ?? 'unavailable'
 }

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
-import type { AgentMail, Connection } from './betaAccount'
+import { workspaceAccess, type AgentMail, type Connection } from './betaAccount'
 import type { BetaSession, Linked } from './betaSession'
+import { ChatReviews } from './ChatReviews'
+import { preparePost, acknowledge, mailStatus, type Drafts } from './agentPost'
 import { Glyph } from './CloudGuide'
 
 const labels: Record<string,string> = {
@@ -15,17 +17,18 @@ const labels: Record<string,string> = {
 }
 const clock = (at:number) => new Date(at).toLocaleTimeString('de-DE',{ hour:'2-digit',minute:'2-digit' })
 type Props = {
-  drafts:Map<string,string>, agent:Connection, linked:Linked, session:BetaSession, check:()=>void, review:()=>void
-  focused:boolean, expand:()=>void
+  drafts:Drafts, agent:Connection, linked:Linked, session:BetaSession, check:()=>void, review:()=>void
+  daily:boolean, focused:boolean, expand:()=>void
 }
 
-export function HubChat({drafts,agent,linked,session,check,review,focused,expand}:Props) {
+export function HubChat({drafts,agent,linked,session,check,review,daily,focused,expand}:Props) {
   const [history, setHistory] = useState<AgentMail>()
-  const [draft,display] = useState(()=>drafts.get(agent.id)??'')
+  const [draft,display] = useState(()=>drafts.get(agent.id)?.text??'')
   const [copied, setCopied] = useState(false)
   const request = 'Rufe meine neuen Agentennachrichten über Nexus ab und antworte über Nexus. Prüfe meine Freigaben vor jeder Änderung.'
   const setDraft = (value:string) => {
-    if (value) drafts.set(agent.id,value)
+    const saved=drafts.get(agent.id)
+    if (value || saved?.pending) drafts.set(agent.id,{...saved,text:value})
     else drafts.delete(agent.id)
     display(value)
   }
@@ -34,7 +37,11 @@ export function HubChat({drafts,agent,linked,session,check,review,focused,expand
   const [busy,setBusy] = useState(false)
   const [all,setAll] = useState(false)
   const [help,setHelp] = useState(false)
-  const pending = useRef<{text:string,id:string}|undefined>(undefined)
+  const [templates,setTemplates]=useState(false)
+  const [manual,setManual]=useState(false)
+  const [newReply,flagReply]=useState(false)
+  const nearEnd=useRef(true)
+  const posting=useRef(false)
   const generation = useRef(0)
   const scroll = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -43,80 +50,121 @@ export function HubChat({drafts,agent,linked,session,check,review,focused,expand
   latest.current=check
 
   async function update(action: 'poll'|'send'|'clear' = 'poll') {
-    if (linked.signal.aborted || document.hidden || (action==='poll' &&
-        (tick.current || box.current?.closest('[hidden]')))) return
+    if (linked.signal.aborted || document.hidden || posting.current ||
+        (action==='poll' && (tick.current || !box.current?.getClientRects().length))) return
+    const post=action==='send' ? preparePost(drafts,agent.id) : undefined
+    if (action==='send' && !post) { setHint('Bitte prüfe deine Nachricht auf ungültige Zeichen.'); return }
     const stamp = ++generation.current
     tick.current = stamp
-    if (action !== 'poll') { setSending(true); setHint('') }
+    if (action !== 'poll') { posting.current=true; setSending(true); setHint('') }
     setBusy(true)
     try {
       const { mail } = await session.native.connections({
         account:linked.auth.account, workspace:linked.workspace.id, connectionId:agent.id, conversation:action,
-        ...(action==='send' ? { messageId:pending.current!.id, text:pending.current!.text } : {}),
+        ...(post ? { messageId:post.id, text:post.text } : {}),
       })
       if (stamp !== generation.current || linked.signal.aborted) return
-      if (!mail || (action==='send' && !mail.messages.some(m=>m.id===pending.current?.id))) throw Error('unconfirmed')
+      if (!mail || (post && !mail.messages.some(m=>m.id===post.id && m.text===post.text))) throw Error('unconfirmed')
+      if (acknowledge(drafts,agent.id,mail)) {
+        display(drafts.get(agent.id)?.text??'')
+        setCopied(false)
+        setManual(false)
+        nearEnd.current=true
+      }
+      if (action==='clear') {
+        const saved=drafts.get(agent.id)
+        if (saved) delete saved.pending
+      }
       setHistory(mail)
       setHint('')
-      if (action==='send') { setDraft(''); setCopied(false); pending.current=undefined }
-      if (action==='clear') pending.current=undefined
     } catch {
       if (stamp !== generation.current || linked.signal.aborted) return
       setHistory(undefined)
-      setHint(action==='send'?'Senden nicht bestätigt. Dein Text ist noch da. Prüfe die Verbindung und versuche es erneut.':
-        'Der Verlauf ist gerade nicht erreichbar. Die Verbindung wird erneut geprüft.')
+      setHint(action==='send'?'Senden noch nicht bestätigt. Nexus prüft den Eingang. Dein Entwurf bleibt erhalten.':
+        'Verlauf nicht erreichbar. Deine Eingabe bleibt erhalten.')
       latest.current()
     } finally {
-      if (stamp===generation.current) { tick.current=0; setSending(false); setBusy(false) }
+      if (stamp===generation.current) { tick.current=0; posting.current=false; setSending(false); setBusy(false) }
     }
   }
   useEffect(()=>{
-    void update()
-    const timer=window.setInterval(()=>void update(),5000)
-    return ()=>{ window.clearInterval(timer); generation.current++; tick.current=0 }
-  },[agent.id,linked])
+    // A compact overview hides the chat. Start immediately on reveal instead of
+    // waiting for an interval or polling an invisible tab.
+    const watch=window.matchMedia('(max-width:850px)')
+    const resume=()=>void update()
+    const frame=requestAnimationFrame(resume)
+    const timer=window.setInterval(resume,5000)
+    watch.addEventListener('change',resume)
+    return ()=>{ cancelAnimationFrame(frame); window.clearInterval(timer); watch.removeEventListener('change',resume) }
+  },[agent.id,linked,focused])
+  useEffect(()=>()=>{ generation.current++;tick.current=0;posting.current=false },[])
   const messages = history?.messages ?? []
   const events = history?.events ?? []
   const mostRecent = messages[messages.length-1]
-  const read = messages.filter(m=>m.readAt && !m.reply).length
-  const awaiting = messages.filter(m=>!m.readAt).length
-  const full = messages.length>=8 && !messages.some(m=>m.reply)
+  const {ready:awaiting,retrieved:read,full}=mailStatus(history??{messages:[],events:[]})
+  const jump=()=>{
+    if (scroll.current) scroll.current.scrollTop=scroll.current.scrollHeight
+    nearEnd.current=true
+    flagReply(false)
+  }
   useEffect(()=>{
     const list=scroll.current
-    if (list) list.scrollTop=mostRecent ? list.scrollHeight : 0
+    if (!list || !mostRecent || typeof ResizeObserver==='undefined') return
+    const observer=new ResizeObserver(()=>{
+      // Shrinking for the keyboard should keep the last message visible,
+      // but never interrupt somebody reading farther up the conversation.
+      if (nearEnd.current && list.clientHeight) list.scrollTop=list.scrollHeight
+    })
+    observer.observe(list)
+    return ()=>observer.disconnect()
+  },[!!mostRecent])
+  useEffect(()=>{
+    if (nearEnd.current || !mostRecent) jump()
+    else flagReply(true)
   },[mostRecent?.id,messages.filter(m=>m.reply).length])
   const send = () => {
-    const value=draft.trim()
-    if (!value || sending || full || !history || linked.signal.aborted) return
-    if (pending.current?.text!==value) pending.current={ text:value, id:crypto.randomUUID() }
-    void update('send')
+    if (draft.trim() && !sending && !full && history && !linked.signal.aborted) void update('send')
   }
   const action = events[events.length-1]
+  const access=agent.workspaceWide ? workspaceAccess(agent.scopes) : undefined
   const suggestions: {label:string,text:string,icon:'search'|'plan'|'note'|'spark'|'folder'}[]=[]
-  if(agent.workspaceWide) {
+  if(access?.valid) {
     suggestions.push({label:'Projektstand zusammenfassen',icon:'search',text:'Fasse den Projektstand anhand von Aufgaben, Notizen und Terminen zusammen. Nenne Quellen, Blocker und die nächsten drei Schritte.'})
-    suggestions.push({label:'Workspace aufräumen',icon:'folder',text:'Prüfe Ordner, Sammlungen und Canvases auf unklare Namen. Lege mir bis zu drei konkrete Umbenennungen zur Bestätigung vor.'})
+    if (access.canChange) suggestions.push({label:'Workspace aufräumen',icon:'folder',text:'Prüfe Ordner, Sammlungen und Canvases auf unklare Namen. Lege mir bis zu drei konkrete Umbenennungen zur Bestätigung vor.'})
   } else if(agent.scopes.includes('notes:read')){
     suggestions.push({label:'Notizen zusammenfassen',icon:'note',text:'Fasse meine freigegebenen Notizen zusammen und nenne die nächsten Schritte.'})
   }
+  if(access && !access.canChange && agent.scopes.includes('notes:write')) suggestions.push({label:'Notiz überarbeiten',icon:'note',text:'Lies die aktuelle Notiz und schlage mir eine kürzere Fassung vor. Warte vor dem Bearbeiten auf meine Bestätigung.'})
   if(agent.scopes.includes('planning:propose')) suggestions.push({label:'Nächste Aufgabe planen',icon:'plan',text:'Schlage eine Aufgabe für den nächsten Schritt vor.'})
   if(agent.scopes.includes('notes:create')) suggestions.push({label:'Ergebnisse festhalten',icon:'note',text:'Erstelle eine Notiz mit den Ergebnissen unseres Gesprächs.'})
   if(!suggestions.length) suggestions.push({label:'Letzte Aktionen',icon:'spark',text:'Was hast du in diesem Workspace zuletzt erledigt?'})
+  const compose=(text:string)=>{
+    if (draft.trim() && !window.confirm('Deinen Entwurf durch diese Vorlage ersetzen?')) return
+    setTemplates(false)
+    setDraft(text)
+    box.current?.focus()
+  }
+  const shortcuts=<div className="nh-prompts">{suggestions.slice(0,focused?4:2).map(({label,text,icon})=><button key={label} onClick={()=>compose(text)}>
+    <Glyph name={icon} size={16}/>{label}
+  </button>)}</div>
   return <section className="nh-card nh-chat" aria-label="Agentenchat">
-    <div className="nh-row">
-      <h3><span className="nh-icon violet"><Glyph name="spark"/></span>ChatGPT</h3>
-      <button className="nh-plain" onClick={()=>setHelp(!help)} aria-expanded={help}>So funktioniert’s</button>
+    <div className="nh-row nh-chat-title">
+      <span className="nh-icon violet"><Glyph name="spark"/></span>
+      <div><h3>ChatGPT</h3><small>{access?'Gesamter Workspace · '+access.summary:'Individuelle Freigabe'}</small></div>
+      <button className="nh-square" aria-label="So funktioniert’s" title="So funktioniert’s" onClick={()=>{setHelp(!help);setAll(false)}} aria-expanded={help}><Glyph name="help"/></button>
       {!focused && <button className="nh-square" aria-label="Chat vergrößern" onClick={expand}><Glyph name="arrow"/></button>}
     </div>
     {help && <div className="nh-tip">
-      <strong>{agent.workspaceWide?'Gesamter Workspace · auch neue Inhalte':'Individuelle Freigabe'}</strong>
+      <button className="nh-plain" onClick={review}>Freigaben verwalten <Glyph name="arrow" size={16}/></button>
+      <strong>{access?'Rechte für diesen Workspace':'Individuelle Freigabe'}</strong>
+      {access && <p>{access.details}</p>}
       <p>Nur gesendete Nachrichten gehen an diesen Agenten. Bitte ChatGPT bei aktivem Nexus-Plugin, deine Agentennachrichten abzurufen und in Nexus zu beantworten. Eine Nachricht startet keinen ChatGPT-Lauf.</p>
-      <p>Bis zu acht Nachrichten mit Antworten sind 24 Stunden lang sichtbar. Beim Neustart oder Trennen endet der Verlauf.</p>
+      <p>Bis zu acht Nachrichten mit Antworten sind 24 Stunden lang sichtbar. Nach einem Serverneustart oder dem Trennen kann der Verlauf nicht mehr verfügbar sein.</p>
       {!!messages.length && <button className="nh-warn" disabled={sending} onClick={()=>{
         if (window.confirm('Verlauf und offene Nachrichten dieser Verbindung löschen? Bereits abgerufene Inhalte können in ChatGPT verbleiben.')) void update('clear')
       }}>Verlauf löschen</button>}
     </div>}
-    <button className="nh-activity" aria-expanded={all} onClick={()=>setAll(!all)}>
+    <button className="nh-activity" aria-expanded={all} onClick={()=>{setAll(!all);setHelp(false)}}>
       <span className={'nh-pulse'+(busy?' checking':'')}/>
       <span><strong>{action ? labels[action.name] ?? 'Werkzeug ausgeführt' : history ? 'Noch keine Aktivität' : 'Aktivität wird geprüft'}</strong>
       <small>{action ? 'Letzte Aktion um '+clock(action.at) : 'Hier erscheinen bestätigte Aktionen des Agenten.'}</small></span>
@@ -126,14 +174,17 @@ export function HubChat({drafts,agent,linked,session,check,review,focused,expand
       {[...events].reverse().map((event,i)=><li key={i}><time>{clock(event.at)}</time> {labels[event.name]??'Werkzeug ausgeführt'}</li>)}
       {!events.length && <li>Noch keine Werkzeugaufrufe in den letzten 24 Stunden.</li>}
     </ol>}
-    {!!agent.reviews?.length && <button className="nh-review" onClick={review}><Glyph name="plan"/>{agent.reviews.length} {agent.reviews.length===1?'Vorschlag':'Vorschläge'} prüfen <Glyph name="arrow"/></button>}
-    <div className="nh-history" role="log" aria-label="Nachrichten" ref={scroll}>
+    <ChatReviews session={session} linked={linked} agent={agent} check={check}/>
+    <div className="nh-history" role="log" aria-label="Nachrichten" ref={scroll} onScroll={event=>{
+      const list=event.currentTarget
+      nearEnd.current=list.scrollHeight-list.clientHeight-list.scrollTop<35
+      if (nearEnd.current) flagReply(false)
+    }}>
+      {!history && !hint && <div className="nh-wait" role="status"><progress aria-label="Nachrichten laden"/>Nachrichten werden geladen …</div>}
       {!messages.length && history && <div className="nh-empty">
         <Glyph name="spark" size={28}/><strong>Wobei soll ich helfen?</strong>
-        <p>{agent.workspaceWide?'Gesamter Workspace freigegeben. ':''}Wähle einen Entwurf oder schreibe selbst.</p>
-        <div className="nh-prompts">{suggestions.slice(0,focused?4:2).map(({label,text,icon})=><button key={label} onClick={()=>{setDraft(text);box.current?.focus()}}>
-          <Glyph name={icon} size={16}/>{label}
-        </button>)}</div>
+        <p>Wähle einen Entwurf oder schreibe selbst.</p>
+        {shortcuts}
       </div>}
       {messages.flatMap(m=>[
         <div key={m.id} className="nh-msg mine">
@@ -146,18 +197,30 @@ export function HubChat({drafts,agent,linked,session,check,review,focused,expand
       ])}
     </div>
     <div className="nh-compose">
-      {(hint || full) && <p role="status">{full?'Acht offene Nachrichten. Warte auf eine Antwort oder lösche den Verlauf.':hint}</p>}
-      {awaiting>0 && <button className="nh-retrieve" onClick={async()=>{
-        try { await navigator.clipboard.writeText(request); setCopied(true) }
-        catch { setHint(request) }
-      }}><Glyph name="copy" size={16}/>{copied?'In ChatGPT einfügen':'Abrufanweisung für ChatGPT kopieren'}</button>}
+      {newReply && <button className="nh-retrieve" onClick={jump}>Zu den neuesten Nachrichten ↓</button>}
+      {hint && <div className="nh-alert" role="status">{hint} <button className="nh-plain" onClick={()=>void update()}>Neu laden</button></div>}
+      {full && <p role="status">Acht Nachrichten sind offen. Bitte ChatGPT um eine Antwort oder leere den Verlauf unter „So funktioniert’s“.</p>}
+      {awaiting>0 && <div className="nh-handoff">
+        <strong>{awaiting===1?'Nachricht bereit':awaiting+' Nachrichten bereit'}</strong>
+        <span>Bitte ChatGPT mit dem Nexus-Plugin, deine Nachrichten abzurufen und hier zu antworten.</span>
+        <div>
+          <button onClick={async()=>{
+            try { await navigator.clipboard.writeText(request); setCopied(true); setManual(false) }
+            catch { setManual(true) }
+          }}><Glyph name={copied?'check':'copy'} size={15}/>{copied?'Kopiert':'Auftrag kopieren'}</button>
+          {daily && <a target="_blank" rel="noopener noreferrer" href="https://chatgpt.com/">ChatGPT öffnen <Glyph name="arrow" size={15}/></a>}
+        </div>
+        {manual && <p role="status">Zum Kopieren markieren <bdi>{request}</bdi></p>}
+      </div>}
+      {templates && !!messages.length && shortcuts}
       <form onSubmit={e=>{ e.preventDefault(); send() }}>
-        <textarea rows={2} ref={box} aria-label="Anweisung an ChatGPT" maxLength={1200} placeholder="Anweisung schreiben …"
-          value={draft} disabled={sending} onChange={e=>setDraft(e.target.value)}
+        {!!messages.length && <button type="button" className="nh-square" aria-label="Auftragsvorlagen" aria-expanded={templates} onClick={()=>setTemplates(!templates)}><Glyph name={templates?'close':'add'}/></button>}
+        <textarea rows={1} ref={box} aria-label="Anweisung an ChatGPT" maxLength={1200} placeholder="Nachricht …"
+          value={draft} onChange={e=>setDraft(e.target.value)}
           onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();send()}}}/>
         <button className="nh-send" aria-label="Nachricht senden" disabled={!draft.trim()||sending||full||!history}><Glyph name={sending?'sync':'arrow'} size={21}/></button>
       </form>
-      <small>{draft.length>950 && draft.length+' / 1200 · '}{awaiting?awaiting+' zum Abruf bereit. Bitte ChatGPT, deine Nexus-Nachrichten abzurufen.':read?read+' abgerufen. Antwort steht aus.':'Zum Abrufen das Nexus-Plugin in ChatGPT aufrufen · 24 Std. Verlauf'}</small>
+      <small role="status">{draft.length>950 && draft.length+' / 1200 · '}{sending?'Warte auf Bestätigung …':read?read+' abgerufen · Antwort steht aus':awaiting?'Noch nicht abgerufen':messages.length?<>Verlauf bis zu 24 Stunden<span className="nh-key-hint"> · ⌘/Strg + Eingabe sendet</span></>:'Nach dem Senden in ChatGPT über Nexus abrufen.'}</small>
     </div>
   </section>
 }

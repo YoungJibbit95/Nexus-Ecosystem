@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { permissions, type Permission, type NoteLabel } from './betaAccount'
 
 const shapes = {
+  help: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14M12 17v.1',
   cloud: 'M6 18h12a4.5 4.5 0 0 0 0-9 6.5 6.5 0 0 0-12.5 1 4 4 0 0 0 .5 8Z',
   spark: 'M10 3Q10 12 1 12Q10 12 10 21Q10 12 19 12Q10 12 10 3ZM19 2v6m-3-3h6',
   phone: 'M8 2h8q2 0 2 2v16q0 2-2 2H8q-2 0-2-2V4q0-2 2-2ZM11 18h2',
@@ -115,11 +116,11 @@ export function PairCode({ code, daily, hide }: { code: { text:string,end:number
   }, [])
   const seconds = Math.max(0, Math.ceil((code.end - now) / 1000))
   if (!seconds) return null
-  return <section className="nxb-code">
+  return <section className="nxb-code nxb-handoff">
     <div className="nxb-row"><h3>In ChatGPT bestätigen</h3>
       <span className="nxb-count" role="timer">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2,'0')}</span></div>
     <progress max={300} value={seconds} aria-label="Verbleibende Zeit in Sekunden"/>
-    <p>Füge diesen Code ausschließlich auf <strong>nexus-api.cloud</strong> ein. Sende ihn nie in einem Chat.</p>
+    <p>Kopiere den Einmalcode vor dem App-Wechsel. Er wird danach ausgeblendet.</p>
     <output aria-label="Einmalcode" aria-live="off">{code.text}</output>
     <div className="nxb-row">
       <button className="nxb-primary" onClick={async () => {
@@ -130,10 +131,12 @@ export function PairCode({ code, daily, hide }: { code: { text:string,end:number
       <button onClick={hide}>Ausblenden</button>
     </div>
     {copy === 'select' && <p role="status">Bitte den Code markieren und manuell kopieren.</p>}
-    <ol><li>Öffne in ChatGPT die Plugins und wähle „Nexus Main“ → „Verbinden“.</li>
-      <li>Füge den Code auf der Nexus-Seite ein. Prüfe die Rechte und bestätige.</li>
-      <li>Kehre hierher zurück. Nexus prüft den Verbindungsstatus.</li></ol>
-    <small>Beim App-Wechsel wird der Code ausgeblendet. Kopiere ihn vorher und leere danach deine Zwischenablage.</small>
-    {daily && <a className="nxb-link" href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPT-Plugins öffnen ↗</a>}
+    <ol className="nxb-directions" data-next={copy==='done'}>
+      <li><span>1</span><div>Öffne in ChatGPT die Plugins und wähle <strong>Nexus Main → Verbinden</strong>.</div></li>
+      <li><span>2</span><div>Gib den Code nur auf <strong>nexus-api.cloud</strong> ein. Prüfe die Rechte und bestätige. Sende den Code nie in einen Chat.</div></li>
+      <li><span>3</span><div>Kehre zu Nexus zurück. Deine Verbindung wird automatisch geprüft.</div></li>
+    </ol>
+    {daily && <a className="nxb-link nxb-next" href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">ChatGPT-Plugins öffnen <Glyph name="arrow"/></a>}
+    <small>Leere anschließend die Zwischenablage. Du kannst den Zugriff jederzeit in Nexus trennen.</small>
   </section>
 }

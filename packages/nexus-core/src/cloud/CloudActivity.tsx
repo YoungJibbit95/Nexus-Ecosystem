@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react'
-import type { Connection, NoteLabel } from './betaAccount'
+import { workspaceAccess, type Connection, type NoteLabel } from './betaAccount'
 import { localRoute, type Destination } from './localNavigation'
 import { Glyph } from './CloudGuide'
 import { followChanges, followUntil, onFollowChange } from './syncCadence'
@@ -34,28 +34,34 @@ export function Activity({ connections, notes, open }: {
   const areas = [
     ['tasks', 'Aufgaben'], ['reminders', 'Erinnerungen'], ['calendar', 'Kalender'],
   ] as const
-  const planning = connections.some(c => c.status === 'connected' && c.scopes.includes('planning:propose'))
-  const prompts = connections.filter(c => c.status === 'connected').flatMap(c => [
-    ...(c.workspaceWide ? [
-      'Erstelle eine Übersicht über den Workspace. Gleiche die aktuellen Aufgaben mit Terminen und Notizen ab und belege offene Punkte mit Titeln und Daten.',
-      'Finde unklare Namen für Ordner, Sammlungen und Canvases. Lege mir gezielte Änderungen zur Prüfung in Nexus vor.',
-    ] : []),
-    ...(c.scopes.includes('notes:read') ? ['Fasse meine freigegebenen Nexus-Notizen zusammen. Nenne pro Entscheidung und offener Frage den Notiztitel.'] : []),
-    ...(c.scopes.includes('notes:write') ? ['Lies zuerst die aktuelle Version meiner freigegebenen Notiz. Zeig mir eine kürzere Fassung und warte vor dem Ändern auf mein Okay.'] : []),
-    ...(c.scopes.includes('notes:create') ? ['Erstelle in Nexus eine neue Notiz mit dem Titel „Gesprächsprotokoll“ und den vereinbarten nächsten Schritten aus diesem Chat.'] : []),
-    ...(c.scopes.includes('planning:propose') ? ['Schlage in Nexus für die nächsten Schritte einzelne Aufgaben vor. Prüfe nach meiner Freigabe den Status, bevor du Teilaufgaben vorschlägst.'] : []),
-  ])
+  const groups = connections.filter(c=>c.status==='connected' && Date.parse(c.expiresAt)>Date.now()).flatMap(c=>{
+    const access=c.workspaceWide ? workspaceAccess(c.scopes) : undefined
+    if (access && !access.valid) return []
+    const planning=c.scopes.includes('planning:propose')
+    const prompts=[
+      access && 'Erstelle eine Übersicht über den Workspace. Gleiche die aktuellen Aufgaben mit Terminen und Notizen ab und belege offene Punkte mit Titeln und Daten.',
+      access?.canChange && 'Finde unklare Namen für Ordner, Sammlungen und Canvases. Lege mir Umbenennungen zur Prüfung in Nexus vor.',
+      c.scopes.includes('notes:read') && 'Fasse meine freigegebenen Nexus-Notizen zusammen. Nenne pro Entscheidung und offener Frage den Notiztitel.',
+      c.scopes.includes('notes:write') && 'Lies zuerst die aktuelle Version meiner freigegebenen Notiz. Zeig mir eine kürzere Fassung und warte vor dem Ändern auf mein Okay.',
+      c.scopes.includes('notes:create') && 'Erstelle in Nexus eine neue Notiz mit dem Titel „Gesprächsprotokoll“ und den vereinbarten nächsten Schritten aus diesem Chat.',
+      planning && 'Schlage in Nexus für die nächsten Schritte einzelne Aufgaben vor. Prüfe nach meiner Freigabe den Status, bevor du Teilaufgaben vorschlägst.',
+    ].filter((text):text is string=>typeof text==='string')
+    return prompts.length ? [{id:c.id, label:access?'Workspace · '+access.summary:'Individuelle Freigabe',prompts,planning}] : []
+  })
   return <>
     <LiveSync/>
-    {!!prompts.length && <details><summary>Beispiele für deine Freigaben</summary>
+    {!!groups.length && <details><summary>Beispiele für deine Freigaben</summary>
       <small>Tippe auf ein Beispiel, um den Auftrag für ChatGPT zu kopieren.</small>
-      {[...new Set(prompts)].map(text => <button className="nxb-example" key={text} onClick={async () => {
-        try { await navigator.clipboard.writeText(text); setHint('Auftrag kopiert.') }
-        catch { setHint('Kopieren nicht möglich. Markiere den Auftrag manuell.') }
-      }}><Glyph name="copy"/>{text}</button>)}
+      {groups.map(group=><div key={group.id}>
+        {groups.length>1 && <small><strong>…{group.id.slice(-6)} · {group.label}</strong></small>}
+        {group.prompts.map(text => <button className="nxb-example" key={text} onClick={async () => {
+          try { await navigator.clipboard.writeText(text); setHint('Auftrag kopiert.') }
+          catch { setHint('Kopieren nicht möglich. Markiere den Auftrag manuell.') }
+        }}><Glyph name="copy"/>{text}</button>)}
+      </div>)}
       <small role="status">{hint}</small>
     </details>}
-    {planning && <div className="nxb-row">{areas.map(([view, label]) => localRoute(view) &&
+    {groups.some(group=>group.planning) && <div className="nxb-row">{areas.map(([view, label]) => localRoute(view) &&
       <button key={view} onClick={() => open({ view })}>{label} <Glyph name="arrow"/></button>)}</div>}
     <details><summary>Notiz im Workspace finden</summary>
       <small>Tippe auf einen Titel, um die Notiz hier zu öffnen. Die Suche bleibt auf diesem Gerät.</small>
