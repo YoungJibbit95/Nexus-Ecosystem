@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 // Keep the isolated renderer on the broker's finite public error vocabulary.
 const cloudErrors = new Set([
-    'invalid','unauthorized','forbidden','missing','conflict','expired','full','unavailable',
+    'invalid','unauthorized','forbidden','missing','conflict','expired','full','rate_limited','unavailable',
     'workspace-busy','offline','cancelled','storage','storage-read','keychain','session-damaged','disabled',
     'pending-device','pending-email','pending-role','connection-denied',
 ]);
@@ -33,6 +33,9 @@ contextBridge.exposeInMainWorld('api', {
             const result = await ipcRenderer.invoke('cloud:beta', op, input);
             if (result.error) {
                 const code = cloudErrors.has(result.error) ? result.error : 'unavailable';
+                const n = result.retryAfterSeconds;
+                if (code === 'rate_limited' && Number.isInteger(n) && n >= 1 && n <= 60)
+                    throw Object.assign(Error(code), { code, retryAfterSeconds: n });
                 throw Object.assign(Error(code), { code });
             }
             return result.value;

@@ -256,7 +256,8 @@ public final class NexusCloudPlugin extends Plugin {
             call.resolve(job.run());
         } catch (CloudWire.Rejected ex) {
             if (ex.status==401 || ex.status==403) invalidate();
-            call.reject(ex.code(),ex.code());
+            if (ex.seconds > 0) call.reject(ex.code(),ex.code(),new JSObject().put("retryAfterSeconds",ex.seconds));
+            else call.reject(ex.code(),ex.code());
         } catch (SecurityException ex) {
             call.reject("unauthorized","unauthorized");
         } catch (IOException ex) {
@@ -392,7 +393,12 @@ public final class NexusCloudPlugin extends Plugin {
                     new JSObject().put("ok",true).put("item",result.get("item")));
             } catch (CloudWire.Rejected e) {
                 h.check();
-                return failure("unavailable".equals(e.code()) ? 503 : e.status,e.code());
+                JSObject error = new JSObject().put("code",e.code());
+                if (e.seconds > 0) error.put("retryAfterSeconds",e.seconds);
+                if (e.reason != null) error.put("reason",e.reason);
+                if (e.limit > 0) error.put("limit",e.limit).put("added",e.added);
+                return new JSObject().put("status","unavailable".equals(e.code()) ? 503 : e.status)
+                    .put("body",new JSObject().put("ok",false).put("error",error));
             } catch (SecurityException e) { return failure(401,"unauthorized"); }
         });
     }

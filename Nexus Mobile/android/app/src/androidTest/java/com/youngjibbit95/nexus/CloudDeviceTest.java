@@ -93,4 +93,26 @@ public final class CloudDeviceTest {
             assertNull(d.currentDevice(api));
         } finally { d.forget(); }
     }
+
+    @Test public void onlyDocumentedCloudLimitsCrossTheBridge() throws Exception {
+        JSONObject error = new JSONObject().put("code","rate_limited").put("retryAfterSeconds",8);
+        JSONObject body = new JSONObject().put("ok",false).put("error",error);
+        CloudWire.Rejected account = new CloudWire.Rejected(429);
+        account.hint(body,false);
+        assertEquals("rate_limited",account.code());
+        assertEquals(8,account.seconds);
+        error.put("code","full").put("reason","workspace_bytes").put("limit",268435456).put("added",195061);
+        CloudWire.Rejected quota = new CloudWire.Rejected(429);
+        quota.hint(body,false);
+        assertNull(quota.reason);
+        quota.hint(body,true);
+        assertEquals("full",quota.code());
+        assertEquals("workspace_bytes",quota.reason);
+        assertEquals(195061,quota.added);
+        CloudWire.Rejected bad = new CloudWire.Rejected(429);
+        error.put("limit","268435456");
+        bad.hint(body,true);
+        assertNull(bad.reason);
+        assertEquals(0,bad.limit);
+    }
 }

@@ -3,36 +3,14 @@ import { Glyph } from './CloudGuide'
 import type { Workspace } from './betaAccount'
 import { useCloudHubAvailable } from './hubAccess'
 import { WorkspaceId } from './WorkspaceId'
-import { workspaceFilter } from './transferUi'
+import { workspaceFilter, workspaceLabels } from './transferUi'
 import './AccountChoices.css'
 
 function group(w: Workspace) {
   return w.kind==='team' ? 'Team' : w.kind==='personal' ? 'Privat' : 'Cloud'
 }
 
-function owner(w:Workspace) {
-  return w.kind==='team' && w.teamName ? 'Team · '+w.teamName : group(w)
-}
-
 const fold=(text:string)=>text.trim().normalize('NFC').toLocaleLowerCase('de')
-
-// Use the same ID suffix on all devices. Extend collisions before filtering.
-function descriptions(items:Workspace[]) {
-  const groups=new Map<string,Workspace[]>()
-  const labels=new Map<string,string>()
-  for(const item of items) {
-    const key=JSON.stringify([fold(item.name),fold(owner(item))])
-    const group=groups.get(key)
-    if(group) group.push(item)
-    else groups.set(key,[item])
-  }
-  for(const rows of groups.values()) {
-    let length=8
-    while(length<36 && new Set(rows.map(w=>w.id.slice(-length))).size<rows.length) length++
-    for(const w of rows) labels.set(w.id,owner(w)+' · …'+w.id.slice(-length))
-  }
-  return labels
-}
 
 type Props = {
   items:Workspace[], busy:boolean, loaded:boolean, agent:boolean, prepare:(agent:boolean)=>void, selected:string, lastChoice?:string, select:(value:string)=>void,
@@ -52,7 +30,7 @@ export function WorkspaceSelect({items,busy,loaded,agent,prepare,selected,lastCh
     rename('')
     filter('')
   },[items.length])
-  const labels=useMemo(()=>descriptions(items),[items])
+  const labels=useMemo(()=>workspaceLabels(items),[items])
   const matchesQuery=workspaceFilter(query)
   const teams=items.filter(w=>group(w)==='Team').length
   const personal=items.filter(w=>group(w)==='Privat').length

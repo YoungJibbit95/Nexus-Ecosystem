@@ -185,7 +185,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
       const first=result.conflicts[0]
       if (!first) choice=undefined
       const selected=first ? choose(first.key,first.version,first.title,first.localRevision) : undefined
-      report.complete({...result,nextAttemptAt:resumeAt||undefined},selected)
+      report.complete({...result,nextAttemptAt:resumeAt||undefined},selected,sync.localLabel)
       if (isOffline()) report.phase('offline')
       const counts=new Map<string,number>()
       const labels:Record<string,string>={note:'Notizen',task:'Aufgaben',event:'Termine',reminder:'Erinnerungen',canvas:'Canvas',

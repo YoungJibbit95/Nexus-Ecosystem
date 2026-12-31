@@ -3,7 +3,7 @@ import { workspaceAccess, type Connection, type NoteLabel, type Workspace } from
 import { localRoute, type Destination } from './localNavigation'
 import { Glyph } from './CloudGuide'
 import { followChanges, followUntil, onFollowChange } from './syncCadence'
-import { getSyncStatus, onSyncStatus, type SyncStatus } from './syncStatus'
+import { getSyncStatus, onSyncStatus, localTransferLabel, type SyncStatus } from './syncStatus'
 import { WorkspaceId } from './WorkspaceId'
 import { obstacleGroups, transferGroups, uploadProgress } from './transferUi'
 import { ConflictReview, useRetrySeconds } from './TransferReview'
@@ -65,6 +65,29 @@ const sizeLimit = (kind:string) => (kind === 'note' ? 'bis 2 MiB pro Notiz'
   : kind === 'canvas' ? 'bis 1 MiB pro Canvas-Board'
   : 'bis 32 KiB pro Eintrag').replace(/ /g, '\u00a0')
 
+function transferItem(sync:SyncStatus,kind:NonNullable<SyncStatus['blockedRecords']>[number]['kind'],position?:number) {
+  const title=localTransferLabel(sync,kind,position)
+  return <strong>{areas.get(kind) ?? 'Eintrag'}{title && <> · <bdi>{title}</bdi></>}
+    {known(position) && position > 0 ? ' · Position ' + count(position) : ''}</strong>
+}
+function measuredLimit(detail:NonNullable<NonNullable<SyncStatus['blockedRecords']>[number]['measure']>) {
+  if (detail.unit==='nodes') return 'Struktur zu komplex · mindestens '+count(detail.used)+' JSON-Werte, maximal '+count(detail.limit)+'.'
+  const what=detail.unit==='metadata' ? 'Notiz ohne Inhalt' : 'Eintrag'
+  return what+' · '+count(detail.used)+' Byte, maximal '+count(detail.limit)+' Byte (UTF-8).'
+}
+function QuotaInfo({sync}:{sync:SyncStatus}) {
+  const q=sync.quota
+  if (!q) return <small>Die Cloud hat keine genaue Grenze gemeldet. Prüfe den Speicher im Konto. Ausstehende Änderungen bleiben lokal.</small>
+  return <div role="status">
+    {transferItem(sync,q.kind,q.position)}
+    <small>{q.reason==='workspace_changes'
+      ? 'Im Workspace sind alle '+count(q.limit)+' Änderungen im Journal belegt. Auch Löschungen zählen als Änderung.'
+      : (q.reason==='account_bytes' ? 'Kontolimit über alle Workspaces' : 'Speicherlimit im Workspace')+
+        ' · '+count(q.limit)+' Byte. Die Änderung mit '+count(q.added)+' Byte passt nicht mehr ins Journal.'}</small>
+    <small>Der Upload bleibt vorgemerkt. Das Journal zählt jede Fassung als unkomprimiertes UTF-8-JSON. Löschen gibt bisher belegten Platz nicht frei.</small>
+  </div>
+}
+
 function BlockedRecords({sync}: {sync: SyncStatus}) {
   const [limit, setLimit] = useState(5)
   const records = React.useMemo(() => {
@@ -89,18 +112,18 @@ function BlockedRecords({sync}: {sync: SyncStatus}) {
     {records.length < sync.blocked && <small>Für {count(sync.blocked-records.length)} fehlen noch Einzelheiten.</small>}
     <small>Diese Einträge bleiben lokal. Nach einer Korrektur prüft Nexus sie beim nächsten Abgleich erneut.</small>
     {!!records.length && <ul>
-      {records.slice(0,limit).map(({kind,reason,position,imagePosition},i) => <li key={i}>
-        <strong>{areas.get(kind) ?? 'Eintrag'}{known(position) && position > 0 ? ' · Position ' + count(position) : ''}</strong>
+      {records.slice(0,limit).map(({kind,reason,position,imagePosition,measure},i) => <li key={i}>
+        {transferItem(sync,kind,position)}
         <span>{kind === 'canvas' && imagePosition
           ? 'Bildquelle auf Karte ' + count(imagePosition) + ' prüfen. Ersetze den Link durch ein eingebettetes Bild (PNG, JPEG, GIF oder WebP) oder entferne die Quelle. Bis dahin bleibt das gesamte Board lokal.'
-          : reason === 'id' ? 'Fehlende oder ungültige ID' : reason === 'size' ? 'Größen- oder Strukturgrenze · '+sizeLimit(kind) : 'Datenformat prüfen'}</span>
+          : measure ? measuredLimit(measure) : reason === 'id' ? 'Fehlende oder ungültige ID' : reason === 'size' ? 'Größen- oder Strukturgrenze · '+sizeLimit(kind) : 'Datenformat prüfen'}</span>
       </li>)}
     </ul>}
     {records.length > limit && <button type="button" onClick={() => setLimit(n => n + 10)}>Weitere anzeigen</button>}
   </details>
 }
 
-function RetryUpload({locked}:{locked:boolean}) {
+function RetryUpload({locked,sync}:{locked:boolean,sync:SyncStatus}) {
   const [requested, setRequested] = useState(false)
   useEffect(() => {
     if (!requested) return
@@ -108,7 +131,7 @@ function RetryUpload({locked}:{locked:boolean}) {
     return () => clearTimeout(timeout)
   }, [requested])
   return <div className="nxb-upload-retry">
-    <small>Sobald wieder Platz in der Cloud frei ist, kannst du den Upload fortsetzen.</small>
+    <QuotaInfo sync={sync}/>
     <button type="button" disabled={requested || locked} onClick={() => {
       setRequested(true)
       window.dispatchEvent(new Event('nexus-cloud-retry-upload'))
@@ -178,7 +201,7 @@ export function TransferOverview({ workspace, sync, first = false }: {workspace:
     {!!sync.waiting && <small>Warten auf Zuordnung · {count(sync.waiting)}</small>}
     {first && !!sync.conflicts && <small>Offene Konflikte · {count(sync.conflicts)}</small>}
     {!first && <>
-      {sync.quotaFull && state !== 'offline' && <RetryUpload locked={locked}/>}
+      {sync.quotaFull && state !== 'offline' && <RetryUpload locked={locked} sync={sync}/>}
       <BlockedRecords sync={sync}/>
     </>}
   </section>

@@ -1,4 +1,4 @@
-import { createDeviceClient, CloudError, journalIssue, largeNoteBytes, largeCanvasBytes, type Change, type Mutation, type Transport } from '../../../../tools/cloud-foundation/client.mts'
+import { createDeviceClient, CloudError, journalIssue, type EntryLimit, type Quota, largeNoteBytes, largeCanvasBytes, type Change, type Mutation, type Transport } from '../../../../tools/cloud-foundation/client.mts'
 
 import { isSyncableCanvasImage } from './canvasImage.ts'
 import { validInstant } from '../reminders/reminderDomain.ts'
@@ -7,13 +7,14 @@ import type { Kind } from '../../../../tools/cloud-foundation/client.mts'
 type RecordValue = Record<string, any>
 type Revision = { version: number, value: RecordValue | null }
 type Obstacle = 'id'|'size'|'schema'
-type Entry = { kind: Kind, id: string, value: RecordValue | null, blocked?: Obstacle, imagePosition?: number }
+type Entry = { kind: Kind, id: string, value: RecordValue | null, blocked?: Obstacle, imagePosition?: number, measure?: EntryLimit }
 type SyncResult = {
   pending:number, waiting:number, more:boolean, retryAfterMs:number
+  quota?: Quota & {kind:Kind,position?:number}
   quotaFull:boolean, uploaded:number, downloaded:number, lastUpload?:number
   remoteCount:number, sequence:number, highWater:number
   remoteByKind:Readonly<Partial<Record<Kind,number>>>
-  blocked:{kind:Kind, reason:Obstacle, position?:number, imagePosition?:number}[]
+  blocked:{kind:Kind, reason:Obstacle, position?:number, imagePosition?:number, measure?:EntryLimit}[]
   conflicts:{key:string,version:number,title:string,localRevision:string}[]
 }
 type State = {
@@ -22,6 +23,7 @@ type State = {
   highWater?: number
   acknowledgedThrough?: number
   quotaFull?: boolean
+  quota?: {job:string, key:string, detail:Quota}
   lastUpload?: number
   unassigned?: Set<string>
   waitingForSource?: Map<string, Revision>
@@ -164,15 +166,17 @@ function snapshot(store: Store, large=false, boards=false, target?:Mutation) {
       }
       // A large board may contain megabytes of media. Reject an already
       // oversized payload before sorting or cloning the nested node graph.
-      if (kind === 'canvas' && journalIssue(kind,id,fields,large,boards) === 'size') {
-        items.set(key,{kind,id,value:null,blocked:'size'})
+      let measure:EntryLimit|undefined
+      const recordLimit=(value:EntryLimit)=>{ measure=value }
+      if (kind === 'canvas' && journalIssue(kind,id,fields,large,boards,recordLimit) === 'size') {
+        items.set(key,{kind,id,value:null,blocked:'size',measure})
         continue
       }
       try {
         const value = canonical(kind,id,fields)
-        const blocked = journalIssue(kind,id,value,large,boards)
+        const blocked = journalIssue(kind,id,value,large,boards,recordLimit)
         if (blocked==='id') incomplete.add(kind)
-        items.set(key,blocked ? {kind,id,value:null,blocked} : {kind,id,value:structuredClone(value)})
+        items.set(key,blocked ? {kind,id,value:null,blocked,measure} : {kind,id,value:structuredClone(value)})
       } catch (error) {
         if (!(error instanceof CloudError && error.code === 'protocol')) throw error
         const image = kind === 'canvas' && Array.isArray(fields.nodes)
@@ -238,6 +242,18 @@ export function createReplica(store: Store, journal: Journal, request: Transport
     return request(input)
   })
   let last: SyncResult | undefined
+  // The dialog may look up a title locally while this exact row remains in place.
+  // Titles, IDs and data never enter the sync status or an error response.
+  let locations = new Map<string,string>()
+  function localLabel(kind:Kind, position:number) {
+    if (!current()) return
+    const id=locations.get(kind+':'+position)
+    if (!id) return
+    const row=store.getState()[tables[kind]]?.[position-1]
+    if (row?.id!==id) return
+    const label=row.title ?? row.name
+    if (typeof label==='string' && label.trim()) return label.trim().slice(0,120)
+  }
   let posted=0, received=0
   let busy = false
   let choices = new Map<string, {value:RecordValue|null,localRevision:string}>()
@@ -291,6 +307,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       guard()
       last = undefined
       choices.clear()
+      locations.clear()
     } catch (error) {
       if (error instanceof CloudError && error.code==='rate_limited') serverWait=now()+(error.retryAfterMs ?? 60000)
       throw error
@@ -332,6 +349,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
           state.largeNoteJobs?.delete(job.key)
           state.largeCanvasJobs?.delete(job.key)
         }
+        if (state.quota?.key===key) { delete state.quota; delete state.quotaFull }
         state.pending.delete(key)
       }
       const blocked = new Map<string,{kind:Kind,reason:Obstacle}>()
@@ -464,7 +482,42 @@ export function createReplica(store: Store, journal: Journal, request: Transport
           throw e
         }
       }
-      const mayWrite = !state.quotaFull || retryUpload
+      // Only a confirmed byte refusal can leave room for other changes. Keep
+      // the original job, never replay it automatically, and keep the normal
+      // pause for legacy 429s and an exhausted change count.
+      const bytesOnly=()=>state.quota?.detail.reason==='workspace_bytes' || state.quota?.detail.reason==='account_bytes'
+      const mayWrite = !state.quotaFull || retryUpload || bytesOnly()
+      const deferred=new Set<string>()
+      const linked=new Set<string>()
+      function references(job:Mutation) {
+        const ids=new Set<string>()
+        function collect(value:unknown, field='') {
+          if (typeof value==='string') {
+            if (/(?:ids?|backlinks|dependencies|dependsOn)$/i.test(field)) ids.add(value)
+          } else if (Array.isArray(value)) {
+            for (const child of value) collect(child,field)
+          } else if (value && typeof value==='object') {
+            for (const [k,v] of Object.entries(value)) collect(v,k)
+          }
+        }
+        // Include old references, e.g. a deferred unlink before deleting its target.
+        collect(state.base.get(job.kind+':'+job.id)?.value)
+        if (job.op==='put') collect(job.value)
+        return ids
+      }
+      function hold(job:Mutation) {
+        deferred.add(job.id)
+        for(const ref of references(job)) linked.add(ref)
+      }
+      function fits(job:Mutation) {
+        if (!state.quotaFull || (retryUpload && !deferred.size)) return true
+        const refusal=state.quota
+        if (!refusal || !bytesOnly()) return false
+        if (refusal.job===job.key || deferred.has(job.id) || linked.has(job.id)) return false
+        if (job.op==='put' && new TextEncoder().encode(JSON.stringify(job.value)).length>=refusal.detail.added) return false
+        for(const ref of references(job)) if(deferred.has(ref)) return false
+        return true
+      }
       const pendingExtended = [...state.pending.values()].some(job =>
         ((job.kind==='note' && !large) || (job.kind==='canvas' && !boards)) && job.op==='put' && journalIssue(job.kind,job.id,job.value)==='size')
       if (mayWrite && state.pending.size && (state.cursor !== '0' || pendingExtended)) {
@@ -478,7 +531,12 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       // crash must never allow changing an ambiguous idempotency key.
       const slice=new Map<string,Mutation>()
       const reserved=new Set<string>()
+      if (!retryUpload && state.quota) {
+        const prior=state.pending.get(state.quota.key)
+        if (prior) hold(prior)
+      }
       if (mayWrite) for (const [key,job] of state.pending) {
+        if (!fits(job)) { hold(job); continue }
         if (held.has(key) || state.conflicts.has(key) || blocked.has(key) ||
             journalIssue(job.kind,job.id,job.op==='put'?job.value:null,large,boards)) continue
         slice.set(key,job)
@@ -489,6 +547,8 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       try {
         for (const [key,job] of slice) {
           guard()
+          // A prior POST in this very slice may just have exhausted a byte budget.
+          if (!fits(job)) { hold(job); continue }
           if (reserved.has(job.key)) {
             // The generation check or an earlier POST may have overlapped
             // an edit. Do not publish a retired draft or a restored deletion.
@@ -504,14 +564,21 @@ export function createReplica(store: Store, journal: Journal, request: Transport
             state.base.set(key,{ version:ack.version,value:job.op === 'put' ? job.value : null })
             retire(key)
             state.lastUpload=now()
-            delete state.quotaFull
+            if (!state.quota) delete state.quotaFull
             uploaded++
           } catch (e) {
             if (e instanceof CloudError && e.code==='full') {
               // This is a refusal to write, not a refusal to read. Preserve
               // the exact pending mutation and continue with every GET page.
               state.quotaFull=true
-              break
+              if (!e.quota) { delete state.quota; break }
+              state.quota={key,job:job.key,detail:e.quota}
+              if (!bytesOnly()) break
+              // A structured rejection confirms that this exact mutation was
+              // not committed. An edit may supersede it on the next queue pass.
+              reserved.add(job.key)
+              hold(job)
+              continue
             }
             if (e instanceof CloudError && e.code === 'entry_too_large' && job.op === 'put') {
               (state.rejectedSize ??= new Map()).set(key,job.key)
@@ -609,7 +676,7 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         await save()
       }
       const latest = queue()
-      if (!state.pending.size) delete state.quotaFull
+      if (!state.pending.size) { delete state.quotaFull; delete state.quota }
       await save()
       const conflicts = [...state.conflicts].filter(([key]) => !held.has(key) && !blocked.has(key))
       choices = new Map(conflicts.map(([key]) => {
@@ -633,12 +700,23 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         if (!state.conflicts.has(key)) countRemote(key,revision)
       }
       for (const [key,revision] of state.conflicts) countRemote(key,revision)
+      locations=new Map()
+      function locate(key:string) {
+        const position=latest.positions.get(key), entry=latest.get(key)
+        if (position && entry && entry.blocked!=='id') locations.set(entry.kind+':'+position,entry.id)
+        return position
+      }
       const detail=[...blocked.entries()].map(([key,row])=>{
-        const imagePosition=latest.get(key)?.imagePosition
-        return {...row,position:latest.positions.get(key),...(imagePosition ? {imagePosition} : {})}
+        const {imagePosition,measure}=latest.get(key) ?? {}
+        return {...row,position:locate(key),...(imagePosition ? {imagePosition} : {}),
+          ...(row.reason==='size' && measure ? {measure} : {})}
       })
+      const refusal=state.quota
+      const refusedJob=refusal && state.pending.get(refusal.key)
+      const quota=refusal && refusedJob && refusedJob.key===refusal.job
+        ? {...refusal.detail,kind:refusedJob.kind,position:locate(refusal.key)} : undefined
       last = { pending, waiting:state.waitingForSource?.size ?? 0, more, retryAfterMs:cooldown()>1980 ? cooldown() : 0,
-        uploaded:posted, downloaded:received, lastUpload:state.lastUpload, quotaFull:state.quotaFull===true, remoteCount, remoteByKind:Object.freeze(remoteByKind),
+        uploaded:posted, downloaded:received, lastUpload:state.lastUpload, quotaFull:state.quotaFull===true, ...(quota ? {quota} : {}), remoteCount, remoteByKind:Object.freeze(remoteByKind),
         sequence:state.sequence, highWater:Math.max(state.highWater??state.sequence,state.acknowledgedThrough??0),
         blocked:[...detail,...latest.missing], conflicts:conflicts.map(([key,v]) =>
           ({key,version:v.version,localRevision:choices.get(key)!.localRevision,title:v.value?.title ?? v.value?.name ?? (v.value ? key : 'Gelöschter Eintrag')})) }
@@ -649,5 +727,5 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       throw error
     } finally { busy = false }
   }
-  return Object.assign(sync,{recover,retryUpload:()=>sync(undefined,true)})
+  return Object.assign(sync,{recover,localLabel,retryUpload:()=>sync(undefined,true)})
 }

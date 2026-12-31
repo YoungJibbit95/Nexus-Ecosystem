@@ -127,6 +127,6 @@ export function connectionRequest(scopes: Permission[], selected: string[], note
 
 export function errorCode(error: unknown) {
   const candidate = error as { code?: string, message?: string } | null
-  return ['workspace-busy','invalid','missing','pending-device', 'pending-email', 'pending-role', 'cancelled', 'unauthorized', 'forbidden', 'offline', 'expired', 'permissions', 'selection', 'unpaired', 'storage', 'keychain', 'session-damaged', 'storage-read', 'setup-name', 'setup-incomplete', 'connection-denied', 'conflict', 'full']
+  return ['workspace-busy','invalid','missing','pending-device', 'pending-email', 'pending-role', 'cancelled', 'unauthorized', 'forbidden', 'offline', 'expired', 'permissions', 'selection', 'unpaired', 'storage', 'keychain', 'session-damaged', 'storage-read', 'setup-name', 'setup-incomplete', 'connection-denied', 'conflict', 'full', 'rate_limited']
     .find(code => [candidate?.code, candidate?.message].includes(code)) ?? 'unavailable'
 }

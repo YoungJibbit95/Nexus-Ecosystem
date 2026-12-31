@@ -845,12 +845,21 @@ private enum NexusCloudWire {
         let value: Int
         var reason: Reason? = nil
         var retryAfterSeconds: Int? = nil
+        struct Quota {
+            let reason: String, added: Int, limit: Int
+        }
+        var quota: Quota? = nil
         var entryTooLarge = false
         var updateRequired = false
         var journalError: [String: Any] {
             var result: [String: Any] = ["code": code]
             if let seconds = retryAfterSeconds { result["retryAfterSeconds"] = seconds }
             if updateRequired { result["reason"] = "update_required" }
+            if let quota = quota {
+                result["reason"] = quota.reason
+                result["added"] = quota.added
+                result["limit"] = quota.limit
+            }
             if entryTooLarge { result["reason"] = "entry_too_large" }
             return result
         }
@@ -1124,9 +1133,12 @@ private enum NexusCloudWire {
             var failure = Status(value: http.statusCode)
             // Bound and project only the documented journal hints. Never expose
             // an error body (which could contain account data) to the WebView.
-            if journal && [400,429].contains(http.statusCode) && http.mimeType == "application/json" {
+            if (http.statusCode == 429 || (journal && http.statusCode == 400)) && http.mimeType == "application/json" {
                 struct ErrorBody: Decodable {
-                    struct Details: Decodable { let code: String, reason: String?, retryAfterSeconds: Int? }
+                    struct Details: Decodable {
+                        let code: String, reason: String?, retryAfterSeconds: Int?
+                        let added: Int?, limit: Int?
+                    }
                     let ok: Bool
                     let error: Details
                 }
@@ -1136,7 +1148,14 @@ private enum NexusCloudWire {
                     hint.append(byte)
                 }
                 if let reply = try? JSONDecoder().decode(ErrorBody.self,from:hint), !reply.ok {
-                    if http.statusCode == 429 && reply.error.code == "rate_limited" {
+                    if journal, http.statusCode == 429, reply.error.code == "full",
+                       let reason = reply.error.reason,
+                       let added = reply.error.added, let limit = reply.error.limit,
+                       let cap = ["workspace_changes":10000, "workspace_bytes":268435456, "account_bytes":1073741824][reason],
+                       cap == limit,
+                       (1...(cap == 10000 ? 1 : 2097152)).contains(added) {
+                        failure.quota = Status.Quota(reason: reason, added: added, limit: limit)
+                    } else if http.statusCode == 429 && reply.error.code == "rate_limited" {
                         let seconds = reply.error.retryAfterSeconds ?? 60
                         failure.retryAfterSeconds = (1...60).contains(seconds) ? seconds : 60
                     } else if http.statusCode == 400 && reply.error.code == "invalid" &&
@@ -1654,6 +1673,8 @@ public final class NexusCloudPlugin: CAPPlugin, CAPBridgedPlugin {
                     if journal {
                         let status = error.code == "unavailable" ? 503 : error.value
                         call.resolve(["status": status, "body": ["ok": false, "error": error.journalError] as [String: Any]])
+                    } else if let seconds = error.retryAfterSeconds {
+                        call.reject(error.code, error.code, nil, ["retryAfterSeconds": seconds])
                     } else { call.reject(error.code,error.code) }
                 } catch is NexusConnectionDenied {
                     call.reject("connection-denied","connection-denied")

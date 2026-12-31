@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { openCloudSettings } from '../../packages/nexus-core/src/cloud/betaScope.ts'
-import { workspaceFilter, transferGroups, obstacleGroups, uploadProgress } from '../../packages/nexus-core/src/cloud/transferUi.ts'
+import { workspaceLabels, workspaceFilter, transferGroups, obstacleGroups, uploadProgress } from '../../packages/nexus-core/src/cloud/transferUi.ts'
 
 const a = {name:'Planung',id:'11111111-2222-4333-8444-5555abcdefff'}
 const b = {name:'Planung',id:'22222222-2222-4333-8444-5555abcdefff'}
@@ -55,4 +55,12 @@ test('obstacles retain only per-type reason counts, never titles or keys',()=>{
     {kind:'event',label:'Termine',size:0,schema:1,id:0},
   ])
   assert.deepEqual(obstacleGroups(),[])
+})
+
+test('both workspace menus retain unique suffixes across filtering and match an exact ID only',()=>{
+  const rows=[a,b,{name:a.id,id:'33333333-2222-4333-8444-5555abcdefff'}]
+  const labels=workspaceLabels(rows)
+  assert.notEqual(labels.get(a.id),labels.get(b.id))
+  assert.deepEqual(rows.filter(workspaceFilter(a.id.toUpperCase())),[a])
+  assert.deepEqual(rows.filter(workspaceFilter(labels.get(a.id).split(' · ')[1])),[a])
 })

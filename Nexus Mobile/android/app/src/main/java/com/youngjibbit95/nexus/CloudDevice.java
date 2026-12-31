@@ -328,6 +328,55 @@ final class CloudWire {
     }
     static final class Rejected extends java.io.IOException {
         final int status;
+        int seconds, limit, added;
+        String reason;
+        // Never forward response text, account details or arbitrary server fields.
+        static Rejected fromHttp(java.net.HttpURLConnection c, int status, boolean journal) {
+            Rejected failure = new Rejected(status);
+            if (status != 429 && !(journal && status == 400)) return failure;
+            String mime = c.getContentType();
+            if (mime == null || !mime.split(";",2)[0].trim().equalsIgnoreCase("application/json") ||
+                c.getContentLengthLong() > 1024) return failure;
+            try (java.io.InputStream stream = c.getErrorStream()) {
+                if (stream == null) return failure;
+                byte[] bytes = new byte[1025];
+                int size = 0;
+                while (size < bytes.length) {
+                    int n = stream.read(bytes, size, bytes.length-size);
+                    if (n < 0) break;
+                    if (n == 0) return failure;
+                    size += n;
+                }
+                if (size <= 1024) {
+                    String text = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                        .decode(java.nio.ByteBuffer.wrap(bytes,0,size)).toString();
+                    failure.hint(new org.json.JSONObject(text), journal);
+                }
+            } catch (java.io.IOException | org.json.JSONException ignored) { /* retain status only */ }
+            return failure;
+        }
+        void hint(org.json.JSONObject body, boolean journal) {
+            org.json.JSONObject error = body.optJSONObject("error");
+            if (!Boolean.FALSE.equals(body.opt("ok")) || error == null) return;
+            Object code = error.opt("code"), kind = error.opt("reason");
+            if (status == 429 && "rate_limited".equals(code)) {
+                Object n = error.opt("retryAfterSeconds");
+                seconds = n instanceof Integer && (int)n >= 1 && (int)n <= 60 ? (int)n : 60;
+            } else if (journal && status == 429 && "full".equals(code)) {
+                int cap = "workspace_changes".equals(kind) ? 10000 : "workspace_bytes".equals(kind) ?
+                    268435456 : "account_bytes".equals(kind) ? 1073741824 : 0;
+                Object n = error.opt("added");
+                if (cap > 0 && Integer.valueOf(cap).equals(error.opt("limit")) && n instanceof Integer &&
+                    (int)n > 0 && (int)n <= (cap == 10000 ? 1 : 2097152)) {
+                    reason = (String)kind;
+                    limit = cap;
+                    added = (int)n;
+                }
+            } else if (journal && status == 400 && "invalid".equals(code) &&
+                       ("entry_too_large".equals(kind) || "update_required".equals(kind))) {
+                reason = (String)kind;
+            }
+        }
         Rejected(int status) { super("Cloud request declined"); this.status=status; }
         String code() {
             switch(status) {
@@ -337,7 +386,7 @@ final class CloudWire {
                 case 404: return "missing";
                 case 409: return "conflict";
                 case 410: return "expired";
-                case 429: return "full";
+                case 429: return seconds > 0 ? "rate_limited" : "full";
                 default: return "unavailable";
             }
         }
@@ -439,7 +488,7 @@ final class CloudWire {
             }
             int status=c.getResponseCode();
             current.run();
-            if (status!=200) throw new Rejected(status);
+            if (status!=200) throw Rejected.fromHttp(c,status,journal);
             String type=c.getContentType();
             if (type==null || !type.split(";",2)[0].trim().equalsIgnoreCase("application/json") ||
                 c.getContentLengthLong()>max) throw new java.io.IOException("Invalid cloud payload");

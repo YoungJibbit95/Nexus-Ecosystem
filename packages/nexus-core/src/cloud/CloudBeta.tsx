@@ -24,6 +24,12 @@ import { readingRequest } from './betaAccount'
 import './cloudBeta.css'
 import './cloudJourney.css'
 
+function retrySeconds(error: unknown) {
+  const hint = error as { retryAfterSeconds?: unknown, data?: { retryAfterSeconds?: unknown } }
+  const value = hint?.retryAfterSeconds ?? hint?.data?.retryAfterSeconds
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 60 ? value : undefined
+}
+
 function explain(error: unknown) {
   switch (errorCode(error)) {
     case 'workspace-busy': return 'Ein anderer Workspace ist noch geöffnet. Sichere deine Änderungen und beende Nexus vollständig, auf dem Mac mit ⌘Q. Öffne dann den gewünschten Workspace erneut.'
@@ -48,6 +54,11 @@ function explain(error: unknown) {
     case 'permissions': return 'Bitte mindestens eine gültige Berechtigung wählen.'
     case 'selection': return 'Bitte zwischen 1 und 32 vorhandene Notizen einzeln auswählen.'
     case 'conflict': return 'Der Inhalt hat sich inzwischen geändert. Lade die aktuelle Fassung und prüfe sie erneut.'
+    case 'rate_limited': {
+      const seconds=retrySeconds(error)
+      return 'Zu viele Anfragen. '+(seconds
+        ? 'Bitte in '+seconds+' Sekunden erneut versuchen.' : 'Bitte warte einen Moment und versuche es erneut.')
+    }
     case 'full': return 'Das Limit ist erreicht. Prüfe den Speicher und deine aktiven Verbindungen.'
     default: return 'Nexus konnte den Vorgang nicht bestätigen. Prüfe deine Verbindung und versuche es erneut.'
   }
@@ -87,6 +98,8 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
   const atLimit = connections.length >= 8
   const [loading, setLoading] = useState(true)
   const [silent, setSilent] = useState(false)
+  const [reviewNotice,setReviewNotice]=useState('')
+  const retryAt=useRef(0)
   const [scopes, setScopes] = useState<Permission[]>([])
   const [selected, setSelected] = useState<string[]>([])
   const [notes, setNotes] = useState(linked.runtime.notes)
@@ -105,6 +118,10 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
   async function perform(action?: () => Promise<void>, quiet = false) {
     if (signal.aborted || !active.current || document.hidden) return
     if (busy.current) { if (!action) requested.current=true; return }
+    if (Date.now()<retryAt.current) {
+      if (!quiet) setMessage(explain({code:'rate_limited',retryAfterSeconds:Math.ceil((retryAt.current-Date.now())/1000)}))
+      return
+    }
     busy.current = true
     setSilent(quiet)
     setPending(true)
@@ -135,6 +152,12 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
       else if (!signal.aborted && active.current) {
         if (currentTab.current==='devices') { devicesReady(false); setDevices([]) }
         else if (!action) { setAvailable(false); setConnections([]) }
+        if (errorCode(e)==='rate_limited') {
+          const seconds=retrySeconds(e)
+          retryAt.current=Date.now()+1000*(seconds ?? 60)
+          setMessage(explain(e))
+          return
+        }
         setMessage(action === grant && errorCode(e)==='full'
           ? 'Das Verbindungslimit ist erreicht. Gehe zurück und prüfe die offenen Anfragen. Bestehende Freigaben bleiben erhalten.'
           : action || errorCode(e)==='connection-denied' ? explain(e) : currentTab.current==='chat' && workspace.connectionStatus==='pending'
@@ -238,6 +261,7 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
     {loading && <Waiting>Verbindung wird geprüft …</Waiting>}
     {!loading && pending && !silent && <Waiting>Verbindung wird geprüft …</Waiting>}
     {message && <p role="status">{message}</p>}
+    {section==='chat' && reviewNotice && <p role="status">{reviewNotice}</p>}
     {section === 'sync' && <section className="nxb-page nxb-sync-page">{sync}</section>}
     {section === 'devices' && <section className="nxb-page">
     <div className="nxb-row"><h3>Verbundene Geräte</h3>
@@ -348,7 +372,19 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
     </div>)}
     {connections.map(item => item.reviews?.map(review => {
       const decide = (decision: 'accept'|'dismiss') => void perform(async () => {
-        await native.connections({ ...target, connectionId: item.id, requestId: review.id, decision })
+        setReviewNotice('')
+        try {
+          await native.connections({ ...target, connectionId: item.id, requestId: review.id, decision })
+        } catch (error) {
+          if (errorCode(error)!=='missing') throw error
+          if (!active.current || signal.aborted) return
+          setReviewNotice('Dieser Vorschlag ist nicht mehr offen. Er wurde möglicherweise auf einem anderen Gerät bearbeitet oder ist abgelaufen.')
+        }
+        if (!active.current || signal.aborted) return
+        // Retire this card before reloading. A failed refresh must never
+        // re-enable a resolved action. perform() reloads once without replay.
+        setConnections(items=>items.map(row=>row.id===item.id
+          ? {...row,reviews:row.reviews?.filter(r=>r.id!==review.id)} : row))
         if (decision === 'accept') window.dispatchEvent(new Event('nexus-cloud-sync'))
       })
       return <section className="nxb-code" key={review.id}>

@@ -47,6 +47,8 @@ test('Daily desktop renews both credentials without exposing secrets and revokes
     assert.equal(auth,access)
     if(p===api+'account')return result({session:{userId:account,deviceId,username:'Test',cloudRole:'developer',
       cloudEligible:true,emailVerified:true,deviceVerificationRequired:true,deviceVerified:true,expiresAt:end}})
+    if (journalFailure && (p===api+'workspaces' || p===api+'workspaces/'+workspace+'/connections'))
+      return Response.json({ok:false,error:{...journalFailure.error,token:short}},{status:429})
     if(p===api+'workspaces'){
       assert.equal(method,'POST')
       assert.equal(JSON.parse(body).id,workspace)
@@ -83,7 +85,18 @@ test('Daily desktop renews both credentials without exposing secrets and revokes
   assert.equal((await pull()).status,200)
   assert.equal((await pull()).status,200)
   assert.equal(renew,2)
+  for (const [action,input] of [['workspaces',{account}],['connections',{account,workspace}]]) {
+    journalFailure={status:429,error:{code:'rate_limited',retryAfterSeconds:8}}
+    await assert.rejects(call(action,input),e=>e.message==='rate_limited' && e.retryAfterSeconds===8 && !('token' in e))
+    journalFailure={status:429,error:{code:'full'}}
+    await assert.rejects(call(action,input),e=>e.message==='full' && e.retryAfterSeconds===undefined)
+  }
   for(const [status,error,expected] of [
+    [429,{code:'full',reason:'workspace_changes',added:1,limit:10000,private:'omit'},
+      {code:'full',reason:'workspace_changes',added:1,limit:10000}],
+    [429,{code:'full',reason:'account_bytes',added:44,limit:1073741824},
+      {code:'full',reason:'account_bytes',added:44,limit:1073741824}],
+    [429,{code:'full',reason:'workspace_bytes',added:44,limit:17},{code:'full'}],
     [429,{code:'rate_limited',retryAfterSeconds:14},{code:'rate_limited',retryAfterSeconds:14}],
     [429,{code:'rate_limited',retryAfterSeconds:1000},{code:'rate_limited',retryAfterSeconds:60}],
     [429,{code:'full'},{code:'full'}],
