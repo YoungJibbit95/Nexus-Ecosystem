@@ -83,7 +83,7 @@ export function useCalendarSwipe(page: (delta: number) => void) {
 }
 
 export function DateGrid({ dates, period, day, today, time, select, page }: DateGridProps) {
-  const swipe = useCalendarSwipe(delta => page(period === 'agenda' ? delta * 7 : delta))
+  const swipe = useCalendarSwipe(page)
   return <section className="cal-grid" data-period={period} aria-label={period === 'month' ? 'Monatskalender' : 'Wochenkalender'}
     {...swipe}>
     {period === 'week' && <div className="cal-scale" aria-hidden>{tickHours.map(hour =>

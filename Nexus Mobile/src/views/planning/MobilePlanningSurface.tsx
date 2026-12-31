@@ -45,6 +45,8 @@ export function MobilePlanningSurface({ setView }: { setView?: Navigate }) {
   const [period, setPeriod] = useSavedChoice('nx-calendar-view', periods, 'agenda')
   const [filter, setFilter] = useState(defaultFilter)
   const [tool, setTool] = useState<Tool>(null)
+  const [draftState, setDraftState] = useState<'clean' | 'edited' | 'saving'>('clean')
+  const [discard, setDiscard] = useState(false)
   const [intent, setIntent] = useState<Intent>({ mode: 'event' })
   const [conflict, setConflict] = useState(false)
   const [selection, setSelection] = useState<CalendarEntry[]>([])
@@ -74,7 +76,15 @@ export function MobilePlanningSurface({ setView }: { setView?: Navigate }) {
     void planningCommands.ready().then(() => setReady(true)).catch(() => setLoadError(true))
   }
   useEffect(() => { initialize() }, [])
+  function closeTool() {
+    if (tool === 'editor' && intent.mode !== 'schedule') {
+      if (draftState === 'saving') return
+      if (draftState === 'edited') { setDiscard(true); return }
+    }
+    setTool(null)
+  }
   function edit(next: Intent) {
+    setDiscard(false)
     setConflict(false)
     setIntent(next)
     setTool('editor')
@@ -148,8 +158,10 @@ export function MobilePlanningSurface({ setView }: { setView?: Navigate }) {
     previewRef.current?.scrollTo(0, 0)
     scrollRef.current?.scrollTo(0, 0)
   }
+  // The agenda strip spans one week. Taps and swipes page the same strip.
+  const step = period === 'agenda' ? 'week' : period
   function page(delta: number) {
-    selectDate(shift(day, delta, period))
+    selectDate(shift(day, delta, step))
   }
   function switchPeriod(next: Period) {
     setPeriod(next)
@@ -188,11 +200,11 @@ export function MobilePlanningSurface({ setView }: { setView?: Navigate }) {
         <button className="icon primary" aria-label="Planen oder hinzufügen" disabled={frozen || !ready} onClick={() => edit({ mode:'event' })}><Plus size={22}/></button>
       </header>
       <div className="period">
-        <button className="icon bare" aria-label="Vorheriger Zeitraum" onClick={() => page(-1)}><ChevronLeft size={22}/></button>
+        <button className="icon bare" aria-label={step === 'week' ? 'Vorherige Woche' : step === 'month' ? 'Vorheriger Monat' : 'Vorheriger Tag'} onClick={() => page(-1)}><ChevronLeft size={22}/></button>
         <div className="segment fill" role="group" aria-label="Kalenderansicht">
           {periods.map(value => <button className="nx-motion-managed" key={value} aria-pressed={period === value} onClick={() => switchPeriod(value)}>{periodLabel[value]}</button>)}
         </div>
-        <button className="icon bare" aria-label="Nächster Zeitraum" onClick={() => page(1)}><ChevronRight size={22}/></button>
+        <button className="icon bare" aria-label={step === 'week' ? 'Nächste Woche' : step === 'month' ? 'Nächster Monat' : 'Nächster Tag'} onClick={() => page(1)}><ChevronRight size={22}/></button>
       </div>
     </div>
     <div ref={scrollRef} tabIndex={-1} className="cal-body custom-scrollbar">
@@ -271,7 +283,7 @@ export function MobilePlanningSurface({ setView }: { setView?: Navigate }) {
           </div>
         </div>}
     </div>
-    <MobileSheet open={active && Boolean(tool)} title={tool === 'editor' && intent.mode === 'schedule' ? conflict ? 'Fokuszeit prüfen' : 'Fokuszeit planen' : tool ? toolTitle[tool] : ''} onClose={() => setTool(null)}>
+    <MobileSheet open={active && Boolean(tool)} title={tool === 'editor' && intent.mode === 'schedule' ? conflict ? 'Fokuszeit prüfen' : 'Fokuszeit planen' : tool ? toolTitle[tool] : ''} onClose={closeTool}>
       <div className="nx-organizer stack">
         {tool === 'entries' && <>
           <h3>{longDate(day)}</h3>
@@ -314,11 +326,20 @@ export function MobilePlanningSurface({ setView }: { setView?: Navigate }) {
           }}/>}
         {tool === 'editor' && intent.mode !== 'schedule' && <fieldset style={{border:0,padding:0,margin:0,minWidth:0}} disabled={!ready || frozen}>
           <div className="hint">{longDate(day)} · {zone}</div>
-          <PlanningPanel editorOnly requestId={intent.requestId} selectedDay={day} timeZone={zone} initialMode={intent.mode} initialTitle={intent.initialTitle}
+          <PlanningPanel editorOnly onDraftState={setDraftState} requestId={intent.requestId} selectedDay={day} timeZone={zone} initialMode={intent.mode} initialTitle={intent.initialTitle}
             initialTaskId={intent.taskId} initialBlockId={intent.blockId} initialStart={intent.localStart || day + 'T09:00'}
             tasks={records} reminders={reminders} planning={planning} execute={planningCommands.execute}
             initialize={planningCommands.ready} storageError={storageError}/>
         </fieldset>}
+      </div>
+    </MobileSheet>
+    <MobileSheet open={active && tool === 'editor' && discard} title="Entwurf verwerfen?" onClose={() => setDiscard(false)}>
+      <div className="nx-organizer stack">
+        <p>Deine Änderungen sind noch nicht gespeichert.</p>
+        <div className="pair">
+          <button type="button" className="primary" data-initial-focus onClick={() => setDiscard(false)}>Weiter bearbeiten</button>
+          <button type="button" className="danger" onClick={() => { setDiscard(false); setTool(null) }}>Entwurf verwerfen</button>
+        </div>
       </div>
     </MobileSheet>
   </div>

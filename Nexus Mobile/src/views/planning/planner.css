@@ -93,6 +93,25 @@
   font-size: max(1rem,16px);
   font-weight: 450;
 }
+.nx-organizer label:has(> input:is([type=date],[type=datetime-local],[type=time])) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.nx-organizer input:is([type=date],[type=datetime-local],[type=time]) {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  margin: 0;
+}
+.nx-organizer input::-webkit-date-and-time-value {
+  min-width: 0;
+  margin: 0;
+  text-align: left;
+}
+.nx-organizer .nx-planning-editor :is(form,fieldset) {min-width: 0; margin-inline: 0}
 .nx-organizer textarea {min-height: 94px; resize: vertical; line-height: 1.5}
 .nx-organizer input[type=checkbox] {width: 21px; height: 21px; accent-color: var(--nx-accent); flex-shrink: 0}
 .nx-organizer :focus-visible {outline: 2px solid var(--nx-accent); outline-offset: 2px}

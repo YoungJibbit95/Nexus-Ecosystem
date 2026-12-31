@@ -50,6 +50,21 @@ import { Sun } from 'lucide-react'
 const REMINDER_FILTER_STORAGE_KEY = "nx-reminders-filter-v1";
 const REMINDER_SEARCH_STORAGE_KEY = "nx-reminders-search-v1";
 
+const templateText: Record<ReminderTemplateId, { title: string; msg: string }> = {
+  standup: { title: "Tägliche Teambesprechung", msg: "Stand, Hindernisse und nächste Schritte besprechen." },
+  followup: { title: "Nachfassen", msg: "Rückmeldung prüfen und nächste Schritte planen." },
+  break: { title: "Pause", msg: "Kurz aufstehen, etwas trinken und durchatmen." },
+  review: { title: "Wochenrückblick", msg: "Offene Aufgaben und Notizen durchgehen." },
+};
+
+const snoozeError = {
+  "owner-unavailable": "Der Erinnerungsdienst ist noch nicht bereit. Versuche es gleich noch einmal.",
+  "delivery-unavailable": "Die Verschiebung wurde gespeichert. Der Abgleich der Benachrichtigungen steht noch aus.",
+  "storage-unavailable": "Das Speichern konnte nicht bestätigt werden. Prüfe die Erinnerungen vor dem nächsten Versuch.",
+  conflict: "Die Erinnerungen haben sich geändert. Prüfe die Liste und versuche es erneut.",
+  validation: "Die Dauer für die Verschiebung ist ungültig.",
+};
+
 // Updating the text field or opening the editor doesn't change the list.
 const ReminderRows = React.memo(function ReminderRows({ filtered, byDay, now, onEdit, selectedId }: {
   filtered: Reminder[];
@@ -182,8 +197,8 @@ export function RemindersView({
     setLastHealthCheckAt(new Date().toISOString());
     setControlMsg(
       notifyAvailable
-        ? "Notification bridge verfügbar"
-        : "Notification bridge nicht verfügbar",
+        ? "Nexus kann Systembenachrichtigungen anfordern."
+        : "Systembenachrichtigungen sind nicht verfügbar. Öffne Nexus, um Hinweise in der App zu sehen.",
     );
     window.setTimeout(() => setControlMsg(""), 2800);
   }, [notifyAvailable]);
@@ -193,15 +208,19 @@ export function RemindersView({
       const overdueItems = reminders.filter(
         (r) => !r.done && new Date(r.snoozeUntil || r.datetime) < now,
       );
+      setLastRescheduleReason(null);
       for (const reminder of overdueItems) {
         const result = await snoozeRem(reminder.id, minutes);
-        if (result.ok === false) { setControlMsg(result.message); return; }
+        if (result.ok === false) {
+          setLastRescheduleReason(snoozeError[result.code]);
+          return;
+        }
       }
-      setLastRescheduleAt(new Date().toISOString());
-      setLastRescheduleReason(
-        overdueItems.length > 0
-          ? `manual-overdue-${minutes}m`
-          : "no-overdue-reminders",
+      if (overdueItems.length) setLastRescheduleAt(new Date().toISOString());
+      const count = overdueItems.length;
+      setLastRescheduleReason(count
+        ? `${count} ${count === 1 ? "Erinnerung" : "Erinnerungen"} verschoben. Erneuter Hinweis in ${minutes} Minuten.`
+        : "Keine überfälligen Erinnerungen."
       );
     },
     [reminders, now, snoozeRem],
@@ -209,12 +228,12 @@ export function RemindersView({
 
   const clearDone = useCallback(() => {
     const doneItems = reminders.filter((r) => r.done);
+    if (!doneItems.length) return;
+    const count = doneItems.length;
+    const affected = count === 1 ? "Eine erledigte Erinnerung" : `${count} erledigte Erinnerungen`;
+    if (!window.confirm(`${affected} im gesamten Workspace löschen? Auch Erinnerungen außerhalb des aktuellen Filters werden gelöscht. Offene Erinnerungen bleiben erhalten.`)) return;
     doneItems.forEach((r) => delRem(r.id));
-    setControlMsg(
-      doneItems.length > 0
-        ? "Erledigte Reminder gelöscht"
-        : "Keine erledigten Reminder",
-    );
+    setControlMsg(`${affected} gelöscht.`);
     window.setTimeout(() => setControlMsg(""), 2600);
   }, [reminders, delRem]);
 
@@ -222,17 +241,16 @@ export function RemindersView({
     (templateId: ReminderTemplateId) => {
       const created = createReminderFromTemplate(templateId, new Date());
       if (!created) {
-        setControlMsg("Template nicht verfugbar");
+        setControlMsg("Vorlage nicht verfügbar.");
         window.setTimeout(() => setControlMsg(""), 2400);
         return;
       }
       addRem({
-        title: created.title,
-        msg: created.msg,
+        ...templateText[templateId],
         datetime: created.datetime,
         repeat: created.repeat,
       });
-      setControlMsg(`Template erstellt: ${created.template.label}`);
+      setControlMsg(`Erinnerung „${templateText[templateId].title}“ erstellt.`);
       window.setTimeout(() => setControlMsg(""), 2400);
     },
     [addRem],
@@ -326,7 +344,7 @@ export function RemindersView({
         <button aria-expanded={controlOpen} onClick={() => setControlOpen(!controlOpen)} aria-label="Benachrichtigungen verwalten" title="Benachrichtigungen verwalten"><Settings2 size={17}/></button>
         <button className="rm-main" onClick={() => setNewOpen(true)}><Plus size={16}/> Erinnerung erstellen</button>
       </div>
-      {controlOpen ? <div className="rm-settings">
+      {controlOpen ? <div className="rm-settings" role="region" aria-label="Benachrichtigungen">
       <div
         className="nx-reminders-today-strip nx-release-strip"
         style={{
@@ -415,7 +433,7 @@ export function RemindersView({
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <ShieldCheck size={13} style={{ color: t.accent }} />
                 <span style={{ fontSize: 12, fontWeight: 800 }}>
-                  Notification Control Center
+                  Benachrichtigungen
                 </span>
               </div>
               <div
@@ -441,7 +459,7 @@ export function RemindersView({
                     fontWeight: 700,
                   }}
                 >
-                  {notifyAvailable ? "Bridge verfügbar" : "Bridge fehlt"}
+                  {notifyAvailable ? "Systemanbindung verfügbar" : "Keine Systemanbindung"}
                 </span>
                 <span
                   style={{
@@ -452,7 +470,7 @@ export function RemindersView({
                     background: "rgba(255,255,255,0.05)",
                   }}
                 >
-                  Open: <b>{openReminderCount}</b>
+                  Offen <b>{openReminderCount}</b>
                 </span>
                 <span
                   style={{
@@ -478,19 +496,19 @@ export function RemindersView({
               }}
             >
               <span style={{ fontSize: 11, opacity: 0.72 }}>
-                Nächster Reminder:{" "}
+                Nächste offene Erinnerung ·{" "}
                 <b>
                   {nextReminder
-                    ? new Date(nextReminder).toLocaleString()
-                    : "keiner"}
+                    ? new Date(nextReminder).toLocaleString("de-DE")
+                    : "keine"}
                 </b>
               </span>
               <span style={{ fontSize: 11, opacity: 0.72 }}>
-                Letzter Reschedule:{" "}
+                Zuletzt verschoben ·{" "}
                 <b>
                   {lastRescheduleAt
-                    ? new Date(lastRescheduleAt).toLocaleString()
-                    : "noch keiner"}
+                    ? new Date(lastRescheduleAt).toLocaleString("de-DE")
+                    : "noch nie"}
                 </b>
               </span>
             </div>
@@ -511,7 +529,7 @@ export function RemindersView({
                   gap: 6,
                 }}
               >
-                <Settings2 size={11} /> Health prüfen
+                <Settings2 size={11} /> Systemanbindung prüfen
               </button>
               <button
                 onClick={() => snoozeAllOverdue(15)}
@@ -526,7 +544,7 @@ export function RemindersView({
                   fontWeight: 700,
                 }}
               >
-                Snooze Overdue +15m
+                Alle überfälligen Erinnerungen in 15 Min. erneut melden
               </button>
               <button
                 onClick={() => snoozeAllOverdue(60)}
@@ -541,10 +559,11 @@ export function RemindersView({
                   fontWeight: 700,
                 }}
               >
-                Snooze Overdue +1h
+                Alle überfälligen Erinnerungen in 1 Std. erneut melden
               </button>
               <button
                 onClick={clearDone}
+                disabled={!done.length}
                 style={{
                   padding: "6px 10px",
                   borderRadius: 8,
@@ -554,15 +573,15 @@ export function RemindersView({
                   cursor: "pointer",
                   fontSize: 11,
                   fontWeight: 700,
-                  opacity: 0.9,
+                  opacity: done.length ? 1 : 0.5,
                 }}
               >
-                Clear Done
+                Alle erledigten Erinnerungen löschen ({done.length})
               </button>
               <button
                 onClick={() =>
                   setControlMsg(
-                    "Fallback: lokaler Polling-Checker läuft alle 15s.",
+                    "Solange Nexus geöffnet ist, prüft die App alle 15 Sekunden, welche Erinnerungen fällig sind. In der Ruhezeit pausieren die Hinweise.",
                   )
                 }
                 style={{
@@ -579,7 +598,7 @@ export function RemindersView({
                   gap: 6,
                 }}
               >
-                <LifeBuoy size={11} /> Fallback erklären
+                <LifeBuoy size={11} /> Hinweise in der App erklären
               </button>
             </div>
             <div
@@ -602,7 +621,7 @@ export function RemindersView({
                 }}
               >
                 <span style={{ fontSize: 11, fontWeight: 700 }}>
-                  Quiet Hours
+                  Ruhezeit
                 </span>
                 <label
                   style={{
@@ -615,6 +634,7 @@ export function RemindersView({
                 >
                   <input
                     type="checkbox"
+                    aria-label="Ruhezeit aktiv"
                     checked={quietHours.enabled}
                     onChange={(event) =>
                       setQuietHours((prev) => ({
@@ -643,8 +663,8 @@ export function RemindersView({
                     opacity: 0.8,
                   }}
                 >
-                  start
-                  <input
+                  Beginn
+                  <input aria-label="Beginn der Ruhezeit"
                     type="time"
                     value={quietHours.start}
                     onChange={(event) =>
@@ -672,8 +692,8 @@ export function RemindersView({
                     opacity: 0.8,
                   }}
                 >
-                  ende
-                  <input
+                  Ende
+                  <input aria-label="Ende der Ruhezeit"
                     type="time"
                     value={quietHours.end}
                     onChange={(event) =>
@@ -694,9 +714,11 @@ export function RemindersView({
                 </label>
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <span style={{ width: "100%", fontSize: 11, fontWeight: 700 }}>Erinnerung aus Vorlage erstellen</span>
                 {REMINDER_TEMPLATES.map((template) => (
                   <button
                     key={template.id}
+                    aria-label={`Erinnerung „${templateText[template.id].title}“ erstellen`}
                     onClick={() => createTemplateReminder(template.id)}
                     style={{
                       padding: "5px 8px",
@@ -709,13 +731,13 @@ export function RemindersView({
                       fontWeight: 700,
                     }}
                   >
-                    Template: {template.label}
+                    {templateText[template.id].title}
                   </button>
                 ))}
               </div>
             </div>
             {controlMsg || lastRescheduleReason || lastHealthCheckAt ? (
-              <div
+              <div role="status"
                 style={{
                   marginTop: 10,
                   paddingTop: 10,
@@ -732,12 +754,12 @@ export function RemindersView({
                 ) : null}
                 {lastRescheduleReason ? (
                   <span style={{ fontSize: 10, opacity: 0.62 }}>
-                    Reschedule-Status: {lastRescheduleReason}
+                    {lastRescheduleReason}
                   </span>
                 ) : null}
                 {lastHealthCheckAt ? (
                   <span style={{ fontSize: 10, opacity: 0.62 }}>
-                    Health Check: {new Date(lastHealthCheckAt).toLocaleString()}
+                    Letzte Prüfung am {new Date(lastHealthCheckAt).toLocaleString("de-DE")}
                   </span>
                 ) : null}
               </div>

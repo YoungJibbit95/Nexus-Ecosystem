@@ -54,7 +54,7 @@ async function seed() {
 async function openTask(id='t') {
   openProductTarget({kind:'task',id},navigate)
   await wait(() => active().querySelector('.nx-task-modal-sheet'), 'Task modal')
-  await wait(() => active().querySelector<HTMLInputElement>('input[placeholder="Task title…"]')?.value === useApp.getState().tasks.find(t=>t.id===id)?.title,'exact task')
+  await wait(() => active().querySelector<HTMLInputElement>('input[name="taskTitle"]')?.value === useApp.getState().tasks.find(t=>t.id===id)?.title,'exact task')
 }
 async function closeTask() { pressEscape(); await wait(()=>!active().querySelector('.nx-task-modal-sheet'),'close task') }
 async function openUsage() { const details=active().querySelector<HTMLDetailsElement>('[data-context-usage]')!; assert(details,'Visible context usage'); if(!details.open) details.querySelector<HTMLElement>('summary')!.click(); await pause() }

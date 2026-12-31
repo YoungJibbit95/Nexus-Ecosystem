@@ -27,7 +27,7 @@ export type ReminderRuntimeStatus = {
   ready:boolean; blocked:boolean; permission:'granted'|'denied'|'prompt'|'unknown'; nativeAvailable:boolean
   scheduled:number; uncertain:number; error:string|null; lastReconcileAt:string|null
   transferred:number
-  alerts:{id:string;title:string;msg:string;state:string}[]
+  alerts:{id:string;title:string;msg:string;state:string;dueAt:number;recurring:boolean}[]
 }
 export function createReminderRuntime(ports:ReminderRuntimePorts) {
   let ledger = emptyReminderLedger(), initialized = false, blocked = false
@@ -203,7 +203,10 @@ export function createReminderRuntime(ports:ReminderRuntimePorts) {
         scheduled:ledger.occurrences.filter(item=>item.dispatch==='native-scheduled').length,
         uncertain:ledger.occurrences.filter(item=>item.dispatch==='uncertain'||item.dispatch==='claimed').length,
         transferred:ledger.occurrences.filter(item=>item.suppressCurrentDelivery&&!item.done).length,
-        alerts:ledger.occurrences.filter(item=>!item.done&&occurrenceDue(item)<=now()&&item.dispatch!=='idle').flatMap(item=>{const source=sources.find(source=>source.id===item.reminderId);return source?[{id:source.id,title:source.title,msg:source.msg,state:item.dispatch}]:[]}),
+        alerts:ledger.occurrences.filter(item=>!item.done&&occurrenceDue(item)<=now()&&item.dispatch!=='idle').flatMap(item=>{const source=sources.find(source=>source.id===item.reminderId);return source?[{
+          id:source.id, title:source.title, msg:source.msg, state:item.dispatch,
+          dueAt:occurrenceDue(item), recurring:item.repeat!=='none',
+        }]:[]}),
       }
     },
   }

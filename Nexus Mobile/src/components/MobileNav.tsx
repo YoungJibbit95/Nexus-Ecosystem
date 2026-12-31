@@ -1,3 +1,4 @@
+import { useCloudControl } from '@nexus/core/cloud/cloudControl'
 import { useCloudHubAvailable } from '@nexus/core/cloud/hubAccess'
 import React, { useEffect, useState } from 'react'
 import { openAgentStudio } from '@nexus/core/devtools/studioBridge'
@@ -28,6 +29,7 @@ function readPins(): View[] {
 export function MobileNav({ view, onChange, safeBottom, availableViews, top = false }: {
   view: View; onChange: (v: View) => void; safeBottom: number; availableViews?: View[]; top?: boolean
 }) {
+  const cloud = useCloudControl()
   const showCloudHub = useCloudHubAvailable() && availableViews?.includes('settings')
   const [more, setMore] = useState(false)
   const [edit, setEdit] = useState(false)
@@ -89,8 +91,8 @@ export function MobileNav({ view, onChange, safeBottom, availableViews, top = fa
       footer={edit ? <button className="nv-done" type="button" onClick={() => setEdit(false)}>Fertig</button> : undefined}>
       <div className="nv-menu">
         {!edit ? <div className="nv-launch">
-          {([['workspace', Layers, 'Workspace'], ['dots', Sparkles, 'Dots'], ['create', Plus, 'Erstellen']] as const).map(([id, Icon, label]) =>
-            <button type="button" key={id} data-id={id} onClick={() => { close(); window.dispatchEvent(new Event('nx-open-' + id)) }}>
+          {([['workspace', Layers, cloud?.chooseWorkspace ? 'Workspace wechseln' : 'Workspace'], ['dots', Sparkles, 'Dots'], ['create', Plus, 'Erstellen']] as const).map(([id, Icon, label]) =>
+            <button type="button" key={id} data-id={id} aria-haspopup="dialog" onClick={() => { close(); window.dispatchEvent(new Event('nx-open-' + id)) }}>
               <span className="nv-icon"><Icon size={20}/></span>{label}</button>)}
         </div> : <section className="nv-order" aria-label="Reihenfolge der Favoriten">
           <h3 aria-live="polite">{pins.length} von 3 Favoriten</h3>

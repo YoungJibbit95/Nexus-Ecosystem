@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { betaScope } from '@nexus/core/cloud/betaScope'
 import { MobileCloudEntry } from '../components/mobile/MobileCloudEntry'
-import { mobileProjectMode } from '@nexus/core/cloud/cloudControl'
+import { mobileProjectMode, useCloudControl } from '@nexus/core/cloud/cloudControl'
 import { Check, Cloud, Folder, Plus } from 'lucide-react'
 import { draftRegistry } from '@nexus/core/storage/draftRegistry'
 import { persistenceRegistry } from '@nexus/core/storage/browserPersistence'
@@ -13,6 +13,7 @@ export function WorkspacePicker() {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const control = useCloudControl()
   if (import.meta.env.MODE === 'cloud-beta' && betaScope()) return <MobileCloudEntry name={workspace.name}/>
   let catalog
   try { catalog = readWorkspaces() } catch {
@@ -38,9 +39,9 @@ export function WorkspacePicker() {
     }
   }
   return <section className="nx-workspaces nx-mc-local">
-    {import.meta.env.MODE==='cloud-beta' && <button className="nx-result" disabled={busy} onClick={()=>void change(null,true)}>
+    {import.meta.env.MODE==='cloud-beta' && (control?.connected ? <MobileCloudEntry/> : <button className="nx-result" disabled={busy} onClick={()=>void change(null,true)}>
       <Cloud size={19}/><span>Cloud-Workspaces öffnen</span>
-    </button>}
+    </button>)}
     {[...catalog.items].sort((a,b) => Number(b.id === workspace.id) - Number(a.id === workspace.id)).map(item => <button disabled={busy || item.id === workspace.id} key={item.id} className="nx-result"
       aria-current={item.id === workspace.id} onClick={() => void change(item.id)}>
       <Folder size={19}/><span>{item.name}{item.id === workspace.id && <small>Aktiver Workspace</small>}</span>{item.id === workspace.id && <Check size={18}/>}

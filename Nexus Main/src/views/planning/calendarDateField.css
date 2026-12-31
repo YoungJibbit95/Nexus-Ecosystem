@@ -1,0 +1,49 @@
+.nx-date-field {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+.nx-planning-editor .nx-date-field {
+  margin-block: 9px;
+  font-weight: 600;
+  gap: 7px;
+}
+.nx-planning-editor .nx-date-field .nx-date-parts {
+  min-height: 44px;
+  padding-inline-start: 10px;
+  flex-wrap: wrap;
+  font-weight: 400;
+}
+.nx-agenda-workspace .nx-date-field .nx-date-parts {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  border-radius: 9px;
+  border: 1px solid var(--agenda-line, #8293ac66);
+  background: #80808012;
+  padding-inline: 5px 2px;
+  min-width: 0;
+}
+.nx-agenda-workspace .nx-date-field .nx-date-parts input,
+.nx-agenda-workspace .nx-date-field .nx-date-parts button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  padding: 2px;
+  min-height: 36px;
+  min-width: 0;
+  width: 3ch;
+  flex: none;
+  text-align: center;
+  box-sizing: border-box;
+}
+.nx-agenda-workspace .nx-date-field .nx-date-parts input[maxlength="4"] { width: 5ch; }
+.nx-agenda-workspace .nx-date-field .nx-date-parts input[type=time] { width: 16ch; margin-left: 8px; }
+.nx-agenda-workspace .nx-date-field .nx-date-parts button { width: 32px; margin-left: auto; display: grid; place-items: center; cursor: pointer; }
+.nx-agenda-workspace .nx-date-field .nx-date-parts :is(input,button):focus-visible { outline: 2px solid var(--agenda-accent, #30baff); outline-offset: -2px; }
+.nx-agenda-workspace .nx-date-field .nx-date-parts .nx-native-calendar { position: absolute; right: 0; width: 1px; opacity: 0; pointer-events: none; }

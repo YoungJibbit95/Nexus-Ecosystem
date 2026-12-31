@@ -43,6 +43,13 @@
 .nx-today .nx-date .nx-today-actions { gap:0; }
 .nx-today .nx-date .nx-today-actions button { padding:0; }
 .nx-today .nx-date .nx-today-actions button:first-child { color:var(--nx-muted); }
+.nx-today button.nx-today-switch {
+  display:flex; width:100%; min-height:44px; margin:-5px 0 12px; padding:7px 10px;
+  gap:6px; border-radius:13px; font-size:max(.875rem,14px);
+  color:var(--nx-accent); background:var(--nx-soft); border:1px solid var(--nx-line);
+}
+.nx-today-switch span { flex:1; min-width:0; color:var(--nx-ink); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.nx-today-switch strong { font-weight:620; max-width:64%; }
 .nx-today .nx-focus { position:relative; isolation:isolate; overflow:hidden; padding:16px; }
 .nx-today .nx-focus .nx-kicker::before { display:none; }
 .nx-today .nx-focus .nx-kicker { font-size:.93rem; margin-bottom:11px; }

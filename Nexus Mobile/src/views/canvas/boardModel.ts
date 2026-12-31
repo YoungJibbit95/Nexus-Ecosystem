@@ -1,3 +1,4 @@
+import { projectCanvasPlanning } from '../../../../packages/nexus-core/src/canvas/planningCompatibility.ts'
 import type { Canvas, CanvasNode, ProjectStatus, Viewport } from '../../store/canvasStore'
 
 export type Size = { w: number; h: number }
@@ -66,7 +67,14 @@ export function placeNode(node: CanvasNode, others: CanvasNode[], point: Point):
   return { x, y }
 }
 
-export function layoutNodes(nodes: CanvasNode[], mode: Layout, rootId?: string): CanvasNode[] {
+// Project only for display and intentional layouts. Receiving an unchanged
+// desktop board must not mutate the journal, start an upload or reset undo.
+export function planningNodes(nodes: CanvasNode[]): CanvasNode[] {
+  return projectCanvasPlanning([{ nodes }], 'mobile')[0].nodes
+}
+
+export function layoutNodes(raw: CanvasNode[], mode: Layout, rootId?: string): CanvasNode[] {
+  const nodes = planningNodes(raw)
   if (nodes.length < 2) return nodes
   const gap = 40
   const positions = new Map<string, Point>()

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { beginSyncStatus, getSyncStatus, onSyncStatus } from '../../packages/nexus-core/src/cloud/syncStatus.ts'
+import { beginSyncStatus, getSyncStatus, requestSyncNow, onSyncStatus } from '../../packages/nexus-core/src/cloud/syncStatus.ts'
 
 const done = {pending:0, waiting:0, more:false, conflicts:[]}
 test('only a complete sync marks the workspace ready, without retaining record data',()=>{
@@ -92,4 +92,34 @@ test('transfer breakdown stays scoped and contains only validated counts from a 
   report.complete(result)
   assert.equal(getSyncStatus().remoteByKind,undefined)
   next.end()
+})
+
+test('manual retry is acknowledged only by the live controller and cannot cross a workspace switch',()=>{
+  let calls=0
+  const report=beginSyncStatus(Symbol(),()=>{calls++;return true})
+  assert.equal(requestSyncNow(getSyncStatus()),false)
+  for(const reason of ['account','stopped','update','recovery']) {
+    report.phase('paused',undefined,reason)
+    assert.equal(requestSyncNow(getSyncStatus()),false)
+  }
+  report.phase('paused',undefined,'storage')
+  const paused=getSyncStatus()
+  assert.equal(requestSyncNow(paused),true)
+  report.phase('retrying',Date.now()+60000)
+  assert.equal(requestSyncNow(getSyncStatus()),false)
+  const next=beginSyncStatus(Symbol(),()=>false)
+  next.complete(done)
+  assert.equal(requestSyncNow(paused),false)
+  assert.equal(requestSyncNow(getSyncStatus()),false)
+  report.end()
+  next.end()
+  assert.equal(requestSyncNow(getSyncStatus()),false)
+  assert.equal(calls,1)
+})
+
+test('image obstacles expose only ordinal positions and no document content',()=>{
+  const report=beginSyncStatus()
+  report.complete({...done,blocked:[{kind:'canvas',reason:'schema',position:1,imagePosition:2,source:'private'}]})
+  assert.deepEqual(getSyncStatus().blockedRecords,[{kind:'canvas',reason:'schema',position:1,imagePosition:2}])
+  report.end()
 })

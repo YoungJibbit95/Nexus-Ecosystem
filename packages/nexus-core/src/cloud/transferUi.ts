@@ -5,6 +5,28 @@ import type { SyncStatus } from './syncStatus'
 const fold = (text:string) => text.trim().normalize('NFC').toLocaleLowerCase('de')
 const fullId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 
+function owner(w:Workspace) {
+  return w.kind==='team' && w.teamName ? 'Team · '+w.teamName : w.kind==='team' ? 'Team' : w.kind==='personal' ? 'Privat' : 'Cloud'
+}
+
+// Use the same ID suffix on all devices. Extend collisions before filtering.
+export function workspaceLabels(items:Workspace[]) {
+  const groups=new Map<string,Workspace[]>()
+  const labels=new Map<string,string>()
+  for(const item of items) {
+    const key=JSON.stringify([fold(item.name),fold(owner(item))])
+    const group=groups.get(key)
+    if(group) group.push(item)
+    else groups.set(key,[item])
+  }
+  for(const rows of groups.values()) {
+    let length=8
+    while(length<36 && new Set(rows.map(w=>w.id.slice(-length))).size<rows.length) length++
+    for(const w of rows) labels.set(w.id,owner(w)+' · …'+w.id.slice(-length))
+  }
+  return labels
+}
+
 export function workspaceFilter(query:string) {
   const q = fold(query)
   // Pasted UUIDs must never match another project's name or team.

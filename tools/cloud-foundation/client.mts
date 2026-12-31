@@ -31,13 +31,26 @@ const statuses = {
 } as const
 type ApiCode = keyof typeof statuses
 type Code = ApiCode | 'transport' | 'protocol' | 'entry_too_large' | 'update_required'
+export type Quota = Readonly<{reason:'workspace_changes'|'workspace_bytes'|'account_bytes', added:number, limit:number}>
+export type EntryLimit = Readonly<{unit:'bytes'|'nodes'|'metadata', used:number, limit:number}>
+export function quotaHint(error: unknown): Quota | undefined {
+  if (!object(error)) return
+  const {reason,added,limit}=error
+  if (reason!=='workspace_changes' && reason!=='workspace_bytes' && reason!=='account_bytes') return
+  const cap=reason==='workspace_changes' ? 10000 : reason==='workspace_bytes' ? 268435456 : 1073741824
+  if (limit===cap && typeof added==='number' && Number.isSafeInteger(added) && added>0 &&
+      added<=(reason==='workspace_changes' ? 1 : largeNoteBytes))
+    return Object.freeze({reason,added,limit:cap})
+}
 export class CloudError extends Error {
   readonly code: Code
   readonly retryAfterMs?: number
-  constructor(code: Code, retryAfterMs?: number) {
+  readonly quota?: Quota
+  constructor(code: Code, retryAfterMs?: number, quota?:Quota) {
     super(code)
     this.name = 'CloudError'
     if (retryAfterMs !== undefined) this.retryAfterMs = retryAfterMs
+    if (quota) this.quota=quota
     this.code = code
   }
 }
@@ -82,6 +95,8 @@ function endpoint(request: Transport, scope: Request['scope']) {
       check(object(body.error) && typeof body.error.code === 'string' && Object.prototype.hasOwnProperty.call(statuses, body.error.code))
       const code = body.error.code as ApiCode
       check(statuses[code] === status)
+      if (code==='full' && scope==='device' && method==='POST' && route==='/changes')
+        throw new CloudError(code,undefined,quotaHint(body.error))
       if (code === 'rate_limited') {
         const seconds = body.error.retryAfterSeconds
         throw new CloudError(code, 1000 * (typeof seconds === 'number' && Number.isInteger(seconds) &&
@@ -117,7 +132,7 @@ function inboxEntry(row: unknown) {
 }
 
 const reserved = new Set(['constructor', 'prototype', '__proto__'])
-function payloadIssue(value: unknown, limit=32768): 'size'|'schema'|undefined {
+function payloadIssue(value: unknown, limit=32768, measure?:(detail:EntryLimit)=>void): 'size'|'schema'|undefined {
   const board = limit === largeCanvasBytes
   const maxNodes = board ? 32768 : 4096
   let nodes = 0
@@ -129,15 +144,22 @@ function payloadIssue(value: unknown, limit=32768): 'size'|'schema'|undefined {
     return object(v) && Object.entries(v).every(([k, child]) =>
       text(k) && !reserved.has(k) && visit(child, depth + 1))
   }
-  if (!object(value) || !visit(value, 0)) return nodes > maxNodes ? 'size' : 'schema'
+  function excess(unit:EntryLimit['unit'],used:number,limit:number) {
+    measure?.({unit,used,limit})
+    return 'size' as const
+  }
+  if (!object(value) || !visit(value, 0)) return nodes > maxNodes ? excess('nodes',nodes,maxNodes) : 'schema'
   const encoded = JSON.stringify(value)
-  if (encoded.length > limit) return 'size'
+  if (!measure && encoded.length > limit) return 'size'
   const encoder = new TextEncoder()
   const size = encoder.encode(encoded).length
-  if (size > limit || (size <= 32768 && nodes > 4096)) return 'size'
+  if (size > limit) return excess('bytes',size,limit)
+  if (size <= 32768 && nodes > 4096) return excess('nodes',nodes,4096)
   if (board && size > 32768) return Array.isArray(value.nodes) && Array.isArray(value.connections) ? undefined : 'schema'
-  if (size > 32768 && (typeof value.content!=='string' ||
-      encoder.encode(JSON.stringify({...value,content:''})).length>32768)) return 'size'
+  if (size > 32768) {
+    const metadata=typeof value.content==='string' ? encoder.encode(JSON.stringify({...value,content:''})).length : size
+    if (metadata>32768) return excess('metadata',metadata,32768)
+  }
 }
 
 function recordKey(row: Fields): row is Fields & RecordKey {
@@ -147,9 +169,9 @@ function recordKey(row: Fields): row is Fields & RecordKey {
 
 // The replica must use exactly the same preflight as the transport. An
 // unsendable row is a local-only record, never a request to delete it.
-export function journalIssue(kind: Kind, id: string, value: unknown, large=false, boards=false): 'id'|'size'|'schema'|undefined {
+export function journalIssue(kind: Kind, id: string, value: unknown, large=false, boards=false, measure?:(detail:EntryLimit)=>void): 'id'|'size'|'schema'|undefined {
   if (!recordKey({kind,id})) return 'id'
-  return value === null ? undefined : payloadIssue(value,large && kind==='note' ? largeNoteBytes : large && boards && kind==='canvas' ? largeCanvasBytes : 32768)
+  return value === null ? undefined : payloadIssue(value,large && kind==='note' ? largeNoteBytes : large && boards && kind==='canvas' ? largeCanvasBytes : 32768,measure)
 }
 
 function operation(row: Fields,large=false, boards=false): row is Fields & Operation {

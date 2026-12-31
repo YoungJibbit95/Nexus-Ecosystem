@@ -1,3 +1,4 @@
+import { workspaceLabels, workspaceFilter } from './transferUi'
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { getSyncStatus, onSyncStatus } from './syncStatus'
 import { localScope, workspaceAccess } from './betaAccount'
@@ -143,9 +144,10 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
     close()
     requestAnimationFrame(()=>{if(!linked.signal.aborted) window.dispatchEvent(new CustomEvent('nexus-cloud-settings',{detail}))})
   }
+  const labels=React.useMemo(()=>workspaceLabels(workspaces),[workspaces])
   const jump = async (target:Workspace)=>{
     if (linked.signal.aborted || moving || target.id===active.id) return
-    if (!window.confirm('„'+active.name+'“ sichern und zur Auswahl von „'+target.name+'“ wechseln? Bestätige das Öffnen anschließend in Nexus.')) return
+    if (!window.confirm('„'+active.name+'“ ('+active.id+') sichern und zur Auswahl von „'+target.name+'“ ('+target.id+') wechseln? Bestätige das Öffnen anschließend in Nexus.')) return
     setMoving(true)
     try {
       const scope = await localScope(session.client, linked.auth.account, target.id)
@@ -171,20 +173,12 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
   const personal = workspaces.filter(w=>w.kind==='personal')
   const teams = workspaces.filter(w=>w.kind==='team')
   const other = workspaces.filter(w=>!w.kind)
-  const search = (w:Workspace)=>(w.name+' '+(w.teamName??'')).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
-  const duplicates=React.useMemo(()=>{
-    const seen=new Set<string>(), repeated=new Set<string>()
-    for(const w of workspaces) {
-      if(seen.has(w.name)) repeated.add(w.name)
-      seen.add(w.name)
-    }
-    return repeated
-  },[workspaces])
+  const search = workspaceFilter(query)
   const rows = (items:Workspace[])=>items.map(w=><div key={w.id} className="nh-space">
     <span className={'nh-icon '+(w.kind==='team'?'violet':'')}><Glyph name="folder"/></span>
-    <div><strong>{w.name}</strong><small>{w.teamName ?? (w.kind==='personal'?'Privat':w.kind==='team'?'Team':'Workspace')}{typeof w.journalBytes==='number' && ' · '+bytes(w.journalBytes)}{duplicates.has(w.name) && ' · …'+w.id.slice(-6)}</small></div>
+    <div><strong>{w.name}</strong><small>{labels.get(w.id)}{typeof w.journalBytes==='number' && ' · '+bytes(w.journalBytes)}</small></div>
     {w.id===active.id?<span className="nh-pill">Aktiv</span>:
-      <button disabled={moving} onClick={()=>void jump(w)}>Öffnen <Glyph name="arrow" size={15}/></button>}
+      <button aria-label={w.name+' · '+labels.get(w.id)+' öffnen'} disabled={moving} onClick={()=>void jump(w)}>Öffnen <Glyph name="arrow" size={15}/></button>}
   </div>)
   const files=React.useMemo(()=>tab==='files' ? linked.runtime.hubFiles?.() ?? [] : [],[linked,tab,v,snapshot])
   const access=agent?.workspaceWide ? workspaceAccess(agent.scopes) : undefined
@@ -265,7 +259,7 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
         </section>}
         {tab==='spaces' && <section className="nh-card nh-spaces">
           <div className="nh-row"><h3><Glyph name="folder"/>Workspaces</h3><button className="nh-square" aria-label="Workspaces aktualisieren" onClick={refresh}><Glyph name="sync"/></button></div>
-          <input type="search" value={query} placeholder={teams.length?'Nach Workspace oder Team suchen':'Nach Workspace suchen'} aria-label="Workspaces suchen" onChange={e=>setQuery(e.target.value)}/>
+          <input type="search" value={query} placeholder="Name, Team oder Workspace-ID" aria-label="Workspaces suchen" onChange={e=>setQuery(e.target.value)}/>
           {teams.some(search) && <><h4>Team-Workspaces</h4>{rows(teams.filter(search))}</>}
           {personal.some(search) && <><h4>Meine Workspaces</h4>{rows(personal.filter(search))}</>}
           {other.some(search) && <><h4>Weitere Workspaces</h4>{rows(other.filter(search))}</>}

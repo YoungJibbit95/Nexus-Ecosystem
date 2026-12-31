@@ -10,6 +10,7 @@ import { openMobileContext } from '../../product/MobileContext'
 import { useApp } from '../../../store/appStore'
 import { genId } from '../../../lib/utils'
 import type { CanvasNode } from '../../../store/canvasStore'
+import { CanvasImageHint } from '@nexus/core/canvas/CanvasImageHint'
 import { safeImage } from './CanvasCanvasPrimitives'
 
 export type Patch = (patch: Partial<CanvasNode>, group?: string) => void
@@ -128,6 +129,7 @@ function LinkedContent({ node, navigate, patch, children }: ContentProps & { chi
 
 export function CardContent(props: ContentProps) {
   const { node, patch } = props
+  const imageHint = React.useId()
   const field = useRef<HTMLTextAreaElement>(null)
   const [preview, setPreview] = useState(node.type === 'markdown' && !!node.content)
   if (node.type === 'checklist') return <Checklist {...props} />
@@ -161,13 +163,14 @@ export function CardContent(props: ContentProps) {
         <button aria-label="Hinweis einfügen" onClick={() => insert('```nexus-callout\ninfo | ', 'Hinweis', '\nDein Text\n```\n')}><MessageSquare size={18} /></button>
       </>}
     </div>}
+    {image && <CanvasImageHint id={imageHint} content={node.content} />}
     {markdown && preview ? <Markdown color={node.color || '#5B8CFF'} value={node.content} change={change} /> :
-      <label>{image ? 'Bildadresse (HTTPS)' : code ? 'Code' : 'Inhalt'}
-        <textarea ref={field} value={node.content} maxLength={120000} spellCheck={!code} rows={image ? 2 : 6} onChange={e => change(e.target.value)}
-          className={code ? 'cb-code' : ''} placeholder={image ? 'https://…' : 'Text eingeben…'} />
+      <label>{image ? 'Bildquelle' : code ? 'Code' : 'Inhalt'}
+        <textarea ref={field} aria-describedby={image ? imageHint : undefined} value={node.content} maxLength={120000} spellCheck={!code} rows={image ? 2 : 6} onChange={e => change(e.target.value)}
+          className={code ? 'cb-code' : ''} placeholder={image ? 'data:image/png;base64,…' : 'Text eingeben…'} />
       </label>}
     {code && <CopyButton value={node.content} />}
-    {image && node.content && (safeImage(node.content) ? <img src={node.content} alt={node.title} referrerPolicy="no-referrer" /> : <small>Bitte eine HTTPS-Bildadresse verwenden.</small>)}
+    {image && node.content && (safeImage(node.content) ? <img src={node.content} alt={node.title} referrerPolicy="no-referrer" /> : <small>Für diese Quelle gibt es keine Vorschau.</small>)}
   </>
   return node.type in sources ? <LinkedContent {...props}>{editor}</LinkedContent> : editor
 }

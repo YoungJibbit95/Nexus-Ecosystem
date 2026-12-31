@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react'
+import { useCloudControl } from '@nexus/core/cloud/cloudControl'
 import { WalkthroughInvite } from '../../components/MobileWalkthrough'
 import { workspace, localWorkspace } from '../../app/mobileWorkspace'
 import { Layers, Plus, Sparkles, ChevronRight, Clock3, Focus, Notebook, CalendarClock } from 'lucide-react'
@@ -17,6 +18,8 @@ const time = (instant: string) => clock.format(new Date(instant))
 
 export function MobileDashboardOrientation({ state, navigate }: { state: ReturnType<typeof useProductOverview>; navigate: Navigate }) {
   const { overview } = state
+  const control = useCloudControl()
+  const connected = control?.connected && control.chooseWorkspace
   const usable = state.ready && !state.error && overview !== null
   const tasks = useApp(state => state.tasks)
   const reminders = useApp(state => state.reminders)
@@ -39,12 +42,15 @@ export function MobileDashboardOrientation({ state, navigate }: { state: ReturnT
         <WalkthroughInvite />
       </div>
       <div className="nx-today-actions">
-        <button aria-label="Workspace wechseln" title={localWorkspace ? 'Lokaler Workspace' : workspace.name} aria-haspopup="dialog"
-          onClick={() => window.dispatchEvent(new Event('nx-open-workspace'))}><Layers size={21}/></button>
+        {!connected && <button aria-label="Workspace wechseln" title={localWorkspace ? 'Lokaler Workspace' : workspace.name} aria-haspopup="dialog"
+          onClick={() => window.dispatchEvent(new Event('nx-open-workspace'))}><Layers size={21}/></button>}
         <button aria-label="ChatGPT Dots" aria-haspopup="dialog" onClick={() => window.dispatchEvent(new Event('nx-open-dots'))}><Sparkles size={21}/></button>
         <button className="nx-create" aria-label="Neu erstellen" aria-haspopup="dialog" onClick={() => window.dispatchEvent(new Event('nx-open-create'))}><Plus/></button>
       </div>
     </header>
+    {connected && <button type="button" className="nx-today-switch" onClick={control.chooseWorkspace}>
+      <Layers size={17} aria-hidden/><span>{control.name}</span><strong>Workspace wechseln</strong><ChevronRight size={16} aria-hidden/>
+    </button>}
     <ProductStatus state={state}/>
     <fieldset disabled={!usable || state.operation.kind !== 'idle'}>{usable && <>
       <section className="nx-focus" aria-label="Jetzt">

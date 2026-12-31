@@ -26,7 +26,7 @@ function fixture() {
     if (r.method==='POST') {
       const {id,op,kind,value,baseVersion}=r.body
       const ack={kind,id,op,version:baseVersion+1,seq:rows.length+1}
-      rows.push({...ack,value})
+      rows.push(op==='put' ? {...ack,value} : ack)
       return ok({...ack,replayed:false})
     }
     const p=new URLSearchParams(r.path.split('?')[1])
@@ -54,7 +54,8 @@ test('first association paces 558 linked tasks and 25 notes independently of lar
   let result=await f.sync()
   assert.equal(result.pending,585-12)
   assert.ok(result.retryAfterMs>0)
-  assert.deepEqual(result.blocked,[1,2,3].map(position=>({kind:'canvas',reason:'size',position})))
+  assert.ok(result.blocked.every(row=>row.measure?.used>row.measure?.limit))
+  assert.deepEqual(result.blocked.map(({measure,...row})=>row),[1,2,3].map(position=>({kind:'canvas',reason:'size',position})))
   const count=f.calls.length
   assert.ok((await f.sync()).retryAfterMs>0)
   assert.equal(f.calls.length,count)
@@ -98,7 +99,8 @@ test('oversized UTF-8 data preserve new remote edits as conflicts until locally 
   const {id,...value}=note('a')
   f.rows.push({kind:'note',id,op:'put',seq:2,version:2,value:{...value,content:'remote'}})
   const result=await f.sync()
-  assert.deepEqual(result.blocked,[{kind:'note',reason:'size',position:1}])
+  assert.deepEqual(result.blocked,[{kind:'note',reason:'size',position:1,
+    measure:{unit:'bytes',used:Buffer.byteLength(JSON.stringify({...value,content:original.content})),limit:32768}}])
   assert.deepEqual(result.conflicts,[])
   assert.equal(f.disk().conflicts.get('note:a').value.content,'remote')
   assert.equal(f.state.notes[0].content,'ü'.repeat(17_000))
@@ -468,4 +470,120 @@ test('canvas negotiation is independent of notes, bounded and preserved across a
   await target.sync()
   assert.deepEqual(target.state.canvases.map(c=>c.nodes.length).sort(),[465,535,805])
   assert.equal(target.calls.some(c=>c.req.method==='POST'),false)
+})
+
+test('a remote image blocks only that board and identifies the card without exposing the URL',async()=>{
+  const f=fixture()
+  f.large=f.boards=true
+  const draft=board('bad',3,2)
+  const image=draft.nodes[1]
+  image.type='image'
+  image.content='https://example.org/private.png'
+  f.state.canvases.push(draft,board('ok',2,1))
+  const result=await f.sync()
+  assert.deepEqual(result.blocked,[{kind:'canvas',reason:'schema',position:1,imagePosition:2}])
+  assert.deepEqual(f.rows.map(row=>row.id),['ok'])
+  assert.doesNotMatch(JSON.stringify([result,f.calls,f.disk()]),/private\.png/)
+  draft.nodes[0].content='Updated while blocked'
+  image.content='data:image/png;base64,QQ=='
+  f.next(60000)
+  assert.deepEqual((await f.sync()).blocked,[])
+  assert.equal(f.rows.at(-1).value.nodes[0].content,'Updated while blocked')
+})
+
+test('live Main board, handoff and reopening agree on project columns and owners without echo writes',async()=>{
+  const {planningNodes,layoutNodes}=await import('../../Nexus Mobile/src/views/canvas/boardModel.ts')
+  const {projectCanvasPlanning}=await import('../../packages/nexus-core/src/canvas/planningCompatibility.ts')
+  const f=fixture()
+  f.large=f.boards=true
+  const {id,...value}=board('projects',3,0)
+  Object.assign(value.nodes[0],{type:'project',status:'doing',owner:'Alice',effort:3})
+  Object.assign(value.nodes[1],{type:'project',status:'done',owner:'Bob'})
+  Object.assign(value.nodes[2],{type:'project',status:'doing',pm:{status:'review',owner:'Chris'}})
+  f.rows.push({kind:'canvas',id,version:1,op:'put',seq:1,value})
+  assert.equal((await f.sync()).downloaded,1)
+  const expected=projectCanvasPlanning([value],'mobile')[0].nodes
+  for (const raw of [f.state.canvases[0].nodes,structuredClone(expected)]) {
+    const cards=planningNodes(raw)
+    assert.deepEqual(cards.map(n=>n.pm.owner),['Alice','Bob','Chris'])
+    assert.equal(cards[0].pm.estimate,3)
+    assert.deepEqual(cards.map(n=>n.pm.status),['doing','done','review'])
+    const layout=layoutNodes(raw,'board')
+    assert.notEqual(layout[0].x,layout[1].x)
+    assert.deepEqual(layout.map(n=>n.x),layoutNodes(expected,'board').map(n=>n.x))
+  }
+  assert.equal(f.state.canvases[0].nodes[0].pm,undefined)
+  f.next(60000)
+  assert.equal((await f.restart()()).uploaded,0)
+  assert.equal(f.rows.length,1)
+})
+
+test('byte quota leaves smaller independent writes and free deletes runnable without replaying the refused edit', async()=>{
+  for (const [reason,limit] of [['workspace_bytes',268435456],['account_bytes',1073741824]]) {
+    const f=fixture()
+    f.state.notes=[note('obsolete')]
+    await f.sync()
+    f.next(8000)
+    const large={...note('large'),content:'ö'.repeat(1024)}
+    f.state.notes=[large,note('small'),{...note('linked'),backlinks:['large']}]
+    let remaining=1024
+    f.reject=r=>{
+      if (r.method!=='POST') return
+      const added=r.body.op==='put' ? Buffer.byteLength(JSON.stringify(r.body.value)) : 0
+      if (added>remaining) return {status:429,body:{ok:false,error:{code:'full',reason,added,limit,extra:'private'}}}
+      remaining-=added
+    }
+    const result=await f.sync()
+    assert.equal(result.quotaFull,true)
+    assert.equal(result.uploaded,2)
+    assert.equal(result.pending,2)
+    assert.deepEqual(f.rows.slice(1).map(r=>[r.id,r.op]),[['small','put'],['obsolete','delete']])
+    const job=structuredClone(f.disk().pending.get('note:large'))
+    assert.deepEqual(result.quota,{reason,added:Buffer.byteLength(JSON.stringify(job.value)),limit,kind:'note',position:1})
+    assert.equal(f.sync.localLabel('note',1),'Plan')
+    const reboot=f.restart()
+    f.state.notes.push(note('newer'))
+    const second=await reboot()
+    assert.equal(second.uploaded,1)
+    assert.equal(second.quotaFull,true)
+    assert.equal(f.rows.at(-1).id,'newer')
+    assert.deepEqual(f.disk().pending.get('note:large'),job)
+    assert.equal(f.calls.filter(c=>c.req.body?.id==='large').length,1)
+    assert.equal(f.calls.filter(c=>c.req.body?.id==='linked').length,0)
+    delete f.reject
+    f.next(10000)
+    const done=await reboot.retryUpload()
+    assert.equal(done.pending,0)
+    assert.equal(done.quotaFull,false)
+    assert.equal(done.quota,undefined)
+    assert.deepEqual(f.calls.filter(c=>c.req.body?.id==='large').at(-1).req.body,job)
+  }
+})
+test('unverified and count limits never authorize passing a refused write',async()=>{
+  for(const detail of [{reason:'workspace_changes',limit:10000,added:1},{reason:'account_bytes',limit:1,added:88},{}]){
+    const f=fixture()
+    f.state.notes=[{...note('large'),content:'x'.repeat(1200)},note('small')]
+    f.reject=r=>r.method==='POST'?{status:429,body:{ok:false,error:{code:'full',...detail}}}:undefined
+    const result=await f.sync()
+    assert.equal(result.quota?.reason,detail.limit===10000?'workspace_changes':undefined)
+    await f.restart()()
+    assert.equal(f.calls.filter(c=>c.req.method==='POST').length,1)
+    assert.equal(f.rows.length,0)
+  }
+})
+test('recover after editing the blocked value, keep labels scoped to the unchanged position',async()=>{
+  const f=fixture()
+  f.large=true
+  f.state.notes=[{...note('original'),title:'Private',content:'ö'.repeat(1048576)},note('ok')]
+  const result=await f.sync()
+  assert.equal(result.blocked[0].measure.limit,2097152)
+  assert.equal(result.blocked[0].measure.unit,'bytes')
+  assert.equal(f.sync.localLabel('note',1),'Private')
+  assert.ok(!JSON.stringify(result).includes('Private'))
+  f.state.notes.reverse()
+  assert.equal(f.sync.localLabel('note',1),undefined)
+  f.state.notes[1].content='ok'
+  f.next(5000)
+  assert.equal((await f.sync()).blocked.length,0)
+  assert.equal(f.rows.length,2)
 })

@@ -10,7 +10,19 @@ import { TimeFinder } from './cerebri/TimeFinder'
 import { previewEnabled } from './cerebri/localPreview'
 import type { EntityCatalog, EntityRef } from './entityLinks'
 
+export type PlanningDateProps = {
+  label: string; caption?: string; value: string; onChange: (value: string) => void
+  withTime?: boolean; required?: boolean
+}
+
+function NativePlanningDate({ label, caption, value, onChange, withTime, required }: PlanningDateProps) {
+  return <label>{caption}<input aria-label={label} type={withTime ? 'datetime-local' : 'date'}
+    required={required} value={value} onChange={event => onChange(event.target.value)} /></label>
+}
+
 export type PlanningPanelProps = {
+  dateField?: React.ComponentType<PlanningDateProps>
+  onDraftState?: (state: 'clean' | 'edited' | 'saving') => void
   tasks: TaskRecord[]; reminders: TodayReminder[]; planning: PlanningDocument
   execute: (command: PlanningCommand) => Promise<PlanningCommandResult>; initialize: () => Promise<void>
   storageError?: string | null; selectedDay?: string; initialTaskId?: string; initialStart?: string
@@ -25,6 +37,7 @@ export type PlanningPanelProps = {
   entityCatalog?: EntityCatalog; onOpenEntity?: (ref: EntityRef) => void
 }
 export function PlanningPanel(props: PlanningPanelProps) {
+  const DateField = props.dateField ?? NativePlanningDate
   const label = useId()
   const [zone, setZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')
   const [day, setDay] = useState(() => props.selectedDay || zonedDate(new Date().toISOString(), zone))
@@ -52,6 +65,10 @@ export function PlanningPanel(props: PlanningPanelProps) {
   const lastCompletion = useRef<PlanningCommand | null>(null)
   const identity = useRef<string>(crypto.randomUUID())
   const formSignature = JSON.stringify([mode, taskId, blockId, title, deadline, duration, start, end, fold, endFold, zone, consentRevision, completeCoverage])
+  const changed = title !== (props.initialTitle || '') || start !== (props.initialStart || '') ||
+    Boolean(end || deadline || duration || fold || endFold || completeCoverage) || taskId !== (props.initialTaskId || '')
+  const draftState = pending ? 'saving' : changed && !result?.ok ? 'edited' : 'clean'
+  React.useLayoutEffect(() => { props.onDraftState?.(draftState) }, [draftState, props.onDraftState])
   const task = props.tasks.find(item => item.id === taskId)
   const taskVersion = useMemo(() => mode === 'schedule' && task ? taskRevision(task) : '', [mode, task])
   const conflictScope = conflictConsentScope({ mode, taskId, blockId, title, duration, start, end, fold, endFold, zone, day,
@@ -180,11 +197,11 @@ export function PlanningPanel(props: PlanningPanelProps) {
       <fieldset disabled={pending || !ready || Boolean(props.storageError)}>
         {(mode === 'task' || mode === 'event') && <label>Titel<input aria-label="Planungstitel" required value={title} onChange={event => setTitle(event.target.value)} /></label>}
         {mode === 'schedule' && <label>Aufgabe<select aria-label="Aufgabe für Arbeitsblock" value={taskId} onChange={event => schedule(event.target.value)}><option value="">Aufgabe wählen</option>{props.tasks.filter(task => task.status !== 'done').map(task => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>}
-        {mode === 'task' && <label>Frist (optional, nur Datum)<input aria-label="Aufgabenfrist" type="date" value={deadline} onChange={event => setDeadline(event.target.value)} /></label>}
+        {mode === 'task' && <DateField label="Aufgabenfrist" caption="Frist (optional, nur Datum)" value={deadline} onChange={setDeadline} />}
         {mode === 'task' && <p>Eine Datumsfrist gilt bis zum Ende des genannten Tages in {zone}. Sie reserviert keine Arbeitszeit.</p>}
         {(mode === 'task' || mode === 'schedule') && <label>Dauer in Minuten{mode === 'task' ? ' (optional)' : ''}<input aria-label="Arbeitsdauer in Minuten" type="number" min="1" max="10080" step="1" readOnly={Boolean(block)} value={duration} onChange={event => setDuration(event.target.value)} placeholder="Unbekannt — Eingabe erforderlich" /></label>}
-        {mode !== 'task' && <label>Beginn<input aria-label="Planungsbeginn" required type="datetime-local" value={start} onChange={event => { setStart(event.target.value); setFold('') }} /></label>}
-        {(mode === 'event' || mode === 'availability') && <label>Ende<input aria-label="Planungsende" required type="datetime-local" value={end} onChange={event => { setEnd(event.target.value); setEndFold('') }} /></label>}
+        {mode !== 'task' && <DateField label="Planungsbeginn" caption="Beginn" required withTime value={start} onChange={value => { setStart(value); setFold('') }} />}
+        {(mode === 'event' || mode === 'availability') && <DateField label="Planungsende" caption="Ende" required withTime value={end} onChange={value => { setEnd(value); setEndFold('') }} />}
         {startResolution.choices.length > 1 && <label>Beginn bei Zeitumstellung<select aria-label="Beginn Uhrzeitvorkommen" value={fold} onChange={event => setFold(event.target.value)}><option value="">Früheres oder späteres Vorkommen wählen</option>{startResolution.choices.map(choice => <option key={choice.instant} value={choice.instant}>{choice.instant} {choice.offsetLabel}</option>)}</select></label>}
         {endResolution.choices.length > 1 && <label>Ende bei Zeitumstellung<select aria-label="Ende Uhrzeitvorkommen" value={endFold} onChange={event => setEndFold(event.target.value)}><option value="">Vorkommen wählen</option>{endResolution.choices.map(choice => <option key={choice.instant} value={choice.instant}>{choice.instant} {choice.offsetLabel}</option>)}</select></label>}
         {(mode === 'schedule' || mode === 'event') && <label className="nx-planning-check"><input type="checkbox" checked={keepConflict} onChange={event => {

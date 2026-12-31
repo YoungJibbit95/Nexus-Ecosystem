@@ -75,7 +75,7 @@ export function buildDashboardWidgetContent({
       <div className="nx-dashboard-stats">
         <StatCard
           icon={FileText}
-          label="Notizen"
+          label={notes.length === 1 ? "Notiz" : "Notizen"}
           value={notes.length}
           sub={`${pinnedNotes} angeheftet`}
           color={t.accent}

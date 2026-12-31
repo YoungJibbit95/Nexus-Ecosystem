@@ -18,6 +18,7 @@ export interface FileItem {
   updated: string
   scheduled?: string
   preview?: string
+  searchText?: string
   tags?: string[]
   status?: string
   folderId?: string | null

@@ -1533,7 +1533,12 @@ body {
     text-align: center;
 }
 
+.nx-canvas-minimap { right: 16px; }
+/* The project panel occupies the right edge. The inspector instead resizes the plane. */
+.nx-canvas-project-panel ~ .nx-canvas-minimap { left: 16px; right: auto; }
+
 .nx-canvas-project-panel {
+    max-width: calc(100% - 28px);
     border-radius: 8px !important;
     background: rgba(9, 13, 26, 0.92) !important;
     scrollbar-gutter: stable;
@@ -2211,11 +2216,15 @@ body {
         max-width: none;
     }
 
+    /* The panel spans the plane here. Restore the map as soon as it closes. */
+    .nx-canvas-project-panel ~ .nx-canvas-minimap { display: none; }
+
     .nx-canvas-project-panel {
+        max-width: none;
         left: 10px !important;
         right: 10px !important;
         width: auto !important;
-        max-height: min(76dvh, 620px) !important;
+        max-height: min(76dvh, 620px, calc(100% - 28px)) !important;
     }
 
     .nx-canvas-title-area {

@@ -245,3 +245,10 @@
 }
 [style*="color-scheme: light"] .nxb-integrated .nxb-review > strong,
 [style*="color-scheme: light"] .nxb-integrated .nxb-cooldown { color:#814800 }
+
+.nxb-transfer-overview .nxb-obstacles li > *,
+.nxb-transfer-overview .nxb-upload-retry strong {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.nxb-transfer-overview .nxb-upload-retry small { display:block; margin-top:5px }

@@ -39,7 +39,7 @@ export function readBoard(text: string, parse: typeof parseCanvasImportPayload):
     return node
   })
   const result = parse({ name: source.name, nodes: rows.map(project), connections: links })
-  if (!result.ok) throw new Error('Das Canvas konnte nicht gelesen werden.')
+  if (result.ok === false) throw new Error(result.message)
   const { canvas, warnings } = result
   const cards = canvas.nodes.map((node, i): CanvasNode => {
     const raw = rows[i]
@@ -71,6 +71,6 @@ export function readBoard(text: string, parse: typeof parseCanvasImportPayload):
     pairs.add(pair)
     return true
   })
-  if (links.length > connections.length) warnings.push('Ungültige oder doppelte Verbindungen werden übersprungen.')
+  if (canvas.connections.length > connections.length) warnings.push('Ungültige oder doppelte Verbindungen werden übersprungen.')
   return { board: { ...canvas, nodes: cards, connections }, warnings }
 }

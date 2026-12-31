@@ -35,14 +35,21 @@ const isAllowedExternalUrl = (url) => {
   } catch { return false; }
 };
 
-const buildRendererFailureHtml = (reason, details) => {
-  const safeReason = String(reason || 'RENDERER_LOAD_FAILED')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-  const safeDetails = String(details || '')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-  return `data:text/html;charset=utf-8,<!doctype html><html><head><meta charset="utf-8"/><title>Nexus Main Start Error</title><style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;background:linear-gradient(135deg,#17090b,#0d1320);color:#ffe2df;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}section{max-width:780px;border:1px solid rgba(255,69,58,.42);background:rgba(255,69,58,.14);border-radius:14px;padding:18px;line-height:1.5}h1{margin:0 0 8px;font-size:20px}code{display:block;margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.15);white-space:pre-wrap;word-break:break-word}</style></head><body><section><h1>Nexus Main konnte nicht geladen werden</h1><div>Die Renderer-Oberflaeche ist beim Start fehlgeschlagen. Bitte sende den Fehlercode an den Ecosystem Manager.</div><code>${safeReason}${safeDetails ? `\\n${safeDetails}` : ''}</code></section></body></html>`;
+// A raw # (including a CSS colour) would terminate a data URL before the body.
+// Never embed renderer output, local paths or workspace contents in this page.
+const buildRendererFailureHtml = reason => {
+  const code = /^[A-Z_]{1,48}$/.test(reason) ? reason : 'RENDERER_LOAD_FAILED';
+  const page = `<!doctype html><html lang="de"><head><meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+    <title>Nexus Main · Wiederherstellung</title>
+    <style>body{margin:0;font:16px/1.5 system-ui;background:#101421;color:#f6f7fa;display:grid;place-items:center;min-height:100vh}
+    main{max-width:34rem;padding:2rem}h1{font-size:1.5rem}code{color:#c3ceda}
+    a{display:inline-block;background:#80e9ff;color:#101421;font-weight:600;padding:.7rem 1rem;border-radius:.7rem;text-decoration:none}
+    a:focus-visible{outline:3px solid white;outline-offset:4px}</style></head>
+    <body><main role="alert"><h1>Nexus konnte die Ansicht nicht laden</h1>
+    <p>Öffne die Workspace-Auswahl erneut. Ungespeicherte Eingaben können verloren sein.</p>
+    <a href="about:blank#nexus-retry" target="_blank" rel="noopener noreferrer">Zur Workspace-Auswahl</a><p><code>${code}</code></p></main></body></html>`;
+  return 'data:text/html;charset=utf-8,' + encodeURIComponent(page);
 };
 
 // A launcher may exit while Electron is still writing to its redirected console.
@@ -95,6 +102,8 @@ function createMainWindow(onClosed) {
   let rendererFailed = false;
   let rendererBootTimer = null;
   let emptyRendererReloaded = false;
+  let failureUrl = '';
+  let navigation = 0;
   const revealWindow = (reason) => {
     if (win.isDestroyed() || windowShown) return;
     windowShown = true;
@@ -117,12 +126,14 @@ function createMainWindow(onClosed) {
     console.error('[Nexus Main] renderer failed:', reason, details || '');
     revealWindow('renderer-failure');
     if (!isDev) {
-      win.loadURL(buildRendererFailureHtml(reason, details)).catch(() => {});
+      failureUrl = buildRendererFailureHtml(reason);
+      win.loadURL(failureUrl).catch(() => {});
     }
   };
 
   const scheduleRendererBootCheck = (reason) => {
     if (rendererBootTimer) clearTimeout(rendererBootTimer);
+    const generation = navigation;
     rendererBootTimer = setTimeout(() => {
       rendererBootTimer = null;
       if (win.isDestroyed() || rendererFailed) return;
@@ -140,16 +151,14 @@ function createMainWindow(onClosed) {
             return {
               booted,
               readyState: document.readyState,
-              href: window.location.href,
-              title: document.title,
               rootLength: root?.innerHTML?.length || 0,
-              bodyText: ${cloudBeta} ? '' : (document.body?.innerText || '').slice(0, 220)
+              bodyText: ''
             };
           })()`,
           true,
         )
         .then((status) => {
-          if (win.isDestroyed() || rendererFailed || status?.booted) return;
+          if (generation !== navigation || win.isDestroyed() || rendererFailed || status?.booted) return;
           const details = `reason=${reason} status=${JSON.stringify(status || {})}`;
           if (!isDev && !emptyRendererReloaded) {
             emptyRendererReloaded = true;
@@ -160,6 +169,7 @@ function createMainWindow(onClosed) {
           reportRendererFailure('RENDERER_BOOT_EMPTY', details);
         })
         .catch((error) => {
+          if (generation !== navigation) return;
           reportRendererFailure(
             'RENDERER_BOOT_CHECK_FAILED',
             error?.message || String(error),
@@ -167,6 +177,31 @@ function createMainWindow(onClosed) {
         });
     }, RENDERER_BOOT_CHECK_MS);
   };
+
+  // A workspace switch starts a new document. An in-flight check of the
+  // previous document can reject when Chromium destroys its execution context.
+  win.webContents.on('did-start-navigation', (_event, _url, sameDocument, mainFrame) => {
+    if (!mainFrame || sameDocument) return;
+    navigation++;
+    if (rendererBootTimer) clearTimeout(rendererBootTimer);
+    rendererBootTimer = null;
+  });
+  const retryRenderer = () => {
+    if (!rendererFailed || !failureUrl || win.isDestroyed()) return;
+    rendererFailed = false;
+    failureUrl = '';
+    emptyRendererReloaded = false;
+    win.loadFile(distIndexPath).catch(error => {
+      if (error?.code !== 'ERR_ABORTED') reportRendererFailure('DIST_INDEX_LOAD_FAILED', error?.message);
+    });
+  };
+  win.webContents.on('before-input-event', (event, input) => {
+    if (!rendererFailed || !failureUrl || input.type !== 'keyDown' || input.isAutoRepeat) return;
+    if ((input.control || input.meta) && input.key?.toLowerCase() === 'r') {
+      event.preventDefault();
+      retryRenderer();
+    }
+  });
 
   if (isDev) {
     win.loadURL(DEV_URL).catch((error) => {
@@ -184,12 +219,12 @@ function createMainWindow(onClosed) {
     });
   } else {
     win.loadFile(distIndexPath).catch((error) => {
-      reportRendererFailure('DIST_INDEX_LOAD_FAILED', error?.message || String(error));
+      if (error?.code !== 'ERR_ABORTED') reportRendererFailure('DIST_INDEX_LOAD_FAILED', error?.message || String(error));
     });
   }
 
   win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-    if (!isMainFrame || win.isDestroyed() || rendererFailed) return;
+    if (!isMainFrame || win.isDestroyed() || rendererFailed || errorCode === -3) return;
 
     if (isDev && hasDistIndex) {
       const isDevMainUrl = typeof validatedURL === 'string'
@@ -236,7 +271,11 @@ function createMainWindow(onClosed) {
   });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedExternalUrl(url)) {
+    // Chromium restricts top-level navigation from data: pages. Consume the
+    // fixed recovery link locally and never create another window.
+    if (rendererFailed && failureUrl && url === 'about:blank#nexus-retry') {
+      setTimeout(retryRenderer, 0);
+    } else if (isAllowedExternalUrl(url)) {
       shell.openExternal(url).catch(() => {});
     }
     return { action: 'deny' };

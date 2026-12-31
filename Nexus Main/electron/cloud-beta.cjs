@@ -8,7 +8,7 @@ const path=require('node:path')
 const root='/api/cloud/v1'
 const allowed=['drafts:write','notes:read','notes:write','notes:create','planning:propose']
 const errors={400:'invalid',401:'unauthorized',403:'forbidden',404:'missing',409:'conflict',410:'expired',429:'full',503:'unavailable'}
-const safeErrors=new Set([...Object.values(errors),'workspace-busy','offline','cancelled','storage','storage-read','keychain','session-damaged','connection-denied','disabled','pending-device','pending-email','pending-role'])
+const safeErrors=new Set([...Object.values(errors),'rate_limited','workspace-busy','offline','cancelled','storage','storage-read','keychain','session-damaged','connection-denied','disabled','pending-device','pending-email','pending-role'])
 const ensure=(ok,code='invalid')=>{ if (!ok) throw new Error(code) }
 const uuid=id=>typeof id==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)
 const account=id=>typeof id==='string' && /^[A-Za-z0-9._:-]{1,128}$/.test(id)
@@ -220,10 +220,17 @@ async function request(method,route,token,payload,deviceId) {
   return method==='GET' ? send(next) : {status:503}
 }
 
-// Forward two bounded journal hints only. Error messages, auth data and
+// Forward bounded journal hints only. Error messages, auth data and
 // arbitrary response fields never cross the renderer boundary.
 function journalHint(status,body) {
   const err=body?.ok===false && body.error
+  if (status===429 && err?.code==='full') {
+    const {reason,added,limit}=err
+    const cap=reason==='workspace_changes' ? 10000 : reason==='workspace_bytes' ? 268435456 :
+      reason==='account_bytes' ? 1073741824 : 0
+    if (cap && cap===limit && Number.isSafeInteger(added) && added>0 && added<=(cap===10000 ? 1 : 2097152))
+      return {code:'full',reason,added,limit}
+  }
   if (status===429 && err?.code==='rate_limited') {
     const n=err.retryAfterSeconds
     return {code:'rate_limited',retryAfterSeconds:Number.isInteger(n) && n>=1 && n<=60 ? n : 60}
@@ -264,7 +271,7 @@ async function exchange(method,route,token,payload,deviceId,diagnose=false) {
     method,headers,body:wireBody,redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(diagnose?3000:12000)
   })
   if (response.status!==(diagnose?403:200)) {
-    if (journal && [400,429].includes(response.status) &&
+    if ((response.status===429 || (journal && response.status===400)) &&
         response.headers.get('content-type')?.split(';')[0]==='application/json') {
       try {
         const chunks=[]
@@ -364,8 +371,15 @@ function createBetaHost(vault,prompt,send=request) {
     try { save(next) } catch { vault.clear() }
   }
   async function wire(...args) {
-    try { return await send(...args) }
+    let reply
+    try { reply=await send(...args) }
     catch (e) { throw Error(safeErrors.has(e?.message) ? e.message : 'offline') }
+    if (reply.status===429 && !args[1].startsWith(root+'/changes')) {
+      const hint=journalHint(reply.status,reply.body)
+      if (hint?.code==='rate_limited')
+        throw Object.assign(Error(hint.code),{retryAfterSeconds:hint.retryAfterSeconds})
+    }
+    return reply
   }
   const live=g=>{
     ensure(g===epoch && get().account,'unauthorized')
@@ -656,7 +670,12 @@ function registerBeta(getWindow,trusted,electron) {
     ensure(event.senderFrame.url.split('#')[0]===origin)
     bind(event.sender)
     try { return {value:await invoke(op,input)} }
-    catch (e) { return {error:errorCode(e)} }
+    catch (e) {
+      const error=errorCode(e)
+      const n=e?.retryAfterSeconds
+      return error==='rate_limited' && Number.isInteger(n) && n>=1 && n<=60 ?
+        {error,retryAfterSeconds:n} : {error}
+    }
   })
 }
 module.exports={createBetaHost,createVault,registerBeta}

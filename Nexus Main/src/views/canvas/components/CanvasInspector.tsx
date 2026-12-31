@@ -13,6 +13,7 @@ import type {
   CanvasNodePriority,
   CanvasNodeStatus,
 } from "../../../store/canvasStore";
+import { CanvasImageHint } from "@nexus/core/canvas/CanvasImageHint";
 import "./CanvasInspector.css";
 import { NODE_COLORS, getWidgetPreset } from "../constants";
 
@@ -160,6 +161,7 @@ export const CanvasInspector = React.memo(function CanvasInspector({
     if (node) useCanvas.getState().updateNode(node.id, { content });
   }, [node?.id]);
   const contentRef = React.useRef<HTMLTextAreaElement>(null);
+  const imageHint = React.useId();
   const bodyRef = React.useRef<HTMLDivElement>(null);
   if (!node) return null;
   const CardIcon = preset?.icon ?? PenLine;
@@ -196,7 +198,7 @@ export const CanvasInspector = React.memo(function CanvasInspector({
   const sizedToContent = node.autoSize ?? (node.width === template.w && node.height === template.h && (node.nodeScale ?? 1) === 1);
   const nodeAccent = node.color || preset?.accent || accent;
   const contentLabel =
-    node.type === "image" ? "Bild-URL" : hasSource ? "Eigener Inhalt ohne Verknüpfung" : code ? "Code" : "Inhalt";
+    node.type === "image" ? "Bildquelle" : hasSource ? "Eigener Inhalt ohne Verknüpfung" : code ? "Code" : "Inhalt";
 
   return (
     <aside
@@ -258,9 +260,11 @@ export const CanvasInspector = React.memo(function CanvasInspector({
             <button type="button" onClick={() => insert("- [ ] ", "Eintrag")}>Checkliste</button>
             <button type="button" onClick={() => insert("```nexus-callout\ninfo | ", "Hinweis", "\nDein Text\n```")}><Sparkles />Hinweis</button>
           </div>}
+          {node.type === "image" && <CanvasImageHint id={imageHint} content={node.content || ""} />}
           <textarea
             ref={contentRef}
-            placeholder={node.type === "image" ? "https://…" : code ? "Code einfügen…" : markdown ? "Text oder Markdown einfügen…" : "Details ergänzen…"}
+            aria-describedby={node.type === "image" ? imageHint : undefined}
+            placeholder={node.type === "image" ? "data:image/png;base64,…" : code ? "Code einfügen…" : markdown ? "Text oder Markdown einfügen…" : "Details ergänzen…"}
             aria-label={contentLabel}
             value={node.content || ""}
             onChange={(event) => onUpdateNode({ content: event.currentTarget.value })}

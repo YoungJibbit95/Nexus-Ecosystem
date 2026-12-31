@@ -24,6 +24,12 @@ main.nxb-account { position:fixed; inset:0; height:fit-content; z-index:12000 }
 .nxb-account .nxb-flex { flex:1 }
 .nxb-account .nxb-head { background:var(--nxb-aurora); padding:14px; border:1px solid #71ceff38; border-radius:17px }
 .nxb-account .nxb-head small { margin:0; color:#bbeeff }
+/* The transfer's Name und ID disclosure keeps the full workspace name available. */
+.nxb-account:has(.nxb-sync-page) .nxb-head h2 {
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+}
+.nxb-account .nxb-transfer-action { display:flex; margin:10px 0 14px; }
+.nxb-account .nxb-transfer-action button { color:var(--nxb-cyan); border-color:#4ad9ff61; background:#00c8ff14; }
 .nxb-account h2,.nxb-account h3 { margin:0; font-family:inherit; font-weight:750; font-size:22px; line-height:1.25; letter-spacing:-.03em; color:#fafcff }
 .nxb-account h3 { font-size:17px; letter-spacing:-.02em }
 .nxb-account p,.nxb-account small { color:var(--nxb-dim); display:block; margin:9px 0 }
@@ -141,6 +147,9 @@ main.nxb-account { position:fixed; inset:0; height:fit-content; z-index:12000 }
   .nxb-account { width:100%; max-height:calc(100dvh - env(safe-area-inset-top,0px) - 6px); padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); margin:auto 0 0; border-radius:22px 22px 0 0 }
   .nxb-account .nxb-head { padding:12px }
   .nxb-account .nxb-head h2 { font-size:19px }
+  .nxb-account:has(.nxb-sync-page) .nxb-head { gap:8px; padding:9px 10px }
+  .nxb-account:has(.nxb-sync-page) .nxb-head .nxb-tile { width:36px; height:36px; border-radius:11px }
+  .nxb-account .nxb-transfer-action button { width:100% }
   .nxb-account .nxb-bridge > svg { width:30px }
   .nxb-account .nxb-bridge span { width:31px; height:31px; border-radius:10px }
   .nxb-account .nxb-pair { gap:9px; padding:12px; flex-wrap:wrap }

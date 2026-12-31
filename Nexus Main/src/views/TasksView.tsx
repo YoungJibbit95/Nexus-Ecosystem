@@ -201,6 +201,7 @@ function TaskModal({
   const activeCommandScope = useActiveViewCommandScope()
   const dialogLabelId = useId()
   const titleInputId = useId()
+  const titleInput = useRef<HTMLInputElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
@@ -213,7 +214,7 @@ function TaskModal({
     const candidates = () => Array.from(panel.querySelectorAll<HTMLElement>(
       'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [href], [tabindex]:not([tabindex="-1"])',
     )).filter(element => element.getClientRects().length > 0)
-    const focusFirst = () => (panel.querySelector<HTMLInputElement>('input[autofocus], input[aria-label="Task title"]') || candidates()[0] || panel).focus()
+    const focusFirst = () => (titleInput.current || candidates()[0] || panel).focus()
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isViewCommandScopeActive(activeCommandScope) || event.defaultPrevented || event.isComposing || event.keyCode === 229) return
       if (event.key === 'Escape') {
@@ -454,14 +455,14 @@ function TaskModal({
         <Glass type="modal" className="nx-task-modal-sheet nx-entity-sheet tb-sheet" glow style={{ padding:0, display:'flex', flexDirection:'column', maxHeight:'85vh', color:t.mode==='light'?'rgba(15,23,42,0.92)':undefined }}>
           <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'16px 20px 12px', borderBottom:'1px solid rgba(255,255,255,0.08)', flexShrink:0 }}>
             <div className="tb-heading" id={dialogLabelId}><CheckSquare size={22} color="#ffcb71"/>{task ? 'Aufgabe bearbeiten' : 'Neue Aufgabe'}</div>
-            <button aria-label="Close task dialog" onClick={onClose} style={{ background:'none', border:'none', cursor:'pointer', opacity:0.5, color:'inherit', padding:4, borderRadius:6 }}>
+            <button aria-label="Aufgabendialog schließen" onClick={onClose} style={{ background:'none', border:'none', cursor:'pointer', opacity:0.5, color:'inherit', padding:4, borderRadius:6 }}>
               <X size={16}/>
             </button>
           </div>
 
           <div className="tb-form-top">
-            <label htmlFor={titleInputId}>Titel</label>
-            <input id={titleInputId} aria-label="Task title" value={title} onChange={event => setTitle(event.target.value)} placeholder="Aufgabe benennen …" />
+            <label htmlFor={titleInputId}>Aufgabentitel</label>
+            <input ref={titleInput} id={titleInputId} name="taskTitle" value={title} onChange={event => setTitle(event.target.value)} placeholder="Aufgabe benennen …" />
             <div className="tb-tabs">
               {(['details','subtasks','notes'] as const).map(key =>
                 <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>

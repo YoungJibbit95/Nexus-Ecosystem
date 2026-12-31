@@ -66,7 +66,7 @@ async function interactions() {
   click('Layout fertig')
   click('Aufgabe öffnen')
   await wait(() => active().querySelector('.nx-task-modal-sheet'), 'exact Task modal')
-  assert(active().querySelector<HTMLInputElement>('input[placeholder="Task title…"]')?.value === 'Konzept für den nächsten Release ausarbeiten', 'Current commitment opens its exact Task')
+  assert(active().querySelector<HTMLInputElement>('input[name="taskTitle"]')?.value === 'Konzept für den nächsten Release ausarbeiten', 'Current commitment opens its exact Task')
   const fields = active().querySelector<HTMLElement>('.nx-entity-fields')!
   assert(fields.clientWidth > 0 && fields.scrollWidth <= fields.clientWidth + 1, 'Task dependencies and links fit inside the dialog')
   press('Escape'); await wait(() => !active().querySelector('.nx-task-modal-sheet'), 'close Task')

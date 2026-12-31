@@ -15,6 +15,21 @@ fonts.rel = 'stylesheet'
 fonts.href = 'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fira+Code:wght@400;500;700&family=Inter:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&family=Manrope:wght@400;600;700&family=Outfit:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@400;600;700&family=Sora:wght@400;600;700&family=Space+Grotesk:wght@400;500;700&display=swap'
 if (!cloudWorkspace) document.head.append(fonts)
 
+// Keep render exceptions in Home or the current project from unmounting
+// the entire window after Electron's one-time startup check has completed.
+class WorkspaceBoundary extends React.Component<React.PropsWithChildren, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return <main className="nx-workspace-home-failed" role="alert">
+      <h1>Die Ansicht konnte nicht angezeigt werden</h1>
+      <p>Ungespeicherte Eingaben können beim Neuladen verloren gehen.</p>
+      <button type="button" onClick={() => window.location.reload()}>Zur Workspace-Auswahl</button>
+    </main>
+  }
+}
+
 const root = ReactDOM.createRoot(document.getElementById('root')!)
 void window.api?.fs.releaseWorkspace?.()
 
@@ -31,7 +46,7 @@ async function enter(entry: WorkspaceEntry, incoming?: HomeWorkspaceImport) {
     const { prepareWorkspaceSession, WorkspaceSession } = await import('./app/WorkspaceSession')
     const recovered = await prepareWorkspaceSession(entry, incoming)
     if (!cloudWorkspace) saveWorkspaceEntry(window.localStorage, { ...entry, pendingImport: undefined })
-    root.render(<React.StrictMode><WorkspaceSession entry={entry} recovered={recovered} /></React.StrictMode>)
+    root.render(<React.StrictMode><WorkspaceBoundary><WorkspaceSession entry={entry} recovered={recovered} /></WorkspaceBoundary></React.StrictMode>)
     if (integratedCloud && !cloudWorkspace) {
       const row = new ProjectLinks(window.localStorage).get(entry.id)
       installProject(entry.id,entry.name,!row,agent=>{
@@ -121,5 +136,5 @@ if (cloudWorkspace) {
     .catch(() => root.render(<main role="alert">Das native Cloud-Betaprofil ist nicht verfügbar.</main>))
 } else {
   if (integratedCloud) registerCloud(openCloud)
-  root.render(<React.StrictMode><WorkspaceHome onEnter={enter} /></React.StrictMode>)
+  root.render(<React.StrictMode><WorkspaceBoundary><WorkspaceHome onEnter={enter} /></WorkspaceBoundary></React.StrictMode>)
 }

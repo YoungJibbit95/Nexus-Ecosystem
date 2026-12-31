@@ -104,11 +104,11 @@ function MiniMap({
           ? `Canvas MiniMap mit ${drawableNodes.length} Nodes`
           : "Canvas MiniMap ohne Nodes"
       }
+      className="nx-canvas-minimap"
       title="Canvas MiniMap"
       style={{
         position: "absolute",
         bottom: 16,
-        right: 16,
         zIndex: 50,
         width: MAP_W,
         height: MAP_H,
