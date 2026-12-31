@@ -326,7 +326,7 @@ export function MobilePlanningSurface({ setView }: { setView?: Navigate }) {
           }}/>}
         {tool === 'editor' && intent.mode !== 'schedule' && <fieldset style={{border:0,padding:0,margin:0,minWidth:0}} disabled={!ready || frozen}>
           <div className="hint">{longDate(day)} · {zone}</div>
-          <PlanningPanel editorOnly key={intent.requestId} onDraftState={setDraftState} requestId={intent.requestId} selectedDay={day} timeZone={zone} initialMode={intent.mode} initialTitle={intent.initialTitle}
+          <PlanningPanel editorOnly onDraftState={setDraftState} requestId={intent.requestId} selectedDay={day} timeZone={zone} initialMode={intent.mode} initialTitle={intent.initialTitle}
             initialTaskId={intent.taskId} initialBlockId={intent.blockId} initialStart={intent.localStart || day + 'T09:00'}
             tasks={records} reminders={reminders} planning={planning} execute={planningCommands.execute}
             initialize={planningCommands.ready} storageError={storageError}/>
