@@ -48,7 +48,7 @@ const buildRendererFailureHtml = reason => {
     a:focus-visible{outline:3px solid white;outline-offset:4px}</style></head>
     <body><main role="alert"><h1>Nexus konnte die Ansicht nicht laden</h1>
     <p>Öffne die Workspace-Auswahl erneut. Ungespeicherte Eingaben können verloren sein.</p>
-    <a href="#retry">Zur Workspace-Auswahl</a><p><code>${code}</code></p></main></body></html>`;
+    <a href="about:blank#nexus-retry" target="_blank" rel="noopener noreferrer">Zur Workspace-Auswahl</a><p><code>${code}</code></p></main></body></html>`;
   return 'data:text/html;charset=utf-8,' + encodeURIComponent(page);
 };
 
@@ -195,9 +195,6 @@ function createMainWindow(onClosed) {
       if (error?.code !== 'ERR_ABORTED') reportRendererFailure('DIST_INDEX_LOAD_FAILED', error?.message);
     });
   };
-  win.webContents.on('did-navigate-in-page', (_event, url, mainFrame) => {
-    if (mainFrame && failureUrl && url === failureUrl + '#retry') retryRenderer();
-  });
   win.webContents.on('before-input-event', (event, input) => {
     if (!rendererFailed || !failureUrl || input.type !== 'keyDown' || input.isAutoRepeat) return;
     if ((input.control || input.meta) && input.key?.toLowerCase() === 'r') {
@@ -274,7 +271,11 @@ function createMainWindow(onClosed) {
   });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedExternalUrl(url)) {
+    // Chromium restricts top-level navigation from data: pages. Consume the
+    // fixed recovery link locally and never create another window.
+    if (rendererFailed && failureUrl && url === 'about:blank#nexus-retry') {
+      setTimeout(retryRenderer, 0);
+    } else if (isAllowedExternalUrl(url)) {
       shell.openExternal(url).catch(() => {});
     }
     return { action: 'deny' };

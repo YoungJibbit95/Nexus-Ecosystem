@@ -61,7 +61,7 @@ function windowWithPendingLoad() {
   class Window extends EventEmitter {
     constructor() {
       super();
-      this.webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {} });
+      this.webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler(handler) { this.open = handler; } });
     }
     isDestroyed() { return this.closed; }
     show() { events.push('show'); }
@@ -146,21 +146,22 @@ test('a detached launcher cannot crash the main process on a log write', () => {
   assert.throws(() => new EventEmitter().emit('error', pipe), pipe);
 });
 
-test('failed renderer has a complete, private recovery page and retries only the packaged entry', t => {
+test('failed renderer has a complete, private recovery page and retries only the packaged entry', async t => {
   const { win } = windowWithPendingLoad();
   t.after(() => win.close());
   win.webContents.emit('render-process-gone', {}, { reason: 'crashed', path: 'private-test-label' });
   const url = new URL(win.failureUrl);
   assert.equal(url.hash, '');
   const page = decodeURIComponent(url.pathname.split(',').slice(1).join(','));
-  assert.match(page, /href="#retry">Zur Workspace-Auswahl/);
+  assert.match(page, /href="about:blank#nexus-retry" target="_blank" rel="noopener noreferrer">Zur Workspace-Auswahl/);
   assert.match(page, /RENDER_PROCESS_GONE/);
   assert.doesNotMatch(page, /private-test-label/);
-  win.webContents.emit('did-navigate-in-page', {}, win.failureUrl + '#retry', false);
-  win.webContents.emit('did-navigate-in-page', {}, 'https://example.invalid/#retry', true);
+  const open = url => win.webContents.open({ url }).action;
+  assert.equal(open('about:blank#other'), 'deny');
   assert.equal(win.loads.length, 1);
-  win.webContents.emit('did-navigate-in-page', {}, win.failureUrl + '#retry', true);
-  win.webContents.emit('did-navigate-in-page', {}, win.failureUrl + '#retry', true);
+  assert.equal(open('about:blank#nexus-retry'), 'deny');
+  assert.equal(open('about:blank#nexus-retry'), 'deny');
+  await new Promise(resolve => setTimeout(resolve, 10));
   assert.deepEqual(win.loads, [win.loads[0], win.loads[0]]);
   assert.equal(path.basename(win.loads[1]), 'index.html');
 });
