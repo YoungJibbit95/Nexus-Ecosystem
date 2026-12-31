@@ -8,11 +8,12 @@ import { connectionRequest, wholeWorkspaceRequest, workspaceAccess, errorCode, l
 import { BetaSession, savedLoginIssue, type Linked, type OpenWorkspace } from './betaSession'
 import { Bridge, Glyph, PairCode, SetupGuide, Waiting } from './CloudGuide'
 import { followUntil, onFollowChange } from './syncCadence'
+import { workspaceOperation } from '../storage/workspaceOperation'
 import { requestEntityNavigation } from '../planning/entityNavigation'
 import { localRoute, type Destination } from './localNavigation'
 import type { Drafts } from './agentPost'
 import { HubHost } from './HubHost'
-import { Activity, LiveSync, SyncNow } from './CloudActivity'
+import { Activity, LiveSync } from './CloudActivity'
 import { WorkspaceId } from './WorkspaceId'
 import { readNoteFile } from './readNoteFile'
 import { connectionReference } from './connectionReference'
@@ -449,6 +450,7 @@ function Account({ session }: { session: BetaSession }) {
     const unregister=registerCloudControl({name:linked.workspace.name,username:linked.auth.username,connected:true,
       open:chat=>window.dispatchEvent(new CustomEvent('nexus-cloud-settings',{detail:chat?'chat':'sync'})),
       stop:()=>{ void session.exit(project?'pause':'workspace') },
+      chooseWorkspace:session.client==='mobile' ? chooseWorkspace : undefined,
     })
     return ()=>{unregister();drafts.clear()}
   },[linked,project,session])
@@ -461,6 +463,28 @@ function Account({ session }: { session: BetaSession }) {
   const [tab, setTab] = useState<Tab>('chat')
   const locked = useRef(false)
   const modal = useRef<HTMLDialogElement>(null)
+  function chooseWorkspace() {
+    if (!linked || linked.signal.aborted || session.client !== 'mobile') return
+    if (locked.current || workspaceOperation.isActive()) {
+      window.alert('Nexus arbeitet noch. Warte kurz und wähle dann erneut „Workspace wechseln“.')
+      return
+    }
+    const hint = hintScope.current
+    if (!window.confirm('„' + linked.workspace.name + '“ sichern und die Workspace-Auswahl öffnen? Nexus wird neu geladen. Nicht bestätigte Formulare schließen sich.')) return
+    // Use the existing picker hint to leave a linked local project without
+    // pausing its binding or reopening it on reload. It grants no access.
+    if (project) {
+      try {
+        if (!hint) throw new Error('scope')
+        sessionStorage.setItem('nx-pick-cloud', hint)
+      } catch {
+        window.alert('Die Auswahl konnte nicht geöffnet werden. Prüfe den lokalen Speicher.')
+        return
+      }
+    }
+    if (hint) setupIntent(hint,'clear')
+    void session.exit('switch')
+  }
   async function perform(action: () => Promise<void>) {
     if (locked.current) return
     locked.current = true
@@ -722,7 +746,6 @@ function Account({ session }: { session: BetaSession }) {
           })
         }} sync={<>
         <LiveSync workspace={linked.workspace}/>
-        <SyncNow/>
         <details><summary>Notiz aus einer Datei übernehmen oder wiederherstellen</summary>
           <p>Eine UTF-8-Text- oder Markdown-Datei bis 16 KB als neue Notiz hinzufügen. Das Original bleibt erhalten. Die Kopie wird synchronisiert. Wenn der gesamte Workspace für ChatGPT freigegeben ist, gilt das auch für neue Notizen.</p>
           <input type="file" accept=".md,.txt,.markdown" aria-label="Notiz auswählen" disabled={busy}
@@ -749,12 +772,15 @@ function Account({ session }: { session: BetaSession }) {
         </details>
         </>} />
       </>}
+      {linked && session.client==='mobile' && <button className="nxb-grant-choice" disabled={busy} onClick={chooseWorkspace}>
+        <Glyph name="cloud"/><span>Workspace wechseln<small>Änderungen sichern und Cloud-Workspaces anzeigen</small></span><Glyph name="arrow"/>
+      </button>}
       <details className="nxb-profile">
         <summary>Nexus-Konto verwalten</summary>
         <p>{auth.username}{suffix&&<> · Dieses Gerät …{suffix}</>}</p>
         {linked && (project
           ? <button disabled={busy} onClick={() => void session.exit('pause')}>Synchronisierung auf diesem Gerät pausieren</button>
-          : <button disabled={busy} onClick={() => void session.exit('workspace')}>Workspace wechseln</button>)}
+          : session.client!=='mobile' && <button disabled={busy} onClick={() => void session.exit('workspace')}>Workspace wechseln</button>)}
         {main?.mobile && linked && !project && <button disabled={busy} onClick={()=>{
           if (!window.confirm('Workspace sichern und zu den lokalen Projekten auf diesem Gerät wechseln?')) return
           localStorage.setItem(mobileProjectMode,'local')

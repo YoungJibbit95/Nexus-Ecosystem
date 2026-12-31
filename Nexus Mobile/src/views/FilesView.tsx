@@ -1,3 +1,4 @@
+import { previewLine } from './notes/noteLibrary'
 import { displayTitle } from '../lib/displayTitle'
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownUp, ArrowLeft, ArrowUpRight, BellPlus, Check, ChevronDown, Clock3, Download, FilePlus2,
@@ -74,7 +75,8 @@ export function FilesView({ setView }: { setView?: Navigate } = {}) {
 
   const items = useMemo((): FileItem[] => [
     ...notes.map((n): FileItem => ({ id: n.id, type: 'note', title: displayTitle(n.title), updated: n.updated || n.created,
-      preview: n.content.slice(0, 250), folderId: n.folderId, pinned: n.pinned, tags: n.tags })),
+      preview: previewLine(n), searchText: n.content.slice(0, 250),
+      folderId: n.folderId, pinned: n.pinned, tags: n.tags })),
     ...codes.map((c): FileItem => ({ id: c.id, type: 'code', title: displayTitle(c.name), updated: c.updated || c.created,
       preview: c.lang, folderId: c.folderId, pinned: c.pinned })),
     ...tasks.map((task): FileItem => ({ id: task.id, type: 'task', title: displayTitle(task.title), updated: task.updated || task.created,

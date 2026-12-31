@@ -6,7 +6,7 @@ import { followChanges, followUntil, onFollowChange } from './syncCadence'
 import { getSyncStatus, onSyncStatus, localTransferLabel, type SyncStatus } from './syncStatus'
 import { WorkspaceId } from './WorkspaceId'
 import { obstacleGroups, transferGroups, uploadProgress } from './transferUi'
-import { ConflictReview, useRetrySeconds } from './TransferReview'
+import { ConflictReview, SyncNow, useRetrySeconds } from './TransferReview'
 import './TransferOverview.css'
 export { SyncNow } from './TransferReview'
 
@@ -153,14 +153,14 @@ export function TransferOverview({ workspace, sync, first = false }: {workspace:
   return <section key={workspace.id} className="nxb-transfer-overview" aria-label="Transferübersicht" data-first={first}
     data-tone={done && !empty ? 'done' : moving || state === 'idle' ? 'busy' : 'attention'}>
     <header>
-      <span title={workspace.name}><Glyph name="cloud"/><bdi>{workspace.name}</bdi></span>
-      <WorkspaceId id={workspace.id}/>
+      <WorkspaceId id={workspace.id} name={workspace.name}/>
     </header>
     {!first && <div role="status" className="nxb-transfer-headline">
       <h3>{title}</h3>
       {(!done || empty) && <small>{description}</small>}
     </div>}
     {!!seconds && <div className="nxb-cooldown"><Glyph name="sync"/>Nächster Versuch frühestens in {seconds} s</div>}
+    {!first && <div className="nxb-transfer-action"><SyncNow/></div>}
     {!first && !!sync.conflicts && <ConflictReview sync={sync} locked={locked}/>}
     {measured && <div className="nxb-transfer-progress">
       <small>{count(sequence)} von {count(highWater)} Änderungen verarbeitet</small>

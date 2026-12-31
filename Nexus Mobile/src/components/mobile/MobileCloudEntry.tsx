@@ -1,5 +1,5 @@
 import React from 'react'
-import { Cloud, MonitorSmartphone, RefreshCw, Sparkles } from 'lucide-react'
+import { ArrowLeftRight, Cloud, MonitorSmartphone, RefreshCw, Sparkles } from 'lucide-react'
 import { useCloudHubAvailable } from '@nexus/core/cloud/hubAccess'
 import { openAgentChat, openProjectCloud, useCloudControl } from '@nexus/core/cloud/cloudControl'
 import './mobileCloudEntry.css'
@@ -18,8 +18,11 @@ export function MobileCloudEntry({ name }: { name?:string }) {
   return <section className="nx-mobile-cloud" aria-label="Nexus Cloud">
     <div><span className="nx-mc-mark"><Cloud aria-hidden size={24}/></span>
       <div><strong>{name || control?.name || 'Nexus Cloud'}</strong>
-        <small>{name ? 'Aktueller Cloud-Workspace' : 'Freigaben, Geräte und Abgleich'}</small></div>
+        <small>{name || control?.connected ? 'Aktueller Cloud-Workspace' : 'Freigaben, Geräte und Abgleich'}</small></div>
     </div>
+    {control?.connected && control.chooseWorkspace && <button type="button" className="nx-mc-switch" onClick={control.chooseWorkspace}>
+      <ArrowLeftRight size={18} aria-hidden/>Workspace wechseln
+    </button>}
     {eligible && control?.connected && <button className="nx-mc-chat" aria-haspopup="dialog" onClick={openAgentChat}>
       <Sparkles size={18} aria-hidden/>Zum Agenten
     </button>}

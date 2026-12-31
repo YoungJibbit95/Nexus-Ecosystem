@@ -101,7 +101,9 @@ function Tasks({navigate}: {navigate?: Navigate}) {
   const slotTime = (iso:string) => new Date(iso).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})
   const done = tasks.filter(task => task.status === 'done').length
   const edited = editing?.id ? byId.get(editing.id) : undefined
-  const hasFilters = mode !== 'board' || Boolean(priority.length || tag || query) || !showDone
+  const hasFilters = mode !== 'board' || Boolean(priority.length || tag || query.trim()) || !showDone
+  const matchCount = buckets[lane].length
+  const detail = hasFilters || lane !== 'all' ? matchCount + ' Treffer' : (tasks.length - done) + ' offen'
   const page = visible.slice(0,limit)
   const { selection, confirmDelete } = taskSelection(page, selected, deleteIds)
   const picked = new Set(selection)
@@ -198,7 +200,7 @@ function Tasks({navigate}: {navigate?: Navigate}) {
   }
   return <><div className="nx-organizer screen custom-scrollbar nt-tasks">
     <header className="organizer-bar">
-      <ViewPicker title="Aufgaben" detail={mode === 'board' ? (tasks.length - done) + ' offen' : modeLabels[mode]}>
+      <ViewPicker title="Aufgaben" detail={detail}>
         <select aria-label="Ansicht" value={mode} onChange={event => chooseMode(event.target.value as Mode)}>
           {modes.map(value => <option value={value} key={value}>{modeLabels[value]}</option>)}
         </select>
@@ -221,11 +223,11 @@ function Tasks({navigate}: {navigate?: Navigate}) {
     </div>
     {hasFilters && <div className="nt-filters">
       <span>{[mode !== 'board' && modeLabels[mode], ...priority.map(key => priorities[key]),
-        tag && '#' + tag, !showDone && 'Ohne erledigte', query && '„' + query + '“'].filter(Boolean).join(' · ')}</span>
+        tag && '#' + tag, !showDone && 'Ohne erledigte', query.trim() && '„' + query.trim() + '“'].filter(Boolean).join(' · ')}</span>
       <button className="bare" onClick={reset}>Zurücksetzen</button>
     </div>}
     <div className="group">
-      {!buckets[lane].length ? <div className="empty">
+      {!matchCount ? <div className="empty">
         <CheckSquare size={34}/>
         <h3>{!tasks.length ? 'Noch keine Aufgaben' : 'Keine Aufgaben in dieser Ansicht'}</h3>
         {tasks.length > 0 && <button onClick={reset}>Alle anzeigen</button>}
@@ -270,7 +272,7 @@ function Tasks({navigate}: {navigate?: Navigate}) {
             </div>
             <div className="nt-details">
               {slot && !finished ? <span className="ny-slot"><Clock3 size={14}/>{slotTime(slot.start)}–{slotTime(slot.end)}</span> :
-                task.status === 'doing' ? <span className="nt-status"><CircleDashed size={14}/>In Arbeit</span> : null}
+                task.status === 'doing' ? <span className="nt-status"><CircleDashed size={14}/>{statuses.doing}</span> : null}
               {task.priority !== 'mid' && <span data-priority={task.priority}><Flag size={14}/>{priorities[task.priority]}</span>}
               {!slot && duration > 0 && <span><Clock3 size={14}/>{duration} Min.</span>}
               {facts?.includes('blocked') && <span><LockKeyhole size={14}/>Blockiert</span>}
@@ -329,7 +331,7 @@ function Tasks({navigate}: {navigate?: Navigate}) {
           })}</div>
           <label>Tag<select value={tag} onChange={event => setTag(event.target.value)}><option value="">Alle Tags</option>{tags.map(item => <option key={item}>{item}</option>)}</select></label>
           <label><input type="checkbox" checked={showDone} onChange={event => {setShowDone(event.target.checked); setLane('all')}}/>Erledigte in der Übersicht anzeigen</label>
-          <div className="foot"><button onClick={reset}>Zurücksetzen</button><button className="primary" onClick={() => setTool(null)}>{visible.length} anzeigen</button></div>
+          <div className="foot"><button onClick={reset}>Zurücksetzen</button><button className="primary" onClick={() => setTool(null)}>{matchCount} anzeigen</button></div>
         </>}
         {tool === 'batch' && <>
           {error && <p role="alert">{error}</p>}

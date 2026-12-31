@@ -76,7 +76,7 @@ export function libraryResults(items: FileItem[], filter: LibraryFilter, collect
     if (scope === 'pinned' && !item.pinned) return false
     if (scope === 'recent' && !(Date.parse(item.updated) >= now - 7 * 86400000)) return false
     if (!needle) return true
-    return [item.title, item.preview, ...(item.tags || [])].some(value => value?.toLocaleLowerCase().includes(needle))
+    return [item.title, item.preview, item.searchText, ...(item.tags || [])].some(value => value?.toLocaleLowerCase().includes(needle))
   }).sort((a, b) => {
     const title = () => a.title.localeCompare(b.title, 'de', { numeric: true })
     if (order === 'title') return title()

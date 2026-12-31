@@ -95,17 +95,35 @@ export function CanvasProjectPanel({
     [],
   );
 
-  const scrollToSection = useCallback((section: ProjectPanelSection) => {
-    sectionRefs.current[section]?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const scrollToSection = useCallback((section: ProjectPanelSection, behavior: ScrollBehavior = "smooth") => {
+    const target = sectionRefs.current[section];
+    const panel = target?.parentElement;
+    if (!target || !panel) return;
+    // Keep the app shell stationary and the section below the sticky panel header.
+    const inset = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+    const top = target.getBoundingClientRect().top - panel.getBoundingClientRect().top - panel.clientTop;
+    panel.scrollTo({ top: panel.scrollTop + top - inset, behavior });
   }, []);
 
   useEffect(() => {
     if (!open) return;
     const input = searchInputRef.current;
-    if (!input) return;
-    input.focus();
+    const search = sectionRefs.current.search;
+    const panel = search?.parentElement;
+    if (!input || !search || !panel) return;
+    input.focus({ preventScroll: true });
     input.select();
-  }, [open, searchFocusToken]);
+    const revealSearch = () => {
+      if (document.activeElement !== input) return;
+      const bounds = panel.getBoundingClientRect();
+      const area = search.getBoundingClientRect();
+      if (area.top < bounds.top || area.bottom > bounds.bottom) scrollToSection("search", "auto");
+    };
+    revealSearch();
+    const observer = new ResizeObserver(revealSearch);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [open, searchFocusToken, scrollToSection]);
 
   const commitFocusTrail = useCallback((nodeId: string) => {
     setFocusTrail((prev) => {
@@ -267,7 +285,7 @@ export function CanvasProjectPanel({
     count: number;
     Icon: React.ComponentType<{ size?: number }>;
   }> = [
-    { id: "search", label: "Search", count: searchedNodes.length, Icon: Search },
+    { id: "search", label: "Suche", count: searchedNodes.length, Icon: Search },
     { id: "outline", label: "Outline", count: outlineGroups.length, Icon: Compass },
     { id: "bulk", label: "Bulk", count: bulkSelectedIds.length, Icon: Layers },
     { id: "details", label: "Details", count: selectedNode ? 1 : 0, Icon: SlidersHorizontal },

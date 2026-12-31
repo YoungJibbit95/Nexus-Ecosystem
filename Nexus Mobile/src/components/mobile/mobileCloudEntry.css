@@ -14,6 +14,12 @@
   font:inherit; font-weight:650; font-size:14px; min-height:48px; touch-action:manipulation;
 }
 .nx-mobile-cloud .nx-mc-grid button:first-child { border-color:#28daff84; background:#00cdff1a; color:#9fefff }
+.nx-mobile-cloud .nx-mc-switch {
+  display:flex; align-items:center; justify-content:center; gap:9px; width:100%;
+  min-height:46px; margin-top:12px; padding:9px; border-radius:12px;
+  border:1px solid #61dfff80; background:#00c8ff1f; color:#b8f5ff;
+  font:inherit; font-weight:650; touch-action:manipulation;
+}
 .nx-mobile-cloud button:focus-visible { outline:2px solid #80eeff; outline-offset:2px }
 .nx-mobile-cloud button:active { background:#3cbdec42 }
 .nx-mc-explain .nx-mc-mark { color:#b3fadc; border-color:#65f4cb44; background:#32ffba12 }

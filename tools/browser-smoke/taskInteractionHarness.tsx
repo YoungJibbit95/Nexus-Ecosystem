@@ -168,7 +168,7 @@ async function run() {
     const card = document.querySelector('.nx-task-card')!
     flushSync(() => card.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
     await waitFor('.nx-task-modal-sheet')
-    input(document.querySelector<HTMLInputElement>('.nx-task-modal-sheet input[aria-label="Task title"]')!, 'Unrelated title edit')
+    input(document.querySelector<HTMLInputElement>('.nx-task-modal-sheet input[name="taskTitle"]')!, 'Unrelated title edit')
     const save = [...document.querySelectorAll<HTMLButtonElement>('.nx-task-modal-sheet button')].find(button => button.textContent?.trim() === 'Speichern')!
     flushSync(() => save.click())
     await waitModalClosed()
@@ -199,11 +199,24 @@ async function run() {
       assert(useApp.getState().tasks[0].deadline === sample.expected, `Actual Task date edit preserves kind or removes deadline: ${sample.date || 'clear'}`)
     }
   }
+  if (stage === 'after') {
+    const plus = document.querySelector<HTMLButtonElement>('button[aria-label="Aufgabe hinzufügen · In Arbeit"]')!
+    const count = useApp.getState().tasks.length
+    flushSync(() => plus.click())
+    const dialog = await waitFor('.nx-task-modal-sheet')
+    const draft = dialog.querySelector<HTMLInputElement>('input[name="taskTitle"]')!
+    assert(draft.labels?.[0]?.textContent === 'Aufgabentitel' && !draft.hasAttribute('aria-label'), 'German title label supplies the accessible name')
+    assert(document.activeElement === draft && dialog.querySelector('select')?.value === 'doing', 'In Arbeit draft keeps its status and receives title focus')
+    const cancel = [...dialog.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Abbrechen')!
+    flushSync(() => cancel.click())
+    await waitModalClosed()
+    assert(document.activeElement === plus && useApp.getState().tasks.length === count, 'Cancellation restores the originating column plus without adding a task')
+  }
   const previousFocus = tasksSearch()
   previousFocus.focus()
   flushSync(() => document.querySelector('.nx-task-card')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
   await waitFor('.nx-task-modal-sheet')
-  const title = document.querySelector<HTMLInputElement>('.nx-task-modal-sheet input[aria-label="Task title"]')!
+  const title = document.querySelector<HTMLInputElement>('.nx-task-modal-sheet input[name="taskTitle"]')!
   if (stage === 'after') assert(document.activeElement === title, 'Opening Task modal initially focuses its labelled title field')
   title.focus()
   const hasDialogSemantics = Boolean(document.querySelector('[role="dialog"][aria-modal="true"][aria-labelledby]'))
@@ -223,11 +236,11 @@ async function run() {
     await settle()
     evidence.dialogFocusActual = document.activeElement?.outerHTML.slice(0, 400)
     assert(dialog.contains(document.activeElement), 'Task modal retains focus when a background control tries to take it')
-    assert(Boolean(dialog.querySelector('button[aria-label="Close task dialog"]')), 'Task modal close control has an accessible name')
+    assert(Boolean(dialog.querySelector('button[aria-label="Aufgabendialog schließen"]')), 'Task modal close control has an accessible name')
   }
   const escaped = key(title, 'Escape')
   await settle()
-  const escapeClosed = !document.querySelector('.nx-task-modal-sheet') || !document.querySelector<HTMLInputElement>('.nx-task-modal-sheet input[aria-label="Task title"]')
+  const escapeClosed = !document.querySelector('.nx-task-modal-sheet') || !document.querySelector<HTMLInputElement>('.nx-task-modal-sheet input[name="taskTitle"]')
   evidence.dialog = { hasDialogSemantics, escaped, escapeClosed }
   if (stage === 'dialog-before') {
     document.querySelector<HTMLButtonElement>('.nx-task-modal-sheet button')?.click()

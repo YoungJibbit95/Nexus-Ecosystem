@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { PlanningPanel } from '@nexus/core/planning/PlanningPanel'
+import { CalendarDateField } from './CalendarDateField'
 import { PlanningIcsPanel } from '@nexus/core/planning/PlanningIcsPanel'
 import { TaskContextSection } from '../context/ContextRelations'
 import {
@@ -503,12 +504,7 @@ export function MainAgendaWorkspace(props: MainAgendaWorkspaceProps) {
           <h2>
             {dateLabel(day, {month:'long',year:'numeric'})}
           </h2>
-          <input
-            type="date"
-            aria-label="Agenda-Tag"
-            value={day}
-            onChange={(event) => setDay(event.target.value)}
-          />
+          <CalendarDateField label="Agenda-Tag" value={day} onChange={setDay} required />
         </div>
         <div className="nx-agenda-header-controls">
           {props.viewSwitcher}
@@ -1127,6 +1123,7 @@ export function MainAgendaWorkspace(props: MainAgendaWorkspaceProps) {
             </header>
             <div className="nx-agenda-editor-content custom-scrollbar">
               <PlanningPanel
+                dateField={CalendarDateField}
                 editorOnly
                 selectedDay={day}
                 initialTaskId={editorIntent.taskId}

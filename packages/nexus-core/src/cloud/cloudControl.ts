@@ -13,6 +13,7 @@ type Control = {
   username?:string
   open:(chat:boolean)=>void
   stop?:()=>void
+  chooseWorkspace?:()=>void
 }
 const sources = new Map<object,Control>()
 const listeners = new Set<()=>void>()

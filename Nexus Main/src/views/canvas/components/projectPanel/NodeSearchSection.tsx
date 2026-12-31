@@ -26,38 +26,43 @@ export function NodeSearchSection({
   searchInputRef,
   totalNodeCount,
 }: NodeSearchSectionProps) {
+  const searchId = React.useId();
   const hasQuery = searchQuery.trim().length > 0;
   const resultLabel = hasQuery
-    ? `${searchedNodes.length}/${totalNodeCount} matches`
-    : `${searchedNodes.length}/${totalNodeCount} shown`;
+    ? `${searchedNodes.length} Treffer angezeigt`
+    : `${searchedNodes.length} von ${totalNodeCount} angezeigt`;
 
   return (
     <section className="nx-canvas-project-section">
       <div className="nx-canvas-project-section-title">
         <Search size={12} />
-        <span>Search</span>
-        <small>{resultLabel}</small>
+        <label htmlFor={searchId}>Knotensuche</label>
+        <small role="status">{resultLabel}</small>
       </div>
-      <label className="nx-canvas-project-search-box">
+      <div className="nx-canvas-project-search-box">
         <Search size={13} />
         <input
+          id={searchId}
           ref={searchInputRef}
           value={searchQuery}
           onChange={(event) => setSearchQuery(event.target.value)}
-          placeholder="Title, type, tag, owner, content..."
+          placeholder="Titel, Typ, Tag, Zuständigkeit, Inhalt …"
           className="nx-canvas-project-input"
         />
         {hasQuery ? (
           <button
             type="button"
-            onClick={() => setSearchQuery("")}
+            onClick={() => {
+              setSearchQuery("");
+              searchInputRef?.current?.focus({ preventScroll: true });
+            }}
             title="Suche leeren"
             aria-label="Suche leeren"
           >
             <X size={12} />
           </button>
         ) : null}
-      </label>
+      </div>
       <div className="nx-canvas-project-result-list">
         {searchedNodes.length === 0 ? (
           <div className="nx-canvas-project-empty">Keine Treffer.</div>
@@ -72,18 +77,18 @@ export function NodeSearchSection({
                   onChange={() => bulkToggle(node.id)}
                   className="nx-canvas-project-result-check"
                   style={{ accentColor: accent }}
-                  aria-label={`${node.title || "Untitled"} fuer Bulk Edit markieren`}
+                  aria-label={`${node.title || "Ohne Titel"} zur gemeinsamen Bearbeitung auswählen`}
                 />
                 <button
                   type="button"
                   onClick={() => jumpToNode(node.id)}
                   className="nx-canvas-project-result-button"
                 >
-                  <strong>{node.title || "Untitled"}</strong>
+                  <strong>{node.title || "Ohne Titel"}</strong>
                   <span>{formatNodeMeta(node)}</span>
                   {(node.owner || node.tags?.length) ? (
                     <small>
-                      {[node.owner ? `owner: ${node.owner}` : "", ...(node.tags || []).slice(0, 2)]
+                      {[node.owner ? `Zuständig · ${node.owner}` : "", ...(node.tags || []).slice(0, 2)]
                         .filter(Boolean)
                         .join(" / ")}
                     </small>
