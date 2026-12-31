@@ -1,3 +1,4 @@
+import { isSyncableCanvasImage } from './canvasImage.ts'
 import { CloudError, type Kind } from '../../../../tools/cloud-foundation/client.mts'
 import { prepareReminderPortable } from '../reminders/reminderDomain.ts'
 
@@ -49,7 +50,7 @@ function canvas(v: Fields) {
     valid(one(n.type,'text markdown checklist image code note codefile task reminder goal milestone decision risk project') &&
       text(n.title) && text(n.content) && [n.x,n.y,n.width,n.height].every(Number.isFinite) &&
       n.width > 0 && n.height > 0 && optional(n.nodeScale,Number.isFinite) && optional(n.autoSize,bool))
-    if (n.type === 'image' && n.content) valid(/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(n.content))
+    if (n.type === 'image') valid(isSyncableCanvasImage(n.content))
     for (const k of ['color','codeLang','linkedNoteId','linkedCodeId','linkedTaskId','linkedReminderId','lane','icon']) valid(optional(n[k],text))
     project(n)
     if (n.pm !== undefined) {

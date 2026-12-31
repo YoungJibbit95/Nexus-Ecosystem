@@ -37,6 +37,7 @@ export function transferState(sync: SyncStatus, workspace?: Workspace) {
     : !confirmed ? 'Cloud-Stand wird geprüft' : 'Abgleich läuft'
   const description = state === 'offline' || state === 'retrying'
     ? 'Deine lokalen Inhalte bleiben auf diesem Gerät. Nexus versucht es automatisch wieder.'
+    : sync.pauseReason==='storage' ? 'Lokales Speichern fehlgeschlagen. Prüfe den freien Gerätespeicher und wähle „Jetzt abgleichen“.'
     : state === 'conflict' ? 'Entscheide für jeden Konflikt, welche Fassung auf allen Geräten gelten soll.'
     : quotaFull ? 'Das Cloud-Limit ist erreicht. Änderungen bleiben lokal vorgemerkt. Downloads sind weiterhin möglich.'
     : blocked ? 'Öffne die blockierten Einträge, um die Gründe und mögliche Korrekturen zu sehen.'
@@ -88,9 +89,11 @@ function BlockedRecords({sync}: {sync: SyncStatus}) {
     {records.length < sync.blocked && <small>Für {count(sync.blocked-records.length)} fehlen noch Einzelheiten.</small>}
     <small>Diese Einträge bleiben lokal. Nach einer Korrektur prüft Nexus sie beim nächsten Abgleich erneut.</small>
     {!!records.length && <ul>
-      {records.slice(0,limit).map(({kind,reason,position},i) => <li key={i}>
+      {records.slice(0,limit).map(({kind,reason,position,imagePosition},i) => <li key={i}>
         <strong>{areas.get(kind) ?? 'Eintrag'}{known(position) && position > 0 ? ' · Position ' + count(position) : ''}</strong>
-        <span>{reason === 'id' ? 'Fehlende oder ungültige ID' : reason === 'size' ? 'Größen- oder Strukturgrenze · '+sizeLimit(kind) : 'Datenformat prüfen'}</span>
+        <span>{kind === 'canvas' && imagePosition
+          ? 'Bildquelle auf Karte ' + count(imagePosition) + ' prüfen. Ersetze den Link durch ein eingebettetes Bild (PNG, JPEG, GIF oder WebP) oder entferne die Quelle. Bis dahin bleibt das gesamte Board lokal.'
+          : reason === 'id' ? 'Fehlende oder ungültige ID' : reason === 'size' ? 'Größen- oder Strukturgrenze · '+sizeLimit(kind) : 'Datenformat prüfen'}</span>
       </li>)}
     </ul>}
     {records.length > limit && <button type="button" onClick={() => setLimit(n => n + 10)}>Weitere anzeigen</button>}
@@ -118,7 +121,7 @@ export function TransferOverview({ workspace, sync, first = false }: {workspace:
   const {state,sequence,highWater,lastUpload} = sync
   const groups = transferGroups(sync)
   const seconds = useRetrySeconds(sync)
-  const locked = !!seconds || state==='working' || state==='offline'
+  const locked = !!sync.pauseReason || state==='idle' || !!seconds || state==='working' || state==='offline'
   const upload = uploadProgress(sync)
   const moving = state === 'working' || state === 'pending'
   const measured = known(sequence) && known(highWater) && highWater > 0 && sequence < highWater
@@ -206,7 +209,7 @@ function QuickSync({sync}:{sync:SyncStatus}) {
     <div><h3>Schnellabgleich</h3>
       <small>{active ? 'Noch ' + Math.floor(remaining/60) + ':' + String(remaining%60).padStart(2,'0') +
         ' Min. · Nur im Vordergrund' : 'Zehn Minuten lang etwa alle vier Sekunden nach Änderungen suchen.'}</small></div>
-    <button type="button" disabled={!active && (!!wait || sync.state==='offline' || sync.state==='working')} aria-pressed={active} onClick={() => followChanges(!active)}>
+    <button type="button" disabled={!active && (!!sync.pauseReason || sync.state==='idle' || !!wait || sync.state==='offline' || sync.state==='working')} aria-pressed={active} onClick={() => followChanges(!active)}>
       <Glyph name="sync"/>{active ? 'Stoppen' : 'Starten'}
     </button>
   </section>

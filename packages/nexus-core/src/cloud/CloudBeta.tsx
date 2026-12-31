@@ -14,6 +14,7 @@ import type { Drafts } from './agentPost'
 import { HubHost } from './HubHost'
 import { Activity, LiveSync, SyncNow } from './CloudActivity'
 import { WorkspaceId } from './WorkspaceId'
+import { readNoteFile } from './readNoteFile'
 import { connectionReference } from './connectionReference'
 import { WorkspaceSelect } from './WorkspaceSelect'
 import { SetupMotion } from './SetupMotion'
@@ -81,7 +82,9 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
   const [section, setSection] = useState<Tab>(initial)
   const canShareAll=canPrepare(auth,workspace)
   const canRead=canShareAll&&workspace.workspaceReadOnly===true
-  const [step, setStep] = useState(0)
+  const [step, setStep] = useState<number | 'choose'>(0)
+  // Open requests also occupy one of the eight workspace slots.
+  const atLimit = connections.length >= 8
   const [loading, setLoading] = useState(true)
   const [silent, setSilent] = useState(false)
   const [scopes, setScopes] = useState<Permission[]>([])
@@ -132,7 +135,9 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
       else if (!signal.aborted && active.current) {
         if (currentTab.current==='devices') { devicesReady(false); setDevices([]) }
         else if (!action) { setAvailable(false); setConnections([]) }
-        setMessage(action || errorCode(e)==='connection-denied' ? explain(e) : currentTab.current==='chat' && workspace.connectionStatus==='pending'
+        setMessage(action === grant && errorCode(e)==='full'
+          ? 'Das Verbindungslimit ist erreicht. Gehe zurück und prüfe die offenen Anfragen. Bestehende Freigaben bleiben erhalten.'
+          : action || errorCode(e)==='connection-denied' ? explain(e) : currentTab.current==='chat' && workspace.connectionStatus==='pending'
           ? 'Die ChatGPT-Verbindung wird auf dem Server noch eingerichtet.' : currentTab.current==='chat' && workspace.connectionStatus==='disabled'
           ? 'ChatGPT ist auf diesem Server deaktiviert. Der Cloud-Abgleich bleibt verfügbar.'
           : 'Verbindung gerade nicht erreichbar. Bitte erneut prüfen.')
@@ -194,6 +199,7 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
     setScopes([...next])
   }
   const grant = async () => {
+    if (step==='choose' || !step || atLimit) return
     if (step>=3 && !canPrepare(auth,workspace)) throw new Error('permissions')
     const request = step===4 ? readingRequest(workspace) : step===3 ? wholeWorkspaceRequest() :
       connectionRequest(scopes, selected, linked.runtime.notes())
@@ -277,22 +283,26 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
         </details>}
       </section>}
       {code && <PairCode workspace={workspace.name} device={device} code={code} daily={daily} hide={() => setCode(undefined)}/>}
-      {step > 0 && !available && <button disabled={pending} onClick={() => void perform()}>Verbindung erneut prüfen</button>}
-      {(step===3||step===4) && <WorkspaceGrant name={workspace.name} readOnly={step===4} busy={pending || !available || !canShareAll || (step===4&&!canRead)}
+      {available && atLimit && !code && <p role="status">Alle acht Plätze dieses Workspaces sind belegt. Für eine neue Verbindung kannst du eine offene Anfrage abbrechen oder eine nicht mehr benötigte Freigabe mit „Trennen“ widerrufen. Beides erfordert deine Bestätigung.</p>}
+      {!!step && !available && <button disabled={pending} onClick={() => void perform()}>Verbindung erneut prüfen</button>}
+      {!atLimit && (step===3||step===4) && <WorkspaceGrant name={workspace.name} readOnly={step===4} busy={pending || !available || !canShareAll || (step===4&&!canRead)}
         back={()=>setStep(0)} grant={()=>void perform(grant)}/>}
-      {(step===1 || step===2) && <SetupGuide daily={daily} workspace={workspace.name} scopes={scopes} selected={selected}
+      {!atLimit && (step===1 || step===2) && <SetupGuide daily={daily} workspace={workspace.name} scopes={scopes} selected={selected}
         notes={notes} toggle={toggle} select={setSelected} review={step === 2} busy={pending || !available}
         back={() => { if (step === 1) { setScopes([]); setSelected([]) } setStep(step - 1) }}
         next={() => { if (step === 1) setStep(2); else void perform(grant) }}/>}
-      {available&&!step&&!code&&created&&retryable&&!connections.some(item=>item.id===created)&&
+      {available&&!atLimit&&!step&&!code&&created&&retryable&&!connections.some(item=>item.id===created)&&
         <section className="nxb-pending" role="status">
           <h3>Dein Code ist nicht mehr aktiv.</h3>
           <p>Überprüfe deine letzte Auswahl, bevor du einen neuen Code erstellst.</p>
           <button className="nxb-primary" disabled={pending} onClick={retry}>Auswahl erneut prüfen</button>
         </section>}
-      {available && !step && !code && !connected && !waiting && <div className="nxb-welcome">
+      {(step==='choose' || (!!step && atLimit)) && <button disabled={pending} onClick={()=>setStep(0)}>Zurück zu den Verbindungen</button>}
+      {available && !atLimit && !code && (step==='choose' || (!step && !connected && !waiting)) && <div className="nxb-welcome">
         <h3>Was darf ChatGPT tun?</h3>
-        <small>Wähle die Freigabe für „{workspace.name}“. Du kannst sie jederzeit zurückziehen.</small>
+        {step==='choose'
+          ? <small>Du richtest eine weitere Verbindung für „{workspace.name}“ ein. Bisherige Freigaben bleiben unverändert. Neue Rechte gelten erst nach deiner Bestätigung.</small>
+          : <small>Wähle die Freigabe für „{workspace.name}“. Du kannst sie jederzeit zurückziehen.</small>}
         {canRead&&<button className="nxb-grant-choice" disabled={pending} onClick={()=>setStep(4)}>
           <Glyph name="search"/><span>Projekt verstehen<small>Gesamten Workspace nur lesen und zusammenfassen.</small></span><Glyph name="arrow"/></button>}
         {canShareAll && <button className="nxb-grant-choice nxb-collaborate" disabled={pending} onClick={()=>setStep(3)}>
@@ -326,7 +336,7 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
         <small>{item.status === 'pending' ? 'Code bis ' : 'Zugriff bis '}{expires(item.expiresAt)} · …{item.id.slice(-6)}</small></div>
       {available && ready.length>1 && ready.includes(item) && <button disabled={pending && !silent} aria-label={'Chat öffnen · …'+item.id.slice(-6)} onClick={()=>chat(item.id)}><Glyph name="spark"/>Chat</button>}
       <button disabled={pending} onClick={() => {
-        if (window.confirm(item.status==='pending'?'Diese offene Anfrage abbrechen und ihren Code ungültig machen?':'ChatGPT den Zugriff auf diese Inhalte entziehen?')) void perform(async () => {
+        if (window.confirm(item.status==='pending'?'Diese offene Anfrage abbrechen und ihren Code ungültig machen?':'Verbindung …' + item.id.slice(-6) + ' für „' + workspace.name + '“ trennen? ChatGPT verliert den Zugriff über diese Verbindung. Andere Freigaben bleiben erhalten.')) void perform(async () => {
           await native.revokeConnection({ ...target, id: item.id })
           setCode(current => current?.id === item.id ? undefined : current)
           if(item.id===created){
@@ -351,12 +361,12 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
         </div>
       </section>
     }))}
-      {available && !code && (connected || waiting) && canShareAll && !connections.some(item=>item.workspaceWide) &&
+      {available && !atLimit && !code && (connected || waiting) && canShareAll && !connections.some(item=>item.workspaceWide) &&
         <><button className="nxb-grant-choice nxb-primary" disabled={pending} onClick={()=>setStep(3)}><Glyph name="spark"/>
           <span>Gesamten Workspace verbinden<small>Vier Rechte für alle synchronisierten Inhalte anfragen</small></span><Glyph name="arrow"/></button>
         {canRead&&<button className="nxb-grant-choice" disabled={pending} onClick={()=>setStep(4)}>
           <Glyph name="search"/>Gesamten Workspace nur lesen</button>}</>}
-      {available && !code && (connected || waiting) && <button className="nxb-add" disabled={pending} onClick={() => setStep(1)}>
+      {available && !atLimit && !code && (connected || waiting) && <button className="nxb-add" disabled={pending} onClick={() => setStep('choose')}>
         <Glyph name="add"/>Weitere Verbindung einrichten</button>}
       </>}
     </section>}
@@ -391,6 +401,7 @@ function Account({ session }: { session: BetaSession }) {
   const [intro,setIntro]=useState(false)
   const [continueChat,setContinueChat]=useState(false)
   const [notice,setNotice]=useState('')
+  const [importMessage, setImportMessage] = useState('')
   const [duplicateOK,setDuplicateOK]=useState(false)
   const hintScope=useRef('')
   const limits=previewLimits(workspaces,name)
@@ -677,7 +688,7 @@ function Account({ session }: { session: BetaSession }) {
         <LiveSync workspace={linked.workspace}/>
         <SyncNow/>
         <details><summary>Notiz aus einer Datei übernehmen oder wiederherstellen</summary>
-          <p>Eine Text- oder Markdown-Datei bis 16 KB als neue Notiz hinzufügen. Das Original bleibt erhalten. Die Kopie wird synchronisiert. Wenn der gesamte Workspace für ChatGPT freigegeben ist, gilt das auch für neue Notizen.</p>
+          <p>Eine UTF-8-Text- oder Markdown-Datei bis 16 KB als neue Notiz hinzufügen. Das Original bleibt erhalten. Die Kopie wird synchronisiert. Wenn der gesamte Workspace für ChatGPT freigegeben ist, gilt das auch für neue Notizen.</p>
           <input type="file" accept=".md,.txt,.markdown" aria-label="Notiz auswählen" disabled={busy}
             onChange={event => {
               const file = event.target.files?.[0]
@@ -685,20 +696,20 @@ function Account({ session }: { session: BetaSession }) {
               if (!file) return
               void perform(async () => {
                 setStage('Notiz wird geprüft …')
-                if (!file.size || file.size > 16000 || !/[.](md|markdown|txt)$/i.test(file.name)) {
-                  setMessage('Wähle eine nicht leere Markdown- oder Textdatei bis 16 KB.')
-                  return
-                }
-                const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
-                const title = file.name.replace(/[.][^.]+$/, '').slice(0, 100).trim() || 'Kopie'
-                if (linked.signal.aborted || !linked.runtime.importCopy || !text.trim() || text.includes('\0')) return
+                setImportMessage('')
+                const result = await readNoteFile(file)
+                if (linked.signal.aborted) return
+                if ('error' in result) return setImportMessage(result.error)
+                if (!linked.runtime.importCopy) return setImportMessage('In diesem Workspace ist der Notizimport nicht verfügbar.')
+                const { title, text } = result
                 if (!window.confirm('„' + title + '“ als neue Notiz in „' + linked.workspace.name + '“ synchronisieren?')) return
                 await session.refresh()
                 if (linked.signal.aborted) return
                 linked.runtime.importCopy(title, text)
-                setMessage('Neue Kopie angelegt. Den Abgleich siehst du im Synchronisierungsstatus.')
+                setImportMessage('Neue Kopie angelegt. Den Abgleich siehst du im Synchronisierungsstatus.')
               })
             }} />
+          {importMessage && <p role="status">{importMessage}</p>}
         </details>
         </>} />
       </>}

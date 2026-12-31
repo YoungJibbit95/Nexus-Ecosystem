@@ -64,7 +64,7 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
   if (!account || !remote || !workspace || workspace === 'local' || channel.workspace !== workspace ||
       channel.account !== account || channel.client !== client || !channel.device ||
       !Number.isSafeInteger(session.expiresAt)) return () => {}
-  const report=beginSyncStatus(owner)
+  const report=beginSyncStatus(owner,manualSync)
   let active = true
   const valid = () => active && session.user.id === account && channel.account === account && channel.workspace === workspace &&
     channel.remote === remote && channel.device === device && channel.client === client && Date.now() < session.expiresAt
@@ -86,10 +86,15 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
   }
   const scope = JSON.stringify([client,workspace])
   let timer:number, busy=false, again=false, failures=0, stopped=false
-  const db = openJournal()
+  let handle:IDBDatabase|undefined
+  let replica:ReturnType<typeof createReplica>|undefined
+  let storagePaused=false
   const key = JSON.stringify([client,workspace,account])
   const destination = key+':remote'
-  const run = db.then(async db => {
+  async function connectJournal() {
+    const db = await openJournal()
+    if (!valid()) { db.close(); throw new Error('unauthorized') }
+    handle=db
     // First association is permanent. Switching accounts needs another local workspace.
     const owner = await new Promise<string>((resolve,reject) => {
       const tx = db.transaction('sync','readwrite',{durability:'strict'})
@@ -107,11 +112,11 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
         }
       }
       tx.oncomplete = () => resolve(req.result ?? account)
-      tx.onabort = () => reject(new Error('owner'))
+      tx.onabort = () => reject(new Error(tx.error ? 'storage' : 'owner'))
     })
     if (!valid() || owner !== account) throw new Error('owner')
     return createReplica(store,journal(db,key), r => { ensureReady(); return channel.request(r) },flush,valid)
-  })
+  }
   let resumeAt=0
   let choice:{key:string,version:number,localRevision:string,action:NonNullable<ReturnType<typeof getSyncConflict>>}|undefined
   // Recheck the live scope and the exact conflict on click. The replica also
@@ -132,6 +137,12 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     timer = window.setTimeout(() => void tick(),Math.max(ms,resumeAt-Date.now()))
   }
   const wake = () => schedule(0)
+  function manualSync() {
+    if (!valid() || busy || isOffline() || resumeAt>Date.now() || (stopped && !storagePaused)) return false
+    stopped=storagePaused=false
+    void tick()
+    return true
+  }
   let uploadRequested=false
   const retryUpload = () => {
     if (!active || stopped) return
@@ -159,7 +170,9 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     panel.replaceChildren(status)
     status.textContent='Nexus Cloud · Abgleich läuft'
     try {
-      const sync = await run
+      // A failed open or bind is not a permanent rejected promise. Reopen
+      // only on explicit retry and always recheck the account and remote.
+      const sync = replica ??= await connectJournal()
       if (!valid()) throw new Error('unauthorized')
       const result = await navigator.locks.request('nx-cloud:'+scope, async () => {
         ensureReady()
@@ -209,7 +222,15 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     } catch (e) {
       if (!active) return
       panel.dataset.state='warning'
-      const code = e instanceof Error ? e.message : ''
+      const failure = e instanceof Error ? e.message : ''
+      const code = (!replica && !['owner','unauthorized'].includes(failure)) ||
+        (e instanceof DOMException && ['QuotaExceededError','InvalidStateError','UnknownError'].includes(e.name))
+        ? 'storage' : failure
+      if (!replica) { handle?.close(); handle=undefined }
+      storagePaused=code==='storage' && !recover
+      if (storagePaused && e instanceof DOMException && e.name==='InvalidStateError') {
+        handle?.close(); handle=undefined; replica=undefined
+      }
       if(retry && ['rate_limited','transport','unavailable','applying'].includes(code)) uploadRequested=true
       if(code==='rate_limited'){
         const delay=Number((e as {retryAfterMs?:number}).retryAfterMs)
@@ -219,7 +240,9 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
       stopped = denied || ['expired','protocol','invalid','storage','update_required'].includes(code)
       const delay=code==='applying' ? 600 : Math.min(60000,1000*2**Math.min(6,failures++))
       report.phase(stopped ? 'paused' : isOffline() ? 'offline' : 'retrying',
-        stopped ? undefined : Math.max(resumeAt,Date.now()+delay))
+        stopped ? undefined : Math.max(resumeAt,Date.now()+delay),
+        !stopped ? undefined : storagePaused ? 'storage' : denied ? 'account' : code==='update_required' ? 'update'
+        : code==='expired' ? 'recovery' : 'stopped')
       status.textContent = denied ? 'Cloud getrennt · Konto und Gerätefreigabe prüfen'
         : code === 'expired' ? 'Wiederherstellung erkannt · lokale Änderungen vor neuem Abgleich sichern'
         : code === 'rate_limited' ? 'Viele Änderungen · Nexus setzt den Abgleich gleich fort.'
@@ -251,7 +274,8 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
           if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); channel.openSettings?.() }
         }
         if (!stopped && resumeAt<=Date.now() && failures) button('Erneut versuchen',wake)
-      } else if (!stopped) button('Jetzt abgleichen',wake)
+      } else if (storagePaused) button('Jetzt abgleichen',manualSync)
+      else if (!stopped) button('Jetzt abgleichen',wake)
     }
   }
   let previous = store.getState()
@@ -285,6 +309,6 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
     window.removeEventListener('pageshow',wake)
     document.removeEventListener('visibilitychange',wake)
     panel.remove()
-    void db.then(handle=>handle.close(),()=>{})
+    handle?.close()
   }
 }

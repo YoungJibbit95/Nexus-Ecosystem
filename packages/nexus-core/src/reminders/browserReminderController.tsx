@@ -1,5 +1,6 @@
 import React, { useEffect, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
+import './reminderNotice.css'
 import { awaitHydration } from '../storage/awaitHydration'
 import { createIndexedDbStorage, persistenceRegistry } from '../storage/browserPersistence'
 import { createRecoveryJournal } from '../storage/recoveryJournal'
@@ -93,7 +94,7 @@ export function createBrowserReminderController(options:{client:'main'|'mobile';
       } else {
         // No uncoordinated fallback: two windows could otherwise duplicate both
         // notification effects and source/ledger commands.
-        ownerError='Reminder delivery needs Web Locks on this platform. Saved reminders remain available.';changed()
+        ownerError='Für die Zustellung sind Web Locks erforderlich. Gespeicherte Erinnerungen bleiben verfügbar.';changed()
       }
     }
     return()=>{
@@ -108,18 +109,39 @@ export function createBrowserReminderController(options:{client:'main'|'mobile';
   }
   function ReminderOverlay() {
     const status=useStatus()
-    if(typeof document==='undefined')return null
-    const alert=status.alerts[status.alerts.length - 1]
-    const issue=status.error||status.ownerError
-    if(!alert&&!issue&&!status.transferred)return null
-    return createPortal(<aside aria-label="Reminder delivery" style={{position:'fixed',right:16,top:16,zIndex:9999,maxWidth:360,padding:16,borderRadius:12,background:'#171827',color:'#fff',boxShadow:'0 8px 35px #0008'}}>
-      {issue&&<div role="alert" style={{fontSize:12,marginBottom:8}}>{issue}<button onClick={()=>{if(owner)void runtime.retry()}} style={{marginLeft:8}}>Retry</button></div>}
-      {status.transferred>0&&<div role="status" style={{fontSize:12,marginBottom:8}}>Transferred occurrences retain earlier notification outcomes. Automatic delivery is paused until you complete or snooze each current occurrence.</div>}
-      {alert&&<><strong>{alert.title}</strong><div style={{fontSize:12,margin:'6px 0'}}>{alert.msg}</div>
-        <div style={{fontSize:11,opacity:0.75,marginBottom:8}}>{alert.state==='uncertain'||alert.state==='claimed'?'Notification outcome uncertain. This occurrence is retained.':alert.state==='native-observed'?'Native notification event observed.':'Reminder due; notification request recorded.'}</div>
-        <button onClick={()=>{void runtime.command({kind:'complete',id:alert.id})}}>Complete occurrence</button>{' '}
-        <button onClick={()=>{void runtime.command({kind:'snooze',id:alert.id,minutes:5})}}>Snooze 5m</button>{' '}
-        <button onClick={()=>{void runtime.command({kind:'stop',id:alert.id})}}>Stop series</button></>}
+    const [hidden, setHidden] = React.useState<string>()
+    const alert = status.alerts.reduce<typeof status.alerts[number] | undefined>(
+      (latest, item) => !latest || item.dueAt >= latest.dueAt ? item : latest, undefined)
+    const issue = status.error || status.ownerError
+    // Dismiss only the presentation. A new occurrence (including after a snooze)
+    // or a new delivery problem must still reach the user.
+    const notice = JSON.stringify([alert?.id, alert?.dueAt, issue, status.transferred])
+    if (typeof document === 'undefined' || (!alert && !issue && !status.transferred) || hidden === notice) return null
+    return createPortal(<aside aria-label="Erinnerungshinweis" className="nx-reminder-notice" data-client={options.client}>
+      <header>
+        <strong>{alert?.title || 'Erinnerungen'}</strong>
+        <button type="button" onClick={()=>setHidden(notice)}>Ausblenden</button>
+      </header>
+      {issue && <div role="alert">
+        <p>Erinnerungen konnten nicht zugestellt werden.</p>
+        <details><summary>Details</summary>{issue}</details>
+        {owner && <button type="button" onClick={()=>{void runtime.retry()}}>Erneut versuchen</button>}
+      </div>}
+      {status.transferred>0 && <p role="status">Die automatische Zustellung übertragener Erinnerungen pausiert. Erledige oder verschiebe die jeweilige Erinnerung, um sie fortzusetzen.</p>}
+      {alert && <>
+        {alert.msg && <p>{alert.msg}</p>}
+        <small role="status">{alert.state==='uncertain'||alert.state==='claimed'
+          ? 'Zustellung unklar. Die Erinnerung bleibt offen.'
+          : alert.state==='native-observed' ? 'Auf dem Gerät gemeldet.' : 'Erinnerung fällig'}</small>
+        <div className="nx-reminder-actions">
+          <button type="button" onClick={()=>{void runtime.command({kind:'complete',id:alert.id})}}>Erledigen</button>
+          <button type="button" onClick={()=>{void runtime.command({kind:'snooze',id:alert.id,minutes:5})}}>In 5 Min. erinnern</button>
+          {alert.recurring && <details>
+            <summary>Serie verwalten</summary>
+            <button type="button" onClick={()=>{void runtime.command({kind:'stop',id:alert.id})}}>Serie beenden</button>
+          </details>}
+        </div>
+      </>}
     </aside>,document.body)
   }
   return {runtime,useStatus,useApplication,subscribe,getStatus:()=>snapshot,refresh:()=>owner?runtime.tick():Promise.resolve(),

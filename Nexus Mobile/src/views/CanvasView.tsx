@@ -14,7 +14,7 @@ import { NavigationNotice } from './product/MobileProductParts'
 import { BoardStage } from './canvas/components/CanvasCanvasPrimitives'
 import { CanvasInspector, localIds, type ChangeCanvas } from './canvas/components/CanvasInspector'
 import { BoardImport, Boards, Navigator, Templates } from './canvas/components/BoardMenus'
-import { boardHistory, fitNodes, layoutNodes, placeNode, type Layout } from './canvas/boardModel'
+import { boardHistory, fitNodes, layoutNodes, planningNodes, placeNode, type Layout } from './canvas/boardModel'
 import { getWidgetPreset, WIDGET_TYPES, type MobileCanvasWidgetType } from './canvas/mobileCanvasConfig'
 import { autoLinkCanvasWikiRefs, createCanvasMagicHubTemplate, createCanvasProjectTemplate, duplicateSelectedCanvasNode } from './canvas/mobileCanvasActions'
 import './canvas/board.css'
@@ -49,13 +49,14 @@ function Workspace({ canvas, generation, setView }: Props & { canvas?: Canvas; g
   const [feedback, setFeedback] = useState('')
   const [trail, setTrail] = useState({ ids: [] as string[], at: -1 })
   const [history] = useState(boardHistory)
-  const selected = canvas?.nodes.find(n => n.id === selectedId)
+  const cards = useMemo(() => canvas ? planningNodes(canvas.nodes) : [], [canvas?.nodes])
+  const selected = cards.find(n => n.id === selectedId)
   const nodes = useMemo(() => {
     if (!canvas) return []
-    if (!local || !selected) return canvas.nodes
+    if (!local || !selected) return cards
     const ids = localIds(canvas, selected.id)
-    return canvas.nodes.filter(n => ids.has(n.id))
-  }, [canvas, local, selected])
+    return cards.filter(n => ids.has(n.id))
+  }, [canvas, cards, local, selected])
 
   useEffect(() => {
     if (!stage.current) return
@@ -319,7 +320,7 @@ function Workspace({ canvas, generation, setView }: Props & { canvas?: Canvas; g
             <button key={type} onClick={() => add(type)}><Icon color={accent} size={19} />{label}</button>)}</div>
         </>}
         {sheet === 'templates' && <Templates submit={insert} />}
-        {sheet === 'find' && <Navigator nodes={canvas.nodes} focus={focus} change={change} trail={trail.ids} clear={() => setTrail({ ids: [], at: -1 })} />}
+        {sheet === 'find' && <Navigator nodes={cards} focus={focus} change={change} trail={trail.ids} clear={() => setTrail({ ids: [], at: -1 })} />}
         {sheet === 'edit' && selected && <CanvasInspector key={selected.id} canvas={canvas} node={selected} change={change}
           navigate={setView} onFocus={focus} onQuickAdd={action => add(action.nodeType, action)}
           onConnect={() => { setLocal(false); connect(true); show(null) }}

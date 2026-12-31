@@ -1,18 +1,19 @@
 import { createDeviceClient, CloudError, journalIssue, largeNoteBytes, largeCanvasBytes, type Change, type Mutation, type Transport } from '../../../../tools/cloud-foundation/client.mts'
 
+import { isSyncableCanvasImage } from './canvasImage.ts'
 import { validInstant } from '../reminders/reminderDomain.ts'
 import { kinds, tables, otherRecord } from './catalog.ts'
 import type { Kind } from '../../../../tools/cloud-foundation/client.mts'
 type RecordValue = Record<string, any>
 type Revision = { version: number, value: RecordValue | null }
 type Obstacle = 'id'|'size'|'schema'
-type Entry = { kind: Kind, id: string, value: RecordValue | null, blocked?: Obstacle }
+type Entry = { kind: Kind, id: string, value: RecordValue | null, blocked?: Obstacle, imagePosition?: number }
 type SyncResult = {
   pending:number, waiting:number, more:boolean, retryAfterMs:number
   quotaFull:boolean, uploaded:number, downloaded:number, lastUpload?:number
   remoteCount:number, sequence:number, highWater:number
   remoteByKind:Readonly<Partial<Record<Kind,number>>>
-  blocked:{kind:Kind, reason:Obstacle, position?:number}[]
+  blocked:{kind:Kind, reason:Obstacle, position?:number, imagePosition?:number}[]
   conflicts:{key:string,version:number,title:string,localRevision:string}[]
 }
 type State = {
@@ -174,7 +175,9 @@ function snapshot(store: Store, large=false, boards=false, target?:Mutation) {
         items.set(key,blocked ? {kind,id,value:null,blocked} : {kind,id,value:structuredClone(value)})
       } catch (error) {
         if (!(error instanceof CloudError && error.code === 'protocol')) throw error
-        items.set(key,{kind,id,value:null,blocked:'schema'})
+        const image = kind === 'canvas' && Array.isArray(fields.nodes)
+          ? fields.nodes.findIndex((n:RecordValue) => n?.type==='image' && !isSyncableCanvasImage(n.content)) : -1
+        items.set(key,{kind,id,value:null,blocked:'schema',...(image>=0 ? {imagePosition:image+1} : {})})
       }
     }
   }
@@ -630,7 +633,10 @@ export function createReplica(store: Store, journal: Journal, request: Transport
         if (!state.conflicts.has(key)) countRemote(key,revision)
       }
       for (const [key,revision] of state.conflicts) countRemote(key,revision)
-      const detail=[...blocked.entries()].map(([key,row])=>({...row,position:latest.positions.get(key)}))
+      const detail=[...blocked.entries()].map(([key,row])=>{
+        const imagePosition=latest.get(key)?.imagePosition
+        return {...row,position:latest.positions.get(key),...(imagePosition ? {imagePosition} : {})}
+      })
       last = { pending, waiting:state.waitingForSource?.size ?? 0, more, retryAfterMs:cooldown()>1980 ? cooldown() : 0,
         uploaded:posted, downloaded:received, lastUpload:state.lastUpload, quotaFull:state.quotaFull===true, remoteCount, remoteByKind:Object.freeze(remoteByKind),
         sequence:state.sequence, highWater:Math.max(state.highWater??state.sequence,state.acknowledgedThrough??0),

@@ -1,0 +1,63 @@
+.nx-reminder-notice {
+  position: fixed;
+  z-index: 9999;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  width: min(360px, calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-height: 65vh;
+  max-height: 65dvh;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 12px 14px;
+  border: 1px solid #65ceff59;
+  border-radius: 18px;
+  background: linear-gradient(125deg, #0d2539, #17162a 85%);
+  color: #f5faff;
+  box-shadow: 0 8px 32px #0006;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.nx-reminder-notice[data-client="mobile"] {
+  top: auto;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  max-height: 48vh;
+  max-height: 48dvh;
+}
+
+.nx-reminder-notice > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nx-reminder-notice strong {
+  padding-block: 10px;
+  font-size: 16px;
+}
+
+.nx-reminder-notice p { margin: 4px 0 8px; }
+.nx-reminder-notice small { color: #bbcee3; }
+.nx-reminder-notice summary { cursor: pointer; padding: 12px 0; color: #c6dbec; }
+.nx-reminder-notice button {
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1px solid #ffffff30;
+  background: #ffffff0d;
+  color: #f5faff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nx-reminder-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.nx-reminder-actions > button { flex: auto; }
+.nx-reminder-actions > button:first-child { color: #92ecff; background: #008abb38; border-color: #52d8ff80; }
+.nx-reminder-actions details { width: 100%; font-size: 14px; }
+.nx-reminder-actions details button { color: #ffaab6; }
+.nx-reminder-notice button:active { background: #ffffff25; }

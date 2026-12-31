@@ -469,3 +469,49 @@ test('canvas negotiation is independent of notes, bounded and preserved across a
   assert.deepEqual(target.state.canvases.map(c=>c.nodes.length).sort(),[465,535,805])
   assert.equal(target.calls.some(c=>c.req.method==='POST'),false)
 })
+
+test('a remote image blocks only that board and identifies the card without exposing the URL',async()=>{
+  const f=fixture()
+  f.large=f.boards=true
+  const draft=board('bad',3,2)
+  const image=draft.nodes[1]
+  image.type='image'
+  image.content='https://example.org/private.png'
+  f.state.canvases.push(draft,board('ok',2,1))
+  const result=await f.sync()
+  assert.deepEqual(result.blocked,[{kind:'canvas',reason:'schema',position:1,imagePosition:2}])
+  assert.deepEqual(f.rows.map(row=>row.id),['ok'])
+  assert.doesNotMatch(JSON.stringify([result,f.calls,f.disk()]),/private\.png/)
+  draft.nodes[0].content='Updated while blocked'
+  image.content='data:image/png;base64,QQ=='
+  f.next(60000)
+  assert.deepEqual((await f.sync()).blocked,[])
+  assert.equal(f.rows.at(-1).value.nodes[0].content,'Updated while blocked')
+})
+
+test('live Main board, handoff and reopening agree on project columns and owners without echo writes',async()=>{
+  const {planningNodes,layoutNodes}=await import('../../Nexus Mobile/src/views/canvas/boardModel.ts')
+  const {projectCanvasPlanning}=await import('../../packages/nexus-core/src/canvas/planningCompatibility.ts')
+  const f=fixture()
+  f.large=f.boards=true
+  const {id,...value}=board('projects',3,0)
+  Object.assign(value.nodes[0],{type:'project',status:'doing',owner:'Alice',effort:3})
+  Object.assign(value.nodes[1],{type:'project',status:'done',owner:'Bob'})
+  Object.assign(value.nodes[2],{type:'project',status:'doing',pm:{status:'review',owner:'Chris'}})
+  f.rows.push({kind:'canvas',id,version:1,op:'put',seq:1,value})
+  assert.equal((await f.sync()).downloaded,1)
+  const expected=projectCanvasPlanning([value],'mobile')[0].nodes
+  for (const raw of [f.state.canvases[0].nodes,structuredClone(expected)]) {
+    const cards=planningNodes(raw)
+    assert.deepEqual(cards.map(n=>n.pm.owner),['Alice','Bob','Chris'])
+    assert.equal(cards[0].pm.estimate,3)
+    assert.deepEqual(cards.map(n=>n.pm.status),['doing','done','review'])
+    const layout=layoutNodes(raw,'board')
+    assert.notEqual(layout[0].x,layout[1].x)
+    assert.deepEqual(layout.map(n=>n.x),layoutNodes(expected,'board').map(n=>n.x))
+  }
+  assert.equal(f.state.canvases[0].nodes[0].pm,undefined)
+  f.next(60000)
+  assert.equal((await f.restart()()).uploaded,0)
+  assert.equal(f.rows.length,1)
+})

@@ -1,3 +1,4 @@
+import { projectPlanningForMain } from "../../../../packages/nexus-core/src/canvas/planningCompatibility.ts";
 import type { Canvas, Viewport } from "../../store/canvasStore";
 
 const toFileSafeSlug = (value: string) =>
@@ -120,15 +121,46 @@ const NODE_TYPES = new Set([
 ]);
 
 const clampNumber = (value: unknown, fallback: number, min: number, max: number) => {
-  const next = typeof value === "number" ? value : Number(value);
+  const next = typeof value === "number" ? value : typeof value === "string" ? Number(value) : fallback;
   if (!Number.isFinite(next)) return fallback;
   return Math.max(min, Math.min(max, next));
 };
 
-const cleanString = (value: unknown, fallback = "", maxLength = 80000) => {
+class CanvasLimit extends Error {}
+
+const cleanString = (value: unknown, fallback = "", maxLength = 120_000) => {
+  if (value != null && typeof value === "object") throw new CanvasLimit('Ein Textfeld hat ein ungültiges Format.');
   const text = typeof value === "string" ? value : value == null ? fallback : String(value);
-  return text.length > maxLength ? text.slice(0, maxLength) : text;
+  if (text.length > maxLength) {
+    throw new CanvasLimit('Canvas nicht importiert. Ein Textfeld überschreitet die Grenze von ' +
+      maxLength.toLocaleString('de-DE') + ' Zeichen.');
+  }
+  return text;
 };
+
+// Only carry the planning fields supported by Mobile and the cloud schema.
+// Main flattens a subset for display, but "review" and "backlog" must survive a round trip.
+function planningFields(raw: unknown) {
+  if (raw === undefined) return {};
+  const invalid = () => new CanvasLimit("Ungültige Planungsdaten auf einer Canvas-Karte.");
+  if (!isRecord(raw)) throw invalid();
+  const pm: Record<string, unknown> = {};
+  const lengths = new Map([["owner", 120], ["dueDate", 80], ["milestone", 160], ["blockedReason", 1000]]);
+  for (const [key, value] of Object.entries(raw)) {
+    const limit = lengths.get(key);
+    if (limit !== undefined && typeof value === "string") pm[key] = cleanString(value, "", limit);
+    else if (key === "status" && typeof value === "string" &&
+      ["idea", "backlog", "todo", "doing", "review", "blocked", "done"].includes(value)) pm.status = value;
+    else if (key === "priority" && typeof value === "string" &&
+      ["low", "mid", "high", "critical"].includes(value)) pm.priority = value;
+    else if ((key === "estimate" || key === "progress") && typeof value === "number" &&
+      Number.isFinite(value) && value >= 0 && value <= (key === "progress" ? 100 : 10_000)) pm[key] = value;
+    else if (key === "tags" && Array.isArray(value) && value.length <= 40 &&
+      value.every(tag => typeof tag === "string")) pm.tags = value.map(tag => cleanString(tag, "", 80));
+    else throw invalid();
+  }
+  return { pm };
+}
 
 const cleanColor = (value: unknown, fallback = "#5B8CFF") => {
   const text = cleanString(value, fallback, 32).trim();
@@ -138,47 +170,76 @@ const cleanColor = (value: unknown, fallback = "#5B8CFF") => {
 export const parseCanvasImportPayload = (payload: unknown):
   | { ok: true; canvas: Canvas; viewport?: Viewport; warnings: string[] }
   | { ok: false; message: string } => {
+  try {
+    return parseCanvas(payload);
+  } catch (error) {
+    if (error instanceof CanvasLimit) return { ok: false, message: error.message };
+    throw error;
+  }
+};
+
+function parseCanvas(payload: unknown): ReturnType<typeof parseCanvasImportPayload> {
   const root = isRecord(payload) ? payload : null;
   if (!root) return { ok: false, message: "Canvas JSON ist kein Objekt." };
+  if ((root.app != null && root.app !== 'nexus-canvas') || (root.version != null && root.version !== 1)) {
+    return { ok: false, message: 'Dieses Canvas-Format wird nicht unterstützt.' };
+  }
   const source = isRecord(root.canvas) ? root.canvas : root;
   const rawNodes = Array.isArray(source.nodes) ? source.nodes : [];
   if (rawNodes.length === 0) {
     return { ok: false, message: "Canvas Import enthaelt keine Nodes." };
   }
 
-  const stamp = Date.now().toString(36);
+  const rawConnections = source.connections ?? [];
+  if (!Array.isArray(rawConnections)) return { ok: false, message: 'Die Verbindungsliste ist ungültig.' };
+  if (rawNodes.length > 2000 || rawConnections.length > 5000) {
+    return { ok: false, message: 'Canvas nicht importiert. Maximal 2.000 Karten und 5.000 Verbindungen pro Datei.' };
+  }
+  if (!rawNodes.every(isRecord) || !rawConnections.every(isRecord)) {
+    return { ok: false, message: 'Eine Karte oder Verbindung ist ungültig.' };
+  }
+  const stamp = crypto.randomUUID();
   const idMap = new Map<string, string>();
   const warnings: string[] = [];
   const nodes = rawNodes
-    .filter(isRecord)
-    .slice(0, 2000)
-    .map((node, index) => {
+    .map((raw, index) => {
+      const planning = planningFields(raw.pm);
+      const node = projectPlanningForMain({ ...raw, ...planning });
       const oldId = cleanString(node.id, `node-${index}`, 160);
+      if (!oldId || idMap.has(oldId)) throw new CanvasLimit('Eine Karten-ID fehlt oder ist doppelt.');
+      if (node.items != null && (!Array.isArray(node.items) || node.items.length > 240 || !node.items.every(isRecord))) {
+        throw new CanvasLimit('Ungültige Checkliste oder mehr als 240 Einträge auf einer Karte.');
+      }
+      if (node.tags != null && (!Array.isArray(node.tags) || node.tags.length > 40 || !node.tags.every(tag => typeof tag === 'string'))) {
+        throw new CanvasLimit('Ungültige Tags oder mehr als 40 Tags auf einer Karte.');
+      }
       const nextId = `import-${stamp}-${index}`;
       idMap.set(oldId, nextId);
       const type = cleanString(node.type, "text", 32);
       const safeType = NODE_TYPES.has(type) ? (type as Canvas["nodes"][number]["type"]) : "text";
       if (safeType !== type) warnings.push(`Node ${oldId}: unbekannter Typ wurde zu text.`);
       const items = Array.isArray(node.items)
-        ? node.items.filter(isRecord).slice(0, 240).map((item, itemIndex) => ({
+        ? node.items.map((item, itemIndex) => ({
             id: `import-${stamp}-${index}-item-${itemIndex}`,
             text: cleanString(item.text, "", 1000),
             done: Boolean(item.done),
           }))
         : undefined;
       return {
+        ...planning,
         id: nextId,
         type: safeType,
-        title: cleanString(node.title, safeType, 180),
+        title: cleanString(node.title, safeType, 240),
         x: clampNumber(node.x, index * 36, -100000, 100000),
         y: clampNumber(node.y, index * 36, -100000, 100000),
-        width: clampNumber(node.width, 280, 120, 1400),
-        height: clampNumber(node.height, 180, 80, 1200),
-        nodeScale: clampNumber(node.nodeScale, 1, 0.5, 2),
+        width: clampNumber(node.width, 280, 120, 1600),
+        height: clampNumber(node.height, 180, 80, 1400),
+        nodeScale: clampNumber(node.nodeScale, 1, 0.25, 2.5),
+        autoSize: typeof node.autoSize === "boolean" ? node.autoSize : undefined,
         content: cleanString(node.content, ""),
         color: cleanColor(node.color),
         items,
-        codeLang: cleanString(node.codeLang, "", 80) || undefined,
+        codeLang: cleanString(node.codeLang, "", 40) || undefined,
         linkedNoteId: cleanString(node.linkedNoteId, "", 160) || undefined,
         linkedCodeId: cleanString(node.linkedCodeId, "", 160) || undefined,
         linkedTaskId: cleanString(node.linkedTaskId, "", 160) || undefined,
@@ -188,20 +249,24 @@ export const parseCanvasImportPayload = (payload: unknown):
         progress: typeof node.progress === "number" ? clampNumber(node.progress, 0, 0, 100) : undefined,
         dueDate: cleanString(node.dueDate, "", 80) || undefined,
         owner: cleanString(node.owner, "", 120) || undefined,
-        tags: Array.isArray(node.tags) ? node.tags.map((tag) => cleanString(tag, "", 40)).filter(Boolean).slice(0, 16) : undefined,
-        effort: typeof node.effort === "number" ? clampNumber(node.effort, 0, 0, 999) : undefined,
+        tags: Array.isArray(node.tags) ? node.tags.map((tag) => cleanString(tag, "", 80)) : undefined,
+        effort: typeof node.effort === "number" ? clampNumber(node.effort, 0, 0, 10_000) : undefined,
         lane: cleanString(node.lane, "", 80) || undefined,
-        icon: cleanString(node.icon, "", 20) || undefined,
+        icon: cleanString(node.icon, "", 24) || undefined,
       } satisfies Canvas["nodes"][number];
     });
 
-  const connections = (Array.isArray(source.connections) ? source.connections : [])
-    .filter(isRecord)
-    .slice(0, 5000)
+  const pairs = new Set<string>();
+  const connections = rawConnections
     .map((conn, index) => {
       const fromId = idMap.get(cleanString(conn.fromId, "", 160));
       const toId = idMap.get(cleanString(conn.toId, "", 160));
-      if (!fromId || !toId || fromId === toId) return null;
+      const pair = fromId + '>' + toId;
+      if (!fromId || !toId || fromId === toId || pairs.has(pair)) {
+        if (root.app === 'nexus-canvas') throw new CanvasLimit('Ungültige oder doppelte Verbindung im Canvas-Export.');
+        return null;
+      }
+      pairs.add(pair);
       const nextConnection: Canvas["connections"][number] = {
         id: `import-${stamp}-conn-${index}`,
         fromId,
@@ -213,10 +278,12 @@ export const parseCanvasImportPayload = (payload: unknown):
     })
     .filter((conn): conn is Canvas["connections"][number] => Boolean(conn));
 
+  if (connections.length !== rawConnections.length) warnings.push("Ungültige oder doppelte Verbindungen werden übersprungen.");
+  const name = cleanString(source.name, "Imported Canvas", 180);
   const now = new Date().toISOString();
   const canvas: Canvas = {
     id: `imported-canvas-${stamp}`,
-    name: `${cleanString(source.name, "Imported Canvas", 120)} Import`,
+    name: name.length <= 173 ? name + " Import" : name,
     nodes,
     connections,
     created: now,
@@ -230,4 +297,4 @@ export const parseCanvasImportPayload = (payload: unknown):
       }
     : undefined;
   return { ok: true, canvas, viewport, warnings };
-};
+}

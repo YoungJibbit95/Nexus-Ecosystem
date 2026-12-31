@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { getSyncConflict, getSyncStatus, onSyncStatus, type SyncStatus } from './syncStatus'
+import { getSyncConflict, getSyncStatus, requestSyncNow, onSyncStatus, type SyncStatus } from './syncStatus'
 import { Glyph } from './CloudGuide'
 
 export function useRetrySeconds(sync:SyncStatus) {
@@ -17,18 +17,19 @@ export function useRetrySeconds(sync:SyncStatus) {
 export function SyncNow() {
   const sync = useSyncExternalStore(onSyncStatus, getSyncStatus)
   const seconds = useRetrySeconds(sync)
-  const [requested, setRequested] = useState(false)
-  useEffect(() => {
-    if (!requested) return
-    const timer = window.setTimeout(() => setRequested(false),1500)
-    return () => clearTimeout(timer)
-  },[requested])
+  const [refused, setRefused] = useState<SyncStatus>()
+  const inactive = sync.state==='idle' || (sync.pauseReason && sync.pauseReason!=='storage')
+  if (inactive || refused===sync) return <small role="status">{
+    sync.pauseReason==='update' ? 'Aktualisiere Nexus und öffne den Workspace erneut.' :
+    sync.pauseReason==='account' ? 'Prüfe deine Anmeldung und die Gerätefreigabe. Öffne den Workspace erneut.' :
+    sync.pauseReason==='recovery' ? 'Sichere lokale Änderungen und wähle „Cloud neu einlesen“.' :
+    'Abgleich nicht verfügbar. Öffne den Workspace erneut und prüfe die Verbindung.'
+  }</small>
   const active = sync.state === 'working'
-  return <button type="button" disabled={active || !!seconds || requested || sync.state==='offline'} onClick={()=>{
-    setRequested(true)
-    window.dispatchEvent(new Event('nexus-cloud-sync'))
+  return <button type="button" disabled={active || !!seconds || sync.state==='offline'} onClick={()=>{
+    if (!requestSyncNow(sync)) setRefused(sync)
   }}><Glyph name="sync"/>{active ? 'Abgleich läuft' : seconds ? 'Warten · '+seconds+' s' :
-    requested ? 'Abgleich angefordert' : 'Jetzt abgleichen'}</button>
+    'Jetzt abgleichen'}</button>
 }
 
 type Choice = 'local' | 'remote'
