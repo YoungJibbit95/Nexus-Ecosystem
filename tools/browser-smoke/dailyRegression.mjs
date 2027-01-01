@@ -53,8 +53,13 @@ export async function verifyBusyWorkspace(page) {
   }
   await page.locator('[data-view="dashboard"][data-active=true]').waitFor()
   console.log('D12 reminder ownership, busy retry and release')
+}
 
-  // A pending marker with no matching snapshot must still reach real recovery.
+async function verifyMissingRecoverySnapshot(page) {
+  // Run on a fresh local workspace: a completed transfer retains its last
+  // snapshot, so setting a marker after saving could roll back real data.
+  const warning = page.getByRole('alert')
+  const retry = warning.getByRole('button', { name: 'Erneut versuchen', exact: true })
   // Remove only this test's marker after proving the failure preserved it.
   const key = 'nx-mobile-workspace-restore-pending-v1'
   assert.equal(await page.evaluate(k => localStorage.getItem(k), key), null)
@@ -62,6 +67,7 @@ export async function verifyBusyWorkspace(page) {
   await page.reload()
   await retry.waitFor()
   assert.match(await warning.innerText(), /Workspace-Wiederherstellung benötigt Aufmerksamkeit/)
+  assert.match(await warning.innerText(), /Recovery journal is invalid/)
   assert.doesNotMatch(await warning.innerText(), /Workspace bereits geöffnet/)
   assert.equal(await page.evaluate(k => localStorage.getItem(k), key), 'pending')
   await page.evaluate(k => localStorage.removeItem(k), key)
@@ -99,6 +105,7 @@ export async function verifyMobile(page, origin) {
   await dashboard.waitFor()
   assert.equal(await page.evaluate(() => localStorage.getItem('nx-cloud-decision-v1:local')), 'local')
   console.log('D04 local first start')
+  await verifyMissingRecoverySnapshot(page)
   await page.getByRole('button', { name: 'Mehr' }).tap()
   await page.locator('.nv-menu button[data-id=create]').tap()
   await page.locator('.nn-create').getByRole('button', { name: 'Notiz', exact: true }).tap()
