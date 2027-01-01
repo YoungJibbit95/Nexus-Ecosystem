@@ -81,6 +81,16 @@ test('library previews hide repeated titles, formatting and checklist markers', 
   assert.equal(previewLine({ title: 'Reise', content: '~~~nexus-checklist\nTicket | true\nHotel | false\n~~~' }), 'Ticket · Hotel')
 })
 
+test('file cards keep literal identifiers and skip only the matching Markdown heading', () => {
+  const preview = (title, content) => previewLine({ title, content })
+  assert.equal(preview('Projekt_A', '# Projekt_A ##\n> **Pfad** user_name'), 'Pfad user_name')
+  assert.equal(preview('C#', '## C# ##\r\n_Neuer_ Stand'), 'Neuer Stand')
+  assert.equal(preview('Projekt_A', '# ProjektA\nanderer Titel'), 'ProjektA · anderer Titel')
+  assert.equal(preview('Projekt', '## Projekt ###'), '')
+  assert.equal(preview('_start', '# _start\n_start bleibt\nauch end_ bleibt'), '_start bleibt · auch end_ bleibt')
+  assert.equal(preview('Projekt', 'Text #\n**neu** __in__ api__v2'), 'Text # · neu in api__v2')
+})
+
 test('Main and Mobile analysis workers only estimate reading time for nonempty notes', async () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'self')
   try {
