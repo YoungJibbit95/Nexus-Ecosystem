@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rmdir, writeFile, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rmdir, rm, writeFile, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createConnection } from 'node:net'
 import { once } from 'node:events'
@@ -18,6 +18,83 @@ test('Desktop client rejects missing targets and unintended options', () => {
     assert.throws(() => parseDesktop(args))
   }
   assert.deepEqual(parseDesktop(['list','--workspace','w','--offset','50']), { action: 'list', workspace: 'w', offset: 50 })
+})
+
+test('A missing local grant recommends only the scope needed by the action', async () => {
+  const absent = join(dir, 'absent')
+  for (const action of ['status', 'read', 'list', 'edit', 'open', 'workspaces', 'create', 'home']) {
+    const folder = ['open', 'workspaces', 'create', 'home'].includes(action)
+    await assert.rejects(desktop({ action }, absent), error => {
+      assert.equal(error.reason, 'local_session_missing')
+      assert.equal(error.scope, folder ? 'folder' : 'workspace')
+      assert.match(error.message, folder ? /Agenten-Ordner freigeben/ : /Dateien → Agent verbinden/)
+      assert.doesNotMatch(error.message, folder ? /Dateien/ : /Agenten-Ordner/)
+      return true
+    })
+  }
+})
+
+test('Malformed and unreadable local descriptors never expose their contents', async () => {
+  const directory = await mkdtemp(join(output, 'descriptor-'))
+  const file = join(directory, 'session.json')
+  try {
+    for (const text of ['{"private-fixture"', 'null', '{"token":"private-fixture","version":1}']) {
+      await writeFile(file, text)
+      await assert.rejects(desktop({ action: 'status' }, directory), error => {
+        assert.equal(error.reason, 'local_session_invalid')
+        assert.doesNotMatch(error.message, /private-fixture|session\.json/)
+        return true
+      })
+    }
+  } finally {
+    await rm(file, { force: true })
+    await rmdir(directory)
+  }
+  const unreadable = await mkdtemp(join(output, 'unreadable-'))
+  await mkdir(join(unreadable, 'session.json'))
+  try {
+    await assert.rejects(desktop({ action: 'status' }, unreadable), { reason: 'local_session_unreadable' })
+  } finally {
+    await rmdir(join(unreadable, 'session.json'))
+    await rmdir(unreadable)
+  }
+})
+
+test('Status reflects grant and revocation, keeping unreachable sessions distinct', async () => {
+  const directory = await mkdtemp(join(process.platform === 'win32' ? output : '/tmp', 'nx-status-'))
+  const file = join(directory, 'session.json')
+  const status = () => desktop({ action: 'status' }, directory)
+  try {
+    await assert.rejects(status(), { reason: 'local_session_missing' })
+    const reply = { ok: true, screen: 'workspace', workspace: 'local-test', name: 'Test' }
+    const stop = await listen(async () => reply, directory)
+    let descriptor
+    try {
+      descriptor = await readFile(file)
+      assert.deepEqual(await status(), reply)
+    } finally { stop() }
+    await assert.rejects(status(), { reason: 'local_session_missing' })
+    await writeFile(file, descriptor, { mode: 0o600 })
+    await assert.rejects(status(), { reason: 'local_session_unreachable' })
+  } finally {
+    await rm(file, { force: true })
+    await rmdir(directory)
+  }
+})
+
+test('A lost reply after connection does not suggest a new grant or retry a write', async () => {
+  const directory = await mkdtemp(join(process.platform === 'win32' ? output : '/tmp', 'nx-reply-'))
+  let count = 0
+  const stop = await listen(async () => { count++; return undefined }, directory)
+  try {
+    await assert.rejects(desktop({ action: 'edit' }, directory), error => {
+      assert.equal(error.reason, 'local_response_missing')
+      assert.equal(error.scope, undefined)
+      assert.match(error.message, /Speicherstand prüfen/)
+      return true
+    })
+    assert.equal(count, 1)
+  } finally { stop(); await rmdir(directory) }
 })
 
 test('Only safe immediate child directories containing existing runtimes can be opened', async () => {
