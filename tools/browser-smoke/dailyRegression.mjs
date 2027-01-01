@@ -29,6 +29,47 @@ async function verifyColdStart(page, origin) {
   console.log('D04 visible before JS, no recovery action during workspace initialization')
 }
 
+// Hold a real Web Lock before app startup. Ownership stays exclusive until
+// the simulated other window closes. Retry must still enforce the lock.
+export async function verifyBusyWorkspace(page) {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('test-hold-reminders')) {
+      void navigator.locks.request('nexus-mobile-reminder-owner-v1', () => new Promise(() => {}))
+    }
+  })
+  await page.evaluate(() => sessionStorage.setItem('test-hold-reminders', '1'))
+  await page.reload()
+  const warning = page.getByRole('alert')
+  const retry = warning.getByRole('button', { name: 'Erneut versuchen', exact: true })
+  for (const blocked of [true, false]) {
+    await retry.waitFor()
+    const message = await warning.innerText()
+    assert.match(message, /Workspace bereits geöffnet/)
+    assert.match(message, /anderen Tab/)
+    assert.doesNotMatch(message, /Wiederherstellung|Another window/)
+    assert.equal(await page.locator('[data-view="dashboard"]').count(), 0)
+    if (!blocked) await page.evaluate(() => sessionStorage.removeItem('test-hold-reminders'))
+    await Promise.all([page.waitForEvent('load'), retry.tap()])
+  }
+  await page.locator('[data-view="dashboard"][data-active=true]').waitFor()
+  console.log('D12 reminder ownership, busy retry and release')
+
+  // A pending marker with no matching snapshot must still reach real recovery.
+  // Remove only this test's marker after proving the failure preserved it.
+  const key = 'nx-mobile-workspace-restore-pending-v1'
+  assert.equal(await page.evaluate(k => localStorage.getItem(k), key), null)
+  await page.evaluate(k => localStorage.setItem(k, 'pending'), key)
+  await page.reload()
+  await retry.waitFor()
+  assert.match(await warning.innerText(), /Workspace-Wiederherstellung benötigt Aufmerksamkeit/)
+  assert.doesNotMatch(await warning.innerText(), /Workspace bereits geöffnet/)
+  assert.equal(await page.evaluate(k => localStorage.getItem(k), key), 'pending')
+  await page.evaluate(k => localStorage.removeItem(k), key)
+  await retry.tap()
+  await page.locator('[data-view="dashboard"][data-active=true]').waitFor()
+  console.log('D12 real recovery failure remains distinct and retains the pending marker')
+}
+
 export async function verifyMobile(page, origin) {
   await page.addInitScript(() => {
     window.CapacitorCustomPlatform = { name: 'ios' }
@@ -71,6 +112,7 @@ export async function verifyMobile(page, origin) {
   await dashboard.waitFor()
   assert.equal(await page.evaluate(() => sessionStorage.getItem('nx-pick-cloud')), null)
   console.log('D04 local after interrupted picker')
+  await verifyBusyWorkspace(page)
 
   const button = name => page.getByRole('button', { name, exact: true })
   const select = async id => {
@@ -136,7 +178,9 @@ export async function verifyMobile(page, origin) {
   await search.tap()
   const input = page.getByLabel('Workspace durchsuchen')
   await input.fill('Mobilprobe')
-  await page.locator('.nx-spot-results .nx-result').filter({ hasText: firstNote }).waitFor()
+  const persistedNote = page.locator('.nx-spot-results .nx-result').filter({ hasText: firstNote })
+  await persistedNote.waitFor()
+  assert.equal(await persistedNote.count(), 1, 'one saved note after retry and recovery checks')
   console.log('D04 persisted note')
   await page.evaluate(() => { document.documentElement.style.fontSize = '20px' })
   for (const [width, height] of [[320,368], [375,812], [430,422], [740,320]]) {

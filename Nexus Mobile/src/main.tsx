@@ -1,5 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
+import { ReminderOwnerBusyError } from '@nexus/core/reminders/reminderOwnerBusy'
 import { installPersonalPlan } from './lib/personalPlan'
 import './index.css'
 import './mobileTodayLayout.css'
@@ -105,11 +106,24 @@ async function start() {
   }
 }
 
-start().catch(error => root.render(
-  <main role="alert" style={{ padding: 24 }}>
-    <h1>Workspace-Wiederherstellung benötigt Aufmerksamkeit</h1>
-    <p>{error instanceof Error ? error.message : String(error)}</p>
-    <p>Die gespeicherten Daten und der Wiederherstellungspunkt wurden beibehalten.</p>
-    <button onClick={() => window.location.reload()}>Erneut versuchen</button>
-  </main>,
-))
+start().catch(error => {
+  const busy = error instanceof ReminderOwnerBusyError
+  root.render(
+    <main role="alert" style={{
+      height: '100%', overflowY: 'auto', background: '#10131d', color: '#e8eefb',
+      padding: 'max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom))',
+    }}>
+      <div style={{ maxWidth: 420, margin: '10vh auto', display: 'grid', gap: 16, lineHeight: 1.5 }}>
+        <h1 style={{ fontSize: 24, lineHeight: 1.25, overflowWrap: 'anywhere' }}>
+          {busy ? 'Workspace bereits geöffnet' : 'Workspace-Wiederherstellung benötigt Aufmerksamkeit'}
+        </h1>
+        <p style={{ overflowWrap: 'anywhere' }}>{error instanceof Error ? error.message : String(error)}</p>
+        {!busy && <p>Die gespeicherten Daten und der Wiederherstellungspunkt wurden beibehalten.</p>}
+        <button type="button" onClick={() => window.location.reload()} style={{
+          minHeight: 44, padding: '10px 18px', border: 0, borderRadius: 14,
+          background: '#91ceff', color: '#10131d', font: 'inherit', fontWeight: 600,
+        }}>Erneut versuchen</button>
+      </div>
+    </main>,
+  )
+})
