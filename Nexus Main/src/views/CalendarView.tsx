@@ -1007,7 +1007,6 @@ export function CalendarView({
   const focusComposer = useCallback((type: CalendarItemType) => {
     if (!dayPlannerOpen) setQuickOpen(true);
     setComposerType(type);
-    setComposerTitle("");
     setTimeout(() => {
       const input = dayPlannerOpen
         ? dayPlannerInputRef.current

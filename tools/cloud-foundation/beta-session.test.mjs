@@ -418,3 +418,32 @@ for (const client of ['main','mobile']) test(client+' · throttle workspace read
   assert.deepEqual((await session.list()).items, [space])
   assert.equal(calls,3)
 })
+
+test('project recovery respects the list cooldown before checking the previous destination', async t => {
+  t.mock.timers.enable({ apis:['Date'], now:1700000000000 })
+  const { session, native } = projectFixture()
+  await session.begin()
+  let reads = 0
+  const writes = []
+  native.workspaces = async () => {
+    reads++
+    if (reads === 2) throw Object.assign(Error('rate_limited'), { retryAfterSeconds:8 })
+    return { items:writes.length ? [writes[0]] : [] }
+  }
+  native.createWorkspace = async ({id,name}) => {
+    writes.push({id,name})
+    if (writes.length === 1) throw Error('offline')
+    return {id,name}
+  }
+  await assert.rejects(session.createProject(local.name), /offline/)
+  await assert.rejects(session.list(), /rate_limited/)
+  t.mock.timers.tick(7999)
+  await assert.rejects(session.createProject(local.name), { message:'rate_limited', retryAfterSeconds:1 })
+  assert.equal(reads,2)
+  assert.equal(writes.length,1)
+  t.mock.timers.tick(1)
+  const recovered = await session.createProject(local.name)
+  assert.equal(reads,3)
+  assert.deepEqual(recovered,writes[0])
+  assert.deepEqual(writes,[recovered,recovered])
+})
