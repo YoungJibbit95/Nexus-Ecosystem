@@ -1,4 +1,4 @@
-import { workspaceLabels, workspaceFilter } from './transferUi'
+import { usageWarnings, workspaceLabels, workspaceFilter } from './transferUi'
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { getSyncStatus, onSyncStatus } from './syncStatus'
 import { localScope, workspaceAccess } from './betaAccount'
@@ -43,8 +43,7 @@ function Emblem() {
 function Usage({workspace:w,own}:{workspace:Workspace,own?:number}) {
   const remaining=w.accountJournalBytes!==undefined && w.accountJournalByteLimit
     ? Math.max(0,w.accountJournalByteLimit-w.accountJournalBytes) : undefined
-  const full=remaining===0 || (!!w.journalByteLimit && w.journalBytes!==undefined && w.journalBytes>=w.journalByteLimit) ||
-    (!!w.changeLimit && w.changeCount!==undefined && w.changeCount>=w.changeLimit)
+  const warnings=usageWarnings(w)
   const limits=(w.changeCount!==undefined && !!w.changeLimit) || (own!==undefined && !!w.workspaceLimit)
   return <>
     <strong className="nh-metric">{remaining!==undefined ? bytes(remaining) : typeof w.journalBytes==='number' ? bytes(w.journalBytes) : '–'}</strong>
@@ -58,7 +57,9 @@ function Usage({workspace:w,own}:{workspace:Workspace,own?:number}) {
         <Meter label="Eigene Workspaces" value={own} max={w.workspaceLimit}/>
         <small>Frühere Versionen zählen mit. Die Zahl der Dateien sagt daher wenig über den belegten Speicher aus.</small>
       </details>}
-      {full && <small className="nh-limit-alert">Ein Cloud-Limit ist erreicht. Prüfe deinen Tarif und sichere lokale Änderungen vor einem Gerätewechsel.</small>}
+      {!!warnings.length && <small className="nh-limit-alert" role="status">
+        {warnings.join(' ')} Prüfe „Abgleich“ und sichere lokale Änderungen vor dem Gerätewechsel.
+      </small>}
     </div>
   </>
 }

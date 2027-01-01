@@ -4,7 +4,7 @@ import { quotaHint, type Kind, type Quota, type EntryLimit } from '../../../../t
 import { kinds } from './catalog.ts'
 type Phase = 'idle'|'working'|'ready'|'pending'|'offline'|'paused'|'conflict'|'waiting'|'retrying'
 type Counts = { pending:number, waiting:number, more:boolean }
-type BlockedRecord = Readonly<{ kind:Kind, reason:'size'|'schema'|'id', position?:number, imagePosition?:number, measure?:EntryLimit }>
+type BlockedRecord = Readonly<{ kind:Kind, reason:'size'|'schema'|'id', position?:number, imagePosition?:number, measure?:EntryLimit, refusedBytes?:number }>
 type ConflictAction = Readonly<{title:string,keepLocal:()=>void,takeRemote:()=>void}>
 // Ephemeral UI actions belong only to the active runtime, never to the journal.
 let action:ConflictAction|undefined
@@ -29,6 +29,9 @@ export function localTransferLabel(status:SyncStatus,kind:Kind,position?:number)
   if (status===current && position && !status.pauseReason &&
       (status.blockedRecords?.some(row=>row.kind===kind && row.position===position) ||
        (status.quota?.kind===kind && status.quota.position===position))) return lookup?.(kind,position)
+}
+function positive(n?:number):n is number {
+  return typeof n==='number' && Number.isSafeInteger(n) && n>0
 }
 function measuredSize(measure?:EntryLimit) {
   if (!measure) return
@@ -95,14 +98,15 @@ export function beginSyncStatus(token=Symbol(), request?:()=>boolean) {
       lookup=labels
       const quota=quotaFull && quotaHint(result.quota)
       const basis=result.quota
-      const records=blocked.map(({kind,reason,position,imagePosition,measure})=>Object.freeze({
+      const records=blocked.map(({kind,reason,position,imagePosition,measure,refusedBytes})=>Object.freeze({
         ...(reason==='size' && measure ? {measure:measuredSize(measure)} : {}),
-        kind,reason,...(position?{position}:{}),
-        ...(kind==='canvas' && reason==='schema' && imagePosition!==undefined && Number.isSafeInteger(imagePosition) && imagePosition>0 ? {imagePosition} : {})
+        ...(reason==='size' && !measure && positive(refusedBytes) ? {refusedBytes} : {}),
+        kind,reason,...(positive(position)?{position}:{}),
+        ...(kind==='canvas' && reason==='schema' && positive(imagePosition) ? {imagePosition} : {})
       }))
       update({ state, pending, waiting, more, nextAttemptAt:result.nextAttemptAt, conflicts:conflicts.length, quotaFull, remoteCount, sequence, highWater, lastUpload,
         ...(quota && basis && kinds.includes(basis.kind)
-          ? {quota:Object.freeze({...quota,kind:basis.kind,position:basis.position})} : {}),
+          ? {quota:Object.freeze({...quota,kind:basis.kind,position:positive(basis.position)?basis.position:undefined})} : {}),
         remoteByKind:more ? undefined : breakdown(result),
         uploaded:(current.uploaded??0)+(result.uploaded??0), downloaded:(current.downloaded??0)+(result.downloaded??0),
         ...(blocked.length?{blocked:blocked.length,blockedRecords:Object.freeze(records),
