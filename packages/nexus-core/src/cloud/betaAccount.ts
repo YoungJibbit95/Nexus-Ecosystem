@@ -130,3 +130,23 @@ export function errorCode(error: unknown) {
   return ['workspace-busy','invalid','missing','pending-device', 'pending-email', 'pending-role', 'cancelled', 'unauthorized', 'forbidden', 'offline', 'expired', 'permissions', 'selection', 'unpaired', 'storage', 'keychain', 'session-damaged', 'storage-read', 'setup-name', 'setup-incomplete', 'connection-denied', 'conflict', 'full', 'rate_limited']
     .find(code => [candidate?.code, candidate?.message].includes(code)) ?? 'unavailable'
 }
+
+export function retrySeconds(error: unknown) {
+  const hint = error as { retryAfterSeconds?: unknown, data?: { retryAfterSeconds?: unknown } }
+  const value = hint?.retryAfterSeconds ?? hint?.data?.retryAfterSeconds
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 60 ? value : undefined
+}
+
+export const closedReviewNotice = 'Dieser Vorschlag ist nicht mehr offen. Er wurde möglicherweise auf einem anderen Gerät bearbeitet oder ist abgelaufen.'
+
+export async function decideReview(native: Pick<BetaCloud,'connections'>,
+  input: Target & { connectionId:string, requestId:string, decision:'accept'|'dismiss' }) {
+  try {
+    await native.connections(input)
+    return 'recorded'
+  } catch (error) {
+    // Only the server's terminal response retires the card. Do not retry a write.
+    if (errorCode(error) !== 'missing') throw error
+    return 'closed'
+  }
+}

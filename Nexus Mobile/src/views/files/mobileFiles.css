@@ -65,12 +65,13 @@
   background: color-mix(in srgb,var(--nx-brand) 12%,var(--nx-surface));
   box-shadow: 0 1px 3px #00000012;
 }
-.nf-types { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 2px; margin: 9px -5px 3px; }
+.nf-types { display: grid; grid-template-columns: 1fr 1.15fr 1.1fr 1fr .85fr; gap: 2px; margin: 9px -5px 3px; }
 .nf-types button {
   padding: 4px 0;
   flex-direction: column;
   gap: 5px;
-  font-size: max(11.5px, min(3.55vw,13px), .75rem);
+  font-size: clamp(12px, min(3.85vw,.8rem), 15px);
+  letter-spacing: -.02em;
   font-weight: 580;
 }
 .nf-types button span {

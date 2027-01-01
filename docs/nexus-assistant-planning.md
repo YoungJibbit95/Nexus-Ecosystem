@@ -20,6 +20,18 @@ Starte die aktualisierte Nexus Main Desktop-App. Für einen einzigen Workspace �
 
 > $nexus-planning Aktualisiere die Übersicht im offenen Workspace anhand meiner letzten Änderungen. Lass die aktuelle Ansicht geöffnet.
 
+Prüfe mit `node tools/nexus-desktop-client.mjs status`, ob die lokale Sitzung das richtige Projekt erreicht. Bei Erfolg müssen Workspace-ID und Name zum Auftrag passen. Eine Cloud-Freigabe ersetzt die lokale Verbindung nicht.
+
+| JSON-Feld `reason` | Nächster Schritt |
+| --- | --- |
+| `local_session_missing` | Für `status` und das offene Projekt unter **Dateien → Agent verbinden** den lokalen Zugriff freigeben. |
+| `local_session_invalid` | Die lokale Sitzung neu verbinden. |
+| `local_session_unreadable` | Den lokalen Dateizugriff des Benutzerkontos prüfen. |
+| `local_session_unreachable` | Die Sitzung ist eingetragen, antwortet aber schon beim Verbindungsaufbau nicht. Nexus Main prüfen und bei Bedarf neu verbinden. |
+| `local_response_missing` | Die Verbindung kam zustande. Vor einer Wiederholung den Speicherstand prüfen, da der Auftrag bereits ausgeführt sein kann. |
+
+Wenn eine neue Freigabe nötig ist, gibt `scope` den benötigten Umfang an. Für den vorhandenen Workspace genügt `workspace`. Nur für `workspaces`, `create`, `open` und `home` wird `folder` mit **Agenten-Ordner freigeben** in der Workspace-Auswahl empfohlen. Eine fehlende Sitzung allein sagt weder etwas über den App-Start noch über den Cloud-Status aus.
+
 Das Plugin verwendet Node.js und die [lokale Desktop-Verbindung](../.agents/skills/nexus-planning/references/desktop.md). Sie ist auf Windows eine Named Pipe und auf macOS und Linux ein Unix-Socket. Die App prüft die Workspace-ID und bei Bearbeitungen auch die Eintragsrevision. Die Vorschau für neue Pläne ist an Ziel, Entwurf, Ordner und Planungshinweise gebunden. Die Verbindung endet mit der App. Die Anbindung von Mobile, Dot oder einer Cloud erfordert eine eigene authentifizierte Verbindung und ist noch offen.
 
 ### Ordner und eigene Dateiformate

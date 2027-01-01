@@ -29,7 +29,7 @@ type DashboardWidgetContentArgs = {
   setView?: (viewId: string) => void;
   notes: any[];
   tasks: any[];
-  reminders: any[];
+  openReminderCount: number;
   codes: any[];
   recentNotes: any[];
   urgentReminders: any[];
@@ -52,7 +52,7 @@ export function buildDashboardWidgetContent({
   setView,
   notes,
   tasks,
-  reminders,
+  openReminderCount,
   codes,
   recentNotes,
   urgentReminders,
@@ -69,7 +69,6 @@ export function buildDashboardWidgetContent({
   accentRgb: rgb,
 }: DashboardWidgetContentArgs): Record<WidgetId, React.ReactNode> {
   const fmtDt = createDateTimeFormatter();
-  const openReminders = reminders.filter((r) => !r.done).length;
   return {
     stats: visible.has("stats") && (
       <div className="nx-dashboard-stats">
@@ -95,8 +94,8 @@ export function buildDashboardWidgetContent({
         />
         <StatCard
           icon={Bell}
-          label={openReminders === 1 ? "Erinnerung" : "Erinnerungen"}
-          value={openReminders}
+          label={openReminderCount === 1 ? "Erinnerung" : "Erinnerungen"}
+          value={openReminderCount}
           sub={overdueReminders > 0 ? `${overdueReminders} überfällig` : "Alles pünktlich"}
           color={overdueReminders > 0 ? "#FF453A" : "#FF9F0A"}
           delay={0.1}
@@ -104,7 +103,7 @@ export function buildDashboardWidgetContent({
         />
         <StatCard
           icon={Code}
-          label="Code-Dateien"
+          label={codes.length === 1 ? "Code-Datei" : "Code-Dateien"}
           value={codes.length}
           color="#BF5AF2"
           delay={0.15}

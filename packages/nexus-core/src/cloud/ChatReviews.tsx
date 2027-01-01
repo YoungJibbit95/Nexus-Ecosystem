@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import type { Connection } from './betaAccount'
+import { closedReviewNotice, decideReview, type Connection } from './betaAccount'
 import type { BetaSession, Linked } from './betaSession'
 import { ChangePreview } from './WorkspaceGrant'
 import { Glyph } from './CloudGuide'
@@ -26,13 +26,13 @@ export function ChatReviews({session,linked,agent,check}:Props) {
     setNotice('')
     setBlocked(false)
     try {
-      await session.native.connections({ account:linked.auth.account,workspace:linked.workspace.id,
+      const result=await decideReview(session.native,{ account:linked.auth.account,workspace:linked.workspace.id,
         connectionId:agent.id,requestId:review.id,decision })
       if (linked.signal.aborted) return
-      if (decision==='accept') window.dispatchEvent(new Event('nexus-cloud-sync'))
+      if (decision==='accept' || result==='closed') window.dispatchEvent(new Event('nexus-cloud-sync'))
       if (!current.current) return
       setDone(previous=>[...previous,review.id])
-      setNotice(decision==='accept'?'In der Cloud übernommen. Der lokale Abgleich folgt.':'Abgelehnt. Dein Workspace bleibt unverändert.')
+      setNotice(result==='closed'?closedReviewNotice:decision==='accept'?'In der Cloud übernommen. Der lokale Abgleich folgt.':'Abgelehnt. Dein Workspace bleibt unverändert.')
       show(undefined)
     } catch {
       if (current.current && !linked.signal.aborted) {

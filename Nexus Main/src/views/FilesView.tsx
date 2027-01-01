@@ -173,8 +173,18 @@ export function FilesView({ setView }: { setView?: (view: string) => void } = {}
           event.currentTarget.open = false;
           event.currentTarget.querySelector('summary')?.focus();
         }}>
-        <summary><PlugZap size={16} />{session.agent.connected ? 'Agent verbunden' : 'Agent verbinden'}<ChevronDown size={15}/></summary>
-        <div className="fl-permission"><AgentButton agent={session.agent} /></div>
+        <summary>
+          <PlugZap size={16} aria-hidden="true" /> Lokaler Agent
+          <span data-connected={session.agent.connected}>{session.agent.connected ? 'Verbunden' : 'Getrennt'}</span>
+          <ChevronDown size={15} aria-hidden="true" />
+        </summary>
+        <div className="fl-permission">
+          <strong>Ordner und Canvas planen</strong>
+          <p>{session.agent.connected
+            ? <>Der lokale Agent hat Zugriff auf „{workspaceName}“. Beim Trennen bleiben deine Cloud-Freigaben erhalten.</>
+            : <>Verbinde den Agenten für „{workspaceName}“ separat von ChatGPT in der Cloud.</>}</p>
+          <AgentButton agent={session.agent} />
+        </div>
       </details>}
     </div>
     {tab === 'tree' && <ProjectTree open={open} calendar={() => setView?.('calendar')} />}

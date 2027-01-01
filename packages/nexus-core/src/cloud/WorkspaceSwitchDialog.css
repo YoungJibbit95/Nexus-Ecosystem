@@ -1,0 +1,26 @@
+dialog.nx-workspace-switch {
+  --switch-ink:var(--nxb-ink,var(--nx-ink,#f3f5fc));
+  --switch-surface:var(--nxb-surface,var(--nx-surface,#151b26));
+  --switch-accent:var(--nxb-accent,var(--nx-accent,#7eeaff));
+  box-sizing:border-box; width:min(430px,calc(100vw - 28px)); max-width:none;
+  max-height:calc(100dvh - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  margin:auto; padding:20px; border-radius:20px; overflow:auto; overflow-wrap:anywhere;
+  color:var(--switch-ink); background:var(--switch-surface); text-align:left;
+  border:1px solid color-mix(in srgb,currentColor 16%,transparent); box-shadow:0 20px 70px #0005;
+  font:500 15px/1.5 var(--nxb-font,system-ui),sans-serif; -webkit-app-region:no-drag;
+}
+.nx-workspace-switch::backdrop { background:#060b16a8 }
+dialog.nx-workspace-switch h2 { font-family:inherit; font-size:20px; line-height:1.3; font-weight:700; color:inherit; margin:0 }
+dialog.nx-workspace-switch p { margin:12px 0 0; color:inherit; opacity:.87; font:inherit }
+dialog.nx-workspace-switch p[role=alert] { font-weight:650; opacity:1 }
+dialog.nx-workspace-switch > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:20px }
+dialog.nx-workspace-switch button {
+  flex:1 0 max-content; min-height:46px; max-width:100%; padding:10px 14px; cursor:pointer;
+  background:transparent; color:inherit; border:1px solid color-mix(in srgb,currentColor 22%,transparent);
+  border-radius:12px; font:inherit; font-weight:650; touch-action:manipulation; white-space:normal;
+}
+dialog.nx-workspace-switch .nx-switch-confirm {
+  background:color-mix(in srgb,var(--switch-accent) 20%,var(--switch-surface)); border-color:var(--switch-accent);
+}
+dialog.nx-workspace-switch button:focus-visible { outline:2px solid currentColor; outline-offset:2px }
+dialog.nx-workspace-switch button:active { opacity:.78 }

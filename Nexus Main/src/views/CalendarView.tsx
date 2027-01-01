@@ -6,6 +6,7 @@ import {
   CalendarDays,
   CalendarRange,
   CheckSquare,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -206,6 +207,9 @@ const formatDayTitle = (date: Date) =>
     year: "numeric",
   });
 
+const dayFormatter = new Intl.DateTimeFormat("de-DE", { dateStyle: "long" });
+const formatEntryCount = (count: number) => `${count} ${count === 1 ? "Eintrag" : "Einträge"}`;
+const formatPreview = (item: CalendarItem) => `${TYPE_LABEL[item.type]} ${item.timeLabel}, ${item.title}`;
 const hourFormatter = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" });
 const formatTime = (date: Date) => hourFormatter.format(date);
 const hourLabels = HOUR_MARKS.map((hour) => hourFormatter.format(new Date(2026, 0, 1, hour)));
@@ -535,9 +539,11 @@ const CalendarDayCell = ({
   const highPriorityCount = countOpenHighPriority(items);
   const overdueCount = items.filter(isItemOverdue).length;
   const countLabelParts = [
-    `${items.length} Eintraege`,
+    dayFormatter.format(day),
+    formatEntryCount(items.length),
+    ...visibleItems.map(formatPreview),
     highPriorityCount > 0 ? `${highPriorityCount} hoch` : "",
-    overdueCount > 0 ? `${overdueCount} ueberfaellig` : "",
+    overdueCount > 0 ? `${overdueCount} überfällig` : "",
   ].filter(Boolean);
 
   return (
@@ -545,6 +551,7 @@ const CalendarDayCell = ({
       ref={drop as any}
       role="button"
       tabIndex={0}
+      aria-label={countLabelParts.join(", ")}
       className={[
         "nx-calendar-day",
         selected ? "is-selected" : "",
@@ -569,9 +576,14 @@ const CalendarDayCell = ({
     >
       <div className="nx-calendar-day-head">
         <span className="nx-calendar-day-number">{day.getDate()}</span>
+        {hiddenCount > 0 && (
+          <span className="nx-calendar-more" title={hiddenCount === 1 ? "Ein weiterer Eintrag im Tagesplan" : `${hiddenCount} weitere Einträge im Tagesplan`}>
+            +{hiddenCount}
+          </span>
+        )}
         {items.length > 0 && (
-          <div className="nx-calendar-day-counts" aria-label={countLabelParts.join(", ")}>
-            {itemCounts.events > 0 && <span title="Termine"><Calendar size={9} />{itemCounts.events}</span>}
+          <div className="nx-calendar-day-counts">
+            {itemCounts.events > 0 && <span title={itemCounts.events === 1 ? "Termin" : "Termine"}><Calendar size={9} />{itemCounts.events}</span>}
             {itemCounts.tasks > 0 && (
               <span className="is-task">
                 <CheckSquare size={9} />
@@ -608,9 +620,6 @@ const CalendarDayCell = ({
             variant="month"
           />
         ))}
-        {hiddenCount > 0 && (
-          <div className="nx-calendar-more">+{hiddenCount}</div>
-        )}
         {items.length === 0 && selected && (
           <div className="nx-calendar-day-empty">Frei</div>
         )}
@@ -711,7 +720,7 @@ const CalendarTimelineSlot = ({
         .filter(Boolean)
         .join(" ")}
       onClick={() => onSelect(dateKey)}
-      aria-label={`${hourLabels[hour]}, ${items.length} Eintraege`}
+      aria-label={[hourLabels[hour], formatEntryCount(items.length), ...visibleItems.map(formatPreview)].join(", ")}
     >
       <div className="nx-calendar-hour-slot-items">
         {visibleItems.map((item) => (
@@ -875,10 +884,10 @@ export function CalendarView({
 
   const today = useMemo(() => new Date(), []);
   const todayKey = toDateKey(today);
-  const [viewMonth, setViewMonth] = useState(
-    () => new Date(today.getFullYear(), today.getMonth(), 1),
-  );
   const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
+  // Keep the 42-day projection stable when moving within the same month.
+  const monthKey = selectedDateKey.slice(0, 7);
+  const viewMonth = useMemo(() => fromDateKey(monthKey + "-01"), [monthKey]);
   const [typeFilter, setTypeFilter] = useState<CalendarTypeFilter>("all");
   const [priorityFilter, setPriorityFilter] =
     useState<CalendarPriorityFilter>("all");
@@ -895,7 +904,6 @@ export function CalendarView({
     if (!Number.isFinite(date.getTime()) || toDateKey(date) !== target.day) return false;
     agendaNavigationCursor.current = planningRequest?.requestId || '';
     setSelectedDateKey(target.day);
-    setViewMonth(new Date(date.getFullYear(), date.getMonth(), 1));
     setCalendarMode('agenda');
     setAgendaReadRequest(value => ({ sequence: (value?.sequence || 0) + 1, planningRequestId: planningRequest?.requestId || '' }));
     return true;
@@ -906,6 +914,8 @@ export function CalendarView({
   useEffect(() => { if (calendarActive && planningRequest && agendaNavigationCursor.current !== planningRequest.requestId) setCalendarMode('agenda'); }, [planningRequest, calendarActive]);
   const [composerType, setComposerType] = useState<CalendarItemType>("task");
   const [composerTitle, setComposerTitle] = useState("");
+  const [quickOpen, setQuickOpen] = useState(false);
+  const quickId = React.useId();
   const [composerPriority, setComposerPriority] =
     useState<Task["priority"]>("mid");
   const [composerRepeat, setComposerRepeat] =
@@ -977,7 +987,6 @@ export function CalendarView({
   const focusDate = useCallback((date: Date) => {
     const dateKey = toDateKey(date);
     setSelectedDateKey(dateKey);
-    setViewMonth(new Date(date.getFullYear(), date.getMonth(), 1));
   }, []);
 
   const selectDate = useCallback(
@@ -996,8 +1005,8 @@ export function CalendarView({
   }, []);
 
   const focusComposer = useCallback((type: CalendarItemType) => {
+    if (!dayPlannerOpen) setQuickOpen(true);
     setComposerType(type);
-    setComposerTitle("");
     setTimeout(() => {
       const input = dayPlannerOpen
         ? dayPlannerInputRef.current
@@ -1229,7 +1238,7 @@ export function CalendarView({
                 <Bell size={10} />
                 {selectedCounts.reminders}
               </span>
-              {selectedCounts.events > 0 && <span title="Termine"><Calendar size={10} />{selectedCounts.events}</span>}
+              {selectedCounts.events > 0 && <span title={selectedCounts.events === 1 ? "Termin" : "Termine"}><Calendar size={10} />{selectedCounts.events}</span>}
               {selectedHighPriorityCount > 0 && (
                 <span className="is-priority-high" title="Offene hohe Prioritaet">
                   <Flag size={10} />
@@ -1455,6 +1464,7 @@ export function CalendarView({
 
   const quickEntry = (
           <form
+            id={quickId}
             className="nx-calendar-composer nx-calendar-quick-composer"
             onSubmit={submitComposer}
             data-entry-type={composerType}
@@ -1571,7 +1581,6 @@ export function CalendarView({
         <div className="nx-calendar-topbar nx-release-toolbar">
           <div className="nx-calendar-toolbar-row nx-calendar-toolbar-main">
             <div className="nx-calendar-toolbar-group nx-calendar-period-group">
-              <span className="nx-calendar-group-label">Zeitraum</span>
               <div className="nx-calendar-nav" role="group" aria-label="Kalenderzeitraum">
                 <button
                   type="button"
@@ -1594,7 +1603,7 @@ export function CalendarView({
                 >
                   <ChevronRight size={16} />
                 </button>
-                <div className="nx-calendar-title">
+                <div className="nx-calendar-title" title={periodTitle}>
                   <Calendar size={16} />
                   <span>{periodTitle}</span>
                 </div>
@@ -1602,7 +1611,6 @@ export function CalendarView({
             </div>
 
             <div className="nx-calendar-toolbar-group nx-calendar-view-group">
-              <span className="nx-calendar-group-label">Ansicht</span>
               <div
                 className="nx-calendar-segment nx-calendar-mode-switch nx-calendar-view-tabs"
                 role="group"
@@ -1629,7 +1637,6 @@ export function CalendarView({
                 role="group"
                 aria-label="Planung"
               >
-                <span className="nx-calendar-group-label">{calendarMode === 'agenda' ? 'Kalender' : 'Planen'}</span>
                 {calendarMode !== 'agenda' && <button
                   type="button"
                   className={`nx-calendar-dayplan-button ${dayPlannerOpen ? "is-active" : ""}`}
@@ -1645,18 +1652,29 @@ export function CalendarView({
                   type="button"
                   className={`nx-calendar-import-button ${importOpen ? "is-active" : ""}`}
                   onClick={toggleImport}
-                  aria-label={importOpen ? "Import schliessen" : "ICS importieren"}
-                  title={importOpen ? "Import schliessen" : "ICS importieren"}
+                  aria-haspopup="dialog"
+                  aria-expanded={importOpen}
+                  aria-label={importOpen ? "Import schließen" : "ICS importieren"}
+                  title={importOpen ? "Import schließen" : "ICS importieren"}
                 >
                   {importOpen ? <X size={13} /> : <Upload size={13} />}
                   Import
                 </button>
               </div>
 
-              <details className="nx-calendar-options">
+              <details
+                className="nx-calendar-options"
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape" || !event.currentTarget.open) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  event.currentTarget.open = false;
+                  event.currentTarget.querySelector("summary")?.focus();
+                }}
+              >
                 <summary>
-                  <ListFilter size={13} />
-                  Filter &amp; Layout
+                  <ListFilter size={16} aria-hidden="true" />
+                  <span className="nx-calendar-options-label">Filter &amp; Layout</span>
                   {hasActiveFilters ? <strong>aktiv</strong> : null}
                 </summary>
                 <div className="nx-calendar-options-popover">
@@ -1665,19 +1683,19 @@ export function CalendarView({
                     role="group"
                     aria-label="Kalenderfilter"
                   >
-                    <span className="nx-calendar-group-label">Eintraege filtern</span>
+                    <span className="nx-calendar-group-label">Einträge filtern</span>
                     <label className="nx-calendar-filter-field nx-calendar-filter-field-type">
                   <ListFilter size={13} />
                   <select
                     value={typeFilter}
                     onChange={(event) => {
                       const next = event.target.value as CalendarTypeFilter;
-                      if (next === "event") setPriorityFilter("all");
+                      if (next === "event" || next === "reminder") setPriorityFilter("all");
                       setTypeFilter(next);
                     }}
                     aria-label="Typfilter"
                   >
-                    <option value="all">Alle Eintraege</option>
+                    <option value="all">Alle Einträge</option>
                     <option value="task">Aufgaben</option>
                     <option value="reminder">Erinnerungen</option>
                     <option value="event">Termine</option>
@@ -1690,10 +1708,10 @@ export function CalendarView({
                     onChange={(event) =>
                       setPriorityFilter(event.target.value as CalendarPriorityFilter)
                     }
-                    disabled={typeFilter === "event"}
-                    aria-label="Prioritaetsfilter"
+                    disabled={typeFilter === "event" || typeFilter === "reminder"}
+                    aria-label="Prioritätsfilter"
                   >
-                    <option value="all">Alle Prioritaeten</option>
+                    <option value="all">Alle Prioritäten</option>
                     <option value="low">Niedrig</option>
                     <option value="mid">Mittel</option>
                     <option value="high">Hoch</option>
@@ -1725,6 +1743,7 @@ export function CalendarView({
                         <button
                           key={mode}
                           type="button"
+                          aria-pressed={density === mode}
                           className={density === mode ? "is-active" : ""}
                           onClick={() => setDensity(mode)}
                         >
@@ -1738,6 +1757,16 @@ export function CalendarView({
             </div>
           </div>
 
+          <button
+            type="button"
+            className="nx-calendar-quick-toggle"
+            aria-expanded={quickOpen}
+            aria-controls={quickId}
+            onClick={() => setQuickOpen(open => !open)}
+          >
+            <ChevronDown size={16} aria-hidden="true" />
+            Schnelleintrag{composerTitle.trim() && !quickOpen ? " · Entwurf" : ""}
+          </button>
           {quickEntry}
 
         </div>
@@ -1793,8 +1822,8 @@ export function CalendarView({
                     type="button"
                     className="nx-calendar-icon-button nx-calendar-import-close"
                     onClick={() => setImportOpen(false)}
-                    aria-label="Import schliessen"
-                    title="Import schliessen"
+                    aria-label="Import schließen"
+                    title="Import schließen"
                   >
                     <X size={13} />
                   </button>
@@ -1820,16 +1849,16 @@ export function CalendarView({
           </span>
           <span>
             <CheckSquare size={12} />
-            <strong>{taskCount}</strong> Aufgaben
+            <strong>{taskCount}</strong> {taskCount === 1 ? "Aufgabe" : "Aufgaben"}
           </span>
           <span>
             <Bell size={12} />
-            <strong>{reminderCount}</strong> Erinnerungen
+            <strong>{reminderCount}</strong> {reminderCount === 1 ? "Erinnerung" : "Erinnerungen"}
           </span>
-          {eventCount > 0 && <span><Calendar size={12} /><strong>{eventCount}</strong> Termine im Kalender</span>}
-              <span className={overdueCount > 0 ? "is-hot" : ""}>
+          {eventCount > 0 && <span><Calendar size={12} /><strong>{eventCount}</strong> {eventCount === 1 ? "Termin" : "Termine"} im Kalender</span>}
+          <span className={overdueCount > 0 ? "is-hot" : ""}>
             <Clock size={12} />
-            <strong>{overdueCount}</strong> faellig
+            <strong>{overdueCount}</strong> überfällig
           </span>
           {hasActiveFilters && (
             <span>
@@ -1856,7 +1885,7 @@ export function CalendarView({
                     <Bell size={11} />
                     {monthCounts.reminders}
                   </span>
-                  {monthCounts.events > 0 && <span title="Termine"><Calendar size={11} />{monthCounts.events}</span>}
+                  {monthCounts.events > 0 && <span title={monthCounts.events === 1 ? "Termin" : "Termine"}><Calendar size={11} />{monthCounts.events}</span>}
                   {monthHighPriorityCount > 0 && (
                     <span className="is-priority-high" title="Offene hohe Prioritaet">
                       <Flag size={11} />

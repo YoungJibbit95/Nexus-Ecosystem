@@ -112,7 +112,7 @@ export function SetupGuide({ scopes, selected, notes, daily, toggle, select, rev
   </fieldset>
 }
 
-export function PairCode({ code, daily, hide, workspace, device }: { workspace:string, device:string, code: { id:string,text:string,end:number }, daily: boolean, hide: () => void }) {
+export function PairCode({ code, daily, hide, workspace, device, collaborate }: { collaborate?:boolean, workspace:string, device:string, code: { id:string,text:string,end:number }, daily: boolean, hide: () => void }) {
   const [now, setNow] = useState(Date.now)
   const [copy,setCopy] = useState<'idle'|'done'|'select'>('idle')
   useEffect(() => {
@@ -134,6 +134,7 @@ export function PairCode({ code, daily, hide, workspace, device }: { workspace:s
     <progress max={300} value={seconds} aria-label="Verbleibende Zeit in Sekunden"/>
     <strong><bdi>{workspace}</bdi></strong>
     <small>Dieses Gerät …{device.slice(-6)} · Anfrage …{code.id.slice(-6)}</small>
+    {collaborate && <p className="nxb-warning">Nutze <strong>Nexus Main</strong> für alle vier Rechte. Steht dort nur „Lesen“, brich die Anmeldung ab und prüfe das gewählte Plugin.</p>}
     <p>Beim App-Wechsel verschwindet dieser Code. Kopiere ihn zuerst.</p>
     <output aria-label="Einmalcode" aria-live="off">{code.text}</output>
     <div className="nxb-row">

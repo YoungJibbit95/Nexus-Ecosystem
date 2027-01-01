@@ -358,6 +358,34 @@ test('temporary vault or network errors allow retry without re-enrollment', asyn
   }
 })
 
+test('#593 returning from consent shares one identity check and never caches failures', async () => {
+  const account=auth()
+  const {session,native}=fixture(account)
+  await session.begin()
+  const grantCheck=Promise.withResolvers()
+  let calls=0
+  native.refresh=()=>{ calls++; return grantCheck.promise }
+  const returning=Promise.allSettled([session.refresh(),session.refresh(),session.refresh()])
+  grantCheck.reject(new Error('offline'))
+  assert.deepEqual((await returning).map(r=>r.reason.message),['offline','offline','offline'])
+  assert.equal(calls,1)
+  native.refresh=async()=>{ calls++; return account }
+  assert.equal((await session.refresh()).account,account.account)
+  assert.equal(calls,2)
+})
+
+test('#593 a shared check cannot restore a session after a workspace switch', async () => {
+  const account=auth()
+  const {session,native}=fixture(account)
+  await session.begin()
+  const pending=Promise.withResolvers()
+  native.refresh=()=>pending.promise
+  const returning=Promise.allSettled([session.refresh(),session.refresh()])
+  await session.exit('switch')
+  pending.resolve(account)
+  assert.deepEqual((await returning).map(r=>r.reason.message),['unauthorized','unauthorized'])
+})
+
 test('expired saved login asks for a fresh login, not a new ChatGPT grant', () => {
   for (const code of ['expired','unauthorized']) {
     const issue = savedLoginIssue({ code })
@@ -365,4 +393,57 @@ test('expired saved login asks for a fresh login, not a new ChatGPT grant', () =
     assert.match(issue.hint, /erneut an/)
   }
   assert.equal(savedLoginIssue({code:'forbidden'}).retry, false)
+})
+
+for (const client of ['main','mobile']) test(client+' · throttle workspace reads only until the advertised retry time', async t => {
+  t.mock.timers.enable({ apis:['Date'], now:1700000000000 })
+  const { session, native } = fixture(auth(), new Map(), client)
+  await session.begin()
+  let calls = 0
+  native.workspaces = async () => {
+    calls++
+    if (calls === 1) throw Object.assign(Error('rate_limited'), client === 'mobile'
+      ? { data:{retryAfterSeconds:8} } : { retryAfterSeconds:8 })
+    if (calls === 2) throw Error('full')
+    return { items:[space] }
+  }
+  await assert.rejects(session.list(), /rate_limited/)
+  t.mock.timers.tick(1001)
+  await assert.rejects(session.list(), {message:'rate_limited', retryAfterSeconds:7})
+  t.mock.timers.tick(6998)
+  await assert.rejects(session.list(), {message:'rate_limited', retryAfterSeconds:1})
+  assert.equal(calls,1)
+  t.mock.timers.tick(1)
+  await assert.rejects(session.list(), /full/)
+  assert.deepEqual((await session.list()).items, [space])
+  assert.equal(calls,3)
+})
+
+test('project recovery respects the list cooldown before checking the previous destination', async t => {
+  t.mock.timers.enable({ apis:['Date'], now:1700000000000 })
+  const { session, native } = projectFixture()
+  await session.begin()
+  let reads = 0
+  const writes = []
+  native.workspaces = async () => {
+    reads++
+    if (reads === 2) throw Object.assign(Error('rate_limited'), { retryAfterSeconds:8 })
+    return { items:writes.length ? [writes[0]] : [] }
+  }
+  native.createWorkspace = async ({id,name}) => {
+    writes.push({id,name})
+    if (writes.length === 1) throw Error('offline')
+    return {id,name}
+  }
+  await assert.rejects(session.createProject(local.name), /offline/)
+  await assert.rejects(session.list(), /rate_limited/)
+  t.mock.timers.tick(7999)
+  await assert.rejects(session.createProject(local.name), { message:'rate_limited', retryAfterSeconds:1 })
+  assert.equal(reads,2)
+  assert.equal(writes.length,1)
+  t.mock.timers.tick(1)
+  const recovered = await session.createProject(local.name)
+  assert.equal(reads,3)
+  assert.deepEqual(recovered,writes[0])
+  assert.deepEqual(writes,[recovered,recovered])
 })

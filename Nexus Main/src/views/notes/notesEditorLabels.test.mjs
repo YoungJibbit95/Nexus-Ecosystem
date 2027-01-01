@@ -11,11 +11,13 @@ test('save and note switcher show platform-specific shortcuts and expose valid k
   assert.equal(apple.save, 'Speichern (⌘S)')
   assert.equal(apple.saveKeys, 'Meta+S')
   assert.equal(apple.searchKeys, 'Meta+F')
+  assert.equal(apple.redo, '⇧⌘Z')
   assert.equal(apple.shortcut('P'), '⌘P')
   const win = notesShortcuts('Win32')
   assert.equal(win.save, 'Speichern (Strg+S)')
   assert.equal(win.saveKeys, 'Control+S')
   assert.equal(win.searchKeys, 'Control+F')
+  assert.equal(win.redo, 'Strg+Y')
   assert.equal(win.shortcut('P'), 'Strg+P')
 })
 

@@ -5,6 +5,7 @@ import { ArrowUpRight, PanelsTopLeft, CircleX, Clock3, Cloud, Layers, Moon, Pale
 import { zonedDate } from '@nexus/core/planning/domain'
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation'
 import { workspaceOperation } from '@nexus/core/storage/workspaceOperation'
+import { previewLine } from '../../views/notes/noteLibrary'
 import { displayTitle } from '../../lib/displayTitle'
 import { resourceTime } from './resourceTime'
 import { scopedKey, workspace } from '../../app/mobileWorkspace'
@@ -58,7 +59,8 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
     return () => resize.disconnect()
   }, [])
   const [target, setTarget] = useState<View | 'all'>('all')
-  const noteText = useRef(new WeakMap<object, string>())
+  // Search keys live only while a result's immutable source object is alive.
+  const textCache = useRef(new WeakMap<object, string>())
   const [pins, setPins] = useState(() => readList(pinsKey))
   const [recent] = useState(() => readList(recentKey))
   const [index, highlight] = useState(0)
@@ -85,12 +87,19 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
     const command = (id: string, label: string, icon: LucideIcon, run: () => void, keywords = '', detail = 'Aktion') => {
       if (!needle || searchText(label + ' ' + keywords).includes(needle)) results.push({ id, title: label, detail, icon, run })
     }
-    const add = (target: View, label: string, run: () => void, text = '', detail: Hit['detail'] = destinations[target].label) => {
+    const add = (target: View, label: string, run: () => void, body?: { source: object; text: () => string }, detail: Hit['detail'] = destinations[target].label) => {
       if (!valid(target)) return
       const title = displayTitle(label)
-      if (searchText(title).includes(needle) || text && searchText(text).includes(needle)) {
-        results.push({ target, title, detail, icon: destinations[target].icon, run })
+      if (!searchText(title).includes(needle)) {
+        if (!body) return
+        let text = textCache.current.get(body.source)
+        if (text === undefined) {
+          text = searchText(body.text())
+          textCache.current.set(body.source, text)
+        }
+        if (!text.includes(needle)) return
       }
+      results.push({ target, title, detail, icon: destinations[target].icon, run })
     }
     if (kind === 'terminal') {
       return [{ title: title || 'Terminal öffnen', detail: 'Im Terminal prüfen', icon: Terminal,
@@ -143,31 +152,24 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
     }
     if (!needle || kind === 'view') return prioritized(results, pins, recent)
     if (valid('notes')) for (const n of notes) {
-      let text = noteText.current.get(n)
-      if (text === undefined) {
-        text = searchText([displayTitle(n.title), ...(n.tags || []), n.content].join(' '))
-        noteText.current.set(n, text)
-      }
-      if (text.includes(needle)) results.push({
-        target: 'notes', title: displayTitle(n.title), icon: destinations.notes.icon,
-        detail: () => ['Notiz', n.content?.slice(0, 150).replace(/^#+\s*/gm, '').replace(/\s+/g,' ').trim()].filter(Boolean).join(' · '),
-        run: () => openMobileContext({ kind: 'note', id: n.id }, navigate),
-      })
+      add('notes', n.title, () => openMobileContext({ kind: 'note', id: n.id }, navigate),
+        { source: n, text: () => [displayTitle(n.title), ...(n.tags || []), n.content].join(' ') },
+        () => ['Notiz', n.content ? previewLine(n) : ''].filter(Boolean).join(' · '))
     }
-    for (const task of tasks) add('tasks', task.title, () => openProductTarget({ kind: 'task', id: task.id }, navigate), [task.desc, task.notes, ...task.tags || []].join(' '),
+    for (const task of tasks) add('tasks', task.title, () => openProductTarget({ kind: 'task', id: task.id }, navigate), { source: task, text: () => [task.desc, task.notes, ...task.tags || []].join(' ') },
       () => ['Aufgabe', task.status === 'done' ? 'Erledigt' : task.deadline && 'Frist · ' + resourceTime(task.deadline)].filter(Boolean).join(' · '))
-    for (const r of reminders) add('reminders', r.title, () => openProductTarget({ kind: 'reminder', id: r.id }, navigate), [r.msg, r.notes].join(' '),
+    for (const r of reminders) add('reminders', r.title, () => openProductTarget({ kind: 'reminder', id: r.id }, navigate), { source: r, text: () => [r.msg, r.notes].join(' ') },
       () => ['Erinnerung', r.done ? 'Erledigt' : resourceTime(r.snoozeUntil || r.datetime)].filter(Boolean).join(' · '))
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
     for (const event of events) {
       if (!searchText(event.title).includes(needle)) continue
       const day = zonedDate(event.start, zone)
-      add('calendar', event.title, () => openProductTarget({ kind: 'agenda', day }, navigate), '', 'Agenda · ' + day.split('-').reverse().join('.'))
+      add('calendar', event.title, () => openProductTarget({ kind: 'agenda', day }, navigate), undefined, 'Agenda · ' + day.split('-').reverse().join('.'))
     }
     for (const c of canvases) {
       add('canvas', c.name, () => openMobileContext({ kind: 'canvas', id: c.id }, navigate))
       for (const node of c.nodes) add('canvas', node.title || 'Karte', () =>
-        openMobileContext({ kind: 'canvas-node', canvasId: c.id, id: node.id }, navigate), node.content, c.name)
+        openMobileContext({ kind: 'canvas-node', canvasId: c.id, id: node.id }, navigate), { source: node, text: () => node.content || '' }, c.name)
     }
     for (const file of codes) add('code', file.name, () => { useApp.getState().openCode(file.id); navigate('code') })
     for (const preset of PRESETS) command('theme-' + preset, preset, Palette, () => useTheme.getState().preset(preset), 'theme farbe design', 'Design anwenden')
@@ -247,6 +249,6 @@ export function MobileSpotlight({ authorize, available, view, navigate, close, i
       {!hits.length && <p>Kein Treffer. Probiere einen Titel oder „task: Einkauf“.</p>}
       {hits.length > limit && <button className="nx-text-button" onClick={() => more(limit + 24)}>Weitere Treffer</button>}
     </div>
-    <div className="nn-workspace"><Layers size={16}/>{workspace.name}</div>
+    <div className="nn-workspace-label"><Layers size={16}/><bdi>{workspace.name}</bdi></div>
   </div>
 }

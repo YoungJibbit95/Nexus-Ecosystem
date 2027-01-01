@@ -105,6 +105,14 @@
   background: var(--files-hover);
   border: 1px solid var(--files-line);
 }
+.fl-agent summary span {
+  color: var(--files-muted);
+  font-size: 12px;
+  font-weight: 500;
+  border-inline-start: 1px solid var(--files-line);
+  padding-inline-start: 7px;
+}
+.fl-agent summary span[data-connected=true] { color: var(--files-ink); font-weight: 650; }
 .fl-agent summary::-webkit-details-marker { display:none; }
 .fl-agent[open] summary { background: var(--files-active); }
 .fl-agent[open] summary svg:last-child { transform: rotate(180deg); }
@@ -113,16 +121,27 @@
   z-index: 20;
   top: calc(100% + 6px);
   right: 0;
-  max-width: min(350px,100%);
+  box-sizing: border-box;
+  width: min(300px,100%);
+  max-height: max(130px, calc(100dvh - 214px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
   border: 1px solid var(--files-line);
   background: var(--files-raised);
   box-shadow: 0 12px 30px #040c1f30;
   padding: 14px;
   border-radius: 14px;
 }
+.fl-permission p {
+  margin: 5px 0 8px;
+  font-size: 13px;
+  color: var(--files-muted);
+}
 .fl-permission .nx-agent-access { display:flex; flex-direction:column-reverse; gap:12px; }
 .fl-permission .nx-agent-access small { font-size:13px; line-height:1.55; }
-.fl-permission .nx-files-v7-button { background:var(--files-active); min-height:42px; }
+.fl-permission .nx-files-v7-button { background:var(--files-active); min-height:44px; }
 .nx-files-v7-library .nx-files-v7-detail-heading{align-items:center;border-bottom:1px solid var(--files-line);margin:0;padding-bottom:14px}
 .nx-files-v7-library .nx-files-v7-detail-heading h3{font-size:17px}
 .nx-files-v7-library .nx-files-v7-details .fl-detail-body>h2{font-size:21px;line-height:1.3;overflow-wrap:anywhere}

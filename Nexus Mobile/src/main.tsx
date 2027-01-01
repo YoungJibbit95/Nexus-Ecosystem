@@ -51,6 +51,9 @@ async function start() {
   const project = local ? (await import('./app/mobileWorkspace')).workspace : undefined
   let active=false
   const onDevice = (id?:string) => {
+    // The picker normally consumes its hint after loading the cloud list.
+    // A user returning to local work before sign-in must also leave that picker.
+    sessionStorage.removeItem('nx-pick-cloud')
     localStorage.setItem(mobileProjectMode,'local')
     void import('./app/mobileWorkspace').then(({activateWorkspace,readWorkspaces,rememberLocalChoice})=>{
       if (id) activateWorkspace(id,'')

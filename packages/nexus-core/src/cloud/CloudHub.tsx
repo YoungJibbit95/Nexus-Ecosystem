@@ -9,6 +9,8 @@ import { HubFiles, type HubFile } from './HubFiles'
 import { selectAgent, type Drafts } from './agentPost'
 import { AgentDesk } from './AgentDesk'
 import { HubChat } from './HubChat'
+import { WorkspaceSwitchDialog } from './WorkspaceSwitchDialog'
+import { workspaceOperation } from '../storage/workspaceOperation'
 import type { Snapshot } from './HubHost'
 import type { Linked, BetaSession } from './betaSession'
 import type { Workspace } from './betaAccount'
@@ -108,7 +110,7 @@ function Probe({snapshot,refresh}:ProbeProps) {
     snapshot.active.connectionStatus==='disabled' ? 'Workspace erreichbar. ChatGPT ist auf diesem Server deaktiviert.' :
     snapshot.active.connectionStatus==='pending' ? 'Workspace erreichbar. Der Server wird für ChatGPT eingerichtet.' :
     snapshot.unavailable ? 'Workspace erreichbar. Die Freigabe konnte nicht geprüft werden.' :
-    snapshot.agents.length ? 'Workspace erreichbar und ChatGPT-Freigabe aktiv.' :
+    snapshot.agents.length ? 'Workspace erreichbar. Die Freigabe in Nexus ist aktiv. Die Anmeldung in ChatGPT wurde nicht geprüft.' :
     snapshot.pending ? 'Workspace erreichbar. Bestätige noch die Freigabe.' :
     'Workspace erreichbar. Keine aktive ChatGPT-Freigabe.'
   return <div className="nh-probe">
@@ -137,6 +139,7 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
   const [query,setQuery]=useState('')
   const [notice,setNotice]=useState('')
   const [moving,setMoving]=useState(false)
+  const [destination,setDestination]=useState<Workspace>()
   const [v,setVersion]=useState(0)
   const top = useRef<HTMLDivElement>(null)
   useEffect(()=>{ if (top.current) top.current.scrollTop=0; setNotice('') },[tab])
@@ -147,11 +150,15 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
   const labels=React.useMemo(()=>workspaceLabels(workspaces),[workspaces])
   const jump = async (target:Workspace)=>{
     if (linked.signal.aborted || moving || target.id===active.id) return
-    if (!window.confirm('„'+active.name+'“ ('+active.id+') sichern und zur Auswahl von „'+target.name+'“ ('+target.id+') wechseln? Bestätige das Öffnen anschließend in Nexus.')) return
     setMoving(true)
     try {
       const scope = await localScope(session.client, linked.auth.account, target.id)
-      if (linked.signal.aborted) return
+      if (!session.isLinked(linked)) return
+      if (workspaceOperation.isActive()) {
+        setNotice('Nexus arbeitet noch. Warte kurz und versuche es erneut.')
+        setMoving(false)
+        return
+      }
       sessionStorage.setItem('nx-pick-cloud',scope)
       await session.exit('switch')
     } catch { setNotice('Wechsel nicht möglich. Prüfe deinen lokalen Speicher.'); setMoving(false) }
@@ -178,14 +185,26 @@ export default function CloudHub({session,linked,snapshot,close,refresh,drafts,f
     <span className={'nh-icon '+(w.kind==='team'?'violet':'')}><Glyph name="folder"/></span>
     <div><strong>{w.name}</strong><small>{labels.get(w.id)}{typeof w.journalBytes==='number' && ' · '+bytes(w.journalBytes)}</small></div>
     {w.id===active.id?<span className="nh-pill">Aktiv</span>:
-      <button aria-label={w.name+' · '+labels.get(w.id)+' öffnen'} disabled={moving} onClick={()=>void jump(w)}>Öffnen <Glyph name="arrow" size={15}/></button>}
+      <button aria-label={w.name+' · '+labels.get(w.id)+' öffnen'} disabled={moving} onClick={()=>setDestination(w)}>Öffnen <Glyph name="arrow" size={15}/></button>}
   </div>)
   const files=React.useMemo(()=>tab==='files' ? linked.runtime.hubFiles?.() ?? [] : [],[linked,tab,v,snapshot])
   const access=agent?.workspaceWide ? workspaceAccess(agent.scopes) : undefined
   const blocked=active.connectionStatus==='disabled'||active.connectionStatus==='pending'
-  const status=blocked ? active.connectionStatus==='pending'?'ChatGPT wird eingerichtet':'ChatGPT ist deaktiviert' : agents.length ? 'ChatGPT-Plugin verbunden' : snapshot.unavailable ? 'Verbindung prüfen' : snapshot.pending ? 'Bestätigung ausstehend' : snapshot.lost ? 'Freigabe nicht mehr aktiv' : 'ChatGPT verbinden'
+  const grantLabel = !agent ? 'Freigabe auswählen' : !access ? 'Individuelle Freigabe'
+    : !access.valid || access.canChange || agent.scopes.length===1 ? access.summary : 'Eingeschränkte Freigabe'
+  const status = blocked ? active.connectionStatus==='pending' ? 'ChatGPT wird eingerichtet' : 'ChatGPT ist deaktiviert'
+    : snapshot.unavailable ? 'Verbindung prüfen' : agents.length ? grantLabel
+    : snapshot.pending ? 'Bestätigung ausstehend' : snapshot.lost ? 'Freigabe nicht mehr aktiv' : 'ChatGPT verbinden'
   const tier=active.planTier==='admin'?'Admin':active.planTier==='lifetime_pro'?'Lifetime Pro':active.planTier==='lifetime'?'Lifetime':active.planTier==='pro'?'Pro':''
   return <div className="nh-shell" data-page={tab}>
+    {destination && <WorkspaceSwitchDialog dismiss={()=>setDestination(undefined)} confirm={()=>{
+      if (!workspaces.some(w=>w.id===destination.id && w.name===destination.name)) return 'Dieser Workspace ist nicht mehr verfügbar. Aktualisiere die Liste.'
+      if (!session.isLinked(linked)) return 'Die Sitzung ist nicht mehr aktiv.'
+      if (moving || workspaceOperation.isActive()) return 'Nexus arbeitet noch. Warte kurz und versuche es erneut.'
+      void jump(destination)
+    }}>
+      „<bdi>{active.name}</bdi>“ ({active.id}) sichern und zur Auswahl von „<bdi>{destination.name}</bdi>“ ({destination.id}) wechseln? Bestätige das Öffnen anschließend in Nexus.
+    </WorkspaceSwitchDialog>}
     <header className="nh-head">
       <Emblem/>
       <div className="nh-title"><h2>Cloud &amp; Agent</h2><small>{active.name} · {linked.auth.username}</small></div>

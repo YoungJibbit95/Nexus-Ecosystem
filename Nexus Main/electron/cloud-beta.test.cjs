@@ -35,6 +35,7 @@ const fixture=(role='developer')=>{
     }
     if(path==='/auth/logout')return {status:api.logout||200,body:{ok:true}}
     const ok=item=>({status:200,body:{ok:true,item}})
+    if(api.throttle && [cloud+'/workspaces',prefix+'/connections'].includes(path))return api.throttle
     if(path===cloud+'/workspaces')return ok([{id:workspace,name:'Test',...api.usage}])
     if(path===prefix+'/devices') {
       if(method==='GET')return ok(devices)
@@ -405,4 +406,23 @@ test('in-flight open from a retired document cannot occupy the new workspace slo
   host.releaseDocument()
   await assert.rejects(pending,/unauthorized/)
   assert.equal((await host('open',scope)).device,null)
+})
+
+test('workspace, connection and journal calls distinguish request throttling from a full quota', async () => {
+  const {host,scope,api}=fixture()
+  await host('login')
+  const h=await host('open',scope)
+  Object.assign(h,await host('pair',{...h,consent:true}))
+  api.throttle={status:429,body:{ok:false,error:{code:'rate_limited',retryAfterSeconds:8}}}
+  api.journal=()=>api.throttle
+  for (const [op,input] of [['workspaces',{account:scope.account}],['connections',scope]]) {
+    await assert.rejects(host(op,input),{message:'rate_limited',retryAfterSeconds:8})
+  }
+  assert.deepEqual((await host('pull',{...h,cursor:'0',limit:1})).body.error,api.throttle.body.error)
+  api.throttle={status:429,body:{ok:false,error:{code:'full'}}}
+  await assert.rejects(host('workspaces',{account:scope.account}),/full/)
+  await assert.rejects(host('connections',scope),/full/)
+  api.throttle=undefined
+  assert.equal((await host('workspaces',{account:scope.account})).items.length,1)
+  assert.deepEqual((await host('connections',scope)).items,[])
 })

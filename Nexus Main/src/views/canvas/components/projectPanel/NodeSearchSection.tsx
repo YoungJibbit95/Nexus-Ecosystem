@@ -36,7 +36,7 @@ export function NodeSearchSection({
     <section className="nx-canvas-project-section">
       <div className="nx-canvas-project-section-title">
         <Search size={12} />
-        <label htmlFor={searchId}>Knotensuche</label>
+        <label htmlFor={searchId}>Knoten suchen</label>
         <small role="status">{resultLabel}</small>
       </div>
       <div className="nx-canvas-project-search-box">

@@ -54,7 +54,7 @@ test('external browsing accepts validated HTTPS only and rejects userinfo', () =
   }
 });
 
-function windowWithPendingLoad() {
+function windowWithPendingLoad(timers = { setTimeout, clearTimeout }) {
   const { EventEmitter } = require('node:events');
   const events = [];
   let rejectLoad;
@@ -76,8 +76,8 @@ function windowWithPendingLoad() {
   }
   const api = { exports: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'main-window.cjs'), 'utf8'), {
-    module: api, __dirname, process, URL, setTimeout, clearTimeout,
-    console: { info() {}, error() {} },
+    module: api, __dirname, process, URL, ...timers,
+    console: { info() {}, error() {}, warn() {} },
     require: name => name === 'electron' ? { app: { isPackaged: true }, BrowserWindow: Window } : sourceRequire(name),
   });
   const win = api.exports.createMainWindow();
@@ -106,12 +106,16 @@ test('private account dialog survives delayed sign-in without exposing dialog te
   const start = contents.indexOf('(() => {', contents.indexOf('.executeJavaScript('));
   const end = contents.indexOf('})()', start);
   assert.ok(start >= 0 && end > start);
-  const simulate = (beta, login) => {
-    const script = contents.slice(start, end + 4).replaceAll('${cloudBeta}', String(beta));
+  const simulate = (beta, login, hidden = false) => {
+    const script = contents.slice(start, end + 4).replaceAll('${cloudBeta || mode.hub}', String(beta));
     return vm.runInNewContext(script, {
       document: {
-        getElementById: () => ({children: [], innerHTML: ''}),
-        querySelector: selector => login && selector.includes('dialog.nxb-account') ? {} : null,
+        getElementById: () => ({children: hidden ? [{}] : [], hidden, innerHTML: ''}),
+        querySelector: selector => {
+          if (login === 'saving') return selector.includes('main.nxb-account[role="status"]') ? {} : null;
+          if (!login || !selector.includes('dialog.nxb-account')) return null;
+          return login === 'closed' && selector.includes('dialog.nxb-account[open]') ? null : {};
+        },
         body: {innerText: 'synthetic account'},
       },
       window: {location: {href: 'file:///local/index.html'}},
@@ -121,6 +125,55 @@ test('private account dialog survives delayed sign-in without exposing dialog te
   assert.equal(simulate(false, true).booted, false);
   assert.equal(simulate(true, false).booted, false);
   assert.equal(simulate(true, false).bodyText, '');
+  assert.equal(simulate(true, 'closed').booted, false);
+  assert.equal(simulate(true, false, true).booted, false);
+  assert.equal(simulate(true, 'saving', true).booted, true);
+});
+
+test('#588 an interrupted switch still checks the surviving document and ignores a replaced one', async t => {
+  const timers = new Map();
+  const { win } = windowWithPendingLoad({
+    setTimeout(fn, ms) { timers.set(fn, ms); return fn; },
+    clearTimeout(fn) { timers.delete(fn); },
+  });
+  t.after(() => win.close());
+  const runTimers = async () => {
+    for (const fn of [...timers.keys()]) if (timers.delete(fn)) fn();
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  const page = win.webContents;
+  const start = () => page.emit('did-start-navigation', {}, 'file:///index.html', false, true);
+  const interrupt = () => {
+    start();
+    page.emit('did-fail-load', {}, -3, 'ERR_ABORTED', 'file:///index.html', true);
+    page.emit('did-stop-loading');
+  };
+  let checks = 0;
+  let reloads = 0;
+  win.reload = () => { reloads++; };
+  page.executeJavaScript = async () => { checks++; return { booted:true }; };
+  page.emit('did-finish-load');
+  interrupt();
+  await runTimers();
+  assert.equal(checks, 1);
+  assert.equal(reloads, 0);
+  assert.equal(win.failureUrl, undefined);
+  const obsolete = Promise.withResolvers();
+  page.executeJavaScript = () => obsolete.promise;
+  interrupt();
+  await runTimers();
+  start();
+  obsolete.reject(new Error('previous document'));
+  await runTimers();
+  assert.equal(win.failureUrl, undefined);
+  page.executeJavaScript = async () => ({ booted:false });
+  interrupt();
+  await runTimers();
+  assert.equal(reloads, 1);
+  interrupt();
+  await runTimers();
+  assert.equal(reloads, 1);
+  assert.match(win.failureUrl, /RENDERER_BOOT_EMPTY/);
 });
 
 test('a detached launcher cannot crash the main process on a log write', () => {

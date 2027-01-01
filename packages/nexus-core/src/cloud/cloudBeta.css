@@ -226,6 +226,9 @@ main.nxb-account { position:fixed; inset:0; height:fit-content; z-index:12000 }
 .nxb-account .nxb-grant-choice.nxb-primary small { color:inherit; opacity:.87 }
 .nxb-account .nxb-grant-title { display:flex; align-items:center; gap:12px; margin:17px 0 11px }
 .nxb-account .nxb-grant-title h3 { font-size:21px }
+.nxb-account .nxb-access-help { margin-top:10px; padding:12px; border-left:3px solid var(--nxb-cyan); background:var(--nxb-panel); border-radius:4px 12px 12px 4px }
+.nxb-account .nxb-access-help p:first-child { margin-top:0 }
+.nxb-account .nxb-access-help p:last-child { margin-bottom:0 }
 .nxb-account ul.nxb-grant-list { padding:0; border-radius:16px; overflow:hidden; background:var(--nxb-panel); border:1px solid var(--nxb-line) }
 .nxb-account .nxb-grant-list li { list-style:none; display:flex; gap:12px; margin:0; padding:12px; align-items:center }
 .nxb-account .nxb-grant-list li+li { border-top:1px solid var(--nxb-line) }

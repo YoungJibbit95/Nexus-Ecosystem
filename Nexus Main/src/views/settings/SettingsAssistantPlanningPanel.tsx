@@ -1,4 +1,7 @@
-import { useRef, useState } from 'react'
+import { useContext, useId, useRef, useState } from 'react'
+import { useCloudControl } from '@nexus/core/cloud/cloudControl'
+import { WorkspaceSessionContext } from '../../app/WorkspaceSessionContext'
+import { getWorkspaceScope } from '../../app/workspaceScope'
 import { Copy, FileUp, ListFilter } from 'lucide-react'
 import { assistantDraftInstructions, ASSISTANT_DRAFT_MAX_BYTES, parseAssistantDraft, type AssistantDraft } from '@nexus/core/assistant-planning/draft'
 import { writeClipboardTextSafely } from '@nexus/core/canvas/markdownSafety'
@@ -77,6 +80,10 @@ function DraftPreview({ preview, draft }: { preview: Extract<Preview, { status: 
 }
 
 export function SettingsAssistantPlanningPanel() {
+  const session = useContext(WorkspaceSessionContext)
+  const cloud = useCloudControl()
+  const workspaceName = session?.name || cloud?.name || getWorkspaceScope().name
+  const workspaceLabel = useId()
   const workspaces = useWorkspaces(state => state.workspaces)
   const activeWorkspace = useWorkspaces(state => state.activeWorkspaceId)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -91,6 +98,7 @@ export function SettingsAssistantPlanningPanel() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const missingTarget = Boolean(target && !workspaces.some(workspace => workspace.id === target))
+  const agendaOnly = draft && !draft.notes?.length && !draft.tasks?.length && !draft.reminders?.length && !draft.canvases?.length
 
   const clearMessage = () => { setMessage(''); setError('') }
   const resetPreview = () => { setPreview(null); setAcceptedNotices(false) }
@@ -127,7 +135,12 @@ export function SettingsAssistantPlanningPanel() {
 
   return (
       <div className="nx-assistant-planning">
-        <p>Für die Planung per Datei brauchst du keine Cloud-Verbindung. Teile nur die Inhalte, die ChatGPT oder Codex verwenden darf.</p>
+        <p>Die Planung per Datei funktioniert ohne Cloud und lokalen Agenten. Teile nur die Inhalte, die ChatGPT oder Codex verwenden darf.</p>
+        {session?.agent?.available && <small>
+          {session.agent.connected
+            ? 'Der lokale Agent für Ordner und Canvas ist verbunden. Unter „Dateien“ → „Lokaler Agent“ kannst du ihn trennen.'
+            : 'Für direkten Zugriff auf Ordner und Canvas wähle „Dateien“ → „Lokaler Agent“ → „Agent verbinden“. Das ist unabhängig von deiner ChatGPT-Freigabe in der Cloud.'}
+        </small>}
         <h4><span className="nx-safe-step">1</span> Vorlage in den Chat einfügen</h4>
         <div className="nx-assistant-actions">
           <button type="button" disabled={busy} onClick={() => void run(async () => {
@@ -173,29 +186,36 @@ export function SettingsAssistantPlanningPanel() {
           </div>
         )}
         <h4><span className="nx-safe-step">2</span> Antwort als JSON-Datei prüfen</h4>
+        <div className="nx-assistant-target">
+          <div id={workspaceLabel}>
+            <small>Geöffneter Workspace</small>
+            <strong>{workspaceName}</strong>
+            {cloud?.connected && cloud.name !== workspaceName && <small>Verbunden mit „{cloud.name}“</small>}
+          </div>
+          <label>
+            <small>Bereich für neue Einträge</small>
+            <select aria-describedby={workspaceLabel} value={target} disabled={busy} onChange={event => {
+              setTarget(event.target.value)
+              resetPreview()
+              clearMessage()
+            }}>
+              <option value="">Bibliothek</option>
+              {missingTarget && <option value={target} disabled>Bereich nicht mehr vorhanden</option>}
+              {workspaces.map(workspace => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
+            </select>
+          </label>
+        </div>
+        {target && <small>Kalendertermine und Arbeitsblöcke erscheinen in der gemeinsamen Agenda.</small>}
         <div className="nx-safe-actions">
-        <label>
-          Ziel für neue Einträge
-          <select value={target} disabled={busy} onChange={event => {
-            setTarget(event.target.value)
-            resetPreview()
-            clearMessage()
-          }}>
-            <option value="">Bibliothek</option>
-            {missingTarget && <option value={target} disabled>Workspace nicht mehr vorhanden</option>}
-            {workspaces.map(workspace => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
-          </select>
-        </label>
-        <button type="button" disabled={busy || missingTarget} onClick={() => fileInput.current?.click()}>
-          <FileUp size={16} /> Nexus-Entwurf aus JSON laden
-        </button>
+          <button type="button" disabled={busy || missingTarget} onClick={() => fileInput.current?.click()}>
+            <FileUp size={16} /> Nexus-Entwurf aus JSON laden
+          </button>
           <input ref={fileInput} hidden type="file" accept=".json,application/json" disabled={busy || missingTarget} onChange={event => {
             const file = event.currentTarget.files?.[0]
             event.currentTarget.value = ''
             if (file) void loadDraft(file)
           }} />
         </div>
-        {target && <small>Kalendertermine und Arbeitsblöcke erscheinen in der gemeinsamen Agenda.</small>}
         {draft && <div className="nx-assistant-preview">
           <strong>{draft.title}</strong>
           {preview?.status === 'imported' && <p>Dieser Entwurf wurde bereits übernommen.</p>}
@@ -209,8 +229,9 @@ export function SettingsAssistantPlanningPanel() {
                   <label><input type="checkbox" checked={acceptedNotices} disabled={busy} onChange={event => setAcceptedNotices(event.target.checked)} /> Hinweise geprüft und trotzdem übernehmen</label>
                 </div>
               )}
-              <button type="button" className="nx-assistant-confirm" disabled={busy || missingTarget || Boolean(preview.notices.length && !acceptedNotices)} onClick={() => void save()}>
-                In {preview.destination} übernehmen
+              <p>Workspace <strong>{workspaceName}</strong></p>
+              <button type="button" className="nx-assistant-confirm" aria-describedby={workspaceLabel} disabled={busy || missingTarget || Boolean(preview.notices.length && !acceptedNotices)} onClick={() => void save()}>
+                {agendaOnly ? 'In die gemeinsame Agenda übernehmen' : `In ${preview.destination} übernehmen`}
               </button>
             </>
           )}

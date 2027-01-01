@@ -54,3 +54,38 @@
 @container(max-width:700px){.rm-split:not([data-empty=true]){grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(110px,1fr) minmax(145px,1fr);gap:10px;overflow:auto}.rm-list{padding:9px}.rm-toolbar{gap:6px}}
 [data-nx-color-mode=light] :is(.rm-detail,.rm-list){background:#f7faff;border-color:#223b5729}
 [data-nx-color-mode=light] :is(.rm-row>small,.rm-row svg,.rm-detail time){color:#275087}
+
+/* Status counts share a clear shape with the task modes. */
+.rm-toolbar { flex: none; }
+.rm-toolbar .rm-filters button { gap: 6px; }
+.rm-toolbar .rm-filters button svg,
+.rm-toolbar .rm-filters button strong {
+  color: color-mix(in srgb, var(--reminder-tone) 56%, currentColor);
+}
+.rm-toolbar .rm-filters button strong {
+  min-width: 21px;
+  padding: 3px 5px;
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--reminder-tone) 15%, transparent);
+  opacity: 1;
+}
+.rm-toolbar label:focus-within { outline: 2px solid var(--view-focus,#6de0ff); outline-offset: -2px; }
+.rm-toolbar > button[aria-expanded=true] { color: var(--view-focus,#6de0ff); border-color: currentColor; }
+.rm-toolbar > button[aria-expanded] { min-width: 42px; justify-content: center; padding: 0; }
+@container (max-width: 1120px) {
+  .rm-toolbar .rm-filters { flex: 1 1 100%; }
+  .rm-toolbar .rm-filters button { flex: 1 1 auto; justify-content: center; }
+  .rm-toolbar > label { max-width: none; flex: 1 1 90px; }
+}
+@container (max-width: 515px) {
+  .rm-toolbar .rm-filters { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); }
+  .rm-toolbar .rm-filters button { grid-column: span 2; padding-inline: 3px; }
+  .rm-toolbar .rm-filters button:nth-last-child(-n+2) { grid-column: span 3; }
+  .rm-toolbar > .rm-main { min-width: 44px; padding-inline: 8px; justify-content: center; }
+  .rm-toolbar > .rm-main span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-width:700px), (pointer:coarse) {
+  .rm-toolbar button, .rm-toolbar label { min-height: 44px; }
+  .rm-toolbar > button[aria-expanded] { min-width: 44px; }
+}

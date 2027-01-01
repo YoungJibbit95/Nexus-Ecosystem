@@ -47,17 +47,38 @@ export function parseDesktop([action, ...args]) {
   return request
 }
 
+function diagnostic(reason, message) {
+  return Object.assign(Error(message), { reason })
+}
+
+function sessionError(action, reason, message) {
+  const folder = ['workspaces', 'create', 'open', 'home'].includes(action)
+  const next = folder
+    ? 'In der Workspace-Auswahl „Agenten-Ordner freigeben“ wählen.'
+    : 'Im gewünschten Workspace „Dateien → Agent verbinden“ wählen.'
+  return Object.assign(diagnostic(reason, message + ' ' + next), { scope: folder ? 'folder' : 'workspace' })
+}
+
 export async function desktop(request, directory = join(homedir(), '.nexus-agent')) {
   let session
-  try { session = JSON.parse(readFileSync(join(directory, 'session.json'), 'utf8')) }
-  catch { throw Error('Nexus Main öffnen und unter Dateien den Agent verbinden oder in der Auswahl einen Agenten-Ordner freigeben.') }
-  const { endpoint, token, version } = session
+  try {
+    session = JSON.parse(readFileSync(join(directory, 'session.json'), 'utf8'))
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      throw sessionError(request.action, 'local_session_missing', 'Keine lokale Agentensitzung. Eine Cloud-Verbindung allein genügt nicht.')
+    }
+    if (!(error instanceof SyntaxError)) {
+      throw diagnostic('local_session_unreadable', 'Lokale Agentensitzung nicht lesbar. Dateizugriff des Benutzerkontos prüfen.')
+    }
+    // Use the same safe diagnostic for malformed JSON and invalid descriptors below.
+  }
+  const { endpoint, token, version } = session ?? {}
   const prefix = '\\\\.\\pipe\\nexus-'
   const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
-  if (version !== 1 || typeof endpoint !== 'string' || !/^[a-f0-9]{64}$/.test(token) ||
+  if (version !== 1 || typeof endpoint !== 'string' || typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) ||
       !(process.platform === 'win32' ? endpoint.startsWith(prefix) && uuid.test(endpoint.slice(prefix.length))
         : dirname(endpoint) === directory && endpoint.endsWith('.sock') && uuid.test(basename(endpoint, '.sock')))) {
-    throw Error('Nexus-Verbindung ist ungültig. Neu verbinden.')
+    throw sessionError(request.action, 'local_session_invalid', 'Die lokale Agentensitzung ist ungültig.')
   }
   const payload = JSON.stringify({ version, token, request }) + '\n'
   if (Buffer.byteLength(payload) > 1024 * 1024) throw Error('Auftrag über 1 MiB. In kleinere Schritte aufteilen.')
@@ -65,11 +86,17 @@ export async function desktop(request, directory = join(homedir(), '.nexus-agent
     const socket = createConnection(endpoint)
     const chunks = []
     let size = 0
-    const lost = () => reject(Error('Keine Antwort von Nexus. Vor weiteren Änderungen Verbindung und Speicherstand prüfen.'))
+    let connected = false
+    const lost = () => reject(connected
+      ? diagnostic('local_response_missing', 'Keine gültige Antwort von Nexus. Vor weiteren Änderungen Verbindung und Speicherstand prüfen.')
+      : sessionError(request.action, 'local_session_unreachable', 'Die lokale Agentensitzung ist nicht erreichbar. Nexus Main prüfen.'))
     socket.setTimeout(46000, () => socket.destroy())
     socket.once('error', lost)
     socket.once('close', lost)
-    socket.once('connect', () => socket.write(payload))
+    socket.once('connect', () => {
+      connected = true
+      socket.write(payload)
+    })
     socket.on('data', chunk => {
       size += chunk.length
       if (size > 24 * 1024 * 1024) return socket.destroy()
@@ -90,7 +117,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     const result = await desktop(parseDesktop(process.argv.slice(2)))
     console.log(JSON.stringify(result))
   } catch (error) {
-    console.error(JSON.stringify({ ok: false, error: error.message }))
+    console.error(JSON.stringify({ ok: false, error: error.message, reason: error.reason, scope: error.scope }))
     process.exitCode = 1
   }
 }

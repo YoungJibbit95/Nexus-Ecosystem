@@ -92,11 +92,14 @@
   color: color-mix(in srgb,var(--nn-hue,var(--nx-accent)) 76%,var(--nx-ink));
   background: color-mix(in srgb,var(--nn-hue,var(--nx-accent)) 14%,transparent);
 }
-:is(.nx-spotlight,.nn-command) .nn-workspace {
+:is(.nx-spotlight,.nn-command) .nn-workspace-label {
   display: flex; align-items: center; gap: 8px; font-size: max(13px,.87rem); line-height: 1.45;
-  margin: 16px 0 2px; font-weight: 500; color: var(--nx-muted);
+  margin: 10px 0 2px; font-weight: 500; color: var(--nx-muted);
 }
-:is(.nx-spotlight,.nn-command) .nn-workspace svg { flex: none; }
+:is(.nx-spotlight,.nn-command) .nn-workspace-label svg { flex: none; }
+
+.nx-spotlight .nn-workspace-label { flex: none; }
+.nx-spotlight .nn-workspace-label bdi { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Search, additional object filters and keyboard selection. */
 .nx-app-shell .nx-spotlight { padding: 12px var(--nn-padding) 8px; }
@@ -127,7 +130,7 @@
 .nx-app-shell :is(.nn-sort,.nn-tabs label) select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .nx-app-shell :is(.nn-sort,.nn-tabs label):focus-within { outline: 2px solid var(--nx-accent); border-radius: 9px; }
 .nx-app-shell .nx-spotlight p[role=status] {
-  color: var(--nx-ink); margin: 16px 0 10px; font-size: max(16px,1.05rem); font-weight: 650;
+  color: var(--nx-ink); margin: 12px 0 8px; font-size: max(16px,1.05rem); font-weight: 650;
 }
 .nx-app-shell .nx-spot-results {
   border: 1px solid var(--nx-line); border-radius: 16px; padding: 0 6px;
@@ -246,7 +249,7 @@
 }
 /* Keep the search and close buttons on a single row above the iOS keyboard. */
 .nx-app-shell .nx-sheet:has(.nx-spotlight[data-compact=true])::before,
-.nx-app-shell .nx-spotlight[data-compact=true] .nn-workspace { display: none; }
+.nx-app-shell .nx-spotlight[data-compact=true] .nn-workspace-label { display: none; }
 .nx-app-shell .nx-sheet:has(.nx-spotlight[data-compact=true]) .nx-sheet-title {
   position: absolute; width: 44px; height: 44px; right: 6px; top: 6px; padding: 0; margin: 0; border: 0; z-index: 3;
 }
@@ -262,7 +265,7 @@
   .nx-app-shell .nx-sheet:has(.nx-spotlight) .nx-sheet-title { padding-block: 0; }
   .nx-app-shell .nx-spotlight { padding-block: 5px; }
   .nx-app-shell .nx-spotlight p[role=status], .nx-app-shell .nx-spotlight .nn-tabs { margin-block: 3px; }
-  .nx-spotlight .nn-workspace { display: none; }
+  .nx-spotlight .nn-workspace-label { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .nx-app-shell[data-nx-effects=full] :is(.nn-next,.nn-selected) { animation: nn-reveal 180ms ease-out; }
@@ -273,11 +276,15 @@
 @keyframes nn-wave { from { opacity: 0; transform: translateX(16px); } }
 
 .nx-app-shell .nx-spotlight .nx-prefixes {
+  padding-top: 10px;
   overflow-x: auto;
   min-width: 0;
   max-width: 100%;
   flex-wrap: nowrap;
 }
+.nx-app-shell .nx-spotlight .nn-search-tabs { margin-top: 10px; }
+.nx-app-shell .nx-spotlight[data-compact=true] .nx-prefixes { padding-top: 6px; }
+.nx-app-shell .nx-spotlight .nx-spot-results > p { margin: 0; padding: 14px 6px; line-height: 1.4; }
 .nx-app-shell .nx-spotlight .nx-prefixes button {
   flex: 0 0 auto;
   white-space: nowrap;

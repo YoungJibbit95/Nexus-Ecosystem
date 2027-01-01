@@ -237,10 +237,6 @@ const ViewPane = React.memo(function ViewPane({
         display: active || retainLayout ? "block" : "none",
         contentVisibility: !active && retainLayout ? "hidden" : undefined,
         pointerEvents: active ? "auto" : "none",
-        animation:
-          active && !reducedMotion
-            ? "nx-view-enter calc(var(--nx-motion-regular, 210ms) + 70ms) cubic-bezier(0.22, 1, 0.36, 1) both"
-            : undefined,
       }}
     >
       <NexusV6ViewShell
