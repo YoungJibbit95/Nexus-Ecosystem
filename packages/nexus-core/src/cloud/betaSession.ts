@@ -48,6 +48,7 @@ export class BetaSession {
   private runtime?: BetaRuntime
   private scopeLocked = false
   private previous?: Identity
+  private refreshing?: Promise<Identity>
   private busy = false
   private linked?: Linked
   readonly main?: MainCloud
@@ -209,7 +210,14 @@ export class BetaSession {
     return this.linked === linked && this.previous === linked.auth && !this.exiting && !linked.signal.aborted
   }
 
-  async refresh() {
+  // Returning from ChatGPT wakes both the account and the grant dialog.
+  // Share only this session's in-flight identity check, never a write or its result.
+  refresh() {
+    if (this.exiting) return Promise.reject(new Error('unauthorized'))
+    return this.refreshing ??= this.checkIdentity().finally(() => { this.refreshing = undefined })
+  }
+
+  private async checkIdentity() {
     const current = this.previous!
     try {
       this.ensure(current)

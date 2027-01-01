@@ -358,6 +358,34 @@ test('temporary vault or network errors allow retry without re-enrollment', asyn
   }
 })
 
+test('#593 returning from consent shares one identity check and never caches failures', async () => {
+  const account=auth()
+  const {session,native}=fixture(account)
+  await session.begin()
+  const grantCheck=Promise.withResolvers()
+  let calls=0
+  native.refresh=()=>{ calls++; return grantCheck.promise }
+  const returning=Promise.allSettled([session.refresh(),session.refresh(),session.refresh()])
+  grantCheck.reject(new Error('offline'))
+  assert.deepEqual((await returning).map(r=>r.reason.message),['offline','offline','offline'])
+  assert.equal(calls,1)
+  native.refresh=async()=>{ calls++; return account }
+  assert.equal((await session.refresh()).account,account.account)
+  assert.equal(calls,2)
+})
+
+test('#593 a shared check cannot restore a session after a workspace switch', async () => {
+  const account=auth()
+  const {session,native}=fixture(account)
+  await session.begin()
+  const pending=Promise.withResolvers()
+  native.refresh=()=>pending.promise
+  const returning=Promise.allSettled([session.refresh(),session.refresh()])
+  await session.exit('switch')
+  pending.resolve(account)
+  assert.deepEqual((await returning).map(r=>r.reason.message),['unauthorized','unauthorized'])
+})
+
 test('expired saved login asks for a fresh login, not a new ChatGPT grant', () => {
   for (const code of ['expired','unauthorized']) {
     const issue = savedLoginIssue({ code })

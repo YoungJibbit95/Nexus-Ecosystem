@@ -23,3 +23,15 @@ test('private app discovery does not embed an account-specific plugin id', () =>
   assert.ok(ui.includes('href="https://chatgpt.com/plugins"'))
   assert.ok(!ui.includes('plugin_asdk_app_'))
 })
+test('#592 Daily supplies German workspace actions even when WKWebView uses English', () => {
+  const ui = name => readFileSync(new URL('../../packages/nexus-core/src/cloud/' + name + '.tsx', import.meta.url), 'utf8')
+  for (const screen of [ui('CloudBeta'), ui('CloudHub'), readFileSync(new URL('../src/app/WorkspacePicker.tsx', import.meta.url), 'utf8')]) {
+    assert.match(screen, /<WorkspaceSwitchDialog\b/)
+    assert.doesNotMatch(screen, /window\.confirm\([^\n]*(?:Workspace wechseln|Workspace-Auswahl|zur Auswahl von|lokalen Projekten)/)
+  }
+  const dialog = ui('WorkspaceSwitchDialog')
+  assert.match(dialog, /<dialog\b[^>]*lang="de"/)
+  assert.match(dialog, />Abbrechen<\/button>/)
+  assert.match(dialog, /Workspace wechseln['"}]*<\/button>/)
+  assert.doesNotMatch(dialog, /window\.confirm\(/)
+})
