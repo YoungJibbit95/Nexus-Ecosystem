@@ -1,4 +1,6 @@
-import type { AgentMail, Connection } from './betaAccount'
+import { errorCode, type AgentMail, type Connection, type Workspace } from './betaAccount.ts'
+import type { BetaSession, Linked } from './betaSession'
+import { activeAgents } from './hubGate.ts'
 
 // Kept only in this linked session. A pending ID lets a retry after an
 // interrupted handoff use the server's idempotent send on the same connection.
@@ -46,4 +48,27 @@ export function mailStatus(mail:AgentMail) {
   const manual=open.filter(m=>!m.autoStatus)
   const ready=manual.filter(m=>!m.readAt).length
   return {ready,retrieved:manual.length-ready,full:open.length>=8}
+}
+
+// Nexus knows the grant and the linked target. It cannot inspect which tools
+// an external ChatGPT client has loaded for the current conversation.
+export const mailPrompt='Prüfe, ob read_agent_messages und reply_agent_message verfügbar sind. Falls ein Werkzeug fehlt, sag mir das und halte an. Nutze nur die von mir ausgewählte Nexus-Verbindung. Frage bei unklarem Ziel nach. Rufe dort meine neuen Nachrichten ab und antworte über Nexus. Ändere nichts ohne meine Bestätigung.'
+export const loginHint='Die Nexus-Sitzung ist abgelaufen. Öffne „Konto & Cloud“ und wähle „Mit Nexus anmelden“.'
+export const grantHint='Die ChatGPT-Freigabe ist nicht mehr aktiv. Prüfe unter „Freigaben“ die Verbindung für diesen Workspace.'
+
+export function chatFailure(error:unknown) {
+  const code=errorCode(error)
+  if (code==='expired' || code==='unauthorized') return 'login'
+  if (code==='forbidden' || code==='missing') return 'grant'
+}
+
+export function chatProblem(session:BetaSession, linked:Linked, workspace:Workspace, agent:Connection, now=Date.now()) {
+  if (linked.signal.aborted || !session.isLinked(linked) || !workspace.id || workspace.id!==linked.workspace.id) return 'target'
+  if (!Number.isFinite(linked.auth.expiresAt) || linked.auth.expiresAt<=now) return 'login'
+  if (!activeAgents(linked.auth,workspace,[agent],now).length) return 'grant'
+}
+
+export function noteCapabilities(agent:Connection) {
+  const read=agent.scopes.includes('notes:read')
+  return {read,edit:read && agent.scopes.includes('notes:write'),create:agent.scopes.includes('notes:create')}
 }

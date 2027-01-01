@@ -90,3 +90,52 @@ test('only plugin messages ask for retrieval, failed direct posts release capaci
     assert.equal(preparePost(drafts,'a',mail).autoReply,true)
   }
 })
+
+const active=()=>{
+  const now=Date.now()
+  const workspace={id:'ws-a',name:'Projekt',planTier:'pro',agentEligible:true,connectionStatus:'ready'}
+  const linked={auth:{account:'alpha',role:'developer',expiresAt:now+60000},workspace,signal:new AbortController().signal}
+  const session={isLinked:current=>current===linked}
+  const agent={name:'ChatGPT',id:'grant-a',status:'connected',agentEligible:true,workspaceWide:true,
+    scopes:['notes:read'],expiresAt:new Date(now+60000).toISOString()}
+  return {workspace,linked,session,agent,now}
+}
+const helpers=()=>import('../../packages/nexus-core/src/cloud/agentPost.ts')
+test('chat requests stay bound to the exact linked session, active project and unexpired grant',async()=>{
+  const {chatProblem}=await helpers()
+  const {workspace,linked,session,agent,now}=active()
+  assert.equal(chatProblem(session,linked,workspace,agent,now),undefined)
+  assert.equal(chatProblem(session,linked,{...workspace,id:'ws-b'},agent,now),'target')
+  assert.equal(chatProblem(session,{...linked,auth:{...linked.auth,account:'beta'}},workspace,agent,now),'target')
+  assert.equal(chatProblem(session,linked,workspace,agent,now+60000),'login')
+  for(const delta of [{status:'pending'},{agentEligible:false},{expiresAt:new Date(now).toISOString()},
+      {scopes:['notes:write']},{scopes:['notes:read','unknown']}]) {
+    assert.equal(chatProblem(session,linked,workspace,{...agent,...delta},now),'grant')
+  }
+  for(const connectionStatus of ['pending','disabled'])
+    assert.equal(chatProblem(session,linked,{...workspace,connectionStatus},agent,now),'grant')
+})
+
+test('listing shared notes, reading, editing and creating are separate from listing projects',async()=>{
+  const {noteCapabilities}=await helpers()
+  const {agent}=active()
+  assert.deepEqual(noteCapabilities(agent),{read:true,edit:false,create:false})
+  assert.deepEqual(noteCapabilities({...agent,scopes:['notes:read','notes:create']}),{read:true,edit:false,create:true})
+  const selected={...agent,workspaceWide:false}
+  assert.deepEqual(noteCapabilities({...selected,scopes:['notes:create']}),{read:false,edit:false,create:true})
+  assert.deepEqual(noteCapabilities({...selected,scopes:['notes:write']}),{read:false,edit:false,create:false})
+  assert.deepEqual(noteCapabilities({...selected,scopes:['notes:read','notes:write']}),{read:true,edit:true,create:false})
+})
+
+test('an unavailable mailbox tool never means that authentication has expired',async()=>{
+  const {chatFailure,mailPrompt}=await helpers()
+  assert.equal(chatFailure(Error('unauthorized')),'login')
+  assert.equal(chatFailure({code:'expired'}),'login')
+  assert.equal(chatFailure({code:'forbidden'}),'grant')
+  assert.equal(chatFailure(Error('offline')),undefined)
+  assert.equal(chatFailure(Error('unavailable')),undefined)
+  assert.match(mailPrompt,/read_agent_messages/)
+  assert.match(mailPrompt,/reply_agent_message/)
+  assert.match(mailPrompt,/fehlt/i)
+  assert.doesNotMatch(mailPrompt,/ws-a|grant-a|alpha/)
+})
