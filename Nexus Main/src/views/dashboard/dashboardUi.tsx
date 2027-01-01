@@ -80,12 +80,15 @@ export function StatCard({
   onClick?: () => void;
 }) {
   const rgb = hexToRgb(color);
+  const trendId = React.useId();
   return (
     <motion.div
       initial={false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay, duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
       role={onClick ? "button" : undefined}
+      aria-label={onClick ? `${value} ${label}${sub ? " · " + sub : ""}` : undefined}
+      aria-describedby={onClick && trend?.length ? trendId : undefined}
       tabIndex={onClick ? 0 : undefined}
       onKeyDown={(event) => {
         if (onClick && (event.key === "Enter" || event.key === " ")) {
@@ -119,7 +122,7 @@ export function StatCard({
           >
             <Icon size={16} style={{ color }} />
           </div>
-          {trend ? <Sparkline data={trend} color={color} /> : null}
+          {trend ? <span id={trendId}><Sparkline data={trend} color={color} /></span> : null}
         </div>
         <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1 }}>
           {value}

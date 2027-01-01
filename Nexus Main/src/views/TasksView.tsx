@@ -352,10 +352,11 @@ function TaskModal({
     const createdNote = stateAfterCreate.notes.find((note) => !beforeIds.has(note.id)) || stateAfterCreate.notes[0]
     if (!createdNote) return
 
-    const seededTitle = title.trim() ? `${title.trim()} Notes` : 'Task Notes'
+    const seededTitle = title.trim() ? `Notizen zu ${title.trim()}` : 'Aufgabennotizen'
+    const statusLabel = COLS.find(column => column.id === (task?.status || status))?.label ?? 'Offen'
     updateNote(createdNote.id, {
       title: seededTitle,
-      content: `# ${seededTitle}\n\nLinked task: ${title.trim() || 'Untitled task'}\n\n## Context\n- Status: ${task?.status || status || 'todo'}\n- Priority: ${priority}\n`,
+      content: `# ${seededTitle}\n\nVerknüpfte Aufgabe: ${title.trim() || 'Unbenannte Aufgabe'}\n\n## Kontext\n- Status: ${statusLabel}\n- Priorität: ${PRIORITY_LABEL[priority]}\n`,
       tags: Array.from(new Set([...(createdNote.tags || []), 'task-link'])),
     })
 
@@ -371,8 +372,8 @@ function TaskModal({
       : new Date(Date.now() + 60 * 60 * 1000).toISOString()
 
     addRem({
-      title: title.trim() ? `Reminder: ${title.trim()}` : `Reminder: ${task.title}`,
-      msg: desc?.trim() || task.desc || 'Task follow-up',
+      title: `Erinnerung: ${title.trim() || task.title}`,
+      msg: desc?.trim() || task.desc || 'Aufgabe nachverfolgen',
       datetime: reminderDate,
       repeat: 'none',
       linkedTaskId: task.id,
@@ -505,22 +506,22 @@ function TaskModal({
                 </details>
                 <div style={{ borderTop:'1px solid rgba(255,255,255,0.08)', paddingTop:12, marginTop:2, display:'grid', gap:12 }}>
                   {task ? <TaskContextSection taskId={task.id} navigate={setView} /> : <div>
-                    <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Linked Note</label>
+                    <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Verknüpfte Notiz</label>
                     <div style={{ display:'flex', gap:6 }}>
-                      <select aria-label="Linked Note" disabled={Boolean(task)} value={linkedNoteId} onChange={(event) => setLinkedNoteId(event.target.value)} style={{ flex:1, padding:'7px 10px', borderRadius:8, background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', outline:'none', fontSize:12, color:'inherit' }}>
-                        <option value="">No linked note</option>
+                      <select aria-label="Verknüpfte Notiz" value={linkedNoteId} onChange={(event) => setLinkedNoteId(event.target.value)} style={{ minWidth:0, flex:1, padding:'7px 10px', borderRadius:8, background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', outline:'none', fontSize:12, color:'inherit' }}>
+                        <option value="">Keine verknüpfte Notiz</option>
                         {notes.map((note: Note) => (
-                          <option key={note.id} value={note.id}>{note.title || 'Untitled note'}</option>
+                          <option key={note.id} value={note.id}>{note.title || 'Unbenannt'}</option>
                         ))}
                       </select>
                       <button onClick={() => linkedNoteId ? openLinkedNote(linkedNoteId) : createOrOpenLinkedNote()} style={{ padding:'7px 10px', borderRadius:8, border:'1px solid rgba(255,255,255,0.12)', background:'rgba(255,255,255,0.08)', color:'inherit', fontSize:11, fontWeight:700, cursor:'pointer' }}>
-                        {linkedNoteId ? 'Open' : 'Create'}
+                        {linkedNoteId ? 'Öffnen' : 'Anlegen'}
                       </button>
                     </div>
                   </div>}
                   <details open={blocked || dependsOnTaskIds.length > 0}><summary>Abhängigkeiten und weitere Optionen</summary>
                   <div>
-                    <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Task Dependencies</label>
+                    <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Abhängigkeiten</label>
                     <input type="search" value={dependencyQuery} className="nx-dependency-search"
                       aria-label="Abhängigkeiten durchsuchen" placeholder="Aufgaben durchsuchen …"
                       onChange={event => setDependencyQuery(event.target.value)} />
@@ -562,30 +563,30 @@ function TaskModal({
                     <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
                       <label style={{ display:'flex', alignItems:'center', gap:7, fontSize:12, cursor:'pointer' }}>
                         <input type="checkbox" checked={blocked} onChange={(event) => setBlocked(event.target.checked)} />
-                        Mark task as blocked
+                        Aufgabe als blockiert markieren
                       </label>
                       {blocked && (
-                        <input value={blockedReason} onChange={(event) => setBlockedReason(event.target.value)} placeholder="Blocked reason (optional)" style={{ width:'100%', padding:'7px 10px', borderRadius:8, background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', outline:'none', fontSize:12, color:'inherit' }} />
+                        <input value={blockedReason} onChange={(event) => setBlockedReason(event.target.value)} placeholder="Grund der Blockierung (optional)" style={{ width:'100%', padding:'7px 10px', borderRadius:8, background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', outline:'none', fontSize:12, color:'inherit' }} />
                       )}
                     </div>
                   </div>
 
                   {!task && <div>
-                    <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Canvas Link (optional)</label>
+                    <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Canvas-Verknüpfung (optional)</label>
                     <select aria-label="Canvas-Projekt und Knoten" value={linkedCanvasRef ? JSON.stringify(linkedCanvasRef) : ''} onChange={event => { const ref = event.target.value ? JSON.parse(event.target.value) as EntityRef : null; setLinkedCanvasRef(ref); setLinkedCanvasNodeId(ref?.id || '') }}><option value="">Kein Canvas-Knoten</option>{canvases.flatMap(canvas => canvas.nodes.map(node => <option key={`${canvas.id}-${node.id}`} value={JSON.stringify({ kind: 'canvas-node', canvasId: canvas.id, id: node.id })}>{canvas.name} / {node.title}</option>))}</select>
                   </div>}
 
                   {task && (
                     <div style={{ display:'flex', flexWrap:'wrap', gap:6 }}>
                       <button onClick={createLinkedReminder} style={{ padding:'6px 10px', borderRadius:8, border:'1px solid rgba(100,210,255,0.34)', background:'rgba(100,210,255,0.14)', color:'#64d2ff', fontSize:11, fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:5 }}>
-                        <Bell size={12} /> Reminder from Task
+                        <Bell size={12} /> Erinnerung zur Aufgabe
                       </button>
                     </div>
                   )}
 
                   {task && linkedReminders.length > 0 && (
                     <div>
-                      <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Linked Reminders</label>
+                      <label style={{ fontSize:11, opacity:0.5, display:'block', marginBottom:5, textTransform:'uppercase', letterSpacing:0.5 }}>Verknüpfte Erinnerungen</label>
                       <div style={{ display:'grid', gap:5 }}>
                         {linkedReminders.map((reminder) => (
                           <div key={reminder.id} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:8, padding:'6px 8px', borderRadius:8, background:'rgba(255,255,255,0.05)', border:'1px solid rgba(255,255,255,0.08)' }}>
@@ -594,7 +595,7 @@ function TaskModal({
                               <div style={{ fontSize:10, opacity:0.6 }}>{new Date(reminder.datetime).toLocaleString()}</div>
                             </div>
                             <span style={{ fontSize:10, padding:'2px 7px', borderRadius:999, background:reminder.done?'rgba(48,209,88,0.16)':'rgba(255,255,255,0.07)', color:reminder.done?'#30d158':'inherit' }}>
-                              {reminder.done ? 'Done' : 'Open'}
+                              {reminder.done ? 'Erledigt' : 'Offen'}
                             </span>
                           </div>
                         ))}

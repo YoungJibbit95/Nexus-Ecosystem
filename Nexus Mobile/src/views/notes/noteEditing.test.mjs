@@ -80,3 +80,24 @@ test('library previews hide repeated titles, formatting and checklist markers', 
   assert.equal(previewLine({ title: 'Reise', content: '# Reise' }), '')
   assert.equal(previewLine({ title: 'Reise', content: '~~~nexus-checklist\nTicket | true\nHotel | false\n~~~' }), 'Ticket · Hotel')
 })
+
+test('Main and Mobile analysis workers only estimate reading time for nonempty notes', async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'self')
+  try {
+    for (const app of ['Main', 'Mobile']) {
+      const responses = []
+      const worker = { postMessage: value => responses.push(value) }
+      Object.defineProperty(globalThis, 'self', { configurable: true, value: worker })
+      await import(`../../../../Nexus ${app}/src/workers/notesAnalysisWorker.ts`)
+      for (const [id, content] of ['', ' # **  ', 'Hallo', 'Zwei Wörter'].entries()) {
+        worker.onmessage({ data: { id, content } })
+      }
+      assert.deepEqual(responses.map(({ id, result }) => [id, result.words, result.readMins]), [
+        [0, 0, 0], [1, 0, 0], [2, 1, 1], [3, 2, 1],
+      ], app)
+    }
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'self', previous)
+    else delete globalThis.self
+  }
+})

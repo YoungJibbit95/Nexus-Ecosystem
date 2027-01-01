@@ -15,6 +15,7 @@ dialog.nx-sheet.nx-terminal, dialog.nx-sheet.nt-chat-sheet {
   font: 1rem/1.3 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   outline: none;
 }
+dialog.nx-sheet.nx-terminal[data-history=true] { height: min(86dvh,52rem,var(--nx-mobile-vh,100dvh)); }
 dialog.nx-sheet.nt-chat-sheet { height: min(92dvh,54rem,var(--nx-mobile-vh,100dvh)); }
 dialog.nx-sheet.nx-terminal::before {
   content: ""; flex: none; align-self: center; width: 40px; height: 4px; margin: 9px 0 5px;
@@ -87,7 +88,7 @@ button.nt-resume {
 }
 .nt-output button { color: var(--nx-muted); }
 .nt-line:is([data-kind=error],[data-kind=warn]) pre { color: color-mix(in srgb, #f58855 55%, var(--nx-ink)); }
-.nt-status { color: var(--nx-accent); padding: 3px 14px; font-size: .86rem; }
+.nx-terminal .nt-status { color: var(--nx-accent); padding: 3px 14px; font-size: .86rem; }
 .nt-picker { display: flex; flex-direction: column; }
 .nt-picker nav { display: flex; padding: 4px 8px; gap: 2px; }
 .nt-picker nav button { flex: 1; font-size: .9rem; padding: 6px; }
@@ -118,6 +119,8 @@ button.nt-resume {
 .nt-complete[data-suggest=false] { display: none; }
 .nt-form button.nt-run:disabled { opacity: .78; }
 .nt-form button.nt-run { background: var(--nx-accent); color: var(--nx-page); border-radius: 50%; }
+.nx-terminal[data-history=true] .nt-complete { display: flex; }
+.nx-terminal[data-history=true] .nt-log { margin-top: 8px; }
 @container terminal (width < 380px) {
   .nt-recording span { display: none; }
 }
@@ -130,25 +133,23 @@ button.nt-resume {
 }
 @container terminal (height < 520px) {
   .nx-terminal > header { padding-block: 0; }
-  .nx-terminal[data-history=true] .nt-welcome { display: none; }
-  .nx-terminal[data-history=true] .nt-complete { display: flex; }
-  .nt-tiles { margin-top: 0; gap: 6px; }
+  .nt-welcome { display: none; }
+  .nt-complete[data-suggest=false] { display: flex; }
   .nt-form { padding-block: 6px 0; }
 }
 @container terminal (height < 420px) {
-  .nt-welcome { display: none; }
-  .nt-complete[data-suggest=false] { display: flex; }
   .nt-log { margin-top: 6px; }
+  .nx-terminal[data-history=true] .nt-complete[data-suggest=false] { display: none; }
 }
 @container terminal (height < 280px) {
-  .nx-terminal .nt-complete { display: none; }
+  .nx-terminal[data-history] .nt-complete { display: none; }
 }
 @container terminal (height < 235px) {
   .nx-terminal[data-picker=true] > header { display: none; }
   .nt-picker nav { padding-block: 0; }
   .nt-list { padding-block: 0; }
   .nt-log { padding-block: 0; }
-  .nt-status { display: none; }
+  .nx-terminal .nt-status { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   dialog.nx-sheet:is(.nt-chat-sheet,.nx-terminal)[open] { animation: none; }
@@ -158,7 +159,7 @@ button.nt-resume {
   .nt-tiles button:active { transform: scale(.975); }
 }
 @media (max-height: 500px) {
-  dialog.nx-sheet.nx-terminal { height: var(--nx-mobile-vh,100dvh); }
+  dialog.nx-sheet.nx-terminal[data-history] { height: var(--nx-mobile-vh,100dvh); }
 }
 @media (prefers-contrast: more) {
   .nx-terminal button { border: 1px solid currentColor; }

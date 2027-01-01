@@ -1164,7 +1164,6 @@ export default function App() {
           ['--nx-mobile-nav-height' as any]: '0px',
           display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0,
           overscrollBehavior: 'none',
-          paddingTop: 'env(safe-area-inset-top, 0px)',
           position: 'relative', top: 'var(--nx-mobile-viewport-top, 0px)',
         }}>
         <MobileCommandBar authorize={authorizeView} view={view} available={availableViews} navigate={v => { void requestViewChange(v) }}

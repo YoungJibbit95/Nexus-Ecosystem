@@ -347,8 +347,9 @@
     ),
     linear-gradient(155deg, rgba(21, 34, 71, 0.34), rgba(17, 15, 43, 0.28)),
     var(--nx-panel-bg, rgba(8, 14, 30, 0.42)) !important;
-  backdrop-filter: blur(20px) saturate(145%);
-  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  /* These panels cover the schedule. Keep the glass on the controls above. */
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .nx-calendar-view .nx-calendar-timeline-head {
@@ -593,6 +594,90 @@
 .nx-calendar-view .nx-calendar-view-tabs button:hover { background: rgba(var(--nx-shell-accent-rgb, 47, 142, 255), 0.2); }
 .nx-calendar-view .nx-calendar-view-tabs button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 @media (max-width: 800px) { .nx-calendar-view .nx-calendar-view-tabs button { min-height: 44px; } }
+
+/* The preview can consume all the space below the date at minimum row height.
+   Keep the overflow count beside the date and wrap only the secondary badges. */
+.nx-calendar-shell-month .nx-calendar-day-head .nx-calendar-more {
+  flex: none;
+  padding-inline: 4px;
+  color: inherit !important;
+  font-variant-numeric: tabular-nums;
+}
+.nx-calendar-shell-month .nx-calendar-day-head .nx-calendar-day-counts {
+  min-width: 0;
+  max-height: 18px;
+  overflow: hidden;
+  align-content: flex-start;
+}
+.nx-calendar-shell-month .nx-calendar-day-counts > span {
+  flex: none;
+}
+
+/* Allow a time and the hidden count to fit even in a seven-column phone layout. */
+.nx-calendar-shell-month .nx-calendar-day {
+  container: calendar-day / inline-size;
+}
+@container calendar-day (max-width: 96px) {
+  .nx-calendar-shell-month .nx-calendar-day .nx-calendar-day-counts,
+  .nx-calendar-shell-month .nx-calendar-day .nx-calendar-card-type,
+  .nx-calendar-shell-month .nx-calendar-day .nx-calendar-card-time svg {
+    display: none !important;
+  }
+  .nx-calendar-shell-month .nx-calendar-day .nx-calendar-card-time {
+    padding-inline: 1px;
+  }
+}
+@container calendar-day (max-width: 60px) {
+  .nx-calendar-shell-month .nx-calendar-day .nx-calendar-day-head {
+    justify-content: center;
+    flex-direction: column;
+    gap: 1px !important;
+  }
+  .nx-calendar-shell-month .nx-calendar-day .nx-calendar-card-rail {
+    display: none !important;
+  }
+  .nx-calendar-shell-month .nx-calendar-day .nx-calendar-card-month {
+    grid-template-columns: minmax(0, 1fr) !important;
+    min-height: 20px !important;
+  }
+  .nx-calendar-shell-month .nx-calendar-day .nx-calendar-card-main {
+    padding: 1px 0 !important;
+    justify-items: center;
+  }
+  .nx-calendar-shell-month .nx-calendar-day.has-overflow .nx-calendar-card-title {
+    display: none !important;
+  }
+}
+@media (max-width: 640px) {
+  .nx-calendar-view .nx-calendar-shell-month .nx-calendar-day { padding-inline: 1px !important; }
+}
+
+.nx-calendar-view .nx-calendar-stats > span { flex: none; }
+.nx-calendar-view .nx-calendar-quick-toggle { display: none; }
+.nx-calendar-view .nx-calendar-quick-toggle:focus-visible {
+  outline: 2px solid var(--view-focus, #6de0ff);
+  outline-offset: -2px;
+}
+@container calendar-tools (max-width: 760px) {
+  .nx-calendar-view .nx-calendar-quick-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding-inline: 8px;
+    font: inherit;
+    font-size: 13px;
+    color: inherit;
+    background: rgba(var(--nx-calendar-accent-rgb, 100, 210, 255), 0.1);
+    border: 1px solid rgba(var(--nx-calendar-accent-rgb, 100, 210, 255), 0.28);
+    border-radius: 9px;
+  }
+  .nx-calendar-quick-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .nx-calendar-view .nx-calendar-quick-toggle[aria-expanded="false"] + .nx-calendar-quick-composer:not(:focus-within) {
+    display: none !important;
+  }
+}
 
 /* Empty weeks can fit the available height. Content-heavy months retain
    the scrollable event cells and the user's chosen density. */

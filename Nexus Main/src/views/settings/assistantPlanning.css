@@ -39,6 +39,27 @@
   gap: 6px;
 }
 
+.nx-assistant-target {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--safe-soft);
+  border: 1px solid var(--safe-line);
+  border-radius: 12px;
+}
+.nx-assistant-target > div,
+.nx-assistant-target > label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.nx-assistant-target strong { font-size: 15px; color: var(--tone); }
+.nx-assistant-target select { width: 100%; color-scheme: dark; }
+[data-nx-color-mode="light"] .nx-assistant-target select { color-scheme: light; }
+
 .nx-assistant-preview {
   display: grid;
   gap: 9px;

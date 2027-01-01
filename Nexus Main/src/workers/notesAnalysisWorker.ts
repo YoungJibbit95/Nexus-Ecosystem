@@ -46,7 +46,7 @@ const analyzeNotesContent = (content: string, maxLineNumbers: number) => {
   const lines = countLines(normalized)
   const links = (normalized.match(/\[\[.*?\]\]|\[[^\]]+\]\([^)]+\)/g) || []).length
   const tasks = (normalized.match(/^- \[[ x]\]/gm) || []).length
-  const readMins = Math.max(1, Math.round(words / 220))
+  const readMins = words ? Math.max(1, Math.round(words / 220)) : 0
 
   return {
     words,

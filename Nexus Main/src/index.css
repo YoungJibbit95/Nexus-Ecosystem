@@ -2407,10 +2407,12 @@ body {
     pointer-events: none;
 }
 
-.nx-v6-view-shell[data-active="true"][data-reduced-motion="false"] {
-    animation: nx-v6-frame-in
-        var(--nx-ui-motion-regular, var(--nx-motion-regular, 210ms))
-        var(--nx-ui-motion-easing, cubic-bezier(0.22, 1, 0.36, 1)) both;
+@media (prefers-reduced-motion: no-preference) {
+    .nx-v6-view-shell[data-active="true"][data-reduced-motion="false"] {
+        animation: nx-v6-frame-in
+            var(--nx-motion-quick, 140ms)
+            var(--nx-ui-motion-easing, cubic-bezier(0.22, 1, 0.36, 1));
+    }
 }
 
 .nx-v6-view-header {
@@ -5057,27 +5059,16 @@ button.nx-sidebar-nav-row:active {
         transform: translateY(-2px);
     }
 }
-@keyframes nx-view-enter {
-    0% {
-        opacity: 0;
-        transform: translateY(14px) scale(0.992);
-        filter: blur(1px);
-    }
-    100% {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-        filter: blur(0);
-    }
-}
-
+/* The shell is the only animated surface on navigation. Avoid filtering
+   or rescaling the entire editor, including nested glass and text layers. */
 @keyframes nx-v6-frame-in {
-    0% {
-        opacity: 0;
-        transform: translateY(10px) scale(0.994);
+    from {
+        opacity: .84;
+        transform: translateY(4px);
     }
-    100% {
+    to {
         opacity: 1;
-        transform: translateY(0) scale(1);
+        transform: none;
     }
 }
 
@@ -5753,15 +5744,22 @@ select {
     contain: layout paint;
 }
 
+/* Blur floating controls, not each full-size surface and list row behind
+   them. Existing tinted backgrounds and borders provide the separation. */
 .nx-v6-content-frame,
+.nx-settings-sidebar,
+.nx-settings-content,
+.nx-settings-module-card,
+.nx-tasks-column,
+.nx-task-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
 .nx-v6-inspector-rail,
 .nx-release-toolbar,
 .nx-release-strip,
-.nx-canvas-topbar,
-.nx-settings-sidebar,
-.nx-settings-content,
-.nx-tasks-column,
-.nx-task-card {
+.nx-canvas-topbar {
     backdrop-filter: blur(10px) saturate(112%) !important;
     -webkit-backdrop-filter: blur(10px) saturate(112%) !important;
 }

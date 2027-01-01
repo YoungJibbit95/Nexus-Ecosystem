@@ -610,7 +610,7 @@ export function NotesView({ setView }: { setView?: (view: string) => void } = {}
         words: 0,
         links: 0,
         tasks: 0,
-        readMins: 1,
+        readMins: 0,
       };
 
   const selectListNote = useCallback((id: string) => {

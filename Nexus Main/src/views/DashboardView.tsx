@@ -22,6 +22,17 @@ import "./notes/mainCapture.css";
 export function DashboardView({ setView, prefetch }: { setView?: (v: string) => void; prefetch?: (view: 'calendar' | 'flux') => void }) {
   const t = useTheme();
   const active = useActiveViewCommandScope();
+  const scroller = React.useRef<HTMLDivElement>(null);
+  const lastScroll = React.useRef(0);
+  // WebKit can reset scrollTop when Activity hides a retained dashboard.
+  React.useLayoutEffect(() => {
+    const pane = scroller.current;
+    if (!active || !pane) return;
+    if (lastScroll.current > 0) pane.scrollTop = lastScroll.current;
+    const remember = () => { lastScroll.current = pane.scrollTop; };
+    pane.addEventListener("scroll", remember, { passive: true });
+    return () => pane.removeEventListener("scroll", remember);
+  }, [active]);
   const {
     notes: rawNotes,
     tasks: rawTasks,
@@ -114,14 +125,14 @@ export function DashboardView({ setView, prefetch }: { setView?: (v: string) => 
 
   const visible = useMemo(() => new Set(visibleWidgets.map(widget => widget.id)), [visibleWidgets]);
   const {
-    doneTasks, pendingTasks, overdueReminders, pinnedNotes, recentActivity,
+    doneTasks, pendingTasks, openReminderCount, overdueReminders, pinnedNotes, recentActivity,
     noteSpark, taskSpark, recentNotes, urgentReminders, tasksByStatus, actIcon, actColor,
   } = useDashboardDerivedData({ notes, tasks, reminders, activities, visible, accent: t.accent, accent2: t.accent2 });
   const { widgetContent, widgetContentBuildError } = useMemo(() => {
     try {
       const widgetContent = buildDashboardWidgetContent({
-        visible, theme: t, setView, notes, tasks, reminders, codes, recentNotes, urgentReminders,
-        recentActivity, noteSpark, taskSpark, pinnedNotes, doneTasks, pendingTasks, overdueReminders,
+        visible, theme: t, setView, notes, tasks, codes, recentNotes, urgentReminders,
+        recentActivity, noteSpark, taskSpark, pinnedNotes, doneTasks, pendingTasks, openReminderCount, overdueReminders,
         tasksByStatus, actIcon, actColor, accentRgb: rgb,
       });
       return { widgetContent, widgetContentBuildError: null };
@@ -129,12 +140,13 @@ export function DashboardView({ setView, prefetch }: { setView?: (v: string) => 
       console.error("[Dashboard] widget content render failed", error);
       return { widgetContent: {}, widgetContentBuildError: error instanceof Error ? error.message : String(error || "unknown") };
     }
-  }, [visible, t, setView, notes, tasks, reminders, codes, recentNotes, urgentReminders, recentActivity,
-    noteSpark, taskSpark, pinnedNotes, doneTasks, pendingTasks, overdueReminders, tasksByStatus, actIcon, actColor, rgb]);
+  }, [visible, t, setView, notes, tasks, codes, recentNotes, urgentReminders, recentActivity,
+    noteSpark, taskSpark, pinnedNotes, doneTasks, pendingTasks, openReminderCount, overdueReminders, tasksByStatus, actIcon, actColor, rgb]);
 
   return (
     <div className="nx-dashboard-layout">
       <div
+        ref={scroller}
         className="nx-dashboard-v6 nx-release-view h-full overflow-y-auto custom-scrollbar"
         style={{ padding: "10px 14px 16px", position: "relative" }}
       >

@@ -112,13 +112,13 @@ body {
   transition-timing-function: var(--nx-motion-press-ease, cubic-bezier(0.25, 1, 0.5, 1));
 }
 
-:where(button, [role='button'], .nx-interactive):not(:disabled):not([aria-disabled='true']):not(.nx-sidebar-nav-row):not(.nx-motion-managed):not(.nx-toolbar-navchip):not(.nx-toolbar-command):not(.nx-icon-btn) {
+:where(button, [role='button'], .nx-interactive):where(:not(.nxb-offline,.nxb-sync-panel > span)):not(:disabled):not([aria-disabled='true']):not(.nx-sidebar-nav-row):not(.nx-motion-managed):not(.nx-toolbar-navchip):not(.nx-toolbar-command):not(.nx-icon-btn) {
   position: relative;
   isolation: isolate;
   overflow: hidden;
 }
 
-:where(button, [role='button'], .nx-interactive):not(:disabled):not([aria-disabled='true']):not(.nx-sidebar-nav-row):not(.nx-motion-managed):not(.nx-toolbar-navchip):not(.nx-toolbar-command):not(.nx-icon-btn)::before {
+:where(button, [role='button'], .nx-interactive):where(:not(.nxb-offline,.nxb-sync-panel > span)):not(:disabled):not([aria-disabled='true']):not(.nx-sidebar-nav-row):not(.nx-motion-managed):not(.nx-toolbar-navchip):not(.nx-toolbar-command):not(.nx-icon-btn)::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -140,19 +140,19 @@ body {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :where(button, [role='button'], .nx-interactive):not(:disabled):not([aria-disabled='true']):not(.nx-sidebar-nav-row):not(.nx-motion-managed):not(.nx-toolbar-navchip):not(.nx-toolbar-command):not(.nx-icon-btn):hover::before {
+  :where(button, [role='button'], .nx-interactive):where(:not(.nxb-offline,.nxb-sync-panel > span)):not(:disabled):not([aria-disabled='true']):not(.nx-sidebar-nav-row):not(.nx-motion-managed):not(.nx-toolbar-navchip):not(.nx-toolbar-command):not(.nx-icon-btn):hover::before {
     opacity: 1;
     transform: scale(1);
     animation: nx-hover-slab-in var(--nx-motion-regular, 210ms) cubic-bezier(0.2, 0.9, 0.22, 1) 1 both;
   }
 
-  :where(button, [role='button'], .nx-interactive):not(:disabled):not([aria-disabled='true']):not(.nx-sidebar-nav-row):not(.nx-motion-managed):not(.nx-toolbar-navchip):not(.nx-toolbar-command):not(.nx-icon-btn):not(:hover)::before {
+  :where(button, [role='button'], .nx-interactive):where(:not(.nxb-offline,.nxb-sync-panel > span)):not(:disabled):not([aria-disabled='true']):not(.nx-sidebar-nav-row):not(.nx-motion-managed):not(.nx-toolbar-navchip):not(.nx-toolbar-command):not(.nx-icon-btn):not(:hover)::before {
     opacity: 0;
     transform: scale(0.92);
   }
 }
 
-:where(button, [role='button'], .nx-interactive):not(:disabled):not([aria-disabled='true']):not(.nx-sidebar-nav-row):not(.nx-motion-managed):not(.nx-toolbar-navchip):not(.nx-toolbar-command):not(.nx-icon-btn):active::before {
+:where(button, [role='button'], .nx-interactive):where(:not(.nxb-offline,.nxb-sync-panel > span)):not(:disabled):not([aria-disabled='true']):not(.nx-sidebar-nav-row):not(.nx-motion-managed):not(.nx-toolbar-navchip):not(.nx-toolbar-command):not(.nx-icon-btn):active::before {
   opacity: 0.85;
   transform: scale(0.985);
   transition-duration: calc(var(--nx-motion-quick, 170ms) * 0.62);
@@ -257,11 +257,11 @@ button.nx-sidebar-nav-row:active {
   transform: none !important;
 }
 
-[data-nx-touch='coarse'] :where(button, [role='button'], .nx-interactive):not(:disabled):not([aria-disabled='true']):not(.nx-motion-managed)::before {
+[data-nx-touch='coarse'] :where(button, [role='button'], .nx-interactive):where(:not(.nxb-offline,.nxb-sync-panel > span)):not(:disabled):not([aria-disabled='true']):not(.nx-motion-managed)::before {
   display: none !important;
 }
 
-[data-nx-touch='coarse'] :where(button, [role='button'], .nx-interactive):hover::before,
+[data-nx-touch='coarse'] :where(button, [role='button'], .nx-interactive):where(:not(.nxb-offline,.nxb-sync-panel > span)):hover::before,
 [data-nx-touch='coarse'] .nx-bounce-target:hover::before,
 [data-nx-touch='coarse'] .nx-surface-row[data-active='false']:hover::before {
   opacity: 0 !important;
@@ -396,7 +396,7 @@ button.nx-sidebar-nav-row:active {
   transform: none !important;
 }
 
-[data-nx-motion-reduced='1'] :where(button, [role='button'], .nx-interactive):not(:disabled):not([aria-disabled='true']):not(.nx-sidebar-nav-row):not(.nx-motion-managed):not(.nx-toolbar-navchip):not(.nx-toolbar-command):not(.nx-icon-btn)::before {
+[data-nx-motion-reduced='1'] :where(button, [role='button'], .nx-interactive):where(:not(.nxb-offline,.nxb-sync-panel > span)):not(:disabled):not([aria-disabled='true']):not(.nx-sidebar-nav-row):not(.nx-motion-managed):not(.nx-toolbar-navchip):not(.nx-toolbar-command):not(.nx-icon-btn)::before {
   animation: none !important;
   transition: none !important;
   opacity: 0 !important;

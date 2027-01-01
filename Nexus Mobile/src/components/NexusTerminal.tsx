@@ -129,8 +129,13 @@ export function NexusTerminal({ setView, openPalette, available, authorize }: Pr
       area.scrollTop += last.getBoundingClientRect().top - area.getBoundingClientRect().top - 4
     }
     bottom()
-    // Keep the newest output above the keyboard when the visual viewport shrinks.
-    const observer = new ResizeObserver(bottom)
+    let anchoredAt = area.scrollTop
+    // Follow viewport changes only until the reader moves away from this answer.
+    const observer = new ResizeObserver(() => {
+      if (Math.abs(area.scrollTop - anchoredAt) > 1) return
+      bottom()
+      anchoredAt = area.scrollTop
+    })
     observer.observe(area)
     return () => observer.disconnect()
   }, [active, panel, history, showChat])
@@ -199,11 +204,12 @@ export function NexusTerminal({ setView, openPalette, available, authorize }: Pr
       {recording && <button className="nt-recording" aria-label={'Aufnahme stoppen · ' + recording} onClick={() => run('macro stop')}>
         <CircleStop size={18}/><span>{recording}</span>
       </button>}
+      {!!history.length && !panel && !recording && <button aria-label="Verlauf" onClick={() => show('recent')}><History size={18}/></button>}
       <button aria-label="Minimieren" onClick={() => useTerminal.setState({ minimized: true })}><ChevronsDown size={20}/></button>
       <button aria-label="Schließen" onClick={close}><X size={21}/></button>
     </header>
 
-    {!panel && <section className="nt-welcome" aria-label="Schnellzugriff">
+    {!panel && !history.length && <section className="nt-welcome" aria-label="Schnellzugriff">
       <div className="nt-shortcuts">
         <h3>Schnellzugriff</h3>
         {agentAvailable && <button className="nt-agent" onClick={() => run('agent')} aria-label="Agentenchat öffnen">
@@ -269,7 +275,7 @@ export function NexusTerminal({ setView, openPalette, available, authorize }: Pr
     {!panel && (!prefix || !!suggestions.length) && <div key={prefix.split(' ')[0]} className="nt-complete" data-suggest={!!prefix} role="group" aria-label="Vorschläge">
       {(prefix ? suggestions : catalogue.filter(item => item.command === 'agent' || quick.includes(item.command))).map(item => <button key={item.command}
         onMouseDown={event => event.preventDefault()}
-        onClick={() => item.command === 'agent' ? run('agent') : insert(item.command)}>{prefix ? item.command : item.label}</button>)}
+        onClick={() => item.command === 'agent' || (!prefix && !!history.length && !item.command.endsWith(' ')) ? run(item.command) : insert(item.command)}>{prefix ? item.command : item.label}</button>)}
     </div>}
     <form className="nt-form" onSubmit={event => {
       event.preventDefault()

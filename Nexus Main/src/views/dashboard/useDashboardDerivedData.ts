@@ -5,6 +5,22 @@ import type { WidgetId } from './dashboardLayout'
 
 type Entity = Record<string, any>
 type Input = { visible: ReadonlySet<WidgetId>; notes: Entity[]; tasks: Entity[]; reminders: Entity[]; activities: Entity[]; accent: string; accent2: string }
+// Only four previews are rendered. Rank each date once and preserve input
+// order on ties without sorting a full copy of the workspace.
+function firstFour(entries: Entity[], rank: (entry: Entity) => number) {
+  const result: { entry: Entity; score: number }[] = []
+  for (const entry of entries) {
+    const value = rank(entry)
+    const score = Number.isFinite(value) ? value : Infinity
+    if (result.length === 4 && score >= result[3].score) continue
+    let index = result.length
+    while (index > 0 && score < result[index - 1].score) index--
+    result.splice(index, 0, { entry, score })
+    if (result.length > 4) result.pop()
+  }
+  return result.map(item => item.entry)
+}
+
 // Kept solely for existing user widgets. Product orientation has one canonical projection.
 function dailySeries(entries: Entity[]) {
   const dates = Array.from({ length: 7 }, (_, index) => { const date = new Date(); date.setDate(date.getDate() - 6 + index); return date.toLocaleDateString() })
@@ -16,15 +32,21 @@ export function useDashboardDerivedData({ notes, tasks, reminders, activities, v
   const showTrends = visible.has('stats') || visible.has('chart')
   const doneTasks = useMemo(() => tasks.filter(task => task.status === 'done').length, [tasks])
   const pendingTasks = tasks.length - doneTasks
-  const overdueReminders = reminders.filter(reminder => !reminder.done && new Date(reminder.snoozeUntil || reminder.datetime).getTime() < Date.now()).length
+  const openReminders = useMemo(() => reminders.filter(reminder => !reminder.done), [reminders])
+  const now = Date.now()
+  const overdueReminders = visible.has('stats')
+    ? openReminders.reduce((count, reminder) => count + Number(new Date(reminder.snoozeUntil || reminder.datetime).getTime() < now), 0)
+    : 0
   const pinnedNotes = useMemo(() => notes.filter(note => note.pinned).length, [notes])
   const recentActivity = useMemo(() => activities.slice(0, 8), [activities])
-  const recentNotes = useMemo(() => [...notes].sort((a, b) => new Date(b.updated).getTime() - new Date(a.updated).getTime()).slice(0, 4), [notes])
-  const urgentReminders = useMemo(() => reminders.filter(reminder => !reminder.done).sort((a, b) => new Date(a.snoozeUntil || a.datetime).getTime() - new Date(b.snoozeUntil || b.datetime).getTime()).slice(0, 4), [reminders])
+  const showNotes = visible.has('notes')
+  const showReminders = visible.has('reminders') || visible.has('calendar')
+  const recentNotes = useMemo(() => showNotes ? firstFour(notes, note => -new Date(note.updated).getTime()) : [], [notes, showNotes])
+  const urgentReminders = useMemo(() => showReminders ? firstFour(openReminders, reminder => new Date(reminder.snoozeUntil || reminder.datetime).getTime()) : [], [openReminders, showReminders])
   const noteSpark = useMemo(() => showTrends ? dailySeries(notes) : [], [notes, showTrends])
   const taskSpark = useMemo(() => showTrends ? dailySeries(tasks.filter(task => task.status === 'done')) : [], [tasks, showTrends])
   const tasksByStatus = useMemo(() => { const counts: Record<string, number> = {}; tasks.forEach(task => { counts[task.status] = (counts[task.status] || 0) + 1 }); return counts }, [tasks])
   const actIcon = useCallback((type: string) => ({ note: FileText, code: Code, task: CheckSquare, reminder: Bell, system: Zap })[type] || Activity, [])
   const actColor = useCallback((type: string) => type === 'system' ? accent2 : accent, [accent, accent2])
-  return { doneTasks, pendingTasks, overdueReminders, pinnedNotes, recentActivity, recentNotes, urgentReminders, noteSpark, taskSpark, tasksByStatus, actIcon, actColor }
+  return { doneTasks, pendingTasks, openReminderCount: openReminders.length, overdueReminders, pinnedNotes, recentActivity, recentNotes, urgentReminders, noteSpark, taskSpark, tasksByStatus, actIcon, actColor }
 }

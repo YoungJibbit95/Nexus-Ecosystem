@@ -63,7 +63,7 @@ export function MobileCommandBar({ authorize, available, view, navigate, searchO
             })}
             {available.includes('canvas') && <NewCanvas authorize={authorize} go={go}/>}
           </div>
-          <div className="nn-workspace"><Layers size={16}/>{workspace.id === 'local' ? 'Workspace auf diesem Gerät' : workspace.name}</div>
+          <div className="nn-workspace-label"><Layers size={16}/>{workspace.id === 'local' ? 'Workspace auf diesem Gerät' : workspace.name}</div>
         </div> : <div className="nn-command">
         <WorkspacePicker/>
         <h3>Schnellzugriff</h3>
