@@ -104,6 +104,7 @@ function createMainWindow(onClosed) {
   let emptyRendererReloaded = false;
   let failureUrl = '';
   let navigation = 0;
+  let awaitingDocument = false;
   const revealWindow = (reason) => {
     if (win.isDestroyed() || windowShown) return;
     windowShown = true;
@@ -142,10 +143,13 @@ function createMainWindow(onClosed) {
           `(() => {
             const root = document.getElementById('root');
             const booted = Boolean(
-              root?.children?.length ||
-              document.querySelector('.nx-app-shell, [data-nexus-boot-ready]') ||
-              // The account dialog mounts outside #root until a device is paired.
-              (${cloudBeta} && document.querySelector('dialog.nxb-account, main.nxb-account[role="alert"]'))
+              (!root?.hidden && (root?.children?.length ||
+                document.querySelector('.nx-app-shell, [data-nexus-boot-ready]'))) ||
+              // A closed account dialog can stay mounted after the editor leaves.
+              // During save or recovery the visible notice lives outside #root.
+              (${cloudBeta || mode.hub} && document.querySelector(
+                'dialog.nxb-account[open], main.nxb-account[role="alert"], main.nxb-account[role="status"]'
+              ))
             );
             if (booted) return { booted: true };
             return {
@@ -183,6 +187,7 @@ function createMainWindow(onClosed) {
   win.webContents.on('did-start-navigation', (_event, _url, sameDocument, mainFrame) => {
     if (!mainFrame || sameDocument) return;
     navigation++;
+    awaitingDocument = true;
     if (rendererBootTimer) clearTimeout(rendererBootTimer);
     rendererBootTimer = null;
   });
@@ -263,7 +268,16 @@ function createMainWindow(onClosed) {
     }
     console.log(prefix, `${message}${suffix}`);
   });
+  // A cancelled top-level reload can stop without did-finish-load. Its
+  // did-start-navigation already cancelled the previous document's check.
+  // Wait until loading stops so an overlapping replacement can finish first.
+  win.webContents.on('did-stop-loading', () => {
+    if (!awaitingDocument || rendererFailed || win.isDestroyed()) return;
+    awaitingDocument = false;
+    scheduleRendererBootCheck('navigation-stopped');
+  });
   win.webContents.on('did-finish-load', () => {
+    awaitingDocument = false;
     if (!rendererFailed) {
       revealWindow('did-finish-load');
       scheduleRendererBootCheck('did-finish-load');
