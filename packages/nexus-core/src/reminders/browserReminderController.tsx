@@ -1,6 +1,7 @@
 import React, { useEffect, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import './reminderNotice.css'
+import { ReminderOwnerBusyError } from './reminderOwnerBusy'
 import { awaitHydration } from '../storage/awaitHydration'
 import { createIndexedDbStorage, persistenceRegistry } from '../storage/browserPersistence'
 import { createRecoveryJournal } from '../storage/recoveryJournal'
@@ -55,7 +56,7 @@ export function createBrowserReminderController(options:{client:'main'|'mobile';
   const exclusive=async<T,>(work:()=>Promise<T>):Promise<T>=>{
     if(owner || !navigator.locks)return work()
     return navigator.locks.request(ownerLock,{ifAvailable:true},async lock=>{
-      if(!lock)throw new Error('Another window owns reminder delivery; close it before replacing occurrence state')
+      if(!lock)throw new ReminderOwnerBusyError()
       return work()
     })
   }
