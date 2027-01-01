@@ -248,8 +248,10 @@ async function verifyAgenda(page) {
   await date.fill('2027-01-31')
   await button('Anzeigen').tap()
   const checkDay = async label => {
-    await selected.filter({ hasText: label.split('.')[0] }).waitFor()
-    assert.ok((await selected.getAttribute('aria-label')).includes(label))
+    const number = label.split('.')[0]
+    await selected.locator('.cal-number').filter({ hasText: new RegExp('^' + number + '$') }).waitFor()
+    const accessible = await selected.getAttribute('aria-label')
+    assert.ok(accessible.split(/,\s*|\s+(?=\d+\.)/).some(part => part === label || part.startsWith(label + ' ')))
   }
   const swipe = (from, to) => page.locator('.cal-grid').evaluate((el, [from, to]) => {
     for (const [type, x] of [['touchstart', from], ['touchend', to]]) {

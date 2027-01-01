@@ -134,6 +134,8 @@ async function verifyDashboardScroll(page, url) {
       height = el.scrollHeight
     }
   })
+  // Returning to zero after 120 catches a stale saved offset. The two
+  // nonzero positions catch an accidental reset to the default on every visit.
   for (const top of [120, 0, 64]) {
     await panel.evaluate((el, y) => { el.scrollTop = y }, top)
     await afterPaint()

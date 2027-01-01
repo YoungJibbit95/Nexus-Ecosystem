@@ -216,7 +216,7 @@ async function verify(page, assets, client, rows) {
   const details = dialog.locator('details.nxb-workspace-id')
   const summary = details.locator('summary')
   await dialog.getByRole('status').filter({ hasText:'Upload pausiert' }).waitFor()
-  await page.waitForFunction(() => !document.querySelector('.nxb-segments button')?.disabled)
+  await dialog.locator('.nxb-segments button:enabled').first().waitFor()
   const geometry = await retry.evaluate(action => {
     const el = action.closest('dialog')
     const title = el.querySelector('h2')
@@ -236,7 +236,7 @@ async function verify(page, assets, client, rows) {
     const rect = el.getBoundingClientRect()
     return rect.bottom <= innerHeight && el.contains(document.elementFromPoint(rect.x+rect.width/2, rect.y+rect.height/2))
   }))
-  assert.match(await dialog.locator('.nxb-upload-retry').innerText(), /268.435.456/)
+  assert.match(await dialog.locator('.nxb-upload-retry').innerText(), /268\.435\.456/)
   assert.match(await dialog.locator('.nxb-transfer-progress').first().innerText(), /28 von 42/)
 
   await summary.press('Enter')

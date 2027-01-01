@@ -32,7 +32,7 @@ export function CanvasImageField({ content, change, limit, style }: Props) {
         draft ? <><strong>Entwurf nicht gespeichert.</strong> {kind === 'local'
           ? 'Die lokale Übernahme lädt das Bild von der Website und blockiert den Cloud-Abgleich des gesamten Boards. '
           : kind === 'too-long' ? 'Diese Bildquelle ist zu lang. Verkleinere das Bild. ' : 'Ungültige Bildquelle. '}</> :
-        !content && 'Weblinks sind nur lokal nutzbar und blockieren den Abgleich des gesamten Boards. '}
+        !content && 'Die Bildquelle ist optional. Ohne Bild bleibt der Abgleich möglich. '}
       {!stale && (content && !blocked && !draft ? 'Bild eingebettet. Diese Quelle ist für den Cloud-Abgleich geeignet.' :
         'Für den Abgleich ein PNG, JPEG, GIF oder WebP als Base64-Daten-URL einfügen oder das Feld leer lassen.')}
     </div>
