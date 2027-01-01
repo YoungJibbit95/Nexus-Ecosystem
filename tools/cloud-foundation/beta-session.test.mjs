@@ -394,3 +394,27 @@ test('expired saved login asks for a fresh login, not a new ChatGPT grant', () =
   }
   assert.equal(savedLoginIssue({code:'forbidden'}).retry, false)
 })
+
+for (const client of ['main','mobile']) test(client+' · throttle workspace reads only until the advertised retry time', async t => {
+  t.mock.timers.enable({ apis:['Date'], now:1700000000000 })
+  const { session, native } = fixture(auth(), new Map(), client)
+  await session.begin()
+  let calls = 0
+  native.workspaces = async () => {
+    calls++
+    if (calls === 1) throw Object.assign(Error('rate_limited'), client === 'mobile'
+      ? { data:{retryAfterSeconds:8} } : { retryAfterSeconds:8 })
+    if (calls === 2) throw Error('full')
+    return { items:[space] }
+  }
+  await assert.rejects(session.list(), /rate_limited/)
+  t.mock.timers.tick(1001)
+  await assert.rejects(session.list(), {message:'rate_limited', retryAfterSeconds:7})
+  t.mock.timers.tick(6998)
+  await assert.rejects(session.list(), {message:'rate_limited', retryAfterSeconds:1})
+  assert.equal(calls,1)
+  t.mock.timers.tick(1)
+  await assert.rejects(session.list(), /full/)
+  assert.deepEqual((await session.list()).items, [space])
+  assert.equal(calls,3)
+})

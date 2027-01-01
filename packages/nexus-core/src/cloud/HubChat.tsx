@@ -246,7 +246,7 @@ export function HubChat({drafts,agent,linked,session,workspace,check,review,dail
       {[...events].reverse().map((event,i)=><li key={i}><time>{clock(event.at)}</time> {labels[event.name]??'Werkzeug ausgeführt'}</li>)}
       {!events.length && <li>Noch keine Werkzeugaufrufe in den letzten 24 Stunden.</li>}
     </ol>}</>}
-    <ChatReviews session={session} linked={linked} agent={agent} check={check}/>
+    <React.Fragment key={agent.id}><ChatReviews session={session} linked={linked} agent={agent} check={check}/></React.Fragment>
     <div className="nh-history" role="log" aria-label="Nachrichten" ref={scroll} onScroll={event=>{
       const list=event.currentTarget
       nearEnd.current=list.scrollHeight-list.clientHeight-list.scrollTop<35

@@ -24,15 +24,9 @@ import { WorkspaceSelect } from './WorkspaceSelect'
 import { SetupMotion } from './SetupMotion'
 import { FirstSync, GrantMotion } from './SetupProgress'
 import { canPrepare, previewLimits, setupIntent } from './setupRules'
-import { readingRequest } from './betaAccount'
+import { readingRequest, retrySeconds, decideReview, closedReviewNotice } from './betaAccount'
 import './cloudBeta.css'
 import './cloudJourney.css'
-
-function retrySeconds(error: unknown) {
-  const hint = error as { retryAfterSeconds?: unknown, data?: { retryAfterSeconds?: unknown } }
-  const value = hint?.retryAfterSeconds ?? hint?.data?.retryAfterSeconds
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 60 ? value : undefined
-}
 
 function explain(error: unknown) {
   switch (errorCode(error)) {
@@ -265,7 +259,6 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
     {loading && <Waiting>Verbindung wird geprüft …</Waiting>}
     {!loading && pending && !silent && <Waiting>Verbindung wird geprüft …</Waiting>}
     {message && <p role="status">{message}</p>}
-    {section==='chat' && reviewNotice && <p role="status">{reviewNotice}</p>}
     {section === 'sync' && <section className="nxb-page nxb-sync-page">{sync}</section>}
     {section === 'devices' && <section className="nxb-page">
     <div className="nxb-row"><h3>Verbundene Geräte</h3>
@@ -383,22 +376,18 @@ function Connections({ session, linked, daily, sync, open, initial, chat }: { ch
         })
       }}>{item.status==='pending'?'Anfrage abbrechen':'Trennen'}</button>
     </div>)}
+    {reviewNotice && <p role="status">{reviewNotice}</p>}
     {connections.map(item => item.reviews?.map(review => {
       const decide = (decision: 'accept'|'dismiss') => void perform(async () => {
         setReviewNotice('')
-        try {
-          await native.connections({ ...target, connectionId: item.id, requestId: review.id, decision })
-        } catch (error) {
-          if (errorCode(error)!=='missing') throw error
-          if (!active.current || signal.aborted) return
-          setReviewNotice('Dieser Vorschlag ist nicht mehr offen. Er wurde möglicherweise auf einem anderen Gerät bearbeitet oder ist abgelaufen.')
-        }
+        const result = await decideReview(native, { ...target, connectionId: item.id, requestId: review.id, decision })
         if (!active.current || signal.aborted) return
+        if (result === 'closed') setReviewNotice(closedReviewNotice)
         // Retire this card before reloading. A failed refresh must never
         // re-enable a resolved action. perform() reloads once without replay.
         setConnections(items=>items.map(row=>row.id===item.id
           ? {...row,reviews:row.reviews?.filter(r=>r.id!==review.id)} : row))
-        if (decision === 'accept') window.dispatchEvent(new Event('nexus-cloud-sync'))
+        if (decision === 'accept' || result === 'closed') window.dispatchEvent(new Event('nexus-cloud-sync'))
       })
       return <section className="nxb-code" key={review.id}>
         <strong>Vorschlag von ChatGPT</strong>

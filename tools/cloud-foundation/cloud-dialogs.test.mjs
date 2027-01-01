@@ -88,3 +88,24 @@ test('#592 recheck busy, session, platform and storage after the user opened the
     assert.deepEqual(events,[])
   }
 })
+
+test('a second decision closes a stale proposal but a transport failure stays retryable', async () => {
+  const { decideReview } = await import('../../packages/nexus-core/src/cloud/betaAccount.ts')
+  const input={ account:'A', workspace:'W', connectionId:'link', requestId:'task-1', decision:'accept' }
+  const writes=[]
+  let requests=0
+  const native={connections: async request=>{
+    requests++
+    assert.deepEqual(request,input)
+    if(writes.includes(request.requestId))throw Error('missing')
+    writes.push(request.requestId)
+    return {items:[]}
+  }}
+  assert.equal(await decideReview(native,input),'recorded')
+  assert.equal(await decideReview(native,input),'closed')
+  assert.equal(requests,2)
+  assert.deepEqual(writes,['task-1'])
+  for (const code of ['offline','conflict','forbidden','rate_limited']) {
+    await assert.rejects(decideReview({connections:async()=>{throw Error(code)}},input),{message:code})
+  }
+})

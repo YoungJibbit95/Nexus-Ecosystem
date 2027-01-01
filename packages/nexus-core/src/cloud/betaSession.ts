@@ -1,5 +1,5 @@
 import type { MainCloud } from './projectLinks'
-import { identity, errorCode, localScope, type BetaCloud, type Client, type Identity, type Workspace, type NoteLabel } from './betaAccount.ts'
+import { identity, errorCode, retrySeconds, localScope, type BetaCloud, type Client, type Identity, type Workspace, type NoteLabel } from './betaAccount.ts'
 import { projectIntent } from './createIntent.ts'
 import { connectDevice } from './nativeChannel.ts'
 import type { Channel } from './workspaceSync'
@@ -92,10 +92,27 @@ export class BetaSession {
     return auth
   }
 
+  private listRetryAt = 0
+
+  private async readWorkspaces(auth: Identity) {
+    const remaining = this.listRetryAt - Date.now()
+    if (remaining > 0) {
+      throw Object.assign(Error('rate_limited'), { retryAfterSeconds: Math.ceil(remaining / 1000) })
+    }
+    try {
+      return await this.native.workspaces({ account: auth.account })
+    } catch (error) {
+      if (errorCode(error) === 'rate_limited') {
+        this.listRetryAt = Math.max(this.listRetryAt, Date.now() + (retrySeconds(error) ?? 60) * 1000)
+      }
+      throw error
+    }
+  }
+
   async list() {
     const auth = this.previous!
     this.ensure(auth)
-    const { items } = await this.native.workspaces({ account: auth.account })
+    const { items } = await this.readWorkspaces(auth)
     this.ensure(auth)
     const project = this.main?.project
     const remembered = this.main && (!this.main.mobile || project)
@@ -127,7 +144,7 @@ export class BetaSession {
     this.busy = true
     try {
       const auth = await this.refresh()
-      const before = await this.native.workspaces({ account: auth.account })
+      const before = await this.readWorkspaces(auth)
       this.ensure(auth)
       const pending = await projectIntent(this.storage,this.client,auth.account,local)
       const title = name.trim()
