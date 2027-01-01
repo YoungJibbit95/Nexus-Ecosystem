@@ -1571,7 +1571,6 @@ export function CalendarView({
         <div className="nx-calendar-topbar nx-release-toolbar">
           <div className="nx-calendar-toolbar-row nx-calendar-toolbar-main">
             <div className="nx-calendar-toolbar-group nx-calendar-period-group">
-              <span className="nx-calendar-group-label">Zeitraum</span>
               <div className="nx-calendar-nav" role="group" aria-label="Kalenderzeitraum">
                 <button
                   type="button"
@@ -1594,7 +1593,7 @@ export function CalendarView({
                 >
                   <ChevronRight size={16} />
                 </button>
-                <div className="nx-calendar-title">
+                <div className="nx-calendar-title" title={periodTitle}>
                   <Calendar size={16} />
                   <span>{periodTitle}</span>
                 </div>
@@ -1602,7 +1601,6 @@ export function CalendarView({
             </div>
 
             <div className="nx-calendar-toolbar-group nx-calendar-view-group">
-              <span className="nx-calendar-group-label">Ansicht</span>
               <div
                 className="nx-calendar-segment nx-calendar-mode-switch nx-calendar-view-tabs"
                 role="group"
@@ -1629,7 +1627,6 @@ export function CalendarView({
                 role="group"
                 aria-label="Planung"
               >
-                <span className="nx-calendar-group-label">{calendarMode === 'agenda' ? 'Kalender' : 'Planen'}</span>
                 {calendarMode !== 'agenda' && <button
                   type="button"
                   className={`nx-calendar-dayplan-button ${dayPlannerOpen ? "is-active" : ""}`}
@@ -1645,18 +1642,29 @@ export function CalendarView({
                   type="button"
                   className={`nx-calendar-import-button ${importOpen ? "is-active" : ""}`}
                   onClick={toggleImport}
-                  aria-label={importOpen ? "Import schliessen" : "ICS importieren"}
-                  title={importOpen ? "Import schliessen" : "ICS importieren"}
+                  aria-haspopup="dialog"
+                  aria-expanded={importOpen}
+                  aria-label={importOpen ? "Import schließen" : "ICS importieren"}
+                  title={importOpen ? "Import schließen" : "ICS importieren"}
                 >
                   {importOpen ? <X size={13} /> : <Upload size={13} />}
                   Import
                 </button>
               </div>
 
-              <details className="nx-calendar-options">
+              <details
+                className="nx-calendar-options"
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape" || !event.currentTarget.open) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  event.currentTarget.open = false;
+                  event.currentTarget.querySelector("summary")?.focus();
+                }}
+              >
                 <summary>
-                  <ListFilter size={13} />
-                  Filter &amp; Layout
+                  <ListFilter size={16} aria-hidden="true" />
+                  <span className="nx-calendar-options-label">Filter &amp; Layout</span>
                   {hasActiveFilters ? <strong>aktiv</strong> : null}
                 </summary>
                 <div className="nx-calendar-options-popover">
@@ -1665,7 +1673,7 @@ export function CalendarView({
                     role="group"
                     aria-label="Kalenderfilter"
                   >
-                    <span className="nx-calendar-group-label">Eintraege filtern</span>
+                    <span className="nx-calendar-group-label">Einträge filtern</span>
                     <label className="nx-calendar-filter-field nx-calendar-filter-field-type">
                   <ListFilter size={13} />
                   <select
@@ -1677,7 +1685,7 @@ export function CalendarView({
                     }}
                     aria-label="Typfilter"
                   >
-                    <option value="all">Alle Eintraege</option>
+                    <option value="all">Alle Einträge</option>
                     <option value="task">Aufgaben</option>
                     <option value="reminder">Erinnerungen</option>
                     <option value="event">Termine</option>
@@ -1691,9 +1699,9 @@ export function CalendarView({
                       setPriorityFilter(event.target.value as CalendarPriorityFilter)
                     }
                     disabled={typeFilter === "event"}
-                    aria-label="Prioritaetsfilter"
+                    aria-label="Prioritätsfilter"
                   >
-                    <option value="all">Alle Prioritaeten</option>
+                    <option value="all">Alle Prioritäten</option>
                     <option value="low">Niedrig</option>
                     <option value="mid">Mittel</option>
                     <option value="high">Hoch</option>
@@ -1725,6 +1733,7 @@ export function CalendarView({
                         <button
                           key={mode}
                           type="button"
+                          aria-pressed={density === mode}
                           className={density === mode ? "is-active" : ""}
                           onClick={() => setDensity(mode)}
                         >
@@ -1793,8 +1802,8 @@ export function CalendarView({
                     type="button"
                     className="nx-calendar-icon-button nx-calendar-import-close"
                     onClick={() => setImportOpen(false)}
-                    aria-label="Import schliessen"
-                    title="Import schliessen"
+                    aria-label="Import schließen"
+                    title="Import schließen"
                   >
                     <X size={13} />
                   </button>

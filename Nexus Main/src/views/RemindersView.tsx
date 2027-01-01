@@ -324,7 +324,7 @@ export function RemindersView({
     >
       {/* ── Header ── */}
       {navigationMessage && <p role="alert">{navigationMessage}</p>}
-      <div className="rm-toolbar">
+      <div className="rm-toolbar" role="group" aria-label="Erinnerungswerkzeuge">
       <div className="rm-filters" role="group" aria-label="Erinnerungen nach Status">
         {([
           { id: "all", label: "Alle", val: reminders.length, color: t.accent, Icon: Bell },
@@ -342,7 +342,7 @@ export function RemindersView({
       </div>
         <label><Search size={16} /><input ref={searchInputRef} aria-label="Erinnerungen durchsuchen" type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Erinnerungen suchen" /></label>
         <button aria-expanded={controlOpen} onClick={() => setControlOpen(!controlOpen)} aria-label="Benachrichtigungen verwalten" title="Benachrichtigungen verwalten"><Settings2 size={17}/></button>
-        <button className="rm-main" onClick={() => setNewOpen(true)}><Plus size={16}/> Erinnerung erstellen</button>
+        <button className="rm-main" title="Erinnerung erstellen" onClick={() => setNewOpen(true)}><Plus size={16} aria-hidden="true"/><span>Erinnerung erstellen</span></button>
       </div>
       {controlOpen ? <div className="rm-settings" role="region" aria-label="Benachrichtigungen">
       <div

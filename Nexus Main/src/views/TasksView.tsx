@@ -54,11 +54,11 @@ const COLS: { id: 'todo'|'doing'|'done'; label: string; emoji: string; color: st
 ]
 
 const TASK_WORK_MODE_META: Record<TaskWorkMode, { label: string; icon: React.ReactNode }> = {
-  board: { label: 'Board', icon: <CheckSquare size={11} /> },
-  focus: { label: 'Mein Tag', icon: <Pin size={11} /> },
-  'due-soon': { label: 'Bald fällig', icon: <Clock size={11} /> },
-  'high-priority': { label: 'Hohe Priorität', icon: <Flag size={11} /> },
-  blocked: { label: 'Blockiert', icon: <AlertCircle size={11} /> },
+  board: { label: 'Board', icon: <CheckSquare size={15} aria-hidden="true" /> },
+  focus: { label: 'Mein Tag', icon: <Pin size={15} aria-hidden="true" /> },
+  'due-soon': { label: 'Bald fällig', icon: <Clock size={15} aria-hidden="true" /> },
+  'high-priority': { label: 'Hohe Priorität', icon: <Flag size={15} aria-hidden="true" /> },
+  blocked: { label: 'Blockiert', icon: <AlertCircle size={15} aria-hidden="true" /> },
 }
 
 const TASK_MODE_STORAGE_KEY = 'nx-tasks-work-mode-v1'
@@ -948,13 +948,15 @@ export function TasksView({ setView }: { setView?: (viewId: string) => void } = 
     <DndProvider backend={HTML5Backend}>
       {navigationMessage && <p role="alert">{navigationMessage}</p>}
       <div className="nx-tasks-v6 nx-release-view" style={{ display:'flex', flexDirection:'column', height:'100%', overflow:'hidden', background:'linear-gradient(140deg, rgba(255,255,255,0.018), rgba(255,255,255,0.006))' }}>
-        <div className="tb-tools">
+        <div className="tb-tools" role="group" aria-label="Aufgabenwerkzeuge">
           <label><Search size={16}/><input ref={searchInputRef} type="search" aria-label="Aufgaben suchen" value={search} onChange={event => setSearch(event.target.value)} placeholder="Aufgaben suchen" /></label>
-          <button aria-expanded={filterPanel} aria-pressed={Boolean(filterPanel || filterPri.length || filterTag || !showDone)} onClick={() => setFilterPanel(!filterPanel)}><Filter size={15}/> Filter</button>
-          <button aria-pressed={batchMode} onClick={() => setBatchMode(!batchMode)}><CheckSquare size={15}/> {batchMode ? 'Fertig' : 'Auswählen'}</button>
+          <button aria-expanded={filterPanel} aria-pressed={Boolean(filterPanel || filterPri.length || filterTag || !showDone)} onClick={() => setFilterPanel(!filterPanel)}><Filter size={16} aria-hidden="true"/> Filter</button>
+          <button aria-pressed={batchMode} title={batchMode ? 'Fertig' : 'Auswählen'} onClick={() => setBatchMode(!batchMode)}>
+            <CheckSquare size={16} aria-hidden="true"/><span>{batchMode ? 'Fertig' : 'Auswählen'}</span>
+          </button>
           <div className="tb-tabs" aria-label="Ansicht" role="group">
-            {TASK_WORK_MODES.map(mode => <button key={mode} aria-pressed={mode === workMode} onClick={() => setWorkMode(mode)}>
-              {TASK_WORK_MODE_META[mode].label} <small>{modeCounts[mode]}</small>
+            {TASK_WORK_MODES.map(mode => <button key={mode} data-mode={mode} aria-pressed={mode === workMode} onClick={() => setWorkMode(mode)}>
+              {TASK_WORK_MODE_META[mode].icon}{TASK_WORK_MODE_META[mode].label} <small>{modeCounts[mode]}</small>
             </button>)}
           </div>
         </div>

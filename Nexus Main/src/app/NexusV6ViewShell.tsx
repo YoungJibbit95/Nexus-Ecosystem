@@ -17,8 +17,8 @@ import {
 } from "@nexus/core";
 import type { View } from "../components/Sidebar";
 import { useTheme } from "../store/themeStore";
-import { MoreHorizontal, X } from "lucide-react";
-import { ViewToolContext } from "./InlineViewTools";
+import { MoreHorizontal, Plus, X } from "lucide-react";
+import { ViewDisplayTools, ViewToolContext } from "./InlineViewTools";
 import "./NexusV6ViewShell.css";
 
 type Props = {
@@ -429,7 +429,7 @@ export function NexusV6ViewShell({
           </div>
         </div>
 
-        <div className="nx-v6-header-actions" aria-label="v6 View Actions">
+        <div className="nx-v6-header-actions" role="group" aria-label="Aktionen der Ansicht">
           <div className="nx-v6-header-primary-actions">
             {primaryAction ? (
               <button
@@ -438,7 +438,8 @@ export function NexusV6ViewShell({
                 title={primaryAction.shortcut || primaryAction.intent}
                 onClick={() => runShellCommand(primaryAction)}
               >
-                {viewId === "tasks" && primaryAction.title === "Neuer Task" ? "Neue Aufgabe" : primaryAction.title}
+                <Plus size={16} aria-hidden="true" />
+                <span>{viewId === "tasks" && primaryAction.title === "Neuer Task" ? "Neue Aufgabe" : primaryAction.title}</span>
               </button>
             ) : null}
             {toolbarActions.map((action) => (
@@ -453,33 +454,15 @@ export function NexusV6ViewShell({
               </button>
             ))}
           </div>
-          <div className="nx-v6-header-utility-actions">
-            <button
-              type="button"
-              className="nx-v6-action"
-              aria-pressed={focusMode}
-              onClick={inlineTools.toggleFocus}
-            >
-              {focusMode ? "Zurück" : "Fokus"}
-            </button>
-            <button
-              type="button"
-              className="nx-v6-action"
-              aria-pressed={inspectorOpen && !focusMode}
-              onClick={inlineTools.toggleDetails}
-              title={reminderDiagnostics ? "Technische Diagnose der Erinnerungsansicht" : undefined}
-            >
-              {inspectorLabel}
-            </button>
-          </div>
+          <ViewDisplayTools tools={inlineTools} diagnostic={reminderDiagnostics} />
           {toolbarActions.length > 0 && <button
             ref={headerOverflowTriggerRef}
             type="button"
             className="nx-v6-header-more-button"
             aria-expanded={headerOverflowOpen}
             aria-haspopup="dialog"
-            aria-label="Weitere View-Aktionen"
-            title="Weitere View-Aktionen"
+            aria-label="Weitere Aktionen"
+            title="Weitere Aktionen"
             onClick={() => setHeaderOverflowOpen((open) => !open)}
           >
             <MoreHorizontal size={18} aria-hidden="true" />
@@ -489,7 +472,7 @@ export function NexusV6ViewShell({
               <button
                 type="button"
                 className="nx-v6-header-menu-scrim"
-                aria-label="Aktionsmenue schliessen"
+                aria-label="Aktionsmenü schließen"
                 tabIndex={-1}
                 onClick={() => setHeaderOverflowOpen(false)}
               />
@@ -503,11 +486,11 @@ export function NexusV6ViewShell({
                 <header>
                   <div>
                     <strong>{contract.title}</strong>
-                    <span>Verfuegbare Aktionen</span>
+                    <span>Verfügbare Aktionen</span>
                   </div>
                   <button
                     type="button"
-                    aria-label="Aktionsmenue schliessen"
+                    aria-label="Aktionsmenü schließen"
                     onClick={() => setHeaderOverflowOpen(false)}
                   >
                     <X size={18} aria-hidden="true" />
@@ -535,7 +518,7 @@ export function NexusV6ViewShell({
                   }}
                 >
                   <strong>{focusMode ? "Fokus beenden" : "Fokusmodus"}</strong>
-                  <span>View-Chrome reduzieren</span>
+                  <span>Nur die Arbeitsfläche anzeigen</span>
                 </button>
                 <button
                   type="button"
@@ -547,7 +530,7 @@ export function NexusV6ViewShell({
                   }}
                 >
                   <strong>{inspectorLabel} {inspectorOpen && !focusMode ? "schließen" : "öffnen"}</strong>
-                  <span>{reminderDiagnostics ? "Technische Informationen zur Ansicht" : "Panels und Statussignale"}</span>
+                  <span>{reminderDiagnostics ? "Technische Informationen zur Ansicht" : "Informationen zur Ansicht"}</span>
                 </button>
               </div>
             </>

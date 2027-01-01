@@ -105,7 +105,8 @@ export function InfoView({ onOpenWalkthrough, onOpenView }: { onOpenWalkthrough?
     const down = (e: KeyboardEvent) => {
       if (e.key !== "/" || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey ||
         (e.target as HTMLElement)?.closest("input,textarea,select,[contenteditable=true],[role=dialog]") ||
-        !root.current?.getClientRects().length || document.querySelector('[aria-modal="true"]')) return;
+        !root.current?.getClientRects().length || root.current.closest("[inert]") ||
+        document.querySelector('dialog[open],[aria-modal="true"]:not([aria-hidden="true"])')) return;
       e.preventDefault(); field.current?.focus();
     };
     window.addEventListener("keydown", down);
@@ -144,10 +145,10 @@ export function InfoView({ onOpenWalkthrough, onOpenView }: { onOpenWalkthrough?
   return <div className="nx-info-root" ref={root} style={{"--ink":theme.accent, "--iris":theme.accent2} as React.CSSProperties}>
     <header className="nx-manual-top">
       <h1><BookOpen />Nexus Handbuch</h1>
-      <label><Search /><input ref={field} aria-label="Handbuch durchsuchen" placeholder="Funktion, Kürzel oder Beispiel suchen…" value={query} onChange={e => {setQuery(e.target.value); if (body.current) body.current.scrollTop = 0;}} onKeyDown={e => { if (e.key === "Escape") {e.preventDefault(); e.stopPropagation(); setQuery("");} }} />
-        {query ? <button type="button" aria-label="Suche leeren" onClick={() => {setQuery("");field.current?.focus();}}><X /></button> : <kbd>/</kbd>}</label>
-      {onOpenWalkthrough && <button type="button" onClick={onOpenWalkthrough}><Sparkles />Rundgang</button>}
-      <a href="https://nexusproject.dev" target="_blank" rel="noreferrer" aria-label="Nexus Website">Website <ArrowUpRight /></a>
+      <div className="nx-manual-search"><Search /><input ref={field} aria-label="Handbuch durchsuchen" aria-keyshortcuts="/" placeholder="Im Handbuch suchen…" value={query} onChange={e => {setQuery(e.target.value); if (body.current) body.current.scrollTop = 0;}} onKeyDown={e => { if (e.key === "Escape") {e.preventDefault(); e.stopPropagation(); setQuery("");} }} />
+        {query ? <button type="button" aria-label="Suche leeren" onClick={() => {setQuery("");field.current?.focus();}}><X /></button> : <kbd aria-hidden="true">/</kbd>}</div>
+      {onOpenWalkthrough && <button type="button" onClick={onOpenWalkthrough} title="Rundgang starten" aria-label="Rundgang"><Sparkles /><span>Rundgang</span></button>}
+      <a href="https://nexusproject.dev" target="_blank" rel="noreferrer" aria-label="Nexus Website" title="Nexus Website öffnen"><span>Website</span> <ArrowUpRight /></a>
       <InlineViewTools />
     </header>
     <div className="nx-manual-body">

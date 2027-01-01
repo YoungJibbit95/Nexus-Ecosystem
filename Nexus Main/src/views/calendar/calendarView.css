@@ -606,3 +606,98 @@
 .nx-calendar-shell-month .nx-calendar-grid:not(:has(.has-items)) .nx-calendar-day-empty{
   padding-block:1px !important;
 }
+
+/* Adapt to the width left by the sidebar and the inspector. */
+.nx-calendar-view .nx-calendar-topbar.nx-release-toolbar {
+  container: calendar-tools / inline-size;
+  z-index: 3;
+}
+.nx-calendar-toolbar-main :is(.nx-calendar-toolbar-group,.nx-calendar-plan-cluster) {
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  align-items: center;
+}
+.nx-calendar-toolbar-main .nx-calendar-plan-cluster { flex-wrap: nowrap; }
+.nx-calendar-toolbar-main .nx-calendar-nav .nx-calendar-title {
+  min-height: 36px;
+  min-width: 0;
+  flex: 1;
+}
+.nx-calendar-toolbar-main .nx-calendar-title span {
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nx-calendar-view .nx-calendar-toolbar-main :is(.nx-calendar-nav,.nx-calendar-plan-cluster) button,
+.nx-calendar-toolbar-main .nx-calendar-options > summary {
+  min-height: 36px !important;
+  min-width: 36px;
+  border-radius: 9px;
+  font-size: 12px !important;
+  font-weight: 650;
+}
+.nx-calendar-options[open] > summary {
+  border-color: currentColor;
+  color: var(--view-focus, #6de0ff);
+}
+.nx-calendar-options > summary:focus-visible {
+  outline: 2px solid var(--view-focus, #6de0ff);
+  outline-offset: -2px;
+}
+.nx-calendar-view .nx-calendar-toolbar-main .nx-calendar-options-popover {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(390px, 100cqi);
+}
+.nx-calendar-options-popover .nx-calendar-density-cluster { justify-content: space-between; }
+@container calendar-tools (min-width: 1120px) {
+  .nx-calendar-view .nx-calendar-toolbar-main {
+    grid-template-columns: minmax(0,1fr) auto auto !important;
+    grid-template-areas: "period view controls" !important;
+  }
+}
+@container calendar-tools (max-width: 760px) {
+  .nx-calendar-view .nx-calendar-toolbar-main {
+    grid-template-columns: minmax(0,1fr) !important;
+    grid-template-areas: "period" "view" "controls" !important;
+  }
+  .nx-calendar-toolbar-main .nx-calendar-view-group { justify-self: stretch; }
+  .nx-calendar-view .nx-calendar-toolbar-main .nx-calendar-view-tabs {
+    display: grid !important;
+    width: 100% !important;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+  }
+  .nx-calendar-view .nx-calendar-toolbar-main .nx-calendar-view-tabs button { padding-inline: 3px !important; }
+  .nx-calendar-toolbar-main .nx-calendar-plan-cluster button { flex: 1 1 auto; }
+}
+@container calendar-tools (max-width: 540px) {
+  .nx-calendar-view .nx-calendar-toolbar-main .nx-calendar-controls { grid-template-columns: minmax(0,1fr) auto; }
+  .nx-calendar-view .nx-calendar-toolbar-main { position: relative; z-index: 1; }
+  .nx-calendar-toolbar-main .nx-calendar-options { position: static; }
+  .nx-calendar-toolbar-main .nx-calendar-options-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    z-index: 2;
+    margin: 0;
+    right: 0;
+    max-height: 50vh;
+    overflow-y: auto;
+  }
+  .nx-calendar-toolbar-main .nx-calendar-options-popover .nx-calendar-filter-cluster { grid-template-columns: minmax(0,1fr); }
+  .nx-calendar-options .nx-calendar-options-label { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+  .nx-calendar-options > summary { justify-content: center; }
+}
+@container calendar-tools (max-width: 390px) {
+  .nx-calendar-toolbar-main :is(.nx-calendar-title,.nx-calendar-view-tabs) svg { display: none; }
+}
+@media (max-width: 700px), (pointer: coarse) {
+  .nx-calendar-view .nx-calendar-toolbar-main :is(.nx-calendar-nav,.nx-calendar-plan-cluster,.nx-calendar-segment) button,
+  .nx-calendar-view .nx-calendar-toolbar-main .nx-calendar-options > summary {
+    min-height: 44px !important;
+    min-width: 44px;
+  }
+  .nx-calendar-view .nx-calendar-toolbar-main .nx-calendar-filter-field,
+  .nx-calendar-view .nx-calendar-toolbar-main .nx-calendar-filter-field select { min-height: 44px; }
+}
