@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 const { chromium, webkit } = createRequire(new URL('../cerebri-engine/package.json', import.meta.url))('playwright')
 const origin = 'http://127.0.0.1:48239'
 
-// Use the real Main host for notes and calendar. The Mobile run uses its complete boot path.
+// Use the real Main host for notes, calendar and dashboard. The Mobile run uses its complete boot path.
 const mainFixture = `
   import React from 'react'
   import { createRoot } from 'react-dom/client'
@@ -28,14 +28,20 @@ const mainFixture = `
   const now = new Date().toISOString()
   const note = { id: 'm04', title: 'Prüfnotiz', content: 'Start', tags: [], created: now, updated: now }
   useApp.setState({ notes: [note], activeNoteId: note.id, openNoteIds: [note.id] })
-  const view = location.search === '?calendar' ? 'calendar' : 'notes'
+  const initial = location.search === '?calendar' ? 'calendar' : location.search === '?scroll' ? 'dashboard' : 'notes'
+  const views = initial === 'dashboard' ? ['dashboard', 'tasks'] : [initial]
   const noop = () => {}
-  createRoot(document.getElementById('root')).render(
-    <div className="nx-app-shell" data-nx-color-mode="dark" style={{ height:'100%', display:'flex', flexDirection:'column' }}>
-      <MainViewHost view={view} mountedViews={[view]} availableViews={[view]} reducedMotion={false}
-        onRequestViewChange={noop} onPrefetchView={noop} onOpenWalkthrough={noop} />
+  function Fixture() {
+    const [view, setView] = React.useState(initial)
+    return <div className="nx-app-shell" data-nx-color-mode="dark" style={{ height:'100%', display:'flex', flexDirection:'column' }}>
+      {initial === 'dashboard' && <nav>{views.map(id =>
+        <button key={id} onClick={() => setView(id)}>{id}</button>
+      )}</nav>}
+      <MainViewHost view={view} mountedViews={views} availableViews={views} reducedMotion={false}
+        onRequestViewChange={setView} onPrefetchView={noop} onOpenWalkthrough={noop} />
     </div>
-  )
+  }
+  createRoot(document.getElementById('root')).render(<Fixture/>)
 `
 
 async function bundle(mobile) {
@@ -80,6 +86,40 @@ async function verifyCalendarDraft(page, url) {
   await page.locator('.nx-calendar-dayplan-clear-button:visible').click()
   assert.equal(await input.inputValue(), '')
   console.log('Calendar draft preserved, explicit clear works')
+}
+
+async function verifyDashboardScroll(page, url) {
+  await page.setViewportSize({ width: 1440, height: 450 })
+  await page.goto(url + '/?scroll')
+  const panel = page.locator('[data-view=dashboard][data-active=true] .nx-dashboard-v6')
+  const switchTo = id => page.locator('nav').getByRole('button', { name: id, exact: true }).click()
+  const afterPaint = () => page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await panel.locator('.nx-dashboard-widget-grid').waitFor()
+  // WebKit can adjust the scroll anchor as fonts and widget rows first settle.
+  await panel.evaluate(async el => {
+    await document.fonts.ready
+    let height = 0, stable = 0
+    for (let frame = 0; frame < 60 && stable < 4; frame++) {
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      stable = height === el.scrollHeight ? stable + 1 : 0
+      height = el.scrollHeight
+    }
+  })
+  for (const top of [120, 0, 64]) {
+    await panel.evaluate((el, y) => { el.scrollTop = y }, top)
+    await afterPaint()
+    assert.equal(await panel.evaluate(el => el.scrollTop), top, 'fixture must actually scroll')
+    await switchTo('tasks')
+    await page.locator('[data-view=tasks][data-active=true]').waitFor()
+    await panel.waitFor({ state: 'hidden' })
+    await afterPaint()
+    await switchTo('dashboard')
+    await panel.waitFor()
+    await afterPaint()
+    assert.equal(await panel.evaluate(el => el.scrollTop), top, 'dashboard position lost on return')
+  }
+  console.log('M14 dashboard retained three scroll positions')
 }
 
 async function verifyNotes(page, url) {
@@ -137,7 +177,10 @@ for (const mobile of [true,false]) {
         return route.fulfill({ contentType: mime[path.extname(file)] || 'application/octet-stream', body: assets.get(file) })
       })
       await (mobile ? verifyMobile : verifyNotes)(page, origin)
-      if (!mobile) await verifyCalendarDraft(page, origin)
+      if (!mobile) {
+        await verifyCalendarDraft(page, origin)
+        await verifyDashboardScroll(page, origin)
+      }
       assert.deepEqual(errors, [])
       console.log(engine.name(), mobile ? 'Mobile' : 'Notes', 'PASS')
     } finally { await browser.close() }

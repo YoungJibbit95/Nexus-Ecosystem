@@ -182,4 +182,71 @@ export async function verifyMobile(page, origin) {
     }
     console.log('U01 Cloud controls',w,h)
   }
+  await verifyAgenda(page)
+}
+
+async function verifyAgenda(page) {
+  const button = name => page.getByRole('button', { name, exact: true })
+  const sheet = page.locator('dialog[open]')
+  const date = page.getByLabel('Agenda-Tag', { exact: true })
+  const selected = page.locator('.cal-days [aria-pressed=true]')
+  const pickDate = page.locator('.date-picker')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.locator('nav button[data-id=calendar]').tap()
+  await pickDate.tap()
+  await date.fill('2027-01-31')
+  await button('Anzeigen').tap()
+  const checkDay = async label => {
+    await selected.filter({ hasText: label.split('.')[0] }).waitFor()
+    assert.ok((await selected.getAttribute('aria-label')).includes(label))
+  }
+  const swipe = (from, to) => page.locator('.cal-grid').evaluate((el, [from, to]) => {
+    for (const [type, x] of [['touchstart', from], ['touchend', to]]) {
+      const touch = { clientX: x, clientY: 120 }
+      el.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), {
+        touches: type === 'touchstart' ? [touch] : [], changedTouches: [touch],
+      }))
+    }
+  }, [from, to])
+  await checkDay('31. Januar')
+  await button('Nächste Woche').tap()
+  await checkDay('7. Februar')
+  await swipe(45, 205)
+  await checkDay('31. Januar')
+  await swipe(205, 45)
+  await checkDay('7. Februar')
+  await button('Vorherige Woche').tap()
+  await checkDay('31. Januar')
+  console.log('D06 agenda week across month boundary')
+
+  // Wait for the entering sheet to reach its usable size, including at 125% text.
+  for (const [width, height] of [[320, 568], [740, 360]]) {
+    await page.setViewportSize({ width, height })
+    const checkFields = expected => page.waitForFunction(count => {
+      const fields = document.querySelectorAll('dialog[open] input:is([type=date],[type=datetime-local])')
+      return fields.length === count && [...fields].every(input => {
+        const rect = input.getBoundingClientRect()
+        return rect.left >= 8 && rect.right <= innerWidth - 8 && rect.height >= 44
+      })
+    }, expected)
+    await pickDate.tap()
+    await checkFields(1)
+    assert.equal(await date.inputValue(), '2027-01-31')
+    await button('Schließen').tap()
+    await button('Planen oder hinzufügen').tap()
+    await checkFields(2)
+    const title = sheet.locator('input:not([type]),input[type=text]').first()
+    await title.fill('Entwurf Januar')
+    await title.press('Escape')
+    await button('Weiter bearbeiten').tap()
+    assert.equal(await title.inputValue(), 'Entwurf Januar')
+    await button('Schließen').tap()
+    await button('Entwurf verwerfen').tap()
+    await sheet.waitFor({ state: 'hidden' })
+    await button('Planen oder hinzufügen').tap()
+    assert.equal(await title.inputValue(), '')
+    await button('Schließen').tap()
+    await sheet.waitFor({ state: 'hidden' })
+    console.log('D08 D10 appointment draft and date fields', width, height)
+  }
 }

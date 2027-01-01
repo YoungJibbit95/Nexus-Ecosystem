@@ -22,8 +22,12 @@ export function matchingNotes(notes: Note[], query: string) {
 }
 
 export function cleanPreview(line: string) {
-  return line.replace(/(?:\x60{3}|~{3})(?:nexus-[\w-]+)?/g, '').replace(/^[#>*\s-]+/, '')
-    .replace(/\[(?: |x|X)\]/g, '').replace(/[*_\x60\[\]]/g, '').replace(/\s*\|\s*(true|false)\b/gi, '')
+  // A closing run of hashes is markup only on an ATX heading. Keep "C#" intact.
+  const text = /^\s*#{1,6}\s/.test(line) ? line.trimEnd().replace(/[ \t]+#+$/, '') : line
+  return text.replace(/(?:\x60{3}|~{3})(?:nexus-[\w-]+)?/g, '').replace(/^[#>*\s-]+/, '')
+    .replace(/\[(?: |x|X)\]/g, '').replace(/[*\x60\[\]]/g, '').replace(/\s*\|\s*(true|false)\b/gi, '')
+    // Underscores within identifiers are literal, unlike _emphasis_ delimiters.
+    .replace(/(^|[^\p{L}\p{N}_])(__?)(?![_\s])(.+?)\2(?![\p{L}\p{N}_])/gu, '$1$3')
     .replace(/\s+/g, ' ').trim()
 }
 
