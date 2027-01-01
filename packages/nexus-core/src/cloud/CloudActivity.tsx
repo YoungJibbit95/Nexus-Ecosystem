@@ -126,20 +126,17 @@ function BlockedRecords({sync}: {sync: SyncStatus}) {
   </details>
 }
 
-function RetryUpload({locked,sync}:{locked:boolean,sync:SyncStatus}) {
+function RetryUpload({locked}:{locked:boolean}) {
   const [requested, setRequested] = useState(false)
   useEffect(() => {
     if (!requested) return
     const timeout = window.setTimeout(() => setRequested(false),5000)
     return () => clearTimeout(timeout)
   }, [requested])
-  return <div className="nxb-upload-retry">
-    <QuotaInfo sync={sync}/>
-    <button type="button" disabled={requested || locked} onClick={() => {
-      setRequested(true)
-      window.dispatchEvent(new Event('nexus-cloud-retry-upload'))
-    }}><Glyph name="sync"/>{requested ? 'Upload angefordert' : 'Upload erneut versuchen'}</button>
-  </div>
+  return <button type="button" disabled={requested || locked} onClick={() => {
+    setRequested(true)
+    window.dispatchEvent(new Event('nexus-cloud-retry-upload'))
+  }}><Glyph name="sync"/>{requested ? 'Upload angefordert' : 'Upload erneut versuchen'}</button>
 }
 
 export function TransferOverview({ workspace, sync, first = false }: {workspace: Workspace, sync: SyncStatus, first?: boolean}) {
@@ -163,7 +160,10 @@ export function TransferOverview({ workspace, sync, first = false }: {workspace:
       {(!done || empty) && <small>{description}</small>}
     </div>}
     {!!seconds && <div className="nxb-cooldown"><Glyph name="sync"/>Nächster Versuch frühestens in {seconds} s</div>}
-    {!first && <div className="nxb-transfer-action"><SyncNow/></div>}
+    {!first && <div className="nxb-transfer-action">
+      {sync.quotaFull && state !== 'offline' && <RetryUpload locked={locked}/>}
+      <SyncNow/>
+    </div>}
     {!first && !!sync.conflicts && <ConflictReview sync={sync} locked={locked}/>}
     {measured && <div className="nxb-transfer-progress">
       <small>{count(sequence)} von {count(highWater)} Änderungen verarbeitet</small>
@@ -203,9 +203,7 @@ export function TransferOverview({ workspace, sync, first = false }: {workspace:
     {confirmed && empty && !done && <small>Beim letzten vollständigen Abruf war die Cloud leer.</small>}
     {!!sync.waiting && <small>Warten auf Zuordnung · {count(sync.waiting)}</small>}
     {first && !!sync.conflicts && <small>Offene Konflikte · {count(sync.conflicts)}</small>}
-    {sync.quotaFull && (first || state==='offline'
-      ? <div className="nxb-upload-retry"><QuotaInfo sync={sync}/></div>
-      : <RetryUpload locked={locked} sync={sync}/>)}
+    {sync.quotaFull && <div className="nxb-upload-retry"><QuotaInfo sync={sync}/></div>}
     <BlockedRecords sync={sync}/>
   </section>
 }
