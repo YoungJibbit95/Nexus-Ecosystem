@@ -13,7 +13,7 @@ import type {
   CanvasNodePriority,
   CanvasNodeStatus,
 } from "../../../store/canvasStore";
-import { CanvasImageHint } from "@nexus/core/canvas/CanvasImageHint";
+import { CanvasImageField } from "@nexus/core/canvas/CanvasImageField";
 import "./CanvasInspector.css";
 import { NODE_COLORS, getWidgetPreset } from "../constants";
 
@@ -161,7 +161,6 @@ export const CanvasInspector = React.memo(function CanvasInspector({
     if (node) useCanvas.getState().updateNode(node.id, { content });
   }, [node?.id]);
   const contentRef = React.useRef<HTMLTextAreaElement>(null);
-  const imageHint = React.useId();
   const bodyRef = React.useRef<HTMLDivElement>(null);
   if (!node) return null;
   const CardIcon = preset?.icon ?? PenLine;
@@ -214,7 +213,7 @@ export const CanvasInspector = React.memo(function CanvasInspector({
         <div className="nx-canvas-inspector-icon"><CardIcon size={19} /></div>
         <div className="nx-canvas-inspector-title">
           <strong>{({goal:"Ziel", milestone:"Meilenstein", decision:"Entscheidung", risk:"Risiko"} as Record<string,string>)[node.type] || preset?.label || node.type}</strong>
-          <span>Änderungen erscheinen direkt auf der Karte.</span>
+          <span>{node.type === "image" ? "Weblinks erst nach Bestätigung laden." : "Änderungen erscheinen direkt auf der Karte."}</span>
         </div>
         <nav className="nx-inspector-jump" aria-label="Zum Abschnitt im Inspector">
           <button type="button" onClick={() => jump("content")}><PenLine />Inhalt</button>
@@ -260,11 +259,14 @@ export const CanvasInspector = React.memo(function CanvasInspector({
             <button type="button" onClick={() => insert("- [ ] ", "Eintrag")}>Checkliste</button>
             <button type="button" onClick={() => insert("```nexus-callout\ninfo | ", "Hinweis", "\nDein Text\n```")}><Sparkles />Hinweis</button>
           </div>}
-          {node.type === "image" && <CanvasImageHint id={imageHint} content={node.content || ""} />}
-          <textarea
+          {node.type === "image" ? <CanvasImageField
+            key={node.id}
+            content={node.content || ""}
+            change={content => onUpdateNode({ content })}
+            style={{ ...fieldStyle, minHeight: 116, resize: "vertical", lineHeight: 1.45 }}
+          /> : <textarea
             ref={contentRef}
-            aria-describedby={node.type === "image" ? imageHint : undefined}
-            placeholder={node.type === "image" ? "data:image/png;base64,…" : code ? "Code einfügen…" : markdown ? "Text oder Markdown einfügen…" : "Details ergänzen…"}
+            placeholder={code ? "Code einfügen…" : markdown ? "Text oder Markdown einfügen…" : "Details ergänzen…"}
             aria-label={contentLabel}
             value={node.content || ""}
             onChange={(event) => onUpdateNode({ content: event.currentTarget.value })}
@@ -287,7 +289,7 @@ export const CanvasInspector = React.memo(function CanvasInspector({
                   : undefined,
               lineHeight: 1.45,
             }}
-          />
+          />}
         </section>
 
         {!hasSource && markdown && /`{3}nexus-/.test(node.content) &&
