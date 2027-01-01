@@ -44,6 +44,8 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Replay synthetic Windows journal on macOS
+        run: node --test --test-name-pattern="#554" ../tools/cloud-foundation/scale-sync.test.mjs
       - name: Test simulator tooling
         run: npm run test:ios-simulator
       - name: Build, install and launch on iPhone Simulator

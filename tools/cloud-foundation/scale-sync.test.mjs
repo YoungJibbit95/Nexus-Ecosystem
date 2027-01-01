@@ -399,6 +399,67 @@ test('transfer breakdown counts active remote identities per kind, including con
   assert.deepEqual((await f.restart()()).remoteByKind,{canvas:1})
 })
 
+// #554. Compare the Windows producer with a fixed wire sample, then import those
+// rows on the target platform with separate checkpoints and no shared objects.
+test('#554 synthetic Windows journal imports on a fresh replica and survives reopening', async () => {
+  const source = fixture()
+  source.state.notes = [{...note('n554'), title:'Übergabe', content:'Absatz eins\r\nZwei ✨'}]
+  source.state.tasks = [{id:'t554',title:'Gegenlesen',desc:'',linkedNoteId:'n554',status:'todo',
+    priority:'high',tags:[],subtasks:[],created:stamp,updated:stamp}]
+  source.state.canvases = [board('c554',2,1)]
+  const sent = await source.sync()
+  assert.equal(sent.pending,0)
+  assert.deepEqual(sent.blocked,[])
+  const rows = JSON.parse(JSON.stringify(source.rows))
+  // Captured on Windows with the synthetic source above. No auth or device data.
+  const windowsJournal = [
+    {kind:'note',id:'n554',op:'put',version:1,seq:1,value:{
+      title:'Übergabe',
+      content:'Absatz eins\r\nZwei ✨',
+      tags:[],
+      created:stamp, updated:stamp
+    }},
+    {kind:'task',id:'t554',op:'put',version:1,seq:2,value:{
+      title:'Gegenlesen',
+      desc:'',
+      status:'todo',
+      priority:'high',
+      tags:[],
+      subtasks:[],
+      created:stamp, updated:stamp,
+      linkedNoteId:'n554'
+    }},
+    {kind:'canvas',id:'c554',op:'put',version:1,seq:3,value:{
+      connections:[{fromId:'0',id:'c0',toId:'1'}],
+      created:stamp,
+      name:'Canvas',
+      nodes:[
+        {content:'# Idee',height:80,id:'0',title:'Text',type:'text',width:160,x:0,y:1},
+        {content:'# Idee',height:80,id:'1',title:'Text',type:'text',width:160,x:15,y:1},
+      ],
+      updated:stamp
+    }},
+  ]
+  assert.deepEqual(rows,windowsJournal)
+
+  const target = fixture()
+  target.rows.push(...structuredClone(windowsJournal))
+  const imported = await target.sync()
+  assert.deepEqual(imported.remoteByKind,{note:1,task:1,canvas:1})
+  assert.equal(imported.sequence,3)
+  assert.equal(imported.more,false)
+  assert.equal(imported.pending,0)
+  assert.equal((await target.restart()()).remoteCount,3)
+  for (const kind of ['notes','tasks','canvases']) {
+    assert.deepEqual(target.state[kind].map(row=>row.id),source.state[kind].map(row=>row.id))
+  }
+  assert.equal(target.state.notes[0].content,source.state.notes[0].content)
+  assert.equal(target.state.tasks[0].linkedNoteId,'n554')
+  assert.deepEqual(target.state.canvases[0].connections,source.state.canvases[0].connections)
+  assert.deepEqual(target.state.canvases[0].nodes,source.state.canvases[0].nodes)
+  assert.equal(target.calls.some(({req})=>req.method==='POST'),false)
+})
+
 test('a resumed download distinguishes a partial import from an empty project', async () => {
   const f=fixture()
   for (let n=0;n<207;n++) received(f,'transfer'+n)
