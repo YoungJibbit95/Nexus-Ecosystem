@@ -5,7 +5,7 @@ import { Glyph } from './CloudGuide'
 import { followChanges, followUntil, onFollowChange } from './syncCadence'
 import { getSyncStatus, onSyncStatus, localTransferLabel, type SyncStatus } from './syncStatus'
 import { WorkspaceId } from './WorkspaceId'
-import { obstacleGroups, transferGroups, uploadProgress } from './transferUi'
+import { quotaLabel, obstacleGroups, transferGroups, uploadProgress } from './transferUi'
 import { ConflictReview, SyncNow, useRetrySeconds } from './TransferReview'
 import './TransferOverview.css'
 export { SyncNow } from './TransferReview'
@@ -77,14 +77,16 @@ function measuredLimit(detail:NonNullable<NonNullable<SyncStatus['blockedRecords
 }
 function QuotaInfo({sync}:{sync:SyncStatus}) {
   const q=sync.quota
-  if (!q) return <small>Die Cloud hat keine genaue Grenze gemeldet. Prüfe den Speicher im Konto. Ausstehende Änderungen bleiben lokal.</small>
+  if (!q) return <small>Die Cloud hat keine genaue Grenze gemeldet. Prüfe unter „Deine Cloud“ die Zahl der Änderungen und den Speicher. Ausstehende Änderungen bleiben lokal.</small>
+  const changes=q.reason==='workspace_changes'
   return <div role="status">
     {transferItem(sync,q.kind,q.position)}
-    <small>{q.reason==='workspace_changes'
-      ? 'Im Workspace sind alle '+count(q.limit)+' Änderungen im Journal belegt. Auch Löschungen zählen als Änderung.'
-      : (q.reason==='account_bytes' ? 'Kontolimit über alle Workspaces' : 'Speicherlimit im Workspace')+
-        ' · '+count(q.limit)+' Byte. Die Änderung mit '+count(q.added)+' Byte passt nicht mehr ins Journal.'}</small>
-    <small>Der Upload bleibt vorgemerkt. Das Journal zählt jede Fassung als unkomprimiertes UTF-8-JSON. Löschen gibt bisher belegten Platz nicht frei.</small>
+    <small>{changes
+      ? 'Die Grenze von '+count(q.limit)+' Änderungen im Workspace-Journal ist erreicht. Auch Löschungen zählen. Freier Speicher erhöht diese Grenze nicht.'
+      : quotaLabel(q.reason)+' · '+count(q.limit)+' Byte'+(q.reason==='account_bytes'?' über alle Workspaces':'')+
+        '. Die Änderung mit '+count(q.added)+' Byte passt nicht mehr ins Journal. Jede Fassung zählt als unkomprimiertes UTF-8-JSON.'}</small>
+    <small>{changes ? 'Sichere lokale Änderungen vor einem Gerätewechsel. Versuche den Upload erneut, sobald weitere Änderungen möglich sind.'
+      : 'Löschen gibt bisher belegten Platz nicht frei. Sichere die lokale Fassung und verkleinere sie vor dem nächsten Versuch.'}</small>
   </div>
 }
 
@@ -102,7 +104,7 @@ function BlockedRecords({sync}: {sync: SyncStatus}) {
       <small>Nexus prüft beim Abgleich automatisch, ob App und Cloud die höheren Grenzen unterstützen. Bis die Cloud das bestätigt, gelten 32&nbsp;KiB pro Eintrag.</small>}
     {!!groups.length && <dl className="nxb-obstacle-reasons">{groups.map(row=>
       <div key={row.kind}><dt>{row.label}</dt><dd>{[
-        row.size && count(row.size)+' an der Größen- oder Strukturgrenze · '+sizeLimit(row.kind),
+        row.size && count(row.size)+' an der Größen- oder Strukturgrenze',
         row.schema && count(row.schema)+' mit ungültigem Format',
         row.id && count(row.id)+' mit fehlender oder ungültiger ID',
       ].filter(Boolean).join(' · ')}</dd></div>)}</dl>}
@@ -112,10 +114,11 @@ function BlockedRecords({sync}: {sync: SyncStatus}) {
     {records.length < sync.blocked && <small>Für {count(sync.blocked-records.length)} fehlen noch Einzelheiten.</small>}
     <small>Diese Einträge bleiben lokal. Nach einer Korrektur prüft Nexus sie beim nächsten Abgleich erneut.</small>
     {!!records.length && <ul>
-      {records.slice(0,limit).map(({kind,reason,position,imagePosition,measure},i) => <li key={i}>
+      {records.slice(0,limit).map(({kind,reason,position,imagePosition,measure,refusedBytes},i) => <li key={i}>
         {transferItem(sync,kind,position)}
         <span>{kind === 'canvas' && imagePosition
           ? 'Bildquelle auf Karte ' + count(imagePosition) + ' prüfen. Ersetze den Link durch ein eingebettetes Bild (PNG, JPEG, GIF oder WebP) oder entferne die Quelle. Bis dahin bleibt das gesamte Board lokal.'
+          : refusedBytes ? 'Die Cloud hat den Eintrag mit '+count(refusedBytes)+' Byte (UTF-8-JSON) abgewiesen. Die genaue Servergrenze wurde nicht mitgeteilt.'
           : measure ? measuredLimit(measure) : reason === 'id' ? 'Fehlende oder ungültige ID' : reason === 'size' ? 'Größen- oder Strukturgrenze · '+sizeLimit(kind) : 'Datenformat prüfen'}</span>
       </li>)}
     </ul>}
@@ -200,10 +203,10 @@ export function TransferOverview({ workspace, sync, first = false }: {workspace:
     {confirmed && empty && !done && <small>Beim letzten vollständigen Abruf war die Cloud leer.</small>}
     {!!sync.waiting && <small>Warten auf Zuordnung · {count(sync.waiting)}</small>}
     {first && !!sync.conflicts && <small>Offene Konflikte · {count(sync.conflicts)}</small>}
-    {!first && <>
-      {sync.quotaFull && state !== 'offline' && <RetryUpload locked={locked} sync={sync}/>}
-      <BlockedRecords sync={sync}/>
-    </>}
+    {sync.quotaFull && (first || state==='offline'
+      ? <div className="nxb-upload-retry"><QuotaInfo sync={sync}/></div>
+      : <RetryUpload locked={locked} sync={sync}/>)}
+    <BlockedRecords sync={sync}/>
   </section>
 }
 

@@ -64,3 +64,26 @@ test('both workspace menus retain unique suffixes across filtering and match an 
   assert.deepEqual(rows.filter(workspaceFilter(a.id.toUpperCase())),[a])
   assert.deepEqual(rows.filter(workspaceFilter(labels.get(a.id).split(' · ')[1])),[a])
 })
+
+test('C02 distinguishes journal count from free storage without a plan recommendation',async()=>{
+  const { usageWarnings, quotaLabel } = await import('../../packages/nexus-core/src/cloud/transferUi.ts')
+  const workspace={...a,journalBytes:12*1048576,journalByteLimit:256*1048576,
+    accountJournalBytes:12*1048576,accountJournalByteLimit:1073741824,changeCount:10000,changeLimit:10000}
+  const notices=usageWarnings(workspace)
+  assert.equal(notices.length,1)
+  assert.match(notices[0],/10\.000 von 10\.000 Änderungen/)
+  assert.match(notices[0],/Löschungen/)
+  assert.doesNotMatch(notices[0],/Tarif|Byte|Speicherlimit/)
+  const space={...workspace,changeCount:9999}
+  assert.deepEqual(usageWarnings(space),[])
+  const journal={...space,journalBytes:space.journalByteLimit}
+  const account={...space,accountJournalBytes:space.accountJournalByteLimit}
+  assert.match(usageWarnings(journal)[0],/Workspace.+268\.435\.456 Byte/)
+  assert.match(usageWarnings(account)[0],/Konto.+1\.073\.741\.824 Byte/)
+  assert.equal(usageWarnings({...journal,accountJournalBytes:space.accountJournalByteLimit,changeCount:10000}).length,3)
+  assert.deepEqual(usageWarnings({...space,journalBytes:undefined,changeLimit:-1}),[])
+  assert.match(quotaLabel('workspace_changes'),/Änderungen/)
+  assert.match(quotaLabel('workspace_bytes'),/Workspace/)
+  assert.match(quotaLabel('account_bytes'),/Konto/)
+  assert.doesNotMatch(quotaLabel(),/Konto|Workspace|Tarif/)
+})

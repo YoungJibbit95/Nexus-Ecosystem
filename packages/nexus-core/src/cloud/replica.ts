@@ -14,7 +14,7 @@ type SyncResult = {
   quotaFull:boolean, uploaded:number, downloaded:number, lastUpload?:number
   remoteCount:number, sequence:number, highWater:number
   remoteByKind:Readonly<Partial<Record<Kind,number>>>
-  blocked:{kind:Kind, reason:Obstacle, position?:number, imagePosition?:number, measure?:EntryLimit}[]
+  blocked:{kind:Kind, reason:Obstacle, position?:number, imagePosition?:number, measure?:EntryLimit, refusedBytes?:number}[]
   conflicts:{key:string,version:number,title:string,localRevision:string}[]
 }
 type State = {
@@ -392,7 +392,10 @@ export function createReplica(store: Store, journal: Journal, request: Transport
           // or explicit server rejections, never an ambiguous acknowledgement.
           if (state.rejectedSize?.get(key) === job.key) {
             const here = local.get(key)
-            if (here?.blocked || equal(here?.value,job.value)) {
+            // An edit may now fail a different check. Keep its current
+            // diagnosis while the earlier, rejected mutation remains held.
+            if (here?.blocked) continue
+            if (equal(here?.value,job.value)) {
               blocked.set(key,{kind:job.kind,reason:'size'})
               continue
             }
@@ -708,7 +711,13 @@ export function createReplica(store: Store, journal: Journal, request: Transport
       }
       const detail=[...blocked.entries()].map(([key,row])=>{
         const {imagePosition,measure}=latest.get(key) ?? {}
+        // A server-side size refusal carries no measured limit. Count only the
+        // rejected journal value, excluding the request envelope and local ID.
+        const refused=row.reason==='size' && !measure ? state.pending.get(key) : undefined
+        const refusedBytes=refused?.op==='put' && state.rejectedSize?.get(key)===refused.key
+          ? new TextEncoder().encode(JSON.stringify(refused.value)).length : undefined
         return {...row,position:locate(key),...(imagePosition ? {imagePosition} : {}),
+          ...(refusedBytes ? {refusedBytes} : {}),
           ...(row.reason==='size' && measure ? {measure} : {})}
       })
       const refusal=state.quota

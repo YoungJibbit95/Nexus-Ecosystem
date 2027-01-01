@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { beginSyncStatus, getSyncStatus, requestSyncNow, onSyncStatus } from '../../packages/nexus-core/src/cloud/syncStatus.ts'
+import { localTransferLabel, beginSyncStatus, getSyncStatus, requestSyncNow, onSyncStatus } from '../../packages/nexus-core/src/cloud/syncStatus.ts'
 
 const done = {pending:0, waiting:0, more:false, conflicts:[]}
 test('only a complete sync marks the workspace ready, without retaining record data',()=>{
@@ -122,4 +122,24 @@ test('image obstacles expose only ordinal positions and no document content',()=
   report.complete({...done,blocked:[{kind:'canvas',reason:'schema',position:1,imagePosition:2,source:'private'}]})
   assert.deepEqual(getSyncStatus().blockedRecords,[{kind:'canvas',reason:'schema',position:1,imagePosition:2}])
   report.end()
+})
+
+test('C02 exposes byte measurements and labels only in the owning workspace',()=>{
+  const report=beginSyncStatus()
+  const records = [
+    {kind:'note',reason:'size',position:1,refusedBytes:195061,content:'secret'},
+    {kind:'note',reason:'size',position:'private',refusedBytes:'secret'},
+    {kind:'note',reason:'schema',position:3,refusedBytes:195061},
+    {kind:'task',reason:'size',position:4,refusedBytes:-1},
+  ]
+  report.complete({...done,blocked:records,quotaFull:true,pending:1,
+    quota:{kind:'task',position:'private',reason:'workspace_changes',limit:10000,added:1,id:'secret'}},undefined,()=> 'Local title')
+  const snapshot=getSyncStatus()
+  assert.equal(snapshot.quota.position,undefined)
+  assert.equal(snapshot.blockedRecords[0].refusedBytes,195061)
+  assert.ok(snapshot.blockedRecords.slice(1).every(row=>row.refusedBytes===undefined))
+  assert.doesNotMatch(JSON.stringify(snapshot),/secret|private|Local title/)
+  assert.equal(localTransferLabel(snapshot,'note',1),'Local title')
+  report.end()
+  assert.equal(localTransferLabel(snapshot,'note',1),undefined)
 })

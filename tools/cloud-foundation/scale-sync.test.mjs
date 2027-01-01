@@ -135,11 +135,16 @@ test('an explicit size refusal is isolated, remembered over restart and released
     return {status:400,body:{ok:false,error:{code:'invalid',reason:'entry_too_large'}}}
   }
   const first=await f.sync()
-  assert.deepEqual(first.blocked,[{kind:'note',reason:'size',position:1}])
+  const bytes = Buffer.byteLength(JSON.stringify(f.calls[0].req.body.value))
+  assert.deepEqual(first.blocked,[{kind:'note',reason:'size',position:1,refusedBytes:bytes}])
   assert.deepEqual(f.rows.map(r=>r.id),['ok'])
   const sync=f.restart()
-  assert.equal((await sync()).blocked.length,1)
+  assert.deepEqual((await sync()).blocked,first.blocked)
   assert.equal(f.rows.length,1)
+  // A new local format error takes precedence over a stale size refusal.
+  f.state.notes[0].extraField='Private'
+  assert.deepEqual((await sync()).blocked,[{kind:'note',reason:'schema',position:1}])
+  delete f.state.notes[0].extraField
   f.state.notes[0].content='new'
   assert.equal((await sync()).blocked.length,0)
   assert.equal(f.rows[1].value.content,'new')
@@ -586,4 +591,30 @@ test('recover after editing the blocked value, keep labels scoped to the unchang
   f.next(5000)
   assert.equal((await f.sync()).blocked.length,0)
   assert.equal(f.rows.length,2)
+})
+
+test('journal counts, refused bytes and a local note limit remain separate in the same transfer',async()=>{
+  for (const [reason,limit] of [['workspace_changes',10000],['workspace_bytes',268435456],['account_bytes',1073741824]]) {
+    const f=fixture()
+    f.large=true
+    const a={...note('private-id'),title:'Private title',content:'ö'.repeat(1048576)}
+    const b={...note('refused-id'),title:'Refused title',content:'ü'.repeat(128)}
+    const {id,...fields}=a
+    f.state.notes=[a,b]
+    f.reject=req=>req.method==='POST' ? {status:429,body:{ok:false,error:{code:'full',reason,limit,
+      added:reason==='workspace_changes'?1:Buffer.byteLength(JSON.stringify(req.body.value)),other:'Private title'}}} : undefined
+    const result=await f.sync()
+    assert.equal(result.pending,1)
+    assert.equal(result.quota.reason,reason)
+    assert.equal(result.quota.position,2)
+    assert.equal(result.quota.added,reason==='workspace_changes'?1:Buffer.byteLength(JSON.stringify(f.calls[0].req.body.value)))
+    assert.equal(f.sync.localLabel('note',2),'Refused title')
+    assert.equal(f.sync.localLabel('note',1),'Private title')
+    assert.deepEqual(result.blocked,[{kind:'note',reason:'size',position:1,
+      measure:{unit:'bytes',used:Buffer.byteLength(JSON.stringify(fields)),limit:2097152}}])
+    assert.doesNotMatch(JSON.stringify(result),/refused-id|private-id|title|öö|üü/i)
+    f.state.notes.reverse()
+    assert.equal(f.sync.localLabel('note',1),undefined)
+    assert.equal(f.sync.localLabel('note',2),undefined)
+  }
 })

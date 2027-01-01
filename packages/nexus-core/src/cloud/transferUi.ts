@@ -1,4 +1,4 @@
-import type { Kind } from '../../../../tools/cloud-foundation/client.mts'
+import type { Kind, Quota } from '../../../../tools/cloud-foundation/client.mts'
 import type { Workspace } from './betaAccount'
 import type { SyncStatus } from './syncStatus'
 
@@ -84,4 +84,31 @@ export function obstacleGroups(records:readonly Obstacle[] = []) {
     const row = counts.get(kind)
     return row ? [{kind,label:titles[kind],...row}] : []
   })
+}
+
+// A journal can be out of revisions with plenty of space left. The workspace
+// snapshot and the individual POST refusal are independent observations.
+const exact = new Intl.NumberFormat('de-DE')
+export function quotaLabel(reason?:Quota['reason']) {
+  switch(reason) {
+    case 'workspace_changes': return 'Änderungen im Workspace'
+    case 'workspace_bytes': return 'Speicherlimit im Workspace'
+    case 'account_bytes': return 'Speicherlimit im Konto'
+    default: return 'Cloud-Limit'
+  }
+}
+export function usageWarnings(w:Workspace) {
+  const limits:string[]=[]
+  const full=(used=-1,limit=0)=>Number.isSafeInteger(used) && Number.isSafeInteger(limit) &&
+    limit>0 && used>=limit
+  const {changeCount=0,changeLimit=0,journalByteLimit=0,accountJournalByteLimit=0}=w
+  if (full(changeCount,changeLimit)) {
+    limits.push(exact.format(changeCount)+' von '+exact.format(changeLimit)+
+      ' Änderungen im Journal erreicht. Auch Löschungen zählen. Freier Speicher erhöht diese Grenze nicht.')
+  }
+  if (full(w.journalBytes,journalByteLimit))
+    limits.push(quotaLabel('workspace_bytes')+' erreicht · '+exact.format(journalByteLimit)+' Byte.')
+  if (full(w.accountJournalBytes,accountJournalByteLimit))
+    limits.push(quotaLabel('account_bytes')+' erreicht · '+exact.format(accountJournalByteLimit)+' Byte über alle Workspaces.')
+  return limits
 }
