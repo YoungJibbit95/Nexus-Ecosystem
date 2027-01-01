@@ -77,15 +77,43 @@ async function verifyCalendarDraft(page, url) {
   const input = page.locator('.nx-calendar-dayplan-title-input:visible')
   const types = page.locator('.nx-calendar-dayplan-entry-type-switch:visible')
   const draft = 'QA · angefangener Eintrag'
-  await input.fill(draft)
-  for (const name of ['Erinnerung', 'Aufgabe', 'Aufgabe']) {
-    await types.getByRole('button', { name, exact: true }).click()
-    assert.equal(await input.getAttribute('aria-label'), name + ' Titel')
-    assert.equal(await input.inputValue(), draft)
+  const composer = page.locator('.nx-calendar-dayplan-composer:visible')
+  const checkLayout = async () => {
+    await composer.evaluate(async el => {
+      await document.fonts.ready
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
+    const layout = await composer.evaluate(form => {
+      const button = form.querySelector('button[type=submit]')
+      const dialog = form.closest('.nx-calendar-dayplan-window')
+      const box = form.getBoundingClientRect()
+      const rect = button.getBoundingClientRect()
+      const controls = Array.from(form.children, node => node.getBoundingClientRect())
+      return { form:form.clientWidth, overflow:form.scrollWidth-form.clientWidth,
+        dialogOverflow:dialog.scrollWidth-dialog.clientWidth, width:rect.width,
+        clipped:button.scrollWidth > button.clientWidth + 1,
+        visible:rect.left >= 0 && rect.right <= innerWidth+1 &&
+          button.contains(document.elementFromPoint(rect.x+rect.width/2, rect.y+rect.height/2)),
+        contained:controls.every(r => r.width > 0 && r.left >= box.left-1 && r.right <= box.right+1) }
+    })
+    assert.ok(layout.width >= 96 && layout.visible && !layout.clipped && layout.contained &&
+      layout.overflow <= 1 && layout.dialogOverflow <= 1, JSON.stringify(layout))
   }
-  await page.locator('.nx-calendar-dayplan-clear-button:visible').click()
-  assert.equal(await input.inputValue(), '')
-  console.log('Calendar draft preserved, explicit clear works')
+  for (const width of [1424, 1101, 960, 760, 560, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await checkLayout()
+    await input.fill(draft)
+    for (const name of ['Erinnerung', 'Aufgabe', 'Aufgabe']) {
+      await types.getByRole('button', { name, exact: true }).click()
+      assert.equal(await input.getAttribute('aria-label'), name + ' Titel')
+      assert.equal(await input.inputValue(), draft)
+      await checkLayout()
+      assert.ok(await input.evaluate(el => document.activeElement === el))
+    }
+    await page.locator('.nx-calendar-dayplan-clear-button:visible').click()
+    assert.equal(await input.inputValue(), '')
+    console.log('Calendar draft, focus, layout and clear', width)
+  }
 }
 
 async function verifyDashboardScroll(page, url) {
