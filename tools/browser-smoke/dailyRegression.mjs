@@ -1,5 +1,34 @@
 import assert from 'node:assert/strict'
 
+// Hold the entry module back, as on a slow first WKWebView start. No workspace
+// has loaded yet. The user must see progress before the app can accept input.
+async function verifyColdStart(page, origin) {
+  let resume
+  const gate = new Promise(resolve => { resume = resolve })
+  const scripts = /\/assets\/[^/]+\.js$/
+  const pause = async route => { await gate; await route.fallback() }
+  await page.route(scripts, pause)
+  await page.clock.install()
+  const loading = page.goto(origin)
+  try {
+    await page.locator('#root').waitFor({ state: 'attached' })
+    const splash = page.getByRole('status').filter({ hasText: 'Nexus wird gestartet' })
+    assert.ok(await splash.isVisible(), 'blank screen while waiting for the JS bundle')
+    const retry = page.getByRole('button', { name: 'Start erneut versuchen' })
+    assert.equal(await retry.count(), 0)
+    await page.clock.fastForward(16000)
+    await retry.waitFor()
+  } finally {
+    resume()
+    await page.unroute(scripts, pause)
+    await loading
+  }
+  await page.getByRole('button', { name: /Lokale Workspaces öffnen/ }).waitFor()
+  assert.equal(await page.locator('#nx-start:visible').count(), 0)
+  assert.equal(await page.locator('#nx-start-retry').count(), 0)
+  console.log('D04 visible before JS, no recovery action during workspace initialization')
+}
+
 export async function verifyMobile(page, origin) {
   await page.addInitScript(() => {
     window.CapacitorCustomPlatform = { name: 'ios' }
@@ -23,7 +52,7 @@ export async function verifyMobile(page, origin) {
   const firstNote = 'Mobilprobe Januar'
   const local = page.getByRole('button', { name: /Lokale Workspaces öffnen/ })
   const dashboard = page.locator('[data-view="dashboard"][data-active=true]')
-  await page.goto(origin)
+  await verifyColdStart(page, origin)
   await page.getByText(/Vor dem ersten Upload bestätigst du dein Projekt/).waitFor()
   await local.tap()
   await dashboard.waitFor()

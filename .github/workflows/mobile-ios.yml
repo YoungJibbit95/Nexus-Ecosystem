@@ -5,6 +5,9 @@ on:
     paths:
       - "Nexus Mobile/ios/**"
       - "Nexus Mobile/scripts/ios-simulator*.mjs"
+      - "Nexus Mobile/scripts/ios-start-screen.swift"
+      - "Nexus Mobile/index.html"
+      - "Nexus Mobile/src/main.tsx"
       - "Nexus Mobile/package*.json"
       - "Nexus Mobile/src/lib/apple*.ts"
       - "Nexus Mobile/capacitor.config.ts"
@@ -45,11 +48,22 @@ jobs:
         run: npm run test:ios-simulator
       - name: Build, install and launch on iPhone Simulator
         run: npm run ios:simulator -- --headless
-      - name: Capture the launched app on the clean simulator
+      - id: readiness
+        name: Wait for the sign-in and local start controls on the clean simulator
         run: |
-          sleep 20
-          xcrun simctl io booted screenshot "$RUNNER_TEMP/nexus-iphone.png"
+          xcrun swiftc scripts/ios-start-screen.swift -o "$RUNNER_TEMP/check-start"
+          for attempt in {1..24}; do
+            sleep 5
+            xcrun simctl io booted screenshot "$RUNNER_TEMP/nexus-iphone.png"
+            if "$RUNNER_TEMP/check-start" "$RUNNER_TEMP/nexus-iphone.png"; then
+              echo "Nexus start screen visible on attempt $attempt."
+              exit 0
+            fi
+          done
+          echo "::error::Nexus did not reach the start screen on the clean simulator."
+          exit 1
       - name: Save iPhone screenshot
+        if: ${{ !cancelled() && (steps.readiness.outcome == 'success' || steps.readiness.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nexus-iphone

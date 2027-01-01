@@ -7,6 +7,8 @@ import './mobileNavigationLayout.css'
 import './mobileToolsLayout.css'
 import { choiceKey, installProject, mobileProjectMode, observeNativeAccount } from '@nexus/core/cloud/cloudControl'
 
+// A reload is only safe before startup begins, never during workspace recovery.
+document.getElementById('nx-start-retry')?.remove()
 const root = ReactDOM.createRoot(document.getElementById('root')!)
 async function launch() {
   const [{ startInbox }, { PersistenceNotice }, { WorkspaceMutationGuard }, { MobileAccountProvider }, { recoverWorkspaceHandoff }, { default: App }] = await Promise.all([
