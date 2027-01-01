@@ -109,8 +109,7 @@
 /* Filter counts share a line where there is room. Target sizes stay constant. */
 .nx-organizer.screen.nt-tasks, .nx-organizer.screen.nx-mobile-agenda-view { padding-inline:var(--ny-gutter); }
 .nx-app-shell .nt-tasks > .organizer-bar,
-.nx-app-shell .nx-mobile-agenda-view .calendar-tools .organizer-bar { min-height:70px; }
-.nt-tasks .view-picker h1 { font-size:max(22px,1.65rem); }
+.nx-app-shell .nx-mobile-agenda-view .calendar-tools .organizer-bar { min-height:54px; }
 .nt-tasks.nt-tasks .nt-lanes { margin:2px 0 6px; }
 .nt-tasks .nt-lanes button[data-status] {
   flex-direction:row; flex-wrap:wrap; align-content:center;
@@ -163,6 +162,50 @@
 .nx-app-shell .nt-tasks .task-list .nt-details { font-size:max(13px,.89rem); }
 #nx-task-editor summary svg { color:var(--nx-accent); margin-right:6px; vertical-align:middle; }
 #nx-task-editor details > details { margin-top:6px; }
+
+/* One creation target at the end of each tool group. */
+.nx-app-shell :is(.nn-workspace .nn-bar > .ny-plus,
+                  .nx-organizer.screen > .organizer-bar > button.primary.icon,
+                  .nx-mobile-agenda-view .calendar-tools .organizer-bar > button.primary,
+                  .nf-library .nx-screen-tools button.nf-add) {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 15px;
+  color: var(--nx-page);
+  background: linear-gradient(140deg, color-mix(in srgb, var(--nx-brand) 56%, var(--nx-ink)), var(--nx-accent));
+  box-shadow: inset 0 0 0 1px var(--nx-line), 0 3px 12px color-mix(in srgb, var(--nx-accent) 15%, transparent);
+}
+.nx-app-shell :is(.nt-tasks,.nn-reminders) > .organizer-bar > button.icon:not(.primary),
+.nx-app-shell .nx-mobile-agenda-view .calendar-tools .organizer-bar > button.icon:not(.primary),
+.nx-app-shell .nf-library .nx-screen-tools button:not(.nf-add) {
+  background: var(--nx-soft);
+  border-radius: 14px;
+}
+.nx-app-shell :is(.nt-tasks,.nn-reminders) > .organizer-bar > button.icon:is([aria-expanded=true],[aria-pressed=true]),
+.nx-app-shell .nx-mobile-agenda-view .calendar-tools .organizer-bar > button.icon[aria-pressed=true] {
+  background: var(--ny-tint);
+  border-color: var(--ny-stroke);
+  color: var(--nx-accent);
+}
+.nx-app-shell .nt-tasks .view-picker h1 {
+  font-size: clamp(18px, min(5.8vw, 1.4rem), 25px);
+  letter-spacing: -.035em;
+}
+.nx-app-shell :is(.nt-tasks,.nn-reminders) > .organizer-bar { gap: clamp(2px, calc(5vw - 14px), 6px); }
+.nx-app-shell .nx-mobile-agenda-view .calendar-tools .organizer-bar { gap: 3px; }
+.nx-app-shell .nx-mobile-agenda-view .calendar-tools .cal-today { margin-right: 3px; }
+.nx-app-shell .nx-mobile-agenda-view .period .segment > button {
+  min-width: 44px;
+  font-size: clamp(12px, min(3.9vw, .9rem), 16px);
+  letter-spacing: -.02em;
+}
+.nx-app-shell .nx-mobile-agenda-view .period .segment > button[aria-pressed=true] { color: var(--nx-accent); }
+.nx-app-shell .nx-mobile-agenda-view .period .segment > button[aria-pressed=true]::before {
+  background: var(--ny-tint);
+  box-shadow: inset 0 0 0 1px var(--ny-stroke);
+}
 
 /* Calendar. Existing swipes and all four period layouts remain independent. */
 .nx-mobile-agenda-view .cal-grid[data-period=agenda] .cal-days > button {
@@ -219,30 +262,18 @@
   border-inline:1px dashed var(--ny-warn); pointer-events:none;
 }
 
-/* The title stays editable. The text area and reading mode keep their own scroll. */
-.nn-workspace .nn-bar { padding:8px var(--ny-gutter); min-height:68px; }
-.nn-workspace .nn-bar .ny-notes-list { padding:0; margin-right:auto; font-size:1.66rem; font-weight:720; letter-spacing:-.04em; }
-.ny-notes-list svg { transform:rotate(90deg); color:var(--nx-accent); }
-.nn-workspace .nn-bar .ny-plus { color:var(--nx-page); background:var(--nx-accent); border-radius:50%; }
-.ny-document { display:grid; grid-template-columns:minmax(0,1fr); margin:0 var(--ny-gutter); padding-bottom:4px; }
-.nn-workspace .ny-document button { padding:0; justify-content:flex-start; color:var(--nx-muted); font-size:.88rem; font-weight:500; text-align:left; }
-.nn-workspace .ny-document button svg { color:var(--nx-accent); }
-.nn-workspace .ny-document button.ny-note-tags { color:var(--nx-accent); white-space:nowrap; display:block; text-overflow:ellipsis; overflow:hidden; }
-.nx-mobile-frame .nn-workspace .ny-document input.nn-title { width:100%; padding:0; font-size:max(23px,1.67rem) !important; }
 .nn-workspace .ny-note-link { margin:8px var(--ny-gutter); border:1px solid var(--ny-stroke); background:var(--ny-tint); border-radius:16px; }
 .nn-workspace .ny-note-link .nc-target { padding:12px; min-height:62px; font-size:1rem; }
 .nn-workspace .ny-note-link .nc-target svg:first-child { color:var(--nx-accent); }
 @media (max-width:359px) {
   .nx-app-shell .nx-today .nx-date h1 small { font-size:12px; }
-  .nn-workspace .nn-bar .ny-notes-list, .nt-tasks .view-picker h1 { font-size:1.28rem; }
   .nt-tasks .nt-lanes button[data-status] { font-size:12px; }
   .nx-mobile-agenda-view .cal-selection > header h3 { font-size:15px; }
   .nx-mobile-agenda-view .cal-selection > header button { font-size:13px; padding-inline:2px; }
 }
 @media (max-height:520px) {
-  .nn-workspace .nn-bar, .nt-tasks > .organizer-bar { min-height:44px; padding-block:0; }
-  .nn-workspace:focus-within .ny-note-link,
-  .nn-workspace:focus-within .ny-document button:is(.ny-note-tags,.ny-save) { display:none; }
+  .nt-tasks > .organizer-bar { min-height:44px; padding-block:0; }
+  .nn-workspace:focus-within .ny-note-link { display:none; }
   .nx-organizer .ny-planner fieldset { gap:8px; }
   .nx-organizer .ny-planner .ny-target { min-height:50px; padding-block:5px; }
 }

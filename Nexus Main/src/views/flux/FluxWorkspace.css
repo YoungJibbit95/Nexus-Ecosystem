@@ -54,3 +54,24 @@
   .flux-panel .nx-product-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .flux-panel .nx-product-actions > button:only-child{grid-column:1/-1;justify-self:end}
 }
+
+@container (max-width: 1140px) {
+  .flux-workspace .nx-product-header {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto auto;
+    gap: 10px 7px;
+    padding-bottom: 12px;
+  }
+  .flux-workspace .nx-product-header .nx-product-create {
+    display: grid;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .flux-workspace .nx-product-header .nx-product-create button { padding-inline: 6px; }
+}
+@container (max-width: 565px) {
+  .flux-workspace .nx-product-identity p { display: none; }
+  .flux-workspace .nx-product-header .nx-product-create { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .flux-workspace .nx-product-emblem { display: none; }
+}

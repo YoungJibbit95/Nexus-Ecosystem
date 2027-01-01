@@ -1,8 +1,9 @@
+import { flushSync } from 'react-dom'
 import { displayTitle } from '../lib/displayTitle'
 import { loadMobileFont } from '../app/mobileFonts'
-import React, { lazy, Suspense, useCallback, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import React, { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
-  AlarmClock, Bold, BookOpen, Check, CheckSquare2, ChevronRight, Code2, Columns2,
+  AlarmClock, Bold, BookOpen, Check, CheckSquare2, ChevronDown, ChevronRight, Code2, Columns2,
   Copy, Download, Ellipsis, Eye, FileUp, FileText, ListPlus, Focus, Heading2, Italic, Link2, List, ListChecks,
   ListOrdered, ListTree, Maximize2, Minus, Network, NotebookTabs, Pencil, Pin, PinOff, Plus, Quote, Redo2, Save,
   Settings2, Share, Smile, Sparkles, Strikethrough, Table, Tags, Trash2, Undo2, X,
@@ -327,7 +328,21 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
     fontSize, lineHeight: t.notes.lineHeight, tabSize: t.editor.tabSize }
   const library = sheet === 'library' || sheet === 'quick' || sheet === 'link'
   const linking = sheet === 'link'
-  const status = draft.failure ? draft.status : message
+  const status = draft.failure ? draft.status || 'Speichern fehlgeschlagen. Bitte erneut versuchen.' : message
+  const timestamp = note?.updated
+  const updated = useMemo(() => timestamp == null ? '' : new Date(timestamp).toLocaleString('de-DE', {
+    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  }), [timestamp])
+  const saveState = draft.failure ? 'failed' : draft.dirty ? 'changed' : draft.status ? 'feedback' : 'idle'
+  const saveLabel = draft.failure ? 'Erneut versuchen' : draft.dirty ? 'Speichern' : draft.status || updated
+
+  function switchMode(next: Mode) {
+    // Stay in the tap gesture so iOS can open the keyboard when switching to Markdown.
+    flushSync(() => { close(); setMode(next) })
+    if (next === 'preview') preview.current?.focus({ preventScroll: true })
+    else editor.current?.focus({ preventScroll: true })
+  }
+
   const pickImport = () => { close(); importInput.current?.click() }
 
   return <div className="nn-workspace nx-mobile-view-screen" data-active={scope} data-mode={visibleMode} data-block-tools={blockTools && !focal}>
@@ -337,39 +352,50 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
       void importMarkdown(file)
     }} />
     <NavigationNotice message={contextMessage} />
-    <header className="nn-bar">
-      {!focal && <>
-        {note ? <button className="ny-notes-list" aria-label="Zu Notiz springen" aria-haspopup="dialog"
-          aria-description={'Notiz wechseln. Aktuell ' + displayTitle(note.title)} onClick={() => show('quick')}>
-          <span>Notizen <ChevronRight size={16} aria-hidden /></span><small>Wechseln</small>
-        </button> : <strong>Notizen</strong>}
-        <button className="nn-notebook" aria-label="Notizenliste öffnen" aria-description="Bibliothek durchsuchen, sortieren und filtern"
-          aria-haspopup="dialog" onClick={() => show('library')}><NotebookTabs size={20} aria-hidden /><span>Bibliothek</span></button>
-      </>}
-      {note ? <>
-        <button className="nn-view" aria-label={mode === 'edit' ? 'Dokument anzeigen' : 'Markdown bearbeiten'} onClick={() => setMode(mode === 'edit' ? 'preview' : 'edit')}>
-          {mode === 'edit' ? <Eye size={20} /> : <Pencil size={19} />}
-        </button>
-        {focal ? <button aria-label="Fokus beenden" onClick={() => changePreferences({ focusMode: false })}><Maximize2 size={19} /></button>
-          : <button aria-label="Notizaktionen" aria-haspopup="dialog" onClick={() => show('menu')}><Ellipsis size={22} /></button>}
-      </> : null}
+    <header className="nn-bar" data-focus={Boolean(focal)}>
+      {!focal && (note ? <button className="ny-notes-list" aria-label="Zu Notiz springen" aria-haspopup="dialog"
+        aria-keyshortcuts="Meta+P Control+P" aria-description={'Notiz wechseln. Aktuell ' + displayTitle(note.title)} onClick={() => show('quick')}>
+        <span>Notizen <ChevronDown size={16} aria-hidden /></span><small>Wechseln</small>
+      </button> : <strong>Notizen</strong>)}
+      <div className="nn-tools" role="group" aria-label="Notizansicht">
+        {!focal && <button className="nn-notebook" aria-label="Notizenliste öffnen" aria-description="Bibliothek durchsuchen, sortieren und filtern"
+          aria-haspopup="dialog" onClick={() => show('library')}><NotebookTabs size={20} aria-hidden /><span>Bibliothek</span></button>}
+        {note && <>
+          <button className="nn-view" aria-label={mode === 'edit' ? 'Dokument anzeigen' : 'Markdown bearbeiten'}
+            title={mode === 'edit' ? 'Dokument anzeigen' : 'Markdown bearbeiten'}
+            onClick={() => switchMode(mode === 'edit' ? 'preview' : 'edit')}>
+            {mode === 'edit' ? <Eye size={20} /> : <Pencil size={19} />}
+          </button>
+          {focal ? <button aria-label="Fokus beenden" onClick={() => changePreferences({ focusMode: false })}><Maximize2 size={19} /></button>
+            : <button aria-label="Notizaktionen" aria-haspopup="dialog" onClick={() => show('menu')}><Ellipsis size={22} /></button>}
+        </>}
+      </div>
       {!focal && <button className="ny-plus" aria-label="Notiz erstellen" aria-haspopup="dialog" onClick={() => create()}><Plus size={23}/></button>}
     </header>
     {note && <div className="ny-document" role="group" aria-label={'Aktuelle Notiz · ' + (mode === 'edit' ? 'Markdown' : mode === 'split' ? 'Geteilte Ansicht' : 'Dokument')}>
-      {!focal && <button aria-label={draft.failure ? 'Erneut versuchen' : draft.dirty ? 'Änderungen speichern' : 'Speichern'} className="ny-save" onClick={() => void draft.save()}>
-        {draft.dirty || draft.failure ? <Save size={16}/> : <Check size={16}/>}
-        {draft.failure ? 'Erneut versuchen' : draft.status || (draft.dirty ? 'Änderungen speichern' : 'Bearbeitet · ' + new Date(note.updated).toLocaleString('de-DE',{ day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }))}
-      </button>}
-      {!focal && <button aria-label="Inhalt und Verknüpfungen" className="nn-open-contents" aria-haspopup="dialog" onClick={() => show('context')}>
-        <ListTree size={17} aria-hidden /><span>Inhalt</span>
-      </button>}
-      <input ref={titleRef} className="nn-title" aria-label="Notiztitel" placeholder="Titel..." value={note.title}
+      <input ref={titleRef} className="nn-title" aria-label="Notiztitel" placeholder="Titel …" value={note.title}
           onChange={event => updateNote(note.id, { title: event.target.value })}
-          onKeyDown={event => { if (event.key === 'Enter') { setMode('edit'); requestAnimationFrame(() => editor.current?.focus()) } }} />
-      {!focal && !!note.tags.length && <button className="ny-note-tags" onClick={() => show('tags')}>{note.tags.map(tag => '#' + tag).join('   ')}</button>}
+          onKeyDown={event => { if (!event.nativeEvent.isComposing && event.key === 'Enter') switchMode('edit') }} />
+      {!focal && <div className="nn-meta">
+        <button aria-label={draft.failure ? 'Erneut versuchen' : draft.dirty ? 'Änderungen speichern' : 'Speichern'}
+          aria-keyshortcuts="Meta+S Control+S" className="ny-save" data-state={saveState}
+          title={'Zuletzt bearbeitet · ' + updated} onClick={() => void draft.save()}>
+          {draft.dirty || draft.failure ? <Save size={17} /> : <Check size={17} />}
+          <span>{saveLabel}</span>
+        </button>
+        {!!note.tags.length && <button className="ny-note-tags" aria-haspopup="dialog"
+          aria-label={'Tags bearbeiten · ' + note.tags.join(', ')} onClick={() => show('tags')}>
+          <Tags size={16} aria-hidden />
+          <span>{note.tags[0]}</span>{note.tags.length > 1 && <small>+{note.tags.length - 1}</small>}
+          <small className="nn-tag-count">{note.tags.length}</small>
+        </button>}
+        <button aria-label="Inhalt und Verknüpfungen" className="nn-open-contents" aria-haspopup="dialog" onClick={() => show('context')}>
+          <ListTree size={18} aria-hidden /><span>Inhalt</span>
+        </button>
+      </div>}
     </div>}
     {!focal && note && <MobileContextUsage hideEmpty target={{ kind: 'note', id: note.id }} navigate={setView} />}
-    {!draft.failure && <span className="sr-only" role="status">{draft.status}</span>}
+    {!draft.failure && <span className="sr-only" role="status">{!draft.dirty && draft.status}</span>}
     {status && <div role={draft.failure ? 'alert' : 'status'} className="nn-status">{status}</div>}
     {!note ? <div className="nn-empty">
       <FileText size={38} /><h2>Deine erste Notiz</h2>
@@ -386,7 +412,7 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
             onChange={event => draft.change(event.target.value, true)} onBlur={draft.flush}
             onScroll={event => { if (lineNumbers.current) lineNumbers.current.style.transform = 'translateY(-' + event.currentTarget.scrollTop + 'px)' }} />
         </div>}
-        {mode !== 'edit' && <article className="nn-doc" aria-label="Notizinhalt" ref={preview} style={{ fontSize, lineHeight: t.notes.lineHeight }}>
+        {mode !== 'edit' && <article tabIndex={-1} className="nn-doc" aria-label="Notizinhalt" ref={preview} style={{ fontSize, lineHeight: t.notes.lineHeight }}>
           <NotesDocument source={mode === 'split' ? deferred : draft.text} accent={t.accent} noteId={note.id}
             onEdit={next => { setBlock(next); show('block') }} current={draft.current}
             onChange={draft.change} onOpenLink={openLink} navigate={setView} />
@@ -407,8 +433,10 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
         <button aria-label="Magic einfügen" className="nn-open-magic" aria-haspopup="dialog" onClick={() => show('magic')}>
           <Sparkles size={19} aria-hidden /><span>Magic</span>
         </button>
-        <button aria-label="Rückgängig" disabled={!draft.canUndo} onMouseDown={event => event.preventDefault()} onClick={draft.undo}><Undo2 size={20} /></button>
-        <button aria-label="Wiederholen" disabled={!draft.canRedo} onMouseDown={event => event.preventDefault()} onClick={draft.redo}><Redo2 size={20} /></button>
+        <div className="nn-history" role="group" aria-label="Änderungsverlauf">
+          <button aria-label="Rückgängig" aria-keyshortcuts="Meta+Z Control+Z" disabled={!draft.canUndo} onMouseDown={event => event.preventDefault()} onClick={draft.undo}><Undo2 size={20} /></button>
+          <button aria-label="Wiederholen" aria-keyshortcuts="Meta+Shift+Z Control+Y" disabled={!draft.canRedo} onMouseDown={event => event.preventDefault()} onClick={draft.redo}><Redo2 size={20} /></button>
+        </div>
       </div>}
     </>}
 
@@ -528,7 +556,7 @@ function NoteWorkspace({ preferences, changePreferences, generation, note, notes
         {note && sheet === 'menu' && <>
           <div className="nn-row nn-modes">
             {([['preview', BookOpen, 'Dokument'], ['edit', Code2, 'Markdown'], ['split', Columns2, 'Geteilt']] as const).map(([value, Icon, label]) =>
-              <button key={value} aria-pressed={mode === value} onClick={() => { setMode(value); close() }}><Icon size={18} />{label}</button>)}
+              <button key={value} aria-pressed={mode === value} onClick={() => switchMode(value)}><Icon size={18} />{label}</button>)}
           </div>
           {mode === 'split' && <label>Editoranteil · {ratio} %
             <input type="range" min={30} max={70} value={ratio} onChange={event => setRatio(Number(event.target.value))} />

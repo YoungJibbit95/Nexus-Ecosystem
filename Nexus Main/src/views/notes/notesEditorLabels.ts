@@ -5,6 +5,7 @@ export function notesShortcuts(platform: string) {
     shortcut,
     save: 'Speichern (' + shortcut('S') + ')',
     saveKeys: apple ? 'Meta+S' : 'Control+S',
+    redo: apple ? '⇧⌘Z' : shortcut('Y'),
     searchKeys: apple ? 'Meta+F' : 'Control+F',
   }
 }
