@@ -11,9 +11,10 @@ async function verifyColdStart(page, origin) {
   await page.clock.install()
   const loading = page.goto(origin)
   try {
-    await page.locator('#root').waitFor({ state: 'attached' })
+    // WebKit can attach #root before the splash has a rendered box.
+    await page.locator('#nx-start-retry').waitFor({ state: 'attached' })
     const splash = page.getByRole('status').filter({ hasText: 'Nexus wird gestartet' })
-    assert.ok(await splash.isVisible(), 'blank screen while waiting for the JS bundle')
+    await splash.waitFor({ state: 'visible', timeout: 3000 })
     const retry = page.getByRole('button', { name: 'Start erneut versuchen' })
     assert.equal(await retry.count(), 0)
     await page.clock.fastForward(16000)
@@ -65,15 +66,21 @@ async function verifyMissingRecoverySnapshot(page) {
   assert.equal(await page.evaluate(k => localStorage.getItem(k), key), null)
   await page.evaluate(k => localStorage.setItem(k, 'pending'), key)
   await page.reload()
-  await retry.waitFor()
-  assert.match(await warning.innerText(), /Workspace-Wiederherstellung benötigt Aufmerksamkeit/)
-  assert.match(await warning.innerText(), /Recovery journal is invalid/)
-  assert.doesNotMatch(await warning.innerText(), /Workspace bereits geöffnet/)
-  assert.equal(await page.evaluate(k => localStorage.getItem(k), key), 'pending')
+  for (const attempt of [1, 2]) {
+    await retry.waitFor()
+    const message = await warning.innerText()
+    assert.match(message, /Workspace-Wiederherstellung benötigt Aufmerksamkeit/)
+    assert.match(message, /Wiederherstellungspunkt fehlt oder ist ungültig/)
+    assert.match(message, /gespeicherten Daten bleiben erhalten/)
+    assert.doesNotMatch(message, /Workspace bereits geöffnet|Recovery journal|Wiederherstellungspunkt wurden beibehalten/)
+    assert.equal(await page.locator('[data-view="dashboard"]').count(), 0)
+    assert.equal(await page.evaluate(k => localStorage.getItem(k), key), 'pending')
+    if (attempt === 1) await Promise.all([page.waitForEvent('load'), retry.tap()])
+  }
   await page.evaluate(k => localStorage.removeItem(k), key)
   await retry.tap()
   await page.locator('[data-view="dashboard"][data-active=true]').waitFor()
-  console.log('D12 real recovery failure remains distinct and retains the pending marker')
+  console.log('D13 missing recovery snapshot stays distinct and preserves the pending marker through retry')
 }
 
 export async function verifyMobile(page, origin) {

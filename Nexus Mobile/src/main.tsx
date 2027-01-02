@@ -108,6 +108,8 @@ async function start() {
 
 start().catch(error => {
   const busy = error instanceof ReminderOwnerBusyError
+  const message = error instanceof Error ? error.message : String(error)
+  const invalidJournal = message === 'Recovery journal is invalid; stored data has been retained'
   root.render(
     <main role="alert" style={{
       height: '100%', overflowY: 'auto', background: '#10131d', color: '#e8eefb',
@@ -117,8 +119,10 @@ start().catch(error => {
         <h1 style={{ fontSize: 24, lineHeight: 1.25, overflowWrap: 'anywhere' }}>
           {busy ? 'Workspace bereits geöffnet' : 'Workspace-Wiederherstellung benötigt Aufmerksamkeit'}
         </h1>
-        <p style={{ overflowWrap: 'anywhere' }}>{error instanceof Error ? error.message : String(error)}</p>
-        {!busy && <p>Die gespeicherten Daten und der Wiederherstellungspunkt wurden beibehalten.</p>}
+        <p style={{ overflowWrap: 'anywhere' }}>
+          {invalidJournal ? 'Der Wiederherstellungspunkt fehlt oder ist ungültig. Deine gespeicherten Daten bleiben erhalten.' : message}
+        </p>
+        {!busy && <p>Versuche es erneut. Wenn das Problem bleibt, lösche keine App-Daten und wende dich an den Support.</p>}
         <button type="button" onClick={() => window.location.reload()} style={{
           minHeight: 44, padding: '10px 18px', border: 0, borderRadius: 14,
           background: '#91ceff', color: '#10131d', font: 'inherit', fontWeight: 600,
