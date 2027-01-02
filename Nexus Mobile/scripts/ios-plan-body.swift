@@ -19,8 +19,10 @@ private final class Fixture: URLProtocol, @unchecked Sendable {
         let headers = undersized ? ["Content-Length":"1"] : [:]
         let reply = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!
         client?.urlProtocol(self, didReceive: reply, cacheStoragePolicy: .notAllowed)
-        let bytes = Data("Aü!".utf8)
-        let split = undersized ? 1 : 3
+        // AsyncBytes can hold a short unfinished response in its own buffer.
+        // Supply a finite block larger than that buffer, never a fake EOF.
+        let bytes = Data(repeating: 65, count: 128 * 1024)
+        let split = undersized ? 1 : 8192
         client?.urlProtocol(self, didLoad: bytes.prefix(split))
         client?.urlProtocol(self, didLoad: bytes.dropFirst(split))
     }
@@ -39,7 +41,8 @@ private func checkTransport(_ path: String) async throws {
     defer { session.invalidateAndCancel() }
     let url = URL(string: "nexus-fixture://local" + path)!
     let (bytes, _) = try await session.bytes(for: URLRequest(url: url))
-    let overflow = try await PersonalPlanBody.read(bytes, limit: 3)
+    print("Received headers for \(path)")
+    let overflow = try await PersonalPlanBody.read(bytes, limit: 8192)
     precondition(overflow == nil)
     for _ in 0..<200 {
         if await Stops.shared.contains(path) { return }
