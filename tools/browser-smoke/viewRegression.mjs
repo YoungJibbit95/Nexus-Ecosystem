@@ -89,13 +89,23 @@ async function verifyCalendarDraft(page, url) {
       const box = form.getBoundingClientRect()
       const rect = button.getBoundingClientRect()
       const controls = Array.from(form.children, node => node.getBoundingClientRect())
-      return { form:form.clientWidth, overflow:form.scrollWidth-form.clientWidth,
+      // Desktop intentionally reuses the title columns on the second row.
+      const timeInput = form.querySelector('.nx-calendar-time-input')
+      const time = timeInput.getBoundingClientRect()
+      const split = Array.from(form.children).indexOf(timeInput)
+      const separate = controls.every((r, i) => controls.slice(i+1).every(other =>
+        r.bottom <= other.top + 1 || other.bottom <= r.top + 1 ||
+        r.right <= other.left + 1 || other.right <= r.left + 1))
+      const twoRows = split > 0 && controls.slice(0, split).every(r => r.top < controls[0].bottom && r.bottom > controls[0].top && r.bottom <= time.top + 1) &&
+        controls.slice(split).every(r => r.top < time.bottom && r.bottom > time.top)
+      return { separate, twoRows, form:form.clientWidth, overflow:form.scrollWidth-form.clientWidth,
         dialogOverflow:dialog.scrollWidth-dialog.clientWidth, width:rect.width,
         clipped:button.scrollWidth > button.clientWidth + 1,
         visible:rect.left >= 0 && rect.right <= innerWidth+1 &&
           button.contains(document.elementFromPoint(rect.x+rect.width/2, rect.y+rect.height/2)),
         contained:controls.every(r => r.width > 0 && r.left >= box.left-1 && r.right <= box.right+1) }
     })
+    assert.ok(layout.separate && (layout.form <= 730 || layout.twoRows), JSON.stringify(layout))
     assert.ok(layout.width >= 96 && layout.visible && !layout.clipped && layout.contained &&
       layout.overflow <= 1 && layout.dialogOverflow <= 1, JSON.stringify(layout))
   }
@@ -137,6 +147,7 @@ async function verifyDashboardScroll(page, url) {
   // Returning to zero after 120 catches a stale saved offset. The two
   // nonzero positions catch an accidental reset to the default on every visit.
   for (const top of [120, 0, 64]) {
+    assert.notEqual(await panel.evaluate(el => el.scrollTop), top, 'fixture must change position')
     await panel.evaluate((el, y) => { el.scrollTop = y }, top)
     await afterPaint()
     assert.equal(await panel.evaluate(el => el.scrollTop), top, 'fixture must actually scroll')
