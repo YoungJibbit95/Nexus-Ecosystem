@@ -22,6 +22,12 @@ Out of scope for this repository:
 - Admin/control tooling
 - Production deployment and secrets
 
+## License and contributions
+
+Read the [Nexus Noncommercial Source License 1.0](./LICENSE) before contributing. You retain the rights to your own work. Contributing to Nexus does not give you commercial rights to Nexus or to a fork.
+
+Only submit material you have the right to share. Identify third-party code and assets and include their license and attribution requirements. For contributions intended for official commercial builds, maintainers must verify that the necessary permissions are in place before merging. The public noncommercial license alone does not grant those permissions.
+
 ## Workflow
 
 1. Keep changes focused.
