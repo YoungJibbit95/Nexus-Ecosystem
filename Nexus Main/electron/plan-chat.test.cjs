@@ -18,13 +18,13 @@ function stream(data=events){
     controller.close()
   }}))
 }
-function fake(reply=stream) {
+function fake(reply=stream,catalog) {
   const calls=[]
   const auth={accountList:async()=>status,authorize:async()=>({token:'test'}),logout:async()=>({active:null,profiles:[]})}
   const {invoke}=createPlanChat({auth,request:async(url,init)=>{
     assert.equal(init.redirect,'error')
     assert.equal(init.headers.Authorization,'Bearer test')
-    if(url==='https://api.openai.com/v1/models') return Response.json({models:[
+    if(url==='https://api.openai.com/v1/models') return catalog ? catalog() : Response.json({models:[
       {visibility:'hidden',slug:'hidden',display_name:'Hidden'},
       {visibility:'list',slug:model,display_name:'Test'},
     ]})
@@ -102,4 +102,74 @@ test('manager packets require separate consent, never mix chat history and keep 
   await invoke('send',{...send,projectPacket:'context',confirmProject:true,history:[{answer:'ignored'}]})
   assert.deepEqual(calls,[{model,stream:true,store:false,input:[
     {role:'user',content:'context'},{role:'user',content:'Frage'}]}])
+})
+
+const visibleModel={visibility:'list',slug:model,display_name:'Grüße'}
+const projected=[{slug:model,name:'Grüße'}]
+
+test('ChatGPT plan: count raw catalog entries before filtering and invalidate the previous selection',async()=>{
+  const models=[visibleModel,...Array(511).fill({visibility:'hidden'})]
+  const {load,invoke,calls}=fake(stream,()=>Response.json({models}))
+  assert.deepEqual(await load(),projected)
+  models.push(null)
+  await assert.rejects(load(),{code:'PLAN_SIZE'})
+  await assert.rejects(invoke('send',send),{code:'PLAN_INVALID'})
+  assert.deepEqual(calls,[])
+  models.pop()
+  assert.deepEqual(await load(),projected)
+})
+
+test('ChatGPT plan: enforce the decoded byte limit across chunks and cancel overflow before parsing',async()=>{
+  const limit=1024*1024
+  const json=Buffer.from(JSON.stringify({models:[visibleModel]}))
+  const split=json.indexOf('ü')+1
+  const prefix=[json.subarray(0,split),json.subarray(split),Buffer.alloc(limit-json.length,32)]
+  let overflow=false, cancelled=false
+  const {load,invoke,calls}=fake(stream,()=>{
+    const parts=overflow ? [...prefix,Buffer.from(' '),Buffer.from(' ')] : [...prefix]
+    return new Response(new ReadableStream({
+      pull(controller){
+        if(parts.length) controller.enqueue(parts.shift())
+        else controller.close()
+      },
+      cancel(){cancelled=parts.length===1},
+    },{highWaterMark:0}),{headers:{'content-length':'10'}})
+  })
+  assert.deepEqual(await load(),projected)
+  overflow=true
+  await assert.rejects(load(),{code:'PLAN_SIZE'})
+  assert.equal(cancelled,true)
+  await assert.rejects(invoke('send',send),{code:'PLAN_INVALID'})
+  assert.deepEqual(calls,[])
+})
+
+test('ChatGPT plan: a cancelled catalog read never publishes the late result',async()=>{
+  let begin,complete
+  const ready=new Promise(resolve=>{begin=resolve})
+  const {load,invoke,calls}=fake(stream,()=>new Response(new ReadableStream({
+    pull(controller){
+      begin()
+      return new Promise(resolve=>{complete=()=>{
+        controller.enqueue(Buffer.from(JSON.stringify({models:[visibleModel]})))
+        controller.close()
+        resolve()
+      }})
+    },
+  })))
+  const pending=load()
+  await ready
+  await invoke('logout',{id})
+  complete()
+  await assert.rejects(pending,{code:'PLAN_ABORTED'})
+  await assert.rejects(invoke('send',send),{code:'PLAN_INVALID'})
+  assert.deepEqual(calls,[])
+})
+
+test('ChatGPT plan: reject missing, malformed and invalid UTF-8 catalogs without publishing a selection',async()=>{
+  for (const body of [null,'null','{',Buffer.from([0xff])]) {
+    const {load,invoke,calls}=fake(stream,()=>new Response(body))
+    await assert.rejects(load(),{code:'PLAN_MODELS'})
+    await assert.rejects(invoke('send',send),{code:'PLAN_INVALID'})
+    assert.deepEqual(calls,[])
+  }
 })

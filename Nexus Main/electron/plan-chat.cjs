@@ -6,6 +6,33 @@ const fail = code => { throw Object.assign(new Error('Plan request failed'), { c
 const requireValue = ok => { if (!ok) fail('PLAN_INVALID') }
 const validString = (v, max) => typeof v === 'string' && v.trim() && v.length <= max
 
+const MAX_CATALOG_BYTES = 1024 * 1024
+const MAX_CATALOG_ENTRIES = 512
+
+async function readCatalog(response, signal) {
+  if (!response.body) fail('PLAN_MODELS')
+  // Count actual fetch bytes after decompression. Leaving the stream early
+  // cancels the unread portion, even when Content-Length is missing or stale.
+  const buffer = new Uint8Array(MAX_CATALOG_BYTES)
+  let length = 0
+  for await (const chunk of response.body) {
+    signal.throwIfAborted()
+    if (chunk.byteLength > buffer.length - length) fail('PLAN_SIZE')
+    buffer.set(chunk, length)
+    length += chunk.byteLength
+  }
+  signal.throwIfAborted()
+  let result
+  try {
+    result = JSON.parse(new TextDecoder('utf-8', { fatal:true }).decode(buffer.subarray(0,length)))
+  } catch {
+    fail('PLAN_MODELS')
+  }
+  if (!Array.isArray(result?.models)) fail('PLAN_MODELS')
+  if (result.models.length > MAX_CATALOG_ENTRIES) fail('PLAN_SIZE')
+  return result.models
+}
+
 // Process SSE records across network and UTF-8 boundaries. Never render a
 // provider error payload or present an interrupted response as an answer.
 async function readReply(response, signal, report) {
@@ -128,10 +155,9 @@ function createPlanChat({ auth, openExternal, request = fetch }) {
         signal.throwIfAborted()
         return {answer}
       }
-      const result = await res.json()
+      const entries = await readCatalog(res,signal)
       signal.throwIfAborted()
-      if (!Array.isArray(result.models)) fail('PLAN_MODELS')
-      const models = result.models.filter(m => m?.visibility === 'list' && validString(m.slug,128) && validString(m.display_name,128))
+      const models = entries.filter(m => m?.visibility === 'list' && validString(m.slug,128) && validString(m.display_name,128))
         .map(m => ({slug:m.slug, name:m.display_name}))
       if (!models.length) fail('PLAN_MODELS')
       catalog = {id, models}

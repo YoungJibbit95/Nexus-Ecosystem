@@ -35,3 +35,18 @@ test('#592 Daily supplies German workspace actions even when WKWebView uses Engl
   assert.match(dialog, /Workspace wechseln['"}]*<\/button>/)
   assert.doesNotMatch(dialog, /window\.confirm\(/)
 })
+
+test('the Daily target includes the bounded reader and both personal plan fetches cancel their transports', () => {
+  const script = readFileSync(new URL('./ios-daily.mjs', import.meta.url), 'utf8')
+  assert.ok(script.includes("'App/PersonalPlanBody.swift'"))
+  assert.equal(projectForDevice(source).match(/PersonalPlanBody\.swift in Sources/g)?.length, 2)
+  const reader = readFileSync(new URL('../ios/App/App/PersonalPlanBody.swift', import.meta.url), 'utf8')
+  assert.match(reader, /defer \{ bytes\.task\.cancel\(\) \}/)
+  for (const [file, limit] of [['PersonalPlanAuth', 262144], ['PersonalPlanPlugin', 4000000]]) {
+    const code = readFileSync(new URL('../ios/App/App/' + file + '.swift', import.meta.url), 'utf8')
+    assert.doesNotMatch(code, /\.data\(for:/)
+    const fetch = code.slice(code.lastIndexOf('.bytes(for:')).replaceAll('_', '')
+    assert.match(code, /\.invalidateAndCancel\(\)/)
+    assert.ok(fetch.includes('PersonalPlanBody.read(bytes, limit: ' + limit + ')'))
+  }
+})

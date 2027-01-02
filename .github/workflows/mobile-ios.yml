@@ -6,6 +6,8 @@ on:
       - "Nexus Mobile/ios/**"
       - "Nexus Mobile/scripts/ios-simulator*.mjs"
       - "Nexus Mobile/scripts/ios-start-screen.swift"
+      - "Nexus Mobile/scripts/ios-plan-body.swift"
+      - "Nexus Mobile/scripts/ios-daily*.mjs"
       - "Nexus Mobile/index.html"
       - "Nexus Mobile/src/main.tsx"
       - "Nexus Mobile/package*.json"
@@ -46,6 +48,13 @@ jobs:
           package-manager-cache: false
       - name: Replay synthetic Windows journal on macOS
         run: node --test --test-name-pattern="#554" ../tools/cloud-foundation/scale-sync.test.mjs
+      - name: Verify bounded personal plan responses without a provider
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "13.0"
+        run: |
+          node --test scripts/ios-daily.test.mjs scripts/ios-plan.test.mjs
+          xcrun swiftc -parse-as-library ios/App/App/PersonalPlanBody.swift scripts/ios-plan-body.swift -o "$RUNNER_TEMP/plan-body-tests"
+          "$RUNNER_TEMP/plan-body-tests"
       - name: Test simulator tooling
         run: npm run test:ios-simulator
       - name: Build, install and launch on iPhone Simulator

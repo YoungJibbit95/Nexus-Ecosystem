@@ -154,11 +154,11 @@ public final class PersonalPlanPlugin: CAPPlugin, CAPBridgedPlugin {
                 try check(response)
                 return try await readReply(bytes, key)
             }
-            let (data, response) = try await client.data(for: req)
+            let (bytes, response) = try await client.bytes(for: req)
             try check(response)
+            guard let data = try await PersonalPlanBody.read(bytes, limit: 4_000_000) else { throw failure("PLAN_MODELS") }
             try Task.checkCancellation()
-            guard data.count <= 4_000_000,
-                  let object = try JSONSerialization.jsonObject(with: data) as? [String:Any],
+            guard let object = try JSONSerialization.jsonObject(with: data) as? [String:Any],
                   let rows = object["models"] as? [[String:Any]] else { throw failure("PLAN_MODELS") }
             var result = [[String:String]]()
             var allowed = Set<String>()

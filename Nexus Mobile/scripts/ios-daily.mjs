@@ -35,7 +35,8 @@ export function prepare(mobile) {
   const pbx = 'App.xcodeproj/project.pbxproj'
   const plist = 'App/Info.plist'
   for (const name of [pbx, plist, 'Podfile', 'Podfile.lock', 'App.xcworkspace/contents.xcworkspacedata',
-    'App/AppDelegate.swift', 'App/SceneDelegate.swift', 'App/NexusApplePlugin.swift', 'App/PersonalPlanAuth.swift', 'App/PersonalPlanPlugin.swift',
+    'App/AppDelegate.swift', 'App/SceneDelegate.swift', 'App/NexusApplePlugin.swift',
+    'App/PersonalPlanAuth.swift', 'App/PersonalPlanBody.swift', 'App/PersonalPlanPlugin.swift',
     'App/Base.lproj', 'App/Assets.xcassets']) add(name)
   files.set(pbx, Buffer.from(projectForDevice(files.get(pbx).toString())))
   files.set(plist, Buffer.from(replaceExactly(files.get(plist).toString(),
