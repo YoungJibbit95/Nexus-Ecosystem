@@ -135,11 +135,16 @@ test('an explicit size refusal is isolated, remembered over restart and released
     return {status:400,body:{ok:false,error:{code:'invalid',reason:'entry_too_large'}}}
   }
   const first=await f.sync()
-  assert.deepEqual(first.blocked,[{kind:'note',reason:'size',position:1}])
+  const bytes = Buffer.byteLength(JSON.stringify(f.calls[0].req.body.value))
+  assert.deepEqual(first.blocked,[{kind:'note',reason:'size',position:1,refusedBytes:bytes}])
   assert.deepEqual(f.rows.map(r=>r.id),['ok'])
   const sync=f.restart()
-  assert.equal((await sync()).blocked.length,1)
+  assert.deepEqual((await sync()).blocked,first.blocked)
   assert.equal(f.rows.length,1)
+  // A new local format error takes precedence over a stale size refusal.
+  f.state.notes[0].extraField='Private'
+  assert.deepEqual((await sync()).blocked,[{kind:'note',reason:'schema',position:1}])
+  delete f.state.notes[0].extraField
   f.state.notes[0].content='new'
   assert.equal((await sync()).blocked.length,0)
   assert.equal(f.rows[1].value.content,'new')
@@ -394,6 +399,67 @@ test('transfer breakdown counts active remote identities per kind, including con
   assert.deepEqual((await f.restart()()).remoteByKind,{canvas:1})
 })
 
+// #554. Compare the Windows producer with a fixed wire sample, then import those
+// rows on the target platform with separate checkpoints and no shared objects.
+test('#554 synthetic Windows journal imports on a fresh replica and survives reopening', async () => {
+  const source = fixture()
+  source.state.notes = [{...note('n554'), title:'Übergabe', content:'Absatz eins\r\nZwei ✨'}]
+  source.state.tasks = [{id:'t554',title:'Gegenlesen',desc:'',linkedNoteId:'n554',status:'todo',
+    priority:'high',tags:[],subtasks:[],created:stamp,updated:stamp}]
+  source.state.canvases = [board('c554',2,1)]
+  const sent = await source.sync()
+  assert.equal(sent.pending,0)
+  assert.deepEqual(sent.blocked,[])
+  const rows = JSON.parse(JSON.stringify(source.rows))
+  // Captured on Windows with the synthetic source above. No auth or device data.
+  const windowsJournal = [
+    {kind:'note',id:'n554',op:'put',version:1,seq:1,value:{
+      title:'Übergabe',
+      content:'Absatz eins\r\nZwei ✨',
+      tags:[],
+      created:stamp, updated:stamp
+    }},
+    {kind:'task',id:'t554',op:'put',version:1,seq:2,value:{
+      title:'Gegenlesen',
+      desc:'',
+      status:'todo',
+      priority:'high',
+      tags:[],
+      subtasks:[],
+      created:stamp, updated:stamp,
+      linkedNoteId:'n554'
+    }},
+    {kind:'canvas',id:'c554',op:'put',version:1,seq:3,value:{
+      connections:[{fromId:'0',id:'c0',toId:'1'}],
+      created:stamp,
+      name:'Canvas',
+      nodes:[
+        {content:'# Idee',height:80,id:'0',title:'Text',type:'text',width:160,x:0,y:1},
+        {content:'# Idee',height:80,id:'1',title:'Text',type:'text',width:160,x:15,y:1},
+      ],
+      updated:stamp
+    }},
+  ]
+  assert.deepEqual(rows,windowsJournal)
+
+  const target = fixture()
+  target.rows.push(...structuredClone(windowsJournal))
+  const imported = await target.sync()
+  assert.deepEqual(imported.remoteByKind,{note:1,task:1,canvas:1})
+  assert.equal(imported.sequence,3)
+  assert.equal(imported.more,false)
+  assert.equal(imported.pending,0)
+  assert.equal((await target.restart()()).remoteCount,3)
+  for (const kind of ['notes','tasks','canvases']) {
+    assert.deepEqual(target.state[kind].map(row=>row.id),source.state[kind].map(row=>row.id))
+  }
+  assert.equal(target.state.notes[0].content,source.state.notes[0].content)
+  assert.equal(target.state.tasks[0].linkedNoteId,'n554')
+  assert.deepEqual(target.state.canvases[0].connections,source.state.canvases[0].connections)
+  assert.deepEqual(target.state.canvases[0].nodes,source.state.canvases[0].nodes)
+  assert.equal(target.calls.some(({req})=>req.method==='POST'),false)
+})
+
 test('a resumed download distinguishes a partial import from an empty project', async () => {
   const f=fixture()
   for (let n=0;n<207;n++) received(f,'transfer'+n)
@@ -586,4 +652,30 @@ test('recover after editing the blocked value, keep labels scoped to the unchang
   f.next(5000)
   assert.equal((await f.sync()).blocked.length,0)
   assert.equal(f.rows.length,2)
+})
+
+test('journal counts, refused bytes and a local note limit remain separate in the same transfer',async()=>{
+  for (const [reason,limit] of [['workspace_changes',10000],['workspace_bytes',268435456],['account_bytes',1073741824]]) {
+    const f=fixture()
+    f.large=true
+    const a={...note('private-id'),title:'Private title',content:'ö'.repeat(1048576)}
+    const b={...note('refused-id'),title:'Refused title',content:'ü'.repeat(128)}
+    const {id,...fields}=a
+    f.state.notes=[a,b]
+    f.reject=req=>req.method==='POST' ? {status:429,body:{ok:false,error:{code:'full',reason,limit,
+      added:reason==='workspace_changes'?1:Buffer.byteLength(JSON.stringify(req.body.value)),other:'Private title'}}} : undefined
+    const result=await f.sync()
+    assert.equal(result.pending,1)
+    assert.equal(result.quota.reason,reason)
+    assert.equal(result.quota.position,2)
+    assert.equal(result.quota.added,reason==='workspace_changes'?1:Buffer.byteLength(JSON.stringify(f.calls[0].req.body.value)))
+    assert.equal(f.sync.localLabel('note',2),'Refused title')
+    assert.equal(f.sync.localLabel('note',1),'Private title')
+    assert.deepEqual(result.blocked,[{kind:'note',reason:'size',position:1,
+      measure:{unit:'bytes',used:Buffer.byteLength(JSON.stringify(fields)),limit:2097152}}])
+    assert.doesNotMatch(JSON.stringify(result),/refused-id|private-id|title|öö|üü/i)
+    f.state.notes.reverse()
+    assert.equal(f.sync.localLabel('note',1),undefined)
+    assert.equal(f.sync.localLabel('note',2),undefined)
+  }
 })

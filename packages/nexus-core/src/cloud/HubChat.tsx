@@ -3,7 +3,7 @@ import { workspaceAccess, type AgentMail, type Connection, type Workspace } from
 import type { BetaSession, Linked } from './betaSession'
 import { ChatReviews } from './ChatReviews'
 import { DirectControls } from './DirectControls'
-import { acceptsPost, inProgress, preparePost, acknowledge, mailStatus, type Drafts } from './agentPost'
+import { chatFailure, chatProblem, grantHint, loginHint, mailPrompt, noteCapabilities, acceptsPost, inProgress, preparePost, acknowledge, mailStatus, type Drafts } from './agentPost'
 import { Glyph } from './CloudGuide'
 import { ChatTimeFinder } from './ChatTimeFinder'
 import { isTimeMessage, permitsPlanning, type TimeTransfer } from './cerebriChat'
@@ -37,7 +37,8 @@ function PluginPrompt({text, daily, first=false}:{text:string,daily:boolean,firs
   return <>
     {first && <bdi>{text}</bdi>}
     <span role="status">{copy==='select'?'Markiere den Text zum Kopieren. ':copy==='done'?'Text kopiert. ':''}
-      Wähle in ChatGPT über „+“ Nexus Main. Füge {first?'das Beispiel':'den Abrufauftrag'} dort ein und sende {first?'es':'ihn'} ab.</span>
+      {first?'Wähle in ChatGPT über „+“ Nexus Main für denselben Workspace und füge das Beispiel ein.':
+        'Nur mit Nachrichtenabruf und Antwortwerkzeug in ChatGPT nutzbar. Fehlen sie, stelle deine Frage direkt in ChatGPT mit Nexus Main.'}</span>
     <div>
       <button type="button" onClick={copyPrompt}>
         <Glyph name={copy==='done'?'check':'copy'} size={16}/>{copy==='done'?'Kopiert':first?'Beispiel kopieren':'Auftrag kopieren'}</button>
@@ -55,7 +56,9 @@ export function HubChat({drafts,agent,linked,session,workspace,check,review,dail
   const available=history?.autoReply===true
   const working=inProgress(history)
   const [example, showExample] = useState(false)
-  const request = 'Rufe meine neuen Agentennachrichten über Nexus ab und antworte über Nexus. Prüfe meine Freigaben vor jeder Änderung.'
+  const [unavailable,setUnavailable]=useState<ReturnType<typeof chatProblem>>()
+  const problem=()=>chatProblem(session,linked,workspace,agent)
+  const targetIssue=unavailable ?? problem()
   const setDraft = (value:string) => {
     const saved=drafts.get(agent.id)
     if (value || saved?.pending || saved?.direct) drafts.set(agent.id,{...saved,text:value})
@@ -93,6 +96,8 @@ export function HubChat({drafts,agent,linked,session,workspace,check,review,dail
   async function update(action: 'poll'|'send'|'clear' = 'poll', transfer?:TimeTransfer) {
     if (linked.signal.aborted || document.hidden || posting.current ||
         (action==='poll' && (tick.current || !box.current?.getClientRects().length))) return
+    const issue=problem()
+    if (issue) { setUnavailable(issue); return }
     const post=action==='send' ? (transfer ? transfer.post : preparePost(drafts,agent.id,history)) : undefined
     if (action==='send' && !post) {
       setHint(drafts.get(agent.id)?.pending?.text===draft.trim()
@@ -110,11 +115,14 @@ export function HubChat({drafts,agent,linked,session,workspace,check,review,dail
         if (stamp!==generation.current || linked.signal.aborted || document.hidden || !transfer.current()) return
         if (!verified) { latest.current(); return }
       }
+      if (problem()) return
       const { mail } = await session.native.connections({
         account:linked.auth.account, workspace:linked.workspace.id, connectionId:agent.id, conversation:action,
         ...(post ? { messageId:post.id, text:post.text, ...(post.autoReply?{autoReply:true as const}:{}) } : {}),
       })
       if (stamp !== generation.current || linked.signal.aborted) return
+      const stale=problem()
+      if (stale) { setUnavailable(stale); return }
       if (!mail || (post && !mail.messages.some(m=>acceptsPost(m,post)))) throw Error('unconfirmed')
       if (acknowledge(drafts,agent.id,mail)) {
         display(drafts.get(agent.id)?.text??'')
@@ -129,9 +137,11 @@ export function HubChat({drafts,agent,linked,session,workspace,check,review,dail
       setHistory(mail)
       setHint('')
       return true
-    } catch {
+    } catch (error) {
       if (stamp !== generation.current || linked.signal.aborted) return
       setHistory(undefined)
+      const blocked=chatFailure(error)
+      if (blocked) { setUnavailable(blocked); latest.current(); return }
       setHint(transfer?'Versand der Zeiten nicht bestätigt. Prüfe den Verlauf vor einem neuen Versuch.':
         action==='send'?'Senden noch nicht bestätigt. Nexus prüft den Eingang. Dein Entwurf bleibt erhalten.':
         'Verlauf nicht erreichbar. Deine Eingabe bleibt erhalten.')
@@ -143,6 +153,7 @@ export function HubChat({drafts,agent,linked,session,workspace,check,review,dail
   useEffect(()=>{
     // A compact overview hides the chat. Start immediately on reveal instead of
     // waiting for an interval or polling an invisible tab.
+    if (targetIssue) return
     const watch=window.matchMedia('(max-width:850px)')
     const resume=()=>void update()
     const frame=requestAnimationFrame(resume)
@@ -155,7 +166,7 @@ export function HubChat({drafts,agent,linked,session,workspace,check,review,dail
       watch.removeEventListener('change',resume)
       document.removeEventListener('visibilitychange',resume)
     }
-  },[agent.id,linked,focused,!!working])
+  },[agent,linked,workspace,focused,!!working,targetIssue])
   useEffect(()=>()=>{ generation.current++;tick.current=0;posting.current=false },[])
   const messages = history?.messages ?? []
   const events = history?.events ?? []
@@ -181,6 +192,13 @@ export function HubChat({drafts,agent,linked,session,workspace,check,review,dail
     if (nearEnd.current || !mostRecent) jump()
     else flagReply(true)
   },[mostRecent?.id,messages.filter(m=>m.reply).length])
+  if (targetIssue) return <section className="nh-card" aria-label="Agentenchat">
+    <p role="status">{targetIssue==='login' ? loginHint : targetIssue==='grant' ? grantHint :
+      'Der aktive Workspace hat sich geändert. Öffne den Agenten im gewünschten Workspace erneut.'}</p>
+    {targetIssue==='grant' && <button className="nh-plain" onClick={review}>Freigaben prüfen</button>}
+    <button className="nh-plain" onClick={()=>{setUnavailable(undefined);check()}}>Verbindung prüfen</button>
+  </section>
+  const capabilities=noteCapabilities(agent)
   const canSend=!!draft.trim() && !sending && !full && !!history && !confirmDirect &&
     (!direct || (available && !working)) && !linked.signal.aborted
   const send = () => { if (canSend) void update('send') }
@@ -193,16 +211,16 @@ export function HubChat({drafts,agent,linked,session,workspace,check,review,dail
   } else if(access?.valid) {
     suggestions.push({label:'Projektstand zusammenfassen',icon:'search',text:'Fasse den Projektstand anhand von Aufgaben, Notizen und Terminen zusammen. Nenne Quellen, Blocker und die nächsten drei Schritte.'})
     if (access.canChange) suggestions.push({label:'Workspace aufräumen',icon:'folder',text:'Prüfe Ordner, Sammlungen und Canvases auf unklare Namen. Lege mir bis zu drei konkrete Umbenennungen zur Bestätigung vor.'})
-  } else if(!agent.workspaceWide && agent.scopes.includes('notes:read')){
+  } else if(!agent.workspaceWide && capabilities.read){
     suggestions.push({label:'Notizen zusammenfassen',icon:'note',text:'Fasse meine freigegebenen Notizen zusammen und nenne die nächsten Schritte.'})
   }
   const plugin=!direct && (!access || access.valid)
-  if(plugin && !access?.canChange && agent.scopes.includes('notes:write')) suggestions.push({label:'Notiz überarbeiten',icon:'note',text:'Frage mich, welche freigegebene Notiz du kürzen sollst. Zeige mir zuerst den Entwurf und warte auf meine Bestätigung.'})
+  if(plugin && !access?.canChange && capabilities.edit) suggestions.push({label:'Notiz überarbeiten',icon:'note',text:'Frage mich, welche freigegebene Notiz du kürzen sollst. Zeige mir zuerst den Entwurf und warte auf meine Bestätigung.'})
   if(plugin && agent.scopes.includes('planning:propose')) {
     suggestions.push({label:'Nächste Aufgabe planen',icon:'plan',text:'Schlage eine Aufgabe für den nächsten Schritt vor. Frage nach dem Ziel, falls es noch unklar ist.'})
     suggestions.push({label:'Erinnerung vorschlagen',icon:'plan',text:'Schlage mir in Nexus für morgen um 9 Uhr eine Erinnerung vor, den Tag zu planen.'})
   }
-  if(plugin && agent.scopes.includes('notes:create')) suggestions.push({label:'Notiz erstellen',icon:'note',text:'Zeige mir zuerst eine Vorlage für Besprechungsnotizen. Speichere sie erst nach meiner Bestätigung in Nexus.'})
+  if(plugin && capabilities.create) suggestions.push({label:'Notiz erstellen',icon:'note',text:'Zeige mir zuerst eine Vorlage für Besprechungsnotizen. Speichere sie erst nach meiner Bestätigung in Nexus.'})
   if(plugin && agent.scopes.includes('drafts:write')) suggestions.push({label:'Entwurf anfordern',icon:'note',text:'Schicke mir einen Entwurf für eine kurze Checkliste zur Wochenplanung an Nexus.'})
   const starter=suggestions[0]?.text
   const trying=example && plugin && starter && !draft && !messages.length
@@ -227,8 +245,13 @@ export function HubChat({drafts,agent,linked,session,workspace,check,review,dail
       <strong>{direct?'Direktantworten':access?'Rechte für diesen Workspace':'Individuelle Freigabe'}</strong>
       {direct ? <p>Du erhältst die Antwort hier in Nexus. Jede Nachricht steht für sich. Für Zugriffe auf freigegebene Inhalte oder Aktionen wechsle zum Plugin.</p> : <>
         {access && <p>{access.details}</p>}
-        <p>Im Plugin-Modus wartet deine Nachricht in Nexus. Kopiere den Abrufauftrag nach dem Senden und sende ihn in ChatGPT mit Nexus Main ab.</p>
-        <p>Kann das Plugin keine Nachrichten abrufen? Stelle deine Frage mit Nexus Main direkt in ChatGPT. Die Antwort bleibt dann dort.</p>
+        <p>Ziel in Nexus · <bdi>{workspace.name}</bdi> · <bdi>{workspace.id}</bdi> · Verbindung …{agent.id.slice(-6)}</p>
+        <p>Die Projektliste findest du in Nexus unter „Workspaces“. Diese Freigabe gilt nur für das angezeigte Ziel.</p>
+        <p>{capabilities.read ? 'In ChatGPT mit Nexus Main kannst du freigegebene Notizen auflisten und einzeln mit Versionsnummer lesen.' : 'Keine Notizen zum Lesen freigegeben.'}
+          {' '}{capabilities.edit ? 'Bearbeiten ist nach Bestätigung möglich. Lies die Version vorher und danach.' : 'Bestehende Notizen lassen sich mit dieser Freigabe nicht bearbeiten.'}
+          {capabilities.create && ' Neue Notizen darfst du erstellen.'}</p>
+        <p>Welche Werkzeuge dein externer Chat anbietet, siehst du dort. Prüfe unter „+“ die Nexus-Main-Verbindung für denselben Workspace. Bei unklarem Ziel keine Änderung beauftragen.</p>
+        <p>Nur mit „read_agent_messages“ und „reply_agent_message“ kannst du hier bereitgestellte Nachrichten in ChatGPT abrufen und beantworten lassen. Fehlen diese Werkzeuge, frage direkt in ChatGPT. Die Antwort bleibt dort.</p>
         {!available && <p>Direktantworten sind für diese Verbindung derzeit nicht aktiviert.</p>}
       </>}
       <p>Bis zu acht Nachrichten mit Antworten sind 24 Stunden lang sichtbar. Nach einem Serverneustart oder dem Trennen kann der Verlauf nicht mehr verfügbar sein.</p>
@@ -262,7 +285,7 @@ export function HubChat({drafts,agent,linked,session,workspace,check,review,dail
           <button type="button" className="nh-try" onClick={()=>showExample(false)}>Zurück zu den Vorlagen</button>
         </> : <>
           <Glyph name="spark" size={28}/><strong>{direct?'Direkt in Nexus':'Mit ChatGPT starten'}</strong>
-          <p>{direct?'Jede Nachricht steht für sich. Nur ihr Text wird gesendet.':'Wähle eine Vorlage oder schreibe selbst.'}</p>
+          <p>{direct?'Jede Nachricht steht für sich. Nur ihr Text wird gesendet.':'Nexus stellt deine Nachricht bereit. Eine Antwort hier braucht den Nachrichtenabruf in ChatGPT.'}</p>
           {!direct && starter && !draft && <button type="button" className="nh-try" onClick={()=>showExample(true)}>
             <Glyph name="spark" size={17}/>In ChatGPT ausprobieren<Glyph name="arrow" size={16}/>
           </button>}
@@ -293,7 +316,7 @@ export function HubChat({drafts,agent,linked,session,workspace,check,review,dail
       {full && <p role="status">Acht Nachrichten sind offen. Warte auf eine Antwort oder leere den Verlauf unter „So funktioniert’s“.</p>}
       {awaiting>0 && !direct && !confirmDirect && <div className="nh-handoff" key={mostRecent?.id}>
         <strong>{awaiting===1?'Nachricht bereit':awaiting+' Nachrichten bereit'}</strong>
-        <PluginPrompt text={request} daily={daily}/>
+        <PluginPrompt text={mailPrompt} daily={daily}/>
       </div>}
       {templates && !confirmDirect && !!messages.length && shortcuts}
       <DirectControls daily={daily} direct={direct} available={available} confirm={confirmDirect}
@@ -305,7 +328,7 @@ export function HubChat({drafts,agent,linked,session,workspace,check,review,dail
           onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();send()}}}/>
         <button className="nh-send" aria-label="Nachricht senden" disabled={!canSend}><Glyph name={sending?'sync':'arrow'} size={21}/></button>
       </form>
-      <small role="status">{draft.length>950 && draft.length+' / 1200 · '}{sending?'Warte auf Bestätigung …':confirmDirect?'Beim Aktivieren wird noch nichts gesendet.':direct ? working ? <span className="nh-progress"><i/>{delivery[working.autoStatus!]}</span> : 'Nur Nachrichtentext · Ohne Workspace-Zugriff' :read?read+' abgerufen · Antwort steht aus':awaiting?'Noch nicht abgerufen':messages.length?<>Verlauf bis zu 24 Stunden<span className="nh-key-hint"> · ⌘/Strg + Eingabe sendet</span></>:'Nach dem Senden mit Nexus Main in ChatGPT abrufen.'}</small>
+      <small role="status">{draft.length>950 && draft.length+' / 1200 · '}{sending?'Warte auf Bestätigung …':confirmDirect?'Beim Aktivieren wird noch nichts gesendet.':direct ? working ? <span className="nh-progress"><i/>{delivery[working.autoStatus!]}</span> : 'Nur Nachrichtentext · Ohne Workspace-Zugriff' :read?read+' abgerufen · Antwort steht aus':awaiting?'Noch nicht abgerufen':messages.length?<>Verlauf bis zu 24 Stunden<span className="nh-key-hint"> · ⌘/Strg + Eingabe sendet</span></>:'Prüfe in ChatGPT zuerst, ob Nexus Main Nachrichten abrufen kann.'}</small>
     </div>
   </section>
 }

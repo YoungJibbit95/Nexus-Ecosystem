@@ -169,7 +169,7 @@ export default function AgentStudio({ spec, start, name, authorize, getState }: 
       '. Nutze nur freigegebene Projektdaten. Frage bei fehlenden Angaben nach und ändere keine Einträge.'
     try {
       await navigator.clipboard.writeText(prompt)
-      setMessage('Auftrag kopiert. Im Agentenchat einfügen und senden.')
+      setMessage('Nur der Auftrag wurde kopiert. Für freigegebene Daten in ChatGPT „Nexus Main“ wählen und den Workspace prüfen.')
     } catch { setMessage('Kein Zugriff auf die Zwischenablage.') }
   }
 
@@ -217,8 +217,8 @@ export default function AgentStudio({ spec, start, name, authorize, getState }: 
     {!editing && <footer className="ns-controls">
       <p role="status">{message || (panel ? 'Gespeicherte Versionen öffnen sich als eigene Vorschau.'
         : custom ? (custom.kind === 'graph' ? 'Fester Stand · Die Projektkarte wird lokal aktualisiert.' : 'Entwurf · Speichern legt eine neue Datei an.')
-        : source === 'graph' ? 'Aus dem Workspace · Automatisch aktualisiert, ohne Modellversand.'
-        : 'Aus dem Workspace · Vorschau ohne Änderungen.')}</p>
+        : source === 'graph' ? 'Lokale Projektkarte · Automatisch aktualisiert, ohne ChatGPT-Plugins.'
+        : 'Lokale Vorschau · Ohne ChatGPT-Plugins oder Änderungen am Projekt.')}</p>
       <div>
         <button type="button" aria-pressed={!!panel} disabled={saving} onClick={() => {
           setPanel(panel ? undefined : 'library')

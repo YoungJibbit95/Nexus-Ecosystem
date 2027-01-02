@@ -28,7 +28,7 @@ main.nxb-account { position:fixed; inset:0; height:fit-content; z-index:12000 }
 .nxb-account:has(.nxb-sync-page) .nxb-head h2 {
   overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
 }
-.nxb-account .nxb-transfer-action { display:flex; margin:10px 0 14px; }
+.nxb-account .nxb-transfer-action { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 14px; }
 .nxb-account .nxb-transfer-action button { color:var(--nxb-cyan); border-color:#4ad9ff61; background:#00c8ff14; }
 .nxb-account h2,.nxb-account h3 { margin:0; font-family:inherit; font-weight:750; font-size:22px; line-height:1.25; letter-spacing:-.03em; color:#fafcff }
 .nxb-account h3 { font-size:17px; letter-spacing:-.02em }

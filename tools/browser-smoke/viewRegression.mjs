@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 const { chromium, webkit } = createRequire(new URL('../cerebri-engine/package.json', import.meta.url))('playwright')
 const origin = 'http://127.0.0.1:48239'
 
-// Use the real Main host for notes and calendar. The Mobile run uses its complete boot path.
+// Use the real Main host for notes, calendar and dashboard. The Mobile run uses its complete boot path.
 const mainFixture = `
   import React from 'react'
   import { createRoot } from 'react-dom/client'
@@ -28,14 +28,20 @@ const mainFixture = `
   const now = new Date().toISOString()
   const note = { id: 'm04', title: 'Prüfnotiz', content: 'Start', tags: [], created: now, updated: now }
   useApp.setState({ notes: [note], activeNoteId: note.id, openNoteIds: [note.id] })
-  const view = location.search === '?calendar' ? 'calendar' : 'notes'
+  const initial = location.search === '?calendar' ? 'calendar' : location.search === '?scroll' ? 'dashboard' : 'notes'
+  const views = initial === 'dashboard' ? ['dashboard', 'tasks'] : [initial]
   const noop = () => {}
-  createRoot(document.getElementById('root')).render(
-    <div className="nx-app-shell" data-nx-color-mode="dark" style={{ height:'100%', display:'flex', flexDirection:'column' }}>
-      <MainViewHost view={view} mountedViews={[view]} availableViews={[view]} reducedMotion={false}
-        onRequestViewChange={noop} onPrefetchView={noop} onOpenWalkthrough={noop} />
+  function Fixture() {
+    const [view, setView] = React.useState(initial)
+    return <div className="nx-app-shell" data-nx-color-mode="dark" style={{ height:'100%', display:'flex', flexDirection:'column' }}>
+      {initial === 'dashboard' && <nav>{views.map(id =>
+        <button key={id} onClick={() => setView(id)}>{id}</button>
+      )}</nav>}
+      <MainViewHost view={view} mountedViews={views} availableViews={views} reducedMotion={false}
+        onRequestViewChange={setView} onPrefetchView={noop} onOpenWalkthrough={noop} />
     </div>
-  )
+  }
+  createRoot(document.getElementById('root')).render(<Fixture/>)
 `
 
 async function bundle(mobile) {
@@ -71,15 +77,90 @@ async function verifyCalendarDraft(page, url) {
   const input = page.locator('.nx-calendar-dayplan-title-input:visible')
   const types = page.locator('.nx-calendar-dayplan-entry-type-switch:visible')
   const draft = 'QA · angefangener Eintrag'
-  await input.fill(draft)
-  for (const name of ['Erinnerung', 'Aufgabe', 'Aufgabe']) {
-    await types.getByRole('button', { name, exact: true }).click()
-    assert.equal(await input.getAttribute('aria-label'), name + ' Titel')
-    assert.equal(await input.inputValue(), draft)
+  const composer = page.locator('.nx-calendar-dayplan-composer:visible')
+  const checkLayout = async () => {
+    await composer.evaluate(async el => {
+      await document.fonts.ready
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
+    const layout = await composer.evaluate(form => {
+      const button = form.querySelector('button[type=submit]')
+      const dialog = form.closest('.nx-calendar-dayplan-window')
+      const box = form.getBoundingClientRect()
+      const rect = button.getBoundingClientRect()
+      const controls = Array.from(form.children, node => node.getBoundingClientRect())
+      // Desktop intentionally reuses the title columns on the second row.
+      const timeInput = form.querySelector('.nx-calendar-time-input')
+      const time = timeInput.getBoundingClientRect()
+      const split = Array.from(form.children).indexOf(timeInput)
+      const separate = controls.every((r, i) => controls.slice(i+1).every(other =>
+        r.bottom <= other.top + 1 || other.bottom <= r.top + 1 ||
+        r.right <= other.left + 1 || other.right <= r.left + 1))
+      const twoRows = split > 0 && controls.slice(0, split).every(r => r.top < controls[0].bottom && r.bottom > controls[0].top && r.bottom <= time.top + 1) &&
+        controls.slice(split).every(r => r.top < time.bottom && r.bottom > time.top)
+      return { separate, twoRows, form:form.clientWidth, overflow:form.scrollWidth-form.clientWidth,
+        dialogOverflow:dialog.scrollWidth-dialog.clientWidth, width:rect.width,
+        clipped:button.scrollWidth > button.clientWidth + 1,
+        visible:rect.left >= 0 && rect.right <= innerWidth+1 &&
+          button.contains(document.elementFromPoint(rect.x+rect.width/2, rect.y+rect.height/2)),
+        contained:controls.every(r => r.width > 0 && r.left >= box.left-1 && r.right <= box.right+1) }
+    })
+    assert.ok(layout.separate && (layout.form <= 730 || layout.twoRows), JSON.stringify(layout))
+    assert.ok(layout.width >= 96 && layout.visible && !layout.clipped && layout.contained &&
+      layout.overflow <= 1 && layout.dialogOverflow <= 1, JSON.stringify(layout))
   }
-  await page.locator('.nx-calendar-dayplan-clear-button:visible').click()
-  assert.equal(await input.inputValue(), '')
-  console.log('Calendar draft preserved, explicit clear works')
+  for (const width of [1424, 1101, 960, 760, 560, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await checkLayout()
+    await input.fill(draft)
+    for (const name of ['Erinnerung', 'Aufgabe', 'Aufgabe']) {
+      await types.getByRole('button', { name, exact: true }).click()
+      assert.equal(await input.getAttribute('aria-label'), name + ' Titel')
+      assert.equal(await input.inputValue(), draft)
+      await checkLayout()
+      assert.ok(await input.evaluate(el => document.activeElement === el))
+    }
+    await page.locator('.nx-calendar-dayplan-clear-button:visible').click()
+    assert.equal(await input.inputValue(), '')
+    console.log('Calendar draft, focus, layout and clear', width)
+  }
+}
+
+async function verifyDashboardScroll(page, url) {
+  await page.setViewportSize({ width: 1440, height: 450 })
+  await page.goto(url + '/?scroll')
+  const panel = page.locator('[data-view=dashboard][data-active=true] .nx-dashboard-v6')
+  const switchTo = id => page.locator('nav').getByRole('button', { name: id, exact: true }).click()
+  const afterPaint = () => page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await panel.locator('.nx-dashboard-widget-grid').waitFor()
+  // WebKit can adjust the scroll anchor as fonts and widget rows first settle.
+  await panel.evaluate(async el => {
+    await document.fonts.ready
+    let height = 0, stable = 0
+    for (let frame = 0; frame < 60 && stable < 4; frame++) {
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      stable = height === el.scrollHeight ? stable + 1 : 0
+      height = el.scrollHeight
+    }
+  })
+  // Returning to zero after 120 catches a stale saved offset. The two
+  // nonzero positions catch an accidental reset to the default on every visit.
+  for (const top of [120, 0, 64]) {
+    assert.notEqual(await panel.evaluate(el => el.scrollTop), top, 'fixture must change position')
+    await panel.evaluate((el, y) => { el.scrollTop = y }, top)
+    await afterPaint()
+    assert.equal(await panel.evaluate(el => el.scrollTop), top, 'fixture must actually scroll')
+    await switchTo('tasks')
+    await page.locator('[data-view=tasks][data-active=true]').waitFor()
+    await panel.waitFor({ state: 'hidden' })
+    await afterPaint()
+    await switchTo('dashboard')
+    await panel.waitFor()
+    await afterPaint()
+    assert.equal(await panel.evaluate(el => el.scrollTop), top, 'dashboard position lost on return')
+  }
+  console.log('M14 dashboard retained three scroll positions')
 }
 
 async function verifyNotes(page, url) {
@@ -137,7 +218,10 @@ for (const mobile of [true,false]) {
         return route.fulfill({ contentType: mime[path.extname(file)] || 'application/octet-stream', body: assets.get(file) })
       })
       await (mobile ? verifyMobile : verifyNotes)(page, origin)
-      if (!mobile) await verifyCalendarDraft(page, origin)
+      if (!mobile) {
+        await verifyCalendarDraft(page, origin)
+        await verifyDashboardScroll(page, origin)
+      }
       assert.deepEqual(errors, [])
       console.log(engine.name(), mobile ? 'Mobile' : 'Notes', 'PASS')
     } finally { await browser.close() }

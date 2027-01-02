@@ -1,10 +1,11 @@
+import { quotaLabel } from './transferUi.ts'
 import { beginSyncStatus, getSyncConflict } from './syncStatus.ts'
 import { followChanges, idleDelay, onFollowChange } from './syncCadence.ts'
 import { workspaceOperation } from '../storage/workspaceOperation'
 import type { createBrowserPlanningStore } from '../planning/browserPlanningStore'
 import { createReplica, type Journal, type Store } from './replica'
 import { workspaceStore, type LocalStores } from './workspaceStore'
-import type { Transport } from '../../../../tools/cloud-foundation/client.mts'
+import { quotaHint, type Transport } from '../../../../tools/cloud-foundation/client.mts'
 
 // Only an already paired, user-approved workspace can supply this adapter.
 // A transport is scoped to one device. Neither credentials nor origins enter the store.
@@ -193,9 +194,12 @@ export function startWorkspaceSync(client:Channel['client'], session:{user:{id:s
       for (const {kind} of result.blocked) counts.set(kind,(counts.get(kind)??0)+1)
       const blocked=[...counts].map(([kind,n])=>(labels[kind]??'Einträge')+' '+n).join(', ')
       const oversized=result.blocked.filter(row=>row.reason==='size').length
+      const refusal=quotaHint(result.quota)
+      const limit=quotaLabel(refusal?.reason)+(refusal ? ' · '+refusal.limit.toLocaleString('de-DE')+
+        (refusal.reason==='workspace_changes'?'':' Byte') : '')
       panel.dataset.state=result.conflicts.length || blocked || result.quotaFull ? 'warning' : 'ready'
       status.textContent = result.conflicts.length ? 'Konflikt · '+result.conflicts[0].title
-        : result.quotaFull ? 'Upload pausiert · Cloud-Limit erreicht · Downloads laufen weiter'+
+        : result.quotaFull ? 'Upload pausiert · '+limit+' erreicht · Downloads laufen weiter'+
           (result.pending?' · '+result.pending+' ausstehend':'')+(blocked?' · Nur lokal · '+blocked:'')
         : blocked ? 'Nur lokal · '+blocked+(oversized?' · '+oversized+' über der Übertragungsgrenze':'')+
           (oversized<result.blocked.length?' · Format prüfen':'')+(result.pending?' · '+result.pending+' ausstehend':'')

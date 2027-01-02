@@ -87,7 +87,7 @@ function Orders({access,proposal,propose}:{access:Access,proposal?:Entry,propose
         <p>Nexus führt diese Aufträge direkt im Workspace aus. Änderungen bestätigst du vor dem Speichern.</p>
         {readable && <p>Frage nach „Heute“, „Offene Aufgaben“ oder „Suche Projektname“.</p>}
         {tasks && <p>Zum Beispiel „Erinnere mich morgen um 09:00 an das Meeting“.</p>}
-        {!readable && !tasks && !notes && <p>Für diesen Zugriff kannst du im Plugin mit den freigegebenen Notizen arbeiten.</p>}
+        {!readable && !tasks && !notes && <p>{agent.scopes.includes('notes:read') ? 'Öffne ChatGPT und wähle über „+“ Nexus Main, um freigegebene Notizen zu lesen.' : 'Für diese Verbindung sind keine lokalen Aufträge verfügbar. Prüfe die Freigaben für diesen Workspace.'}</p>}
       </div>}
       {!p && <div role="log">{items.map((item,i)=><React.Fragment key={i}>
         <div className="na-question">{item.question}</div>

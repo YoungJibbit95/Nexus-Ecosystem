@@ -24,6 +24,12 @@ const errors:Record<string,string> = {
   PLAN_MODELS:'Für dieses Konto ist gerade kein Modell verfügbar.',
   PLAN_INTERRUPTED:'Die Antwort war unvollständig. Deine Nachricht bleibt hier erhalten.',
 }
+function hasActivePlan(profile?: Profile): profile is Profile {
+  return typeof profile?.id==='string' && !!profile.id.trim() && profile.signedIn===true && profile.planEnabled===true
+}
+function validModel(model: Model) {
+  return typeof model?.slug==='string' && !!model.slug.trim() && typeof model.name==='string' && !!model.name.trim()
+}
 const usage=()=>void bridge()?.('usage').catch(()=>undefined)
 const statusEvent='nexus-personal-plan-changed'
 
@@ -54,13 +60,14 @@ export function PersonalChat({onImport,tasks,notes,settings=false,onProfile}:{
   const [pairs,setPairs]=useState<Pair[]>([])
   const [include,setInclude]=useState(false)
   const [error,setError]=useState('')
+  const [needsLogin,setNeedsLogin]=useState(false)
   const [partial,setPartial]=useState('')
   const [busy,setBusy]=useState('')
   const [attempt,setAttempt]=useState('')
   const current=useRef('')
   const transcript=useRef<HTMLDivElement>(null)
   const account=accounts?.profiles.find(p=>p.id===accounts.active)
-  const enabled=account?.signedIn && account.planEnabled
+  const enabled=hasActivePlan(account) && !needsLogin
   const history=pairs.slice(-4)
   const canSend=!!enabled && !!model && !!text.trim() && !busy
   const api=bridge()
@@ -76,13 +83,19 @@ export function PersonalChat({onImport,tasks,notes,settings=false,onProfile}:{
   function cancel() {
     if (current.current) void api?.('cancel',{key:current.current}).catch(()=>undefined)
   }
+  function failed(code:string) {
+    if(code==='PLAN_SIGN_IN' || code==='PLAN_SCOPE') setNeedsLogin(true)
+    setError(code)
+  }
   async function run(op:string,input:Record<string,unknown>={}) {
-    if (!api || current.current) return
+    if (!api || current.current || (op==='send' && !canSend)) return
     const key=current.current=crypto.randomUUID()
     if(op==='logout' || op==='switch' || op==='login') {
       setPartial(''); setAttempt(''); setWelcome('')
       if(op==='logout') resetView()
     }
+    // Never use a previous model catalogue if this account check fails or is superseded.
+    if(op!=='send') { setModels([]); setModel('') }
     setBusy(op)
     setError('')
     let frame=0, content=''
@@ -102,7 +115,7 @@ export function PersonalChat({onImport,tasks,notes,settings=false,onProfile}:{
           ...(include ? {includeHistory:true,history}:{}),
         },receive)
         if(current.current!==key) return
-        if (!result.value?.answer) return setError(result.error || 'PLAN_INTERRUPTED')
+        if (result.error || !result.value?.answer) return failed(result.error || 'PLAN_INTERRUPTED')
         const answer=result.value.answer
         setPairs(old=>[...old.slice(-15),{question:text,answer}])
         setInclude(false)
@@ -111,7 +124,7 @@ export function PersonalChat({onImport,tasks,notes,settings=false,onProfile}:{
       }
       const result=await api<Status>(op,{key,...input})
       if(current.current!==key) return
-      if(!result.value) return setError(result.error || 'PLAN_NETWORK')
+      if(result.error || !result.value) return failed(result.error || 'PLAN_NETWORK')
       const next=result.value
       const active=next.profiles.find(p=>p.id===next.active)
       if (next.active!==accounts?.active || op==='logout') {
@@ -119,23 +132,27 @@ export function PersonalChat({onImport,tasks,notes,settings=false,onProfile}:{
       }
       setAccounts(next)
       try {
-        if(active?.signedIn && active.planEnabled) localStorage.setItem('nexus.chat.shortcut','enabled')
+        if(hasActivePlan(active)) localStorage.setItem('nexus.chat.shortcut','enabled')
         else localStorage.removeItem('nexus.chat.shortcut')
       } catch { /* Typed commands still work if storage is unavailable. */ }
       if (op!=='status') window.dispatchEvent(new CustomEvent(statusEvent,{detail:key}))
       if(next.revocationConfirmed===false) setError('REVOKE')
-      if (!active?.signedIn || !active.planEnabled) return
+      if (!hasActivePlan(active)) return
       if(op==='login' || op==='switch') {
         const marker='nexus.chat.welcome.'+active.id
         try { if(!localStorage.getItem(marker)) setWelcome(marker) } catch { setWelcome(marker) }
       }
-      if(settings) return
+      if(settings) { setNeedsLogin(false); return }
       setBusy('models')
       const choices=await api<Model[]>('models',{key,id:active.id})
       if(current.current!==key) return
-      setModels(choices.value??[])
-      setModel(prev=>choices.value?.find(m=>m.slug===prev)?.slug ?? choices.value?.[0]?.slug ?? '')
-      if (!choices.value?.length) setError(choices.error || 'PLAN_MODELS')
+      const list=choices.value
+      if (choices.error || !Array.isArray(list) || !list.length || !list.every(validModel)) {
+        return failed(choices.error || 'PLAN_MODELS')
+      }
+      setModels(list)
+      setModel(active.id===account?.id && list.some(m=>m.slug===model) ? model : list[0].slug)
+      setNeedsLogin(false)
     } catch { if(current.current===key) setError('PLAN_NETWORK') }
     finally {
       cancelAnimationFrame(frame)
@@ -187,16 +204,16 @@ export function PersonalChat({onImport,tasks,notes,settings=false,onProfile}:{
       </div>
       {(settings || !enabled) && <div className="na-intro">
         <strong>Mit deinem ChatGPT-Tarif in Nexus schreiben</strong>
-        <p>Deine Anmeldung gilt auf diesem Gerät. ChatGPT verwendet dein Kontingent oder Credits. Die Nexus Cloud und das Plugin bleiben getrennt.</p>
+        <p>Deine Anmeldung gilt auf diesem Gerät. ChatGPT verwendet dein Kontingent oder Credits. Dieser Textchat lädt keine Nexus-Projekte oder Plugins.</p>
         {settings && <p>Öffne den Chat mit <code>agent</code> im Nexus-Terminal.</p>}
         {!enabled && <p>Bestätige die Freigabe im Browser. Danach kannst du hier in Nexus schreiben.</p>}
-        {!enabled && accounts && <button className="na-continue" disabled={!!busy}
+        {!enabled && accounts && error!=='PLAN_SIGN_IN' && error!=='PLAN_SCOPE' && <button className="na-continue" disabled={!!busy}
           onClick={()=>void run('login',{confirm:true,id:account?.id,consent:!!account})}>Continue with ChatGPT</button>}
         {enabled && <button onClick={usage}>Nutzung verwalten</button>}
       </div>}
-      {enabled && !settings && !pairs.length && !attempt && <div className="na-intro">
+      {enabled && !settings && model && !pairs.length && !attempt && <div className="na-intro">
         <strong>Woran möchtest du arbeiten?</strong>
-        <p>Schreibe deine Frage oder füge den Text ein, den ChatGPT bearbeiten soll. Dein Workspace bleibt privat.</p>
+        <p>Dieser Chat sieht nur den gesendeten Text und den ausgewählten Verlauf. Für freigegebene Notizen öffne ChatGPT und wähle über „+“ Nexus Main.</p>
         <div className="na-line">{['Schlage die nächsten Schritte vor','Fasse den Text zusammen'].map(h=><button key={h} disabled={!!busy} onClick={()=>setText(v=>(h+'\n'+v).slice(0,12000))}>{h}</button>)}</div>
       </div>}
       {pairs.map((pair,i)=><React.Fragment key={i}>
@@ -221,7 +238,7 @@ export function PersonalChat({onImport,tasks,notes,settings=false,onProfile}:{
           !model && <button onClick={()=>void run('status')}>Konto prüfen</button>}
       </div>}
     </div>
-    {enabled && !settings && <div className="na-compose">
+    {enabled && !settings && model && <div className="na-compose">
       <div className="na-line">
         {models.length>0 && <select aria-label="ChatGPT-Modell" value={model} disabled={!!busy} onChange={e=>setModel(e.target.value)}>
           {models.map(m=><option key={m.slug} value={m.slug}>{m.name}</option>)}

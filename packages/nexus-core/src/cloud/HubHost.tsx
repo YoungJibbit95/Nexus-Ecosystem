@@ -4,7 +4,7 @@ import type { BetaSession, Linked } from './betaSession'
 import { publishDesk } from './deskAccess'
 import { setHubAccess } from './hubAccess'
 import { activeAgents, authorizedWorkspace } from './hubGate'
-import type { Drafts } from './agentPost'
+import { chatFailure, loginHint, type Drafts } from './agentPost'
 import { localRoute } from './localNavigation'
 
 const Hub = lazy(() => import('./CloudHub'))
@@ -49,6 +49,7 @@ export function HubHost({ session, linked, launch=false, daily=false, memory, pr
       running = true
       let delay = 60000
       try {
+        if (auth.expiresAt<=Date.now()) return unavailable(loginHint)
         const { items }: { items: Workspace[] } = await session.native.workspaces({ account:auth.account })
         if (disposed || signal.aborted || document.hidden) return
         const active = items.find(w => w.id === workspace.id)
@@ -57,7 +58,10 @@ export function HubHost({ session, linked, launch=false, daily=false, memory, pr
           return unavailable('Nexus konnte die Berechtigung für diesen Workspace nicht bestätigen. Prüfe Konto, Tarif und Gerätefreigabe.')
         }
         const grants = await session.native.connections({ account:auth.account, workspace:workspace.id })
-          .catch(() => undefined)
+          .catch(error => {
+            if (chatFailure(error)==='login') throw error
+            return undefined
+          })
         if (disposed || signal.aborted || document.hidden) return
         if (!navigator.onLine) return hide()
         const agents = activeAgents(auth, active, grants?.items ?? [])
@@ -73,8 +77,8 @@ export function HubHost({ session, linked, launch=false, daily=false, memory, pr
         setVisible(opened.current)
         setLoading(false)
         delay = Math.min(opened.current ? 15000 : 45000, Math.max(100,until-Date.now()))
-      } catch {
-        if (!disposed) unavailable('Die Cloud antwortet gerade nicht. Deine lokalen Inhalte bleiben verfügbar.')
+      } catch (error) {
+        if (!disposed) unavailable(chatFailure(error)==='login' ? loginHint : 'Die Cloud antwortet gerade nicht. Deine lokalen Inhalte bleiben verfügbar.')
       } finally {
         running=false
         if (!disposed && !signal.aborted && !document.hidden) {

@@ -333,7 +333,7 @@ final class PersonalPlanAuth {
         config.httpShouldSetCookies = false
         config.timeoutIntervalForResource = route == revokeRoute ? 5 : 15
         let session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
+        defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url)
         if let form = form {
             request.httpMethod = "POST"
@@ -341,8 +341,9 @@ final class PersonalPlanAuth {
             request.httpBody = Data(formBody(form).utf8)
         }
         do {
-            let (body, raw) = try await session.data(for: request)
-            guard let response = raw as? HTTPURLResponse, response.url == url, body.count <= 262144 else { throw Failure() }
+            let (bytes, raw) = try await session.bytes(for: request)
+            guard let response = raw as? HTTPURLResponse, response.url == url,
+                  let body = try await PersonalPlanBody.read(bytes, limit: 262_144) else { throw Failure() }
             if response.statusCode == 200 { return body }
             if response.statusCode >= 500 || response.statusCode == 429 { throw Failure("PLAN_NETWORK") }
             if route == tokenRoute, let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {

@@ -10,6 +10,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { useApp, type CodeFile, type Note, type Reminder, type Task } from "../../store/appStore";
+import { displayTitle } from "../../lib/displayTitle";
 import { MOBILE_TOOLBAR_VIEW_ITEMS } from "./viewItems";
 import { openApplicationCapture } from '@nexus/core/application/captureNavigation';
 
@@ -175,13 +176,13 @@ export function buildMobileToolbarSuggestions({
 
   notes.forEach((note) => {
     if (
-      note.title.toLowerCase().includes(query) ||
+      displayTitle(note.title).toLowerCase().includes(query) ||
       note.content.toLowerCase().includes(query) ||
       (note.tags || []).some((tag) => tag.toLowerCase().includes(query))
     ) {
       results.push({
         type: "note",
-        title: note.title || "Untitled",
+        title: displayTitle(note.title),
         icon: FileText,
         color: "#30D158",
         action: () => setView?.("notes"),
