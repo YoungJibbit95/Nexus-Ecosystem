@@ -112,7 +112,7 @@ Runtime, rendering, motion and public client contracts stay aligned through reus
   <img src="https://img.shields.io/github/forks/YoungJibbit95/Nexus-Ecosystem?style=flat&logo=github&color=9ece6a&labelColor=1a1b27" alt="GitHub forks" />
   <img src="https://img.shields.io/github/issues-pr/YoungJibbit95/Nexus-Ecosystem?style=flat&logo=github&color=bb9af7&labelColor=1a1b27" alt="Open pull requests" />
   <img src="https://img.shields.io/github/languages/top/YoungJibbit95/Nexus-Ecosystem?style=flat&logo=typescript&color=73daca&labelColor=1a1b27" alt="Top language" />
-  <img src="https://img.shields.io/github/license/YoungJibbit95/Nexus-Ecosystem?style=flat&logo=opensourceinitiative&color=e0af68&labelColor=1a1b27" alt="Repository license" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-noncommercial-e0af68?style=flat&labelColor=1a1b27" alt="Nexus Noncommercial Source License 1.0" /></a>
 </p>
 
 <br />
@@ -521,8 +521,8 @@ Client releases are published through [GitHub Releases](https://github.com/Young
 
 Contributions are welcome for public clients, shared runtime, UI, docs, tests and release tooling. Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [SUPPORT.md](./SUPPORT.md) before opening a change.
 
-> [!NOTE]
-> The final public license decision is still pending in [docs/VERSIONING.md](./docs/VERSIONING.md). Do not assume rights beyond the repository's published license state until a license file is added.
+> [!IMPORTANT]
+> **[Nexus Noncommercial Source License 1.0](./LICENSE)** · You can use, customize, fork, share and promote Nexus for free for noncommercial purposes. Keep the notices and license, mark your changes and label forks as unofficial. Selling, monetizing or using Nexus commercially requires separate permission, including after you add features or change the name. See [license scope by version](./docs/VERSIONING.md#license-state).
 
 ---
 
