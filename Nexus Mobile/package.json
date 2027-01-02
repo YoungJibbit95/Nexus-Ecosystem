@@ -38,7 +38,7 @@
     "remotion": "4.0.552",
     "three": "^0.186.1",
     "use-sync-external-store": "^1.6.0",
-    "zustand": "^5.0.13"
+    "zustand": "^5.0.16"
   },
   "devDependencies": {
     "@capacitor/android": "^8.5.3",
